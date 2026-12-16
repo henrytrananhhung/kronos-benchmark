@@ -96,9 +96,10 @@ describe('StartPageComponent', () => {
     http.expectNone(({ method }) => method !== 'GET');
   });
 
-  it('opens the saved demo, or the published example', () => {
+  it('without the demo of the portal, opens the saved example or the published one', () => {
     show([summaryOf({ id: 'mock-standard' })]);
     click('Open the demo');
+    http.expectOne('/api/demo').flush({ available: false, id: 'demo' });
     expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'connection'], {
       queryParams: { app: 'mock-standard' },
     });
@@ -106,10 +107,25 @@ describe('StartPageComponent', () => {
 
     show([]);
     click('Open the demo');
+    http.expectOne('/api/demo').flush({ available: false, id: 'demo' });
     http
       .expectOne('/api/examples')
       .flush([{ id: 'standard-seed', name: '', configuration: '{"demo":1}', seedResponse: '' }]);
     expect(store.text()).toBe('{"demo":1}');
+  });
+
+  it('lets the portal create the demo with its key, and opens it at the review', () => {
+    show([]);
+    click('Open the demo');
+    http.expectOne('/api/demo').flush({ available: true, id: 'demo' });
+    const created = http.expectOne({ method: 'POST', url: '/api/demo' });
+    expect(created.request.body).toBeNull();
+    created.flush({ summary: summaryOf({ id: 'demo' }), configuration: '{}' });
+
+    expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'review'], {
+      queryParams: { app: 'demo' },
+    });
+    http.expectNone('/api/runs');
   });
 
   it('asks before unsaved work is lost', () => {

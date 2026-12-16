@@ -141,7 +141,8 @@ class PortalApiTest {
     private void finish(String runId) throws IOException {
         JsonNode request = JsonFiles.read(data.request(runId), JsonNode.class);
         JsonFiles.write(data.runSpec(runId), Map.of("createdAt", request.path("requestedAt"), "preset", "trial",
-                "configuration", request.path("configuration")));
+                "configuration", request.path("configuration"),
+                "workloads", List.of(Map.of("id", "trial", "users", 50, "ratePerSecond", 20, "durationSeconds", 15))));
         JsonFiles.write(data.result(runId), Map.of("runId", runId, "verdict", "PASS"));
         JsonFiles.writeText(data.run(runId).resolve("executions/trial/records.jsonl"), "{}\n");
         JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.FINISHED,
@@ -363,7 +364,22 @@ class PortalApiTest {
                 .isEqualTo(JsonFiles.read(data.application("mock-standard"), JsonNode.class));
         assertThat(Files.readString(data.request(runId))).doesNotContain(KEY);
         assertThat(get("/api/runs/" + runId).json().at("/run/state").asString()).isEqualTo("QUEUED");
+        // A trial is never official. Its size is known only once the worker has planned it.
+        assertThat(get("/api/runs/" + runId).json().at("/run/official").asBoolean()).isFalse();
+        assertThat(get("/api/runs/" + runId).json().at("/run/size").isNull()).isTrue();
         assertThat(send(HttpMethod.POST, "/api/runs", run("trial")).json().path("code").asString()).isEqualTo("BUSY");
+    }
+
+    @Test
+    @DisplayName("an official preset is marked as official in the history")
+    void officialRun() {
+        ready();
+
+        Answer answer = send(HttpMethod.POST, "/api/runs", run("race"));
+
+        assertThat(answer.status()).as(answer.text()).isEqualTo(202);
+        assertThat(answer.json().at("/run/official").asBoolean()).isTrue();
+        assertThat(get("/api/runs").json().get(0).path("official").asBoolean()).isTrue();
     }
 
     @Test
@@ -411,6 +427,8 @@ class PortalApiTest {
         assertThat(finished.path("state").asString()).isEqualTo("FINISHED");
         assertThat(finished.path("verdict").asString()).isEqualTo("PASS");
         assertThat(finished.path("applicationName").asString()).contains("Kronos mock");
+        assertThat(finished.path("official").asBoolean()).isFalse();
+        assertThat(finished.path("size").asString()).isEqualTo("50 users, 20 per second for 15 s");
         assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cancel", null).status()).isEqualTo(409);
     }
 

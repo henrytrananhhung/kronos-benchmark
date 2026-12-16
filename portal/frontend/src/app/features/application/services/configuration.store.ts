@@ -296,6 +296,13 @@ export class ConfigurationStore {
     );
   }
 
+  /** Reads the summary again, for example after a run. The configuration on the screen stays as it is. */
+  refreshSummary(): Observable<SavedApplication> {
+    return this.applications
+      .find(this.summary()?.id ?? '')
+      .pipe(tap((saved) => this.summary.set(saved.summary)));
+  }
+
   /** Starts an application that is described from the beginning. */
   startNew(): void {
     this.start(JSON.stringify(NEW_APPLICATION, null, 2) + '\n');

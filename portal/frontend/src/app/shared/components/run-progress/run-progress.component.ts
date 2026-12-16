@@ -4,9 +4,9 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { RunProgress, Stage } from '../../../../shared/models/run.model';
+import { MessageComponent } from '../message/message.component';
+import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
+import { RunProgress, Stage } from '../../models/run.model';
 
 const STAGES: { stage: Stage; label: string; explanation: string }[] = [
   { stage: 'VALIDATE', label: 'Check', explanation: 'Checks the configuration and the address' },
@@ -41,6 +41,8 @@ const STAGES: { stage: Stage; label: string; explanation: string }[] = [
 })
 export class RunProgressComponent {
   readonly progress = input.required<RunProgress>();
+  /** The button after the end. */
+  readonly closeLabel = input('New benchmark');
   readonly cancelled = output<void>();
   readonly closed = output<void>();
 

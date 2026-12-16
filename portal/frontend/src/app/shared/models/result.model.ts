@@ -1,4 +1,4 @@
-import { Preset, Verdict } from '../../../shared/models/run.model';
+import { Preset, Verdict } from './run.model';
 
 /** Content of result.json. The worker writes it, and nothing here is calculated again. */
 export interface RunResult {

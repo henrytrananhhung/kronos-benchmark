@@ -38,6 +38,11 @@ public class ManagementKeyRepository {
         return Files.isRegularFile(file) && JsonFiles.read(file, StoredKey.class).isFor(baseUrl);
     }
 
+    /** Whether any key is stored for the application, whatever its address. */
+    public boolean exists(String applicationId) {
+        return Files.isRegularFile(file(applicationId));
+    }
+
     /** When the key for this address was changed for the last time, or empty when there is none. */
     public Optional<Instant> savedAt(String applicationId, String baseUrl) {
         if (!isSaved(applicationId, baseUrl)) {

@@ -1,49 +1,157 @@
-<div>
-  <h2>Try it with your application</h2>
-  <p class="opacity-75">
-    So far, Kronos only knows your description. In a trial, it calls your application.
+<div class="step-intro">
+  <h2>Integration trial</h2>
+  <p class="muted">
+    So far, Kronos only knows your description. A trial calls your application once with a small
+    load, and shows whether it behaves as you described it.
   </p>
 </div>
 
 <mat-card appearance="outlined">
   <mat-card-header><h3 mat-card-title>What happens in a trial</h3></mat-card-header>
   <mat-card-content class="flex flex-col gap-3 pt-2">
-    <ol class="m-0 flex flex-col gap-1 pl-5">
-      <li>Seed creates a few test users and 80 parking spaces.</li>
-      <li>The users reserve spaces, look at the spaces and deposit money for some seconds.</li>
-      <li>Audit reports what is stored, and Kronos compares it with the answers.</li>
-      <li>Cleanup removes the test data.</li>
-    </ol>
     <p>
-      Address: <code class="break-all">{{ store.textAt(['application', 'baseUrl']) }}</code>
+      Kronos contacts your application at
+      <code class="break-all">{{ baseUrl() || 'no address yet' }}</code>.
     </p>
-    <p class="opacity-75">
-      A trial shows whether your application behaves as you described it. It says nothing about its
-      performance.
+    <ol class="m-0 flex flex-col gap-1 pl-5">
+      <li>
+        <strong>Test data:</strong> your Seed API creates 50 test users and 80 parking spaces.
+      </li>
+      <li>
+        <strong>Requests:</strong> for 15 seconds, about 20 requests per second: 70% reservations,
+        20% reading the spaces, 10% deposits.
+      </li>
+      <li><strong>Audit:</strong> your Audit API reports what it has stored. Kronos compares.</li>
+      <li><strong>Cleanup:</strong> your Cleanup API removes the test data.</li>
+    </ol>
+    <p class="muted">
+      This is not an official benchmark. It says nothing about performance, and its result is not
+      ranked. Nothing is sent before you press “Start the trial”.
     </p>
   </mat-card-content>
 </mat-card>
 
-<mat-card appearance="outlined">
-  <mat-card-header><h3 mat-card-title>Last trial</h3></mat-card-header>
-  <mat-card-content class="flex flex-wrap items-center gap-4 pt-2">
-    <kronos-status-indicator [status]="trial().status" [label]="trial().label" />
-    @if (trial().run; as run) {
-      <span class="opacity-75">{{ run.requestedAt | date: 'd MMM y, HH:mm' }}</span>
-      <a [routerLink]="['/reports', run.runId]">Open the report</a>
+@if (error(); as problem) {
+  <kronos-message kind="error">{{ problem.message }}</kronos-message>
+}
+
+@if (progress(); as current) {
+  <kronos-run-progress
+    [progress]="current"
+    closeLabel="Close"
+    (cancelled)="cancel()"
+    (closed)="close()"
+  />
+} @else if (!shown()) {
+  <p>No trial has run with this application yet.</p>
+}
+
+@if (result(); as result) {
+  <section class="flex flex-col gap-3" aria-label="Result of the trial">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+      <h3>Result</h3>
+      <kronos-status-indicator
+        [status]="outdated() ? 'OUTDATED' : result.verdict"
+        [label]="outdated() ? verdict() + ', before the last change' : verdict()"
+      />
+      <span class="muted">{{ result.startedAt | date: 'd MMM y, HH:mm' }}</span>
+      <a [routerLink]="['/reports', result.runId]">Full report</a>
+    </div>
+    @if (outdated()) {
+      <kronos-message kind="warning">
+        The setup or the management key has changed since this trial. Its result refers to the
+        earlier setup. Start a new trial to check the current one.
+      </kronos-message>
     }
-  </mat-card-content>
-</mat-card>
 
-@if (obstacle(); as reason) {
-  <kronos-message kind="warning">{{ reason }}</kronos-message>
-} @else {
-  <a
-    mat-flat-button
-    class="self-start"
-    routerLink="/run"
-    [queryParams]="{ application: store.summary()?.id }"
-    >Choose the trial on “Run Benchmark”</a
-  >
+    @if (findings(); as found) {
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">API</th>
+            <th scope="col">Sent</th>
+            <th scope="col">Cases that occurred</th>
+            <th scope="col">Not tested: did not occur</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (operation of found.operations; track operation.name) {
+            <tr>
+              <th scope="row">{{ operation.label }}</th>
+              <td>{{ operation.sent }}</td>
+              <td>
+                @for (seen of operation.observed; track seen.label) {
+                  <div>✓ {{ seen.label }}: {{ seen.count }}</div>
+                } @empty {
+                  <span class="muted">None</span>
+                }
+                @if (operation.unmatched > 0) {
+                  <div class="field-problem">✕ Fit no case: {{ operation.unmatched }}</div>
+                }
+                @if (operation.unanswered > 0) {
+                  <div class="field-problem">✕ No answer: {{ operation.unanswered }}</div>
+                }
+              </td>
+              <td>
+                @for (label of operation.unobserved; track label) {
+                  <div>– {{ label }}</div>
+                } @empty {
+                  <span class="muted">Every case occurred</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+      <p class="muted">
+        A case that did not occur was not tested. Rare cases, such as too much load, usually do not
+        occur in a trial.
+      </p>
+
+      @if (found.problems.length > 0) {
+        <h3>What to look at</h3>
+        <ul class="problems">
+          @for (problem of found.problems; track $index) {
+            <li>
+              <div>{{ problem.text }}</div>
+              @if (problem.hint) {
+                <div class="muted">{{ problem.hint }}</div>
+              }
+              @if (problem.place; as place) {
+                <a
+                  [routerLink]="['/my-app/setup', place.step]"
+                  [queryParams]="{
+                    app: store.summary()?.id,
+                    api: place.query.api,
+                    part: place.query.part,
+                  }"
+                  >Probably in “{{ place.label }}”</a
+                >
+              }
+            </li>
+          }
+        </ul>
+      }
+    }
+  </section>
+} @else if (progress()?.run?.state === 'FINISHED') {
+  <p>Reading the result …</p>
+}
+
+@if (!active()) {
+  <div class="flex flex-wrap items-center gap-3">
+    @if (obstacle(); as reason) {
+      <kronos-message kind="warning">{{ reason }}</kronos-message>
+    } @else {
+      <button mat-flat-button type="button" [disabled]="starting()" (click)="start()">
+        {{ shown() ? 'Start a new trial' : 'Start the trial' }}
+      </button>
+    }
+    @if (result()?.verdict === 'PASS' && !outdated()) {
+      <a mat-stroked-button routerLink="/run" [queryParams]="{ application: store.summary()?.id }"
+        >Choose an official benchmark</a
+      >
+    }
+  </div>
 }
 <kronos-step-bar [label]="null" (back)="flow.go('review')" />

@@ -22,3 +22,9 @@ portal:
   secrets-directory: /secrets
   # The prototype has no login, so it answers only under names of this computer.
   allowed-hosts: [localhost, 127.0.0.1]
+  # The demo with one click. Off by default, as it must be in a shared deployment. The local Compose file switches it
+  # on and gives the portal the mock's key. The key is used only for this address and never reaches the browser.
+  demo:
+    enabled: ${KRONOS_DEMO_ENABLED:false}
+    key: ${KRONOS_DEMO_KEY:}
+    base-url: http://mock:8080

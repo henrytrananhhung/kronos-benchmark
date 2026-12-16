@@ -10,8 +10,8 @@ import { MessageComponent } from '../../../shared/components/message/message.com
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { Verdict } from '../../../shared/models/run.model';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
-import { ExecutionResult, RunResult } from '../models/result.model';
-import { ResultsService } from '../services/results.service';
+import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
+import { ResultsService } from '../../../core/services/results.service';
 
 const MEANINGS: Record<Verdict, string> = {
   PASS: 'No rule was broken, and all evidence is there.',

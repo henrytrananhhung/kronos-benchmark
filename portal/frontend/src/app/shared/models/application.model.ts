@@ -46,3 +46,8 @@ export interface IntegrationExample {
   request: string;
   answer: string;
 }
+
+export interface DemoAvailability {
+  available: boolean;
+  id: string;
+}

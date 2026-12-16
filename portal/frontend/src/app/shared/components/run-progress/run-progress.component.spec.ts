@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { RunProgress } from '../../../../shared/models/run.model';
+import { RunProgress } from '../../models/run.model';
 import { RunProgressComponent } from './run-progress.component';
 
 const RUNNING: RunProgress = {
@@ -12,6 +12,8 @@ const RUNNING: RunProgress = {
     requestedAt: '2026-12-16T10:15:00Z',
     state: 'RUNNING',
     verdict: null,
+    official: true,
+    size: null,
   },
   stage: 'EXECUTE',
   executionId: 'sustained-1',

@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import {
   ApplicationSummary,
+  DemoAvailability,
   ExampleConfiguration,
   IntegrationExample,
   SavedApplication,
@@ -38,6 +39,16 @@ export class ApplicationsService {
 
   examples(): Observable<ExampleConfiguration[]> {
     return this.http.get<ExampleConfiguration[]>('/api/examples');
+  }
+
+  /** Whether the portal can create the demo with the mock's key. The key never reaches the browser. */
+  demo(): Observable<DemoAvailability> {
+    return this.http.get<DemoAvailability>('/api/demo');
+  }
+
+  /** Creates the demo application, or returns the one that exists. Starts nothing. */
+  openDemo(): Observable<SavedApplication> {
+    return this.http.post<SavedApplication>('/api/demo', null);
   }
 
   private url(id: string): string {

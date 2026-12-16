@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { Check, CheckGroup } from '../../models/result.model';
+import { Check, CheckGroup } from '../../../../shared/models/result.model';
 
 const GROUPS: { group: CheckGroup; title: string }[] = [
   { group: 'RESERVATION', title: 'Reservations' },

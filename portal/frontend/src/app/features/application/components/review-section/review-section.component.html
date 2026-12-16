@@ -1,9 +1,18 @@
 <div>
   <h2>Check everything once</h2>
   <p class="opacity-75">
-    The setup never calls your application. Only a trial or a benchmark does.
+    The setup never calls your application. Only a trial or a benchmark does. The four statements
+    below are separate: one does not follow from another.
   </p>
 </div>
+
+<kronos-statements [statements]="statements()" />
+@if (store.dirty()) {
+  <kronos-message>
+    You have changes that are not saved. The trial and the official benchmark refer to the saved
+    setup.
+  </kronos-message>
+}
 
 <mat-card appearance="outlined">
   <mat-card-header><h3 mat-card-title>What is still open</h3></mat-card-header>
@@ -46,6 +55,14 @@
           [upToDate]="store.upToDate()"
           [illustrative]="entry.illustrative"
         />
+        @if (!entry.request || entry.request.problem) {
+          <a
+            class="mt-2 inline-block"
+            [routerLink]="entry.place.route"
+            [queryParams]="entry.place.query"
+            >{{ entry.place.label }}</a
+          >
+        }
       </mat-expansion-panel>
     }
   </mat-accordion>

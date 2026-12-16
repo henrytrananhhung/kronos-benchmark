@@ -1,16 +1,57 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
+import {
+  catchError,
+  EMPTY,
+  exhaustMap,
+  filter,
+  Observable,
+  of,
+  switchMap,
+  takeWhile,
+  tap,
+  timer,
+} from 'rxjs';
+import { ApiError, toApiError } from '../../../../core/services/api-error';
+import { ResultsService } from '../../../../core/services/results.service';
+import { RunsService } from '../../../../core/services/runs.service';
+import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import { RunResult } from '../../../../shared/models/result.model';
+import { RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
+import { trialStatement } from '../../../../shared/utils/statements';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
-import { trialStatement } from '../../utils/statements';
+import { parseForDisplay } from '../../utils/json-document';
+import { trialFindings } from '../../utils/trial-findings';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
-/** Step 5: what a trial does, and how the last one ended. It is started on the page "Run Benchmark". */
+const POLL_MILLIS = 2_000;
+const WORDS = {
+  PASS: 'Passed',
+  FAIL: 'Not passed',
+  INCOMPLETE: 'Result incomplete',
+  INVALID: 'Load not delivered',
+};
+
+/**
+ * Step 5: what an integration trial does, an explicit start, its progress and what it showed for each API. It uses
+ * the run API, the worker and result.json like every other run. Nothing is sent before "Start the trial".
+ */
 @Component({
   selector: 'kronos-trial-section',
   imports: [
@@ -19,27 +60,150 @@ import { StepBarComponent } from '../step-bar/step-bar.component';
     MatCardModule,
     MessageComponent,
     RouterLink,
+    RunProgressComponent,
     StatusIndicatorComponent,
     StepBarComponent,
   ],
   templateUrl: './trial-section.component.html',
+  styleUrl: './trial-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-4' },
 })
 export class TrialSectionComponent {
   protected readonly store = inject(ConfigurationStore);
   protected readonly flow = inject(SetupFlow);
+  private readonly runs = inject(RunsService);
+  private readonly results = inject(ResultsService);
+  private readonly confirmation = inject(ConfirmationService);
 
-  protected readonly trial = computed(() => trialStatement(this.store.summary()?.lastRuns ?? []));
+  /** The trial on the screen, from the address of the page. */
+  readonly run = input<string>();
+
+  protected readonly worker = signal<WorkerStatus | null>(null);
+  protected readonly progress = signal<RunProgress | null>(null);
+  protected readonly result = signal<RunResult | null>(null);
+  protected readonly error = signal<ApiError | null>(null);
+  protected readonly starting = signal(false);
+
+  protected readonly last = computed(() => trialStatement(this.store.summary()?.lastRuns ?? []));
+  /** The run on the screen, or else the last trial. */
+  protected readonly shown = computed(() => this.run() ?? this.last().run?.runId ?? null);
+  /** Whether the trial on the screen still belongs to the saved setup. Unknown while it runs. */
+  protected readonly outdated = computed(() => {
+    const runId = this.shown();
+    return this.store.summary()?.lastRuns.find((run) => run.runId === runId)?.outdated ?? false;
+  });
+  protected readonly active = computed(() => {
+    const state = this.progress()?.run.state;
+    return state === 'QUEUED' || state === 'RUNNING';
+  });
+  protected readonly baseUrl = computed(() => this.store.textAt(['application', 'baseUrl']));
   /** What has to happen before a trial can start, or null. */
   protected readonly obstacle = computed(() => {
     const summary = this.store.summary();
     if (!summary || this.store.dirty()) {
-      return 'Save your changes first.';
+      return 'Save your changes first. A trial uses the saved setup.';
     }
     if (!summary.valid) {
-      return 'The setup is not complete yet. Step 4 shows what is open.';
+      return 'The setup is not complete yet. The step “Review” shows what is open.';
     }
-    return summary.keySaved ? null : 'Enter the management key in step 1 first.';
+    if (!summary.keySaved) {
+      return 'Enter the management key in the step “Connection” first.';
+    }
+    const worker = this.worker();
+    if (worker?.available === false) {
+      return 'No worker is running. Start it with docker compose up -d runner.';
+    }
+    if (worker?.activeRunId) {
+      return 'Another run is in progress. Wait until it has finished.';
+    }
+    return worker?.blockedApplications.includes(summary.id)
+      ? 'Test data of an earlier run is still being removed. Wait a moment.'
+      : null;
   });
+  protected readonly verdict = computed(() => {
+    const result = this.result();
+    return result ? WORDS[result.verdict] : '';
+  });
+  protected readonly findings = computed(() => {
+    const result = this.result();
+    return result ? trialFindings(result, parseForDisplay(this.store.text()) ?? null) : null;
+  });
+
+  constructor() {
+    const destroyed = inject(DestroyRef);
+    timer(0, POLL_MILLIS)
+      .pipe(
+        filter(() => !this.active()),
+        exhaustMap(() => this.runs.worker().pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe((worker) => this.worker.set(worker));
+    toObservable(this.shown)
+      .pipe(
+        tap(() => {
+          this.progress.set(null);
+          this.result.set(null);
+        }),
+        switchMap((runId) => (runId ? this.follow(runId) : EMPTY)),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe();
+  }
+
+  /** The user's explicit decision. Nothing before this sends a request to the application. */
+  protected start(): void {
+    const id = this.store.summary()?.id;
+    if (!id || this.obstacle()) {
+      return;
+    }
+    this.error.set(null);
+    this.starting.set(true);
+    this.runs.start({ applicationId: id, preset: 'trial' }).subscribe({
+      next: (progress) => {
+        this.starting.set(false);
+        this.flow.go('trial', { trial: progress.run.runId });
+      },
+      error: (error: unknown) => {
+        this.starting.set(false);
+        this.error.set(toApiError(error));
+      },
+    });
+  }
+
+  protected cancel(): void {
+    const runId = this.shown();
+    this.confirmation
+      .ask({
+        title: 'Cancel the trial?',
+        text: 'The requests stop and the test data is removed. The result will be INCOMPLETE.',
+        action: 'Cancel the trial',
+        keep: 'Keep it running',
+      })
+      .pipe(
+        filter(Boolean),
+        switchMap(() => this.runs.cancel(runId!)),
+      )
+      .subscribe({
+        next: (progress) => this.progress.set(progress),
+        error: (error: unknown) => this.error.set(toApiError(error)),
+      });
+  }
+
+  protected close(): void {
+    this.flow.go('trial');
+  }
+
+  /** Follows the run until it has finished, then reads its result.json and the new state of the application. */
+  private follow(runId: string): Observable<unknown> {
+    return timer(0, POLL_MILLIS).pipe(
+      exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+      tap((progress) => this.progress.set(progress)),
+      takeWhile(({ run }) => run.state === 'QUEUED' || run.state === 'RUNNING', true),
+      filter(({ run }) => run.state === 'FINISHED'),
+      switchMap(() => this.results.find(runId).pipe(catchError(() => of(null)))),
+      tap((result) => this.result.set(result)),
+      switchMap(() => this.store.refreshSummary().pipe(catchError(() => EMPTY))),
+    );
+  }
 }

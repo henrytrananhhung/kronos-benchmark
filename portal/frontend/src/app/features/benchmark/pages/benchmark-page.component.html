@@ -45,6 +45,17 @@
       <a routerLink="/my-app">My App</a>
     </div>
 
+    <kronos-statements [statements]="statements()" />
+    @if (trialAdvised()) {
+      <kronos-message>
+        No integration trial has passed with the current setup. We advise one first: it shows in
+        less than a minute whether your application behaves as described.
+        <a routerLink="/my-app/setup/trial" [queryParams]="{ app: application.id }"
+          >Open the integration trial</a
+        >. It is not required for an official benchmark.
+      </kronos-message>
+    }
+
     @if (worker()?.available === false) {
       <kronos-message kind="warning">
         No worker is running. Start it with <code>docker compose up -d runner</code>.

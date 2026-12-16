@@ -84,7 +84,8 @@ public class RunRepository {
                 application == null ? null : application.path("name").asString(),
                 source.map(node -> Preset.of(node.path("preset").asString())).orElse(null),
                 source.map(RunRepository::time).orElseGet(() -> RunIds.time(runId)),
-                queued, status.orElse(null), configuration));
+                queued, status.orElse(null), configuration,
+                source.map(node -> node.path("workloads")).orElse(null)));
     }
 
     private static Instant time(JsonNode source) {

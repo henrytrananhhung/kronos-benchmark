@@ -1,0 +1,31 @@
+package com.kronos.benchmark.portal.controller;
+
+import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
+import com.kronos.benchmark.portal.dto.response.DemoResponse;
+import com.kronos.benchmark.portal.service.DemoService;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+@RestController
+@RequestMapping("/api/demo")
+class DemoController {
+
+    private final DemoService demo;
+
+    DemoController(DemoService demo) {
+        this.demo = demo;
+    }
+
+    @GetMapping
+    DemoResponse find() {
+        return new DemoResponse(demo.isAvailable(), DemoService.ID);
+    }
+
+    /** Creates the demo application, or returns the one that exists. Nothing is started. */
+    @PostMapping
+    ApplicationResponse open() {
+        return demo.open();
+    }
+}

@@ -25,6 +25,7 @@
         <tr>
           <th scope="col">Result</th>
           <th scope="col">Application</th>
+          <th scope="col">Kind</th>
           <th scope="col">Workload</th>
           <th scope="col">Started</th>
           <th scope="col">Run</th>
@@ -35,7 +36,19 @@
           <tr>
             <td><kronos-status-indicator [status]="run.verdict ?? run.state" /></td>
             <td>{{ run.applicationName ?? run.applicationId ?? '–' }}</td>
-            <td>{{ run.preset ?? '–' }}</td>
+            <td>
+              @if (run.official) {
+                <strong>Official</strong>
+              } @else {
+                Trial <span class="opacity-75">· not official</span>
+              }
+            </td>
+            <td>
+              {{ run.preset ?? '–' }}
+              @if (run.size) {
+                <div class="opacity-75">{{ run.size }}</div>
+              }
+            </td>
             <td>{{ run.requestedAt | date: 'medium' }}</td>
             <td>
               @if (run.state === 'FINISHED') {

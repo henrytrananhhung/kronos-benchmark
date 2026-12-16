@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ExecutionResult } from '../../models/result.model';
+import { ExecutionResult } from '../../../../shared/models/result.model';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 import { ExecutionReportComponent } from './execution-report.component';
 import { Component, input } from '@angular/core';

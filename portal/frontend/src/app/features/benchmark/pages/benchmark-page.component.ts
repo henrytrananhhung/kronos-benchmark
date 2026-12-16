@@ -28,11 +28,19 @@ import { RunsService } from '../../../core/services/runs.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
+import { StatementsComponent } from '../../../shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { ApplicationSummary } from '../../../shared/models/application.model';
 import { RunProgress, StartRun, WorkerStatus } from '../../../shared/models/run.model';
+import {
+  officialSummary,
+  setupStatement,
+  Statement,
+  trialStatement,
+  trialSummary,
+} from '../../../shared/utils/statements';
 import { RunFormComponent } from '../components/run-form/run-form.component';
-import { RunProgressComponent } from '../components/run-progress/run-progress.component';
+import { RunProgressComponent } from '../../../shared/components/run-progress/run-progress.component';
 
 const POLL_MILLIS = 2_000;
 
@@ -47,6 +55,7 @@ const POLL_MILLIS = 2_000;
     RouterLink,
     RunFormComponent,
     RunProgressComponent,
+    StatementsComponent,
     StatusIndicatorComponent,
   ],
   templateUrl: './benchmark-page.component.html',
@@ -81,6 +90,42 @@ export class BenchmarkPageComponent {
   protected readonly otherRun = computed(() => {
     const active = this.worker()?.activeRunId ?? null;
     return active !== this.run() ? active : null;
+  });
+  /** The statements of My App, without previews: those need the setup, and are shown in its step "Review". */
+  protected readonly statements = computed<Statement[]>(() => {
+    const application = this.selected();
+    if (!application) {
+      return [];
+    }
+    const errors = application.issues.filter(({ severity }) => severity === 'ERROR');
+    const missing = errors.filter((issue) => issue.missing !== null).length;
+    const setup = (step: string, label: string) => ({
+      label,
+      route: ['/my-app/setup', step],
+      query: { app: application.id },
+    });
+    return [
+      {
+        ...setupStatement(missing + (application.keySaved ? 0 : 1), errors.length - missing),
+        action: setup('review', 'Open “Review” under My App'),
+      },
+      {
+        title: 'Request previews',
+        status: 'NOT_APPLICABLE',
+        label: 'Shown under My App',
+        means: 'Kronos builds each request from the setup, without sending it.',
+        doesNotMean: 'That your application accepts the requests.',
+        at: null,
+        action: setup('review', 'Open the previews'),
+      },
+      { ...trialSummary(application.lastRuns), action: setup('trial', 'Open the trial') },
+      { ...officialSummary(application.lastRuns), action: null },
+    ];
+  });
+  /** A trial is advised, never required: an official benchmark can start without one. */
+  protected readonly trialAdvised = computed(() => {
+    const application = this.selected();
+    return application !== null && !trialStatement(application.lastRuns).current;
   });
   protected readonly obstacle = computed(() => {
     const application = this.selected();

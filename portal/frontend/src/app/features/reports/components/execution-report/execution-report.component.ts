@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { ExecutionResult, Outcome } from '../../models/result.model';
+import { ExecutionResult, Outcome } from '../../../../shared/models/result.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 

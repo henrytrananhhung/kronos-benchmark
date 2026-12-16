@@ -11,6 +11,8 @@ const APPLICATION = {
   updatedAt: '2026-12-16T10:00:00Z',
   valid: true,
   keySaved: true,
+  issues: [],
+  lastRuns: [] as object[],
 };
 
 describe('BenchmarkPageComponent', () => {
@@ -61,6 +63,50 @@ describe('BenchmarkPageComponent', () => {
     expect(element.textContent).toContain(reason);
     expect(element.textContent).toContain('Test data of an earlier benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  });
+
+  it('advises a trial, but does not require one for an official benchmark', () => {
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, blockedApplications: [] });
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.textContent).toContain('We advise one first');
+    expect(element.textContent).toContain('It is not required for an official benchmark');
+    expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(false);
+    expect([...element.querySelectorAll('.statements h3')].map((h) => h.textContent)).toEqual([
+      'Setup',
+      'Request previews',
+      'Integration trial',
+      'Official benchmark',
+    ]);
+  });
+
+  it('does not advise a trial when one passed with the current setup', () => {
+    pass(0);
+    http.expectOne('/api/applications').flush([
+      {
+        ...APPLICATION,
+        lastRuns: [
+          {
+            runId: 'r1',
+            preset: 'trial',
+            requestedAt: '2026-12-16T10:00:00Z',
+            verdict: 'PASS',
+            outdated: false,
+          },
+        ],
+      },
+    ]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, blockedApplications: [] });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('We advise one first');
   });
 
   it('follows a run, survives a short interruption, and stops asking at the end', () => {

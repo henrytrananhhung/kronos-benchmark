@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { RunsService } from '../../../core/services/runs.service';
-import { RunResult } from '../models/result.model';
+import { RunsService } from './runs.service';
+import { RunResult } from '../../shared/models/result.model';
 
 @Injectable({ providedIn: 'root' })
 export class ResultsService {

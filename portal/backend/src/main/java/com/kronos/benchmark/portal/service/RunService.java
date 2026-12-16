@@ -22,6 +22,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
+import tools.jackson.databind.JsonNode;
 
 /** Asks the worker to start and stop benchmarks, and shows what it has written. The worker decides everything else. */
 @Service
@@ -141,7 +142,18 @@ public class RunService {
         RunSummary.State state = status == null
                 ? (run.queued() ? RunSummary.State.QUEUED : RunSummary.State.RUNNING)
                 : RunSummary.State.valueOf(status.state().name());
+        boolean official = run.preset() != null && run.preset().isOfficial();
         return new RunSummary(run.runId(), run.applicationId(), run.applicationName(), run.preset(), run.requestedAt(),
-                state, status == null ? null : status.verdict());
+                state, status == null ? null : status.verdict(), official, official ? null : size(run.workloads()));
+    }
+
+    /** "50 users, 20 per second for 15 s", from the planned workload. Null before the worker has planned it. */
+    private static String size(JsonNode workloads) {
+        if (workloads == null || !workloads.isArray() || workloads.isEmpty()) {
+            return null;
+        }
+        JsonNode workload = workloads.get(0);
+        return workload.path("users").asInt() + " users, " + workload.path("ratePerSecond").asInt()
+                + " per second for " + workload.path("durationSeconds").asInt() + " s";
     }
 }

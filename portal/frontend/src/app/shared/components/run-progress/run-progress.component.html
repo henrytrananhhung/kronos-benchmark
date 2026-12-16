@@ -68,7 +68,9 @@
           <p class="opacity-75">This run was started on the command line and is stopped there.</p>
         }
       } @else {
-        <button mat-stroked-button type="button" (click)="closed.emit()">New benchmark</button>
+        <button mat-stroked-button type="button" (click)="closed.emit()">
+          {{ closeLabel() }}
+        </button>
       }
     </div>
   </mat-card-content>

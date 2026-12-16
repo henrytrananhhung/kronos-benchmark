@@ -12,6 +12,13 @@
   <header class="mb-5 flex flex-wrap items-start gap-4">
     <div class="mr-auto">
       <h1>{{ report.application.name }}</h1>
+      <p>
+        @if (report.preset === 'trial') {
+          <strong>Trial</strong>: not an official benchmark, and says nothing about performance.
+        } @else {
+          <strong>Official benchmark</strong>
+        }
+      </p>
       <p class="opacity-75">
         {{ report.preset }} · {{ report.startedAt | date: 'medium' }} to
         {{ report.finishedAt | date: 'mediumTime' }} · {{ report.application.baseUrl }} ·

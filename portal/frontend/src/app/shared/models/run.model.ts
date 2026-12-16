@@ -12,6 +12,10 @@ export interface RunSummary {
   requestedAt: string;
   state: RunState;
   verdict: Verdict | null;
+  /** Whether the preset is an official workload. Java decides this. */
+  official: boolean;
+  /** For a trial, its size as planned by the worker. A trial may have its own numbers. */
+  size: string | null;
 }
 
 export interface RunProgress {

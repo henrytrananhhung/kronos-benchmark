@@ -61,6 +61,8 @@ export class SetupPageComponent {
   readonly app = input<string>();
   readonly api = input<string>();
   readonly part = input<string>();
+  /** The integration trial that is shown in the step "Integration trial". */
+  readonly trial = input<string>();
 
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
   protected readonly jsonMode = signal(false);

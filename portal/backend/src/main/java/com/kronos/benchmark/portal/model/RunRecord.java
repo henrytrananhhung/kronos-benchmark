@@ -11,8 +11,9 @@ import tools.jackson.databind.JsonNode;
  * @param queued        whether the request is still waiting for the worker, or being worked on
  * @param status        null before the worker has written one
  * @param configuration the configuration that the run was started with, or null when it is not known
+ * @param workloads     the workloads as the worker planned them, or an empty node before it has
  */
 public record RunRecord(
         String runId, String applicationId, String applicationName, Preset preset, Instant requestedAt, boolean queued,
-        RunStatus status, JsonNode configuration) {
+        RunStatus status, JsonNode configuration, JsonNode workloads) {
 }

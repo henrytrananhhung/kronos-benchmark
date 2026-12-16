@@ -4,6 +4,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
+import { map, of, switchMap } from 'rxjs';
 import { toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
@@ -13,7 +14,7 @@ import { ApplicationSummary } from '../../../shared/models/application.model';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { ENTRY_STEPS, firstOpenStep, openPoints, stepState } from '../utils/setup';
-import { officialStatements, trialStatement } from '../utils/statements';
+import { officialStatements, trialStatement } from '../../../shared/utils/statements';
 
 const DEMO = { example: 'standard-seed', id: 'mock-standard' };
 
@@ -72,8 +73,26 @@ export class StartPageComponent {
     this.flow.refresh();
   }
 
-  /** The demo is one of the published examples. A saved one is opened, so that nothing in it is lost. */
+  /**
+   * The portal creates the demo with the mock's key when it may, and opens it at the review. A demo that exists is
+   * opened as it is. Without that ability, the demo is the published example, and its key is entered once.
+   */
   protected openDemo(): void {
+    this.flow.error.set(null);
+    this.applications
+      .demo()
+      .pipe(
+        switchMap(({ available }) =>
+          available ? this.applications.openDemo().pipe(map(({ summary }) => summary)) : of(null),
+        ),
+      )
+      .subscribe({
+        next: (demo) => (demo ? this.flow.open(demo, 'review') : this.openExample()),
+        error: (error: unknown) => this.flow.error.set(toApiError(error)),
+      });
+  }
+
+  private openExample(): void {
     const saved = this.flow.saved()?.find(({ id }) => id === DEMO.id);
     if (saved) {
       this.flow.open(saved, 'connection');

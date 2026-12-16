@@ -1,0 +1,18 @@
+<ul class="statements" aria-label="What is known about this application">
+  @for (statement of statements(); track statement.title) {
+    <li>
+      <h3>{{ statement.title }}</h3>
+      <kronos-status-indicator [status]="statement.status" [label]="statement.label" />
+      @if (statement.at) {
+        <span class="muted">{{ statement.at | date: 'd MMM y, HH:mm' }}</span>
+      }
+      <p class="muted">
+        <strong>Means:</strong> {{ statement.means }}<br />
+        <strong>Does not mean:</strong> {{ statement.doesNotMean }}
+      </p>
+      @if (statement.action; as action) {
+        <a [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a>
+      }
+    </li>
+  }
+</ul>
