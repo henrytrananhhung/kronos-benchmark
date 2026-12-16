@@ -26,7 +26,7 @@ final class RecoverCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         Maintenance.Recovered recovered =
-                new Maintenance(connection.environment(), connection.key()).recover(application);
+                new Maintenance(connection.environment(), connection.keys()).recover(application);
         PrintWriter out = spec.commandLine().getOut();
         recovered.batches().forEach(batch -> out.println("Cleaned up: " + batch));
         recovered.runs().forEach(run -> out.println("Result completed: " + run));

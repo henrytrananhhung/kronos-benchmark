@@ -1,8 +1,8 @@
 package com.kronos.benchmark.core.model.configuration;
 
 /**
- * How the test users log in at the business APIs. Independent of {@link ManagementAuth}, which always protects seed,
- * audit and cleanup.
+ * How the test users log in at the business APIs. Independent of {@link ManagementAuth}, which is about seed, audit and
+ * cleanup.
  */
 public record ApplicationAuth(Type type) {
 

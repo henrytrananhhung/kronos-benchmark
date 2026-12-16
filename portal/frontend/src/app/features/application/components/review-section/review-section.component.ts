@@ -43,7 +43,7 @@ export class ReviewSectionComponent {
   protected readonly flow = inject(SetupFlow);
 
   protected readonly points = computed(() =>
-    withKey(this.store.openPoints(), this.store.keySaved()),
+    withKey(this.store.openPoints(), this.store.keyReady()),
   );
   /** Without recommendations, which do not prevent a benchmark. */
   protected readonly open = computed(
@@ -86,9 +86,9 @@ export class ReviewSectionComponent {
   protected readonly statements = computed<Statement[]>(() => {
     const points = this.points().filter(({ kind }) => kind !== 'hint');
     const runs = this.store.summary()?.lastRuns ?? [];
-    const keySaved = this.store.keySaved();
+    const keyReady = this.store.keyReady();
     const open = ENTRY_STEPS.find(
-      (step) => stepState(step, this.store.openPoints(), keySaved).kind !== 'done',
+      (step) => stepState(step, this.store.openPoints(), keyReady).kind !== 'done',
     );
     const business = OPERATIONS.map(({ name }) => this.store.preview()?.operations[name]);
     return [

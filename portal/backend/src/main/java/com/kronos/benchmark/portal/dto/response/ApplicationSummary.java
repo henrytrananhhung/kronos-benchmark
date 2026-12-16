@@ -8,12 +8,14 @@ import java.util.List;
 
 /**
  * @param valid    whether a benchmark can start with this configuration
- * @param keySaved whether there is a management key for the current address
+ * @param keyNeeded whether seed, audit and cleanup need a management key
+ * @param keySaved whether there is a management key for the current address. It may be kept although none is needed
  * @param issues   what is missing or wrong in the configuration
  * @param lastRuns the last finished run of each preset
  */
 public record ApplicationSummary(
-        String id, String name, String baseUrl, Instant updatedAt, boolean valid, boolean keySaved,
+        String id, String name, String baseUrl, Instant updatedAt, boolean valid, boolean keyNeeded,
+        boolean keySaved,
         List<ValidationIssue> issues, List<LastRun> lastRuns) {
 
     /**

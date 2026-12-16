@@ -2,6 +2,7 @@ package com.kronos.benchmark.mock.config;
 
 import com.kronos.benchmark.mock.model.Fault;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,7 +17,8 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties("mock")
 public record MockProperties(
-        @NotBlank(message = "Set MOCK_MANAGEMENT_KEY") String managementKey,
+        String managementKey,
+        boolean managementOpen,
         String managementHeader,
         @NotNull @Valid Paths paths,
         @NotNull String userTokenHeader,
@@ -36,6 +38,12 @@ public record MockProperties(
     public MockProperties {
         userIdHeader = userIdHeader == null ? "" : userIdHeader;
         faults = faults == null ? Set.of() : Set.copyOf(faults);
+    }
+
+    /** An open mock has to be chosen. Without that choice, a missing key stops the start. */
+    @AssertTrue(message = "Set MOCK_MANAGEMENT_KEY")
+    public boolean isManagementProtected() {
+        return managementOpen || managementKey != null && !managementKey.isBlank();
     }
 
     /** Whether the business APIs need a login. Without one, the user is named by the header userIdHeader. */

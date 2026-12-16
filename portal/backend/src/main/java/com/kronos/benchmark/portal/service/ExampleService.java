@@ -17,7 +17,8 @@ public class ExampleService {
             example("standard-seed", "standard"),
             example("custom-seed", "custom"),
             example("custom-api", "custom"),
-            example("no-login", "no-login"));
+            example("no-login", "no-login"),
+            example("no-authentication", "no-login"));
 
     public List<ExampleResponse> findAll() {
         return examples;

@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.run;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
-import com.kronos.benchmark.worker.config.ManagementKey;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.model.RunSpec;
@@ -40,24 +40,24 @@ public final class Recovery {
      * Cleans one batch at the address where it was created. Its marker is removed only when the application confirms
      * that nothing is left, so a failed recovery keeps the application blocked.
      */
-    public void recover(OpenBatch batch, ManagementKey key) {
-        recover(batch, key, null);
+    public void recover(OpenBatch batch, KeySource keys) {
+        recover(batch, keys, null);
     }
 
     /**
      * The same, with a second chance. The batch was created with the configuration of its run, so that one comes first.
-     * If its management paths or key header were wrong, every cleanup would fail forever, and nobody could correct it.
+     * If its management paths or the way of sending the key were wrong, every cleanup would fail forever, and nobody could correct it.
      *
      * @param current the configuration of today, or null. It is used only for the same address
      */
-    void recover(OpenBatch batch, ManagementKey key, ParticipantConfiguration current) {
+    void recover(OpenBatch batch, KeySource keys, ParticipantConfiguration current) {
         LOG.info("Recovering {}", batch.batchId());
         ParticipantConfiguration original =
                 JsonMappers.standard().treeToValue(batch.configuration(), ParticipantConfiguration.class);
-        CleanupResult cleanup = cleanUp(batch, original, key);
+        CleanupResult cleanup = cleanUp(batch, original, keys);
         if (!cleanup.confirmed() && current != null && isCorrected(original, current)) {
             LOG.warn("{}. Trying again with the corrected management settings", cleanup.detail());
-            cleanup = cleanUp(batch, current, key);
+            cleanup = cleanUp(batch, current, keys);
         }
         if (!cleanup.confirmed()) {
             throw new ParticipantException("The earlier batch " + batch.batchId() + " could not be cleaned up, so "
@@ -73,8 +73,14 @@ public final class Recovery {
         LOG.info("{} is clean", batch.batchId());
     }
 
-    private CleanupResult cleanUp(OpenBatch batch, ParticipantConfiguration configuration, ManagementKey key) {
-        Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
+    private CleanupResult cleanUp(OpenBatch batch, ParticipantConfiguration configuration, KeySource keys) {
+        Participant participant;
+        try {
+            participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
+        } catch (KronosException e) {
+            // Without the key of that time, the settings of today may still work.
+            return new CleanupResult(false, e.getMessage());
+        }
         return new BatchCleaner(participant.management()).clean(batch.runId(), batch.batchId());
     }
 

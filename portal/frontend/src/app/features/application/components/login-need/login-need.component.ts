@@ -3,8 +3,8 @@ import { MatRadioModule } from '@angular/material/radio';
 import { ConfigurationStore } from '../../services/configuration.store';
 
 /**
- * Whether the business APIs need the login of each test user. This concerns only the business APIs: Seed, Audit and
- * Cleanup keep their management key.
+ * Whether the business APIs need the login of each test user. This concerns only the business APIs: how
+ * Seed, Audit and Cleanup are protected is a separate choice.
  */
 @Component({
   selector: 'kronos-login-need',

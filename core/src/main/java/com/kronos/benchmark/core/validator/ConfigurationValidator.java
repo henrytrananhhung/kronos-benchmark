@@ -80,7 +80,7 @@ public final class ConfigurationValidator {
         }
     }
 
-    /** The management key is sent to these paths, so they are checked more strictly than business paths. */
+    /** The management key may be sent to these paths, so they are checked more strictly than business paths. */
     private static void checkManagementPaths(ManagementPaths paths, List<ValidationIssue> issues) {
         Map<String, String> names = new HashMap<>();
         Map<String, String> all = new LinkedHashMap<>();
@@ -253,7 +253,7 @@ public final class ConfigurationValidator {
     public static boolean isLoginHeader(ParticipantConfiguration configuration, String name) {
         ManagementAuth auth = configuration.managementAuth();
         return HeaderRules.isLogin(name)
-                || auth != null && name.equalsIgnoreCase(auth.headerName())
+                || auth != null && auth.needsKey() && name.equalsIgnoreCase(auth.headerName())
                 || isMappedLoginHeader(configuration, name);
     }
 

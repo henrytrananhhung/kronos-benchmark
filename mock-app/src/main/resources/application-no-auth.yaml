@@ -1,0 +1,5 @@
+# Same application without any authentication: the business APIs need no login (applicationAuth NONE), and seed, audit
+# and cleanup need no key (managementAuth NONE). Acceptable only because nothing outside this computer reaches it.
+mock:
+  management-open: true
+  user-id-header: X-User-Id

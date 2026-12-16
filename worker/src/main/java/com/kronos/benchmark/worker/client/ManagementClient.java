@@ -14,6 +14,7 @@ import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.core.validator.ValidationIssue;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import java.io.IOException;
@@ -38,19 +39,22 @@ public final class ManagementClient {
 
     private final ParticipantHttp http;
     private final Map<String, String> headers = new LinkedHashMap<>();
+    /** Null when the application needs none. */
     private final ManagementKey key;
     private final ManagementPaths paths;
     private final SeedRequestBuilder seedRequests;
     private final SeedResponseMapper seedResponses;
 
-    public ManagementClient(ParticipantHttp http, ParticipantConfiguration configuration, ManagementKey key) {
+    public ManagementClient(ParticipantHttp http, ParticipantConfiguration configuration, KeySource keys) {
         this.http = http;
-        this.key = key;
         this.paths = configuration.managementPaths();
         this.seedRequests = new SeedRequestBuilder(configuration);
         this.seedResponses = new SeedResponseMapper(configuration);
         ManagementAuth auth = configuration.managementAuth();
-        headers.put(auth.headerName(), auth.headerValue(key.value()));
+        this.key = auth.needsKey() ? keys.find(configuration.application()) : null;
+        if (key != null) {
+            headers.putAll(auth.headers(key.value()));
+        }
         headers.put("X-Kronos-Contract-Version", "1");
     }
 
@@ -149,13 +153,17 @@ public final class ManagementClient {
     private String describe(String path, HttpResponse<String> response) {
         int status = response.statusCode();
         if (status == 401 || status == 403) {
-            return path + " refused the management key (HTTP " + status + ")";
+            return key != null ? path + " refused the management key (HTTP " + status + ")"
+                    : path + " wants a login (HTTP " + status + "), but the configuration says that Seed, Audit and "
+                            + "Cleanup need no management key. Choose how the key is sent in the step Connection";
         }
         String detail = "";
         try {
             JsonNode error = JsonMappers.standard().readTree(response.body());
-            detail = (error.path("code").asString("") + " " + error.path("message").asString("")).strip()
-                    .replace(key.value(), "***");
+            detail = (error.path("code").asString("") + " " + error.path("message").asString("")).strip();
+            if (key != null) {
+                detail = detail.replace(key.value(), "***");
+            }
         } catch (JacksonException e) {
             // The status alone has to do.
         }

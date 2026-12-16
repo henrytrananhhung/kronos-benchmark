@@ -36,18 +36,18 @@
     },
     "applicationAuth": {
       "type": "object",
-      "description": "How the test users log in at the business APIs. LOGIN_HEADERS, the default when missing: the Seed answer has login headers for every user, which Kronos sends with each of the user's requests. NONE: the business APIs need no login; Kronos sends no login header and needs no credentialsExpireAt. Independent of managementAuth, which always protects seed, audit and cleanup.",
+      "description": "How the test users log in at the business APIs. LOGIN_HEADERS, the default when missing: the Seed answer has login headers for every user, which Kronos sends with each of the user's requests. NONE: the business APIs need no login; Kronos sends no login header and needs no credentialsExpireAt. Independent of managementAuth, which is about seed, audit and cleanup.",
       "additionalProperties": false,
       "required": ["type"],
       "properties": { "type": { "enum": ["LOGIN_HEADERS", "NONE"] } }
     },
     "managementAuth": {
-      "description": "How Kronos sends the management key to seed, audit and cleanup. The key itself is stored separately.",
+      "description": "How Kronos proves itself at seed, audit and cleanup. BEARER: the management key is sent as Authorization: Bearer <key>. API_KEY: the key is sent alone in the header you name. NONE: no key; Kronos sends no header for it, so protect the endpoints in another way, for example an isolated test environment. The key itself is never part of the configuration. Independent of applicationAuth.",
       "type": "object",
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["BEARER", "API_KEY"] },
+        "type": { "enum": ["BEARER", "API_KEY", "NONE"] },
         "header": { "$ref": "#/$defs/headerName" }
       },
       "if": { "properties": { "type": { "const": "API_KEY" } } },

@@ -35,6 +35,7 @@ import {
 import { WorkloadPreview, WorkloadSettings } from '../../models/workload.model';
 import { WorkloadsService } from '../../services/workloads.service';
 import { CATEGORY_NAMES, PRESETS } from '../../utils/presets';
+import { LoadTermsComponent } from '../load-terms/load-terms.component';
 import { MixFieldsComponent, MixForm, totalOfHundred } from '../mix-fields/mix-fields.component';
 import { PresetChoiceComponent } from '../preset-choice/preset-choice.component';
 import { WorkloadPlanComponent } from '../workload-plan/workload-plan.component';
@@ -74,6 +75,7 @@ function mixOf(group: MixForm): OperationMix {
   selector: 'kronos-run-form',
   imports: [
     DecimalPipe,
+    LoadTermsComponent,
     MatButtonModule,
     MatCardModule,
     MatExpansionModule,

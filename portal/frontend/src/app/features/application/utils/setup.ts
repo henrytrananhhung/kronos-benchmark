@@ -38,7 +38,7 @@ const NAMES: Record<string, string> = {
   '/application/name': 'Name of your application',
   '/application/id': 'Short ID of your application',
   '/application/baseUrl': 'Address of your application',
-  '/managementAuth/type': 'How Kronos sends the management key',
+  '/managementAuth/type': 'How Seed, Audit and Cleanup are protected',
   '/managementAuth/header': 'Name of the header with the management key',
   '/managementPaths/seed': 'Path of the Seed API',
   '/managementPaths/audit': 'Path of the Audit API',
@@ -92,8 +92,11 @@ export function openPoints(issues: ValidationIssue[]): OpenPoint[] {
 /** The place of the management key among the open points. It is not part of the configuration. */
 export const KEY = '/managementKey';
 
-/** The points with the management key, which is not part of the configuration, after those of the connection. */
-export function withKey(points: OpenPoint[], keySaved: boolean): OpenPoint[] {
+/**
+ * The points with the management key, which is not part of the configuration, after those of the connection. The key is
+ * ready when it is saved, or when the application needs none.
+ */
+export function withKey(points: OpenPoint[], keyReady: boolean): OpenPoint[] {
   const key: OpenPoint = {
     step: 'connection',
     link: {},
@@ -102,7 +105,7 @@ export function withKey(points: OpenPoint[], keySaved: boolean): OpenPoint[] {
     text: 'Management key is missing',
     hint: null,
   };
-  return keySaved ? points : inOrder([...points, key]);
+  return keyReady ? points : inOrder([...points, key]);
 }
 
 /** In the order of the pages. */
@@ -181,8 +184,8 @@ export interface StepState {
 }
 
 /** What is left in one step. The findings come from the backend, so "complete" is decided there. */
-export function stepState(step: EntryStep, points: OpenPoint[], keySaved: boolean): StepState {
-  return stateOf(withKey(points, keySaved).filter((point) => point.step === step));
+export function stepState(step: EntryStep, points: OpenPoint[], keyReady: boolean): StepState {
+  return stateOf(withKey(points, keyReady).filter((point) => point.step === step));
 }
 
 /** What is left in one part of a page, which holds the given places and everything inside them. */
@@ -206,9 +209,9 @@ function stateOf(own: OpenPoint[]): StepState {
 }
 
 /** The first step in which something is left, or null when the setup is complete. */
-export function firstOpenStep(issues: ValidationIssue[], keySaved: boolean): EntryStep | null {
+export function firstOpenStep(issues: ValidationIssue[], keyReady: boolean): EntryStep | null {
   const points = openPoints(issues);
-  return ENTRY_STEPS.find((step) => stepState(step, points, keySaved).kind !== 'done') ?? null;
+  return ENTRY_STEPS.find((step) => stepState(step, points, keyReady).kind !== 'done') ?? null;
 }
 
 /** A short ID from a name: "Città Park 2" becomes "citta-park-2". */

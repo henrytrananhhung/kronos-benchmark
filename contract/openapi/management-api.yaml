@@ -6,7 +6,9 @@ info:
   description: |
     Implement these endpoints inside your own application, in any language. Kronos calls them over HTTP with JSON.
 
-    - They exist only in the benchmark environment and need a separate management key.
+    - They create and remove test data and report what is stored. Offer them only in an isolated benchmark environment.
+    - A management key protects them, unless your configuration says `managementAuth` type `NONE`. Then Kronos sends no
+      key, and you protect the endpoints in another way. Never leave them open on a public address.
     - Every call may be repeated safely. Kronos repeats a call after a timeout, 429 or 5xx.
     - Answer within 60 seconds.
     - Report facts from your database of record, never a verdict and never data from a cache.
@@ -15,17 +17,20 @@ info:
     - The request and answer of seed can be mapped to your own format. Audit and cleanup have this format only.
 servers:
   - url: https://your-application.example.com
+# One of the three, as in the managementAuth part of your configuration. The empty entry is managementAuth type NONE.
 security:
   - bearerKey: []
   - apiKey: []
+  - {}
 paths:
   /api/seed:
     post:
       operationId: seed
       summary: Create one page of test users
       description: |
-        Creates users with one vehicle each, a funded wallet and valid login data.
+        Creates users with one vehicle each, a funded wallet and, if your business APIs need a login, valid login data.
 
+        - Kronos asks for at most 250 users per call. Return exactly `count` users, starting at `offset`.
         - The same batch and offset always return the same users. Fresh login data is allowed.
         - Send all parking spaces and the booking information with every page. Space IDs may be any text or number.
           The logical numbers are 1 to 80, each exactly once.
@@ -61,7 +66,9 @@ paths:
         Kronos first asks for section `status` until `settled` is true, then reads the other sections page by page.
 
         The facts must not change while `settled` is true, so every page belongs to the same state.
-        If your application does not store a kind of record, say so in `evidence`. Do not make up records.
+        If your application does not store a kind of record, say so in `evidence`. Do not make up records. Kronos reads
+        `charges` only when `evidence.charges` is `TRANSACTIONS`, and `operations` always. Synchronous applications
+        answer `operations` with an empty list.
       parameters:
         - $ref: "#/components/parameters/ContractVersion"
       requestBody:
@@ -122,7 +129,7 @@ components:
       schema: { const: "1" }
   responses:
     Unauthorized:
-      description: The management key is missing or wrong
+      description: The management key is missing or wrong. Does not occur with managementAuth type NONE
       content:
         application/json:
           schema: { $ref: "../schemas/management-api.schema.json#/$defs/Error" }

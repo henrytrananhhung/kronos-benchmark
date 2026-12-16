@@ -97,7 +97,11 @@ export class ConfigurationStore {
   private readonly knownVariables = signal<Partial<Record<SampleName, PreviewVariable[]>>>({});
 
   readonly opened = computed(() => this.text() !== '');
-  readonly dirty = computed(() => this.text() !== this.savedText() || this.pendingKey() !== '');
+  /** Whether Seed, Audit and Cleanup need a management key. Only the explicit choice of None says no. */
+  readonly needsKey = computed(() => this.textAt(['managementAuth', 'type']) !== 'NONE');
+  readonly dirty = computed(
+    () => this.text() !== this.savedText() || (this.needsKey() && this.pendingKey() !== ''),
+  );
   /** The last findings and requests. They may be a moment older than the text, see upToDate. */
   readonly preview = computed(() => this.answer()?.preview ?? null);
   readonly upToDate = computed(() => this.answer()?.text === this.text());
@@ -109,6 +113,8 @@ export class ConfigurationStore {
       this.summary()?.keySaved === true &&
       this.summary()?.baseUrl === this.textAt(['application', 'baseUrl']),
   );
+  /** Whether nothing about the management key is left to do. */
+  readonly keyReady = computed(() => this.keySaved() || !this.needsKey());
 
   readonly document = computed<JsonValue | undefined>(() => {
     try {
@@ -181,7 +187,7 @@ export class ConfigurationStore {
 
   /**
    * Records whether the business APIs need a login. Without one, the login headers of the seed response are removed,
-   * because Kronos would send none. The management key of Seed, Audit and Cleanup stays required either way.
+   * because Kronos would send none. How Seed, Audit and Cleanup are protected is a separate choice.
    */
   chooseLogin(needed: boolean): void {
     let document: JsonValue = this.document() ?? {};
@@ -193,6 +199,17 @@ export class ConfigurationStore {
       document = removeAt(document, ['seed', 'response', 'credentialsExpireAt'], false);
     }
     this.write(document);
+  }
+
+  /**
+   * Records how Seed, Audit and Cleanup are protected. A header has no default, because only the team knows its name.
+   * With NONE, a typed key is forgotten. A key that is already stored stays stored, and is not sent.
+   */
+  chooseManagementAuth(type: string): void {
+    if (type === 'NONE') {
+      this.pendingKey.set('');
+    }
+    this.set(['managementAuth'], { type });
   }
 
   /** Removes a value. With prune, groups that become empty disappear too. */

@@ -74,11 +74,19 @@ export class EndpointInstructionsComponent {
   /** Path and login come from the open application. Without one, the standard ones are shown. */
   private readonly store = inject(ConfigurationStore);
   private readonly path = computed(() => this.store.textAt(['managementPaths', this.call()]));
-  private readonly keyHeader = computed(() =>
-    this.store.textAt(['managementAuth', 'type']) === 'API_KEY'
-      ? `${this.store.textAt(['managementAuth', 'header']) || 'Your-Header'}:`
-      : 'Authorization: Bearer',
-  );
+  /** Without management authentication, there is no such header. */
+  private readonly keyHeader = computed(() => {
+    switch (this.store.textAt(['managementAuth', 'type'])) {
+      case 'NONE':
+        return [];
+      case 'API_KEY':
+        return [
+          `${this.store.textAt(['managementAuth', 'header']) || 'Your-Header'}: <management key>`,
+        ];
+      default:
+        return ['Authorization: Bearer <management key>'];
+    }
+  });
   private readonly examples = signal<IntegrationExample[]>([]);
   protected readonly problem = signal<string | null>(null);
   protected readonly section = signal('status');
@@ -106,8 +114,10 @@ export class EndpointInstructionsComponent {
     return example
       ? [
           `POST ${this.path() || example.path}`,
-          `${this.keyHeader()} <management key>`,
+          ...this.keyHeader(),
+          'X-Kronos-Contract-Version: 1',
           'Content-Type: application/json',
+          'Accept: application/json',
           '',
           example.request,
         ].join('\n')

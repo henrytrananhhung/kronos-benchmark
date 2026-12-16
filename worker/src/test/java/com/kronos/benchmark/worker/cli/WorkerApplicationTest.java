@@ -2,6 +2,7 @@ package com.kronos.benchmark.worker.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -11,6 +12,7 @@ import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,9 +28,13 @@ class WorkerApplicationTest {
     private final StringWriter output = new StringWriter();
 
     private int execute(String... arguments) {
-        CommandLine command = WorkerApplication.commandLine(Map.of(
-                "KRONOS_MANAGEMENT_KEY", TestData.KEY,
-                "KRONOS_DATA_DIR", directory.resolve("data").toString()));
+        return execute(Map.of("KRONOS_MANAGEMENT_KEY", TestData.KEY), arguments);
+    }
+
+    private int execute(Map<String, String> variables, String... arguments) {
+        Map<String, String> all = new HashMap<>(variables);
+        all.put("KRONOS_DATA_DIR", directory.resolve("data").toString());
+        CommandLine command = WorkerApplication.commandLine(all);
         command.setOut(new PrintWriter(output, true));
         command.setErr(new PrintWriter(output, true));
         return command.execute(arguments);
@@ -75,6 +81,42 @@ class WorkerApplicationTest {
     void wrongUsage(String arguments) {
         assertThat(execute(arguments.split(" "))).as(output.toString()).isEqualTo(ExitCode.USAGE);
         assertThat(directory.resolve("data")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("the command line works without a key only when the configuration says that none is needed")
+    void managementAuthentication() throws IOException {
+        try (FakeParticipant application = new FakeParticipant()) {
+            application.answer(200, """
+                            {"batchId":"batch-1","status":"CLEAN",
+                             "remaining":{"users":0,"reservations":0,"pendingOperations":0}}""")
+                    .answer(200, """
+                            {"batchId":"batch-1","section":"status","settled":true,"outstanding":0,
+                             "snapshotAt":"2026-12-16T10:00:00Z","serverTime":"2026-12-16T10:00:00Z",
+                             "targetDate":null,"priceMinor":null,"currency":null,
+                             "totals":{"reservations":0,"charges":0,"accounts":0,"operations":0},
+                             "otherReservationsOnTargetDate":0,
+                             "evidence":{"charges":"TRANSACTIONS","balances":"AVAILABLE"}}""");
+            Map<String, String> noKey = Map.of("KRONOS_ALLOW_PRIVATE_TARGETS", "true");
+            Path open = write("no-authentication", application.baseUrl());
+            Path protectedByKey = write("no-login", application.baseUrl());
+
+            assertThat(execute(noKey, "cleanup", "--config", protectedByKey.toString(), "--batch", "batch-1"))
+                    .isEqualTo(ExitCode.REFUSED);
+            assertThat(output.toString()).contains("no usable management key");
+            assertThat(application.received()).isEmpty();
+
+            // Outside the worker image, the lock of k6 is missing, so only there the cleanup is really sent.
+            output.getBuffer().setLength(0);
+            execute(noKey, "cleanup", "--config", open.toString(), "--batch", "batch-1");
+            assertThat(output.toString()).doesNotContain("management key").containsAnyOf("batch-1 is clean", "setpriv");
+            assertThat(application.received()).allMatch(request -> request.authorization() == null);
+        }
+    }
+
+    private Path write(String example, String baseUrl) throws IOException {
+        return Files.writeString(directory.resolve(example + ".json"),
+                TestData.text(example).replaceFirst("http://mock[a-z-]*:8080", baseUrl));
     }
 
     @Test

@@ -30,7 +30,7 @@ final class CleanupCommand implements Callable<Integer> {
         if (!batch.matches("[a-z0-9][a-z0-9-]{5,62}")) {
             throw new CommandLine.ParameterException(spec.commandLine(), "This is not a batch ID");
         }
-        new Maintenance(connection.environment(), connection.key())
+        new Maintenance(connection.environment(), connection.keys())
                 .cleanUp(ConnectionOptions.read(config).configuration(), batch);
         spec.commandLine().getOut().println(batch + " is clean");
         return ExitCode.OK;

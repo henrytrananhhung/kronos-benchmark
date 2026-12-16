@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.service;
 
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunStatus;
@@ -103,8 +104,10 @@ public class ApplicationService {
         } catch (InvalidConfigurationException e) {
             throw PortalException.invalidConfiguration("Correct the configuration under My App first", e.issues());
         }
-        if (!keys.isSaved(id, loaded.configuration().application().baseUrl())) {
-            throw PortalException.invalid("NO_KEY", "Enter the management key for this address under My App first");
+        if (loaded.configuration().managementAuth().needsKey()
+                && !keys.isSaved(id, loaded.configuration().application().baseUrl())) {
+            throw PortalException.invalid("NO_KEY", "Enter the management key for this address under My App, step Connection, "
+                    + "or choose there that Seed, Audit and Cleanup need none");
         }
         return loaded;
     }
@@ -118,7 +121,7 @@ public class ApplicationService {
         String baseUrl = applicationField(checked.document(), "baseUrl");
         return new ApplicationSummary(stored.id(), applicationField(checked.document(), "name"),
                 baseUrl, stored.updatedAt(), checked.issues().stream().noneMatch(ValidationIssue::isError),
-                keys.isSaved(stored.id(), baseUrl), checked.issues(),
+                needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
                 lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all));
     }
 
@@ -150,7 +153,7 @@ public class ApplicationService {
     }
 
     private static boolean isOutdated(RunRecord run, JsonNode current, Optional<Instant> keySavedAt) {
-        boolean sameKey = keySavedAt.isPresent() && !keySavedAt.get().isAfter(run.requestedAt());
+        boolean sameKey = !needsKey(current) || keySavedAt.isPresent() && !keySavedAt.get().isAfter(run.requestedAt());
         return !sameKey || run.configuration() == null || !isSameSetup(run.configuration(), current);
     }
 
@@ -198,6 +201,11 @@ public class ApplicationService {
                             "Remove it. Kronos adds the login of each user by itself")));
         }
         return issues;
+    }
+
+    /** Whether Seed, Audit and Cleanup need a key. Only a clear "NONE" says no. */
+    private static boolean needsKey(JsonNode document) {
+        return !ManagementAuth.Type.NONE.name().equals(document.at("/managementAuth/type").asString(""));
     }
 
     private static String applicationField(JsonNode document, String name) {

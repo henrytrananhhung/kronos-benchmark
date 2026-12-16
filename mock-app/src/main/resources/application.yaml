@@ -18,6 +18,8 @@ management:
 mock:
   # Set it with the environment variable MOCK_MANAGEMENT_KEY. The application does not start without a key.
   management-key: ""
+  # true: seed, audit and cleanup need no key (managementAuth NONE). Only for an isolated test environment.
+  management-open: false
   # Empty: the key is sent as a bearer token. Otherwise the name of an API key header.
   management-header: ""
   # Addresses of the three management endpoints.

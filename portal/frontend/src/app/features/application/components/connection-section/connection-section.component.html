@@ -108,9 +108,10 @@
   <div class="grid items-start gap-4 md:grid-cols-2">
     <mat-form-field>
       <mat-label>Key is sent in</mat-label>
-      <mat-select [value]="authType()" (valueChange)="changeAuthType($event)">
+      <mat-select [value]="authType()" (valueChange)="store.chooseManagementAuth($event)">
         <mat-option value="BEARER">Authorization header: Bearer &lt;key&gt;</mat-option>
         <mat-option value="API_KEY">A custom header</mat-option>
+        <mat-option value="NONE">None: no management key</mat-option>
       </mat-select>
     </mat-form-field>
     @if (authType() === 'API_KEY') {
@@ -128,25 +129,45 @@
       </mat-form-field>
     }
   </div>
-  <mat-form-field>
-    <mat-label>{{
-      store.keySaved() ? 'New management key (optional)' : 'Management key'
-    }}</mat-label>
-    <input
-      matInput
-      #key
-      type="password"
-      autocomplete="off"
-      [required]="!store.keySaved()"
-      [value]="store.pendingKey()"
-      (input)="store.pendingKey.set(key.value)"
-    />
-    <mat-hint>{{
-      store.keySaved()
-        ? 'A key is saved for this base URL. It is never shown again or exported'
-        : 'Stored apart from your setup. It is never shown again or exported'
-    }}</mat-hint>
-  </mat-form-field>
+  @if (store.needsKey()) {
+    <mat-form-field>
+      <mat-label>{{
+        store.keySaved() ? 'New management key (optional)' : 'Management key'
+      }}</mat-label>
+      <input
+        matInput
+        #key
+        type="password"
+        autocomplete="off"
+        [required]="!store.keySaved()"
+        [value]="store.pendingKey()"
+        (input)="store.pendingKey.set(key.value)"
+      />
+      <mat-hint>{{
+        store.keySaved()
+          ? 'A key is saved for this base URL. It is never shown again or exported'
+          : 'Stored apart from your setup. It is never shown again or exported'
+      }}</mat-hint>
+    </mat-form-field>
+  } @else {
+    <kronos-message kind="warning">
+      <p>
+        <strong>Kronos adds no authentication header to Seed, Audit and Cleanup.</strong> The header
+        <code>X-Kronos-Contract-Version</code> is still sent.
+      </p>
+      <p class="mt-1">
+        These endpoints create and remove test data and return evidence. Use None only when
+        something else protects them, such as an isolated test environment or a private network. Do
+        not leave them open on a public address.
+      </p>
+      @if (store.keySaved()) {
+        <p class="mt-1">
+          The key that you saved earlier stays stored, and is not sent. Choose one of the other two
+          options to use it again.
+        </p>
+      }
+    </kronos-message>
+  }
   @if (keyOutdated()) {
     <kronos-message kind="warning">
       Enter the key again. It was saved for another base URL and is never sent to a new one.

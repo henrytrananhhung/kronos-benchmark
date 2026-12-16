@@ -10,7 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /** A web server that gives prepared answers in order, and repeats the last one. */
@@ -20,7 +22,7 @@ public final class FakeParticipant implements AutoCloseable {
     }
 
     /** A request that arrived. */
-    public record Received(String path, String authorization, String body) {
+    public record Received(String path, String authorization, Map<String, String> headers, String body) {
     }
 
     private final HttpServer server;
@@ -54,9 +56,17 @@ public final class FakeParticipant implements AutoCloseable {
         return received;
     }
 
+    /** All headers by their name in small letters. */
+    private static Map<String, String> headers(HttpExchange exchange) {
+        Map<String, String> headers = new TreeMap<>();
+        exchange.getRequestHeaders()
+                .forEach((name, values) -> headers.put(name.toLowerCase(Locale.ROOT), String.join(",", values)));
+        return headers;
+    }
+
     private void handle(HttpExchange exchange) throws IOException {
         received.add(new Received(exchange.getRequestURI().toString(),
-                exchange.getRequestHeaders().getFirst("Authorization"),
+                exchange.getRequestHeaders().getFirst("Authorization"), headers(exchange),
                 new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
         Answer answer = answers.size() > 1 ? answers.poll() : answers.peek();
         byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);

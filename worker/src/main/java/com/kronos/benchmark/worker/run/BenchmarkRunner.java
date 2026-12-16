@@ -5,7 +5,7 @@ import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.RunStatus.Stage;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.validator.OfficialPrice;
-import com.kronos.benchmark.worker.config.ManagementKey;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.load.K6Runner;
@@ -32,19 +32,19 @@ public final class BenchmarkRunner {
     private static final Logger LOG = LoggerFactory.getLogger(BenchmarkRunner.class);
 
     private final WorkerEnvironment environment;
-    private final ManagementKey key;
+    private final KeySource keys;
     private final Cancellation cancellation;
 
-    public BenchmarkRunner(WorkerEnvironment environment, ManagementKey key, Cancellation cancellation) {
+    public BenchmarkRunner(WorkerEnvironment environment, KeySource keys, Cancellation cancellation) {
         this.environment = environment;
-        this.key = key;
+        this.keys = keys;
         this.cancellation = cancellation;
     }
 
     /** Runs all workloads of the specification. A refused start changes nothing. */
     public RunResult run(RunSpec spec, ParticipantConfiguration configuration) {
         OfficialPrice.check(spec.preset(), configuration.money());
-        Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
+        Participant participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
         String ownerId = UUID.randomUUID().toString();
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             LoadLock loadLock = new LoadLock(environment.stateDirectory());
@@ -83,7 +83,7 @@ public final class BenchmarkRunner {
                 throw new RefusedException("An earlier batch of this application is still open at " + address
                         + ". Use the recover command first");
             }
-            recovery.recover(batch, key, configuration);
+            recovery.recover(batch, keys, configuration);
         }
         recovery.finishDeadRuns();
     }

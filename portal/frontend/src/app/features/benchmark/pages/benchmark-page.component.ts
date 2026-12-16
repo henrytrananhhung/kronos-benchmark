@@ -30,7 +30,7 @@ import { IssueListComponent } from '../../../shared/components/issue-list/issue-
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatementsComponent } from '../../../shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { ApplicationSummary } from '../../../shared/models/application.model';
+import { ApplicationSummary, keyReady } from '../../../shared/models/application.model';
 import { RunProgress, StartRun, WorkerStatus } from '../../../shared/models/run.model';
 import {
   officialSummary,
@@ -106,7 +106,7 @@ export class BenchmarkPageComponent {
     });
     return [
       {
-        ...setupStatement(missing + (application.keySaved ? 0 : 1), errors.length - missing),
+        ...setupStatement(missing + (keyReady(application) ? 0 : 1), errors.length - missing),
         action: setup('review', 'Open “Review” under My App'),
       },
       {
@@ -132,7 +132,7 @@ export class BenchmarkPageComponent {
     if (!application?.valid) {
       return 'Correct the configuration under My App first.';
     }
-    if (!application.keySaved) {
+    if (!keyReady(application)) {
       return 'Enter the management key under My App first.';
     }
     if (this.worker()?.available === false) {

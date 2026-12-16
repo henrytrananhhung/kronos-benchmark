@@ -50,16 +50,13 @@ final class Leftovers {
             return;
         }
         next = Instant.now().plus(INTERVAL);
-        open.forEach(this::recover);
+        open.keySet().forEach(this::recover);
     }
 
-    private void recover(String applicationId, OpenBatch batch) {
-        String baseUrl = batch.configuration().at("/application/baseUrl").asString();
+    private void recover(String applicationId) {
         try {
-            ManagementKey key = ManagementKey.stored(environment.secretsDirectory(), applicationId, baseUrl)
-                    .orElseThrow(() -> new KronosException("There is no saved management key for " + baseUrl
-                            + ". Enter it in the portal, or use the recover command"));
-            new Maintenance(environment, key).recover(applicationId);
+            new Maintenance(environment, ManagementKey.storedIn(environment.secretsDirectory()))
+                    .recover(applicationId);
         } catch (BusyException e) {
             LOG.debug("Another worker is running");
         } catch (KronosException e) {

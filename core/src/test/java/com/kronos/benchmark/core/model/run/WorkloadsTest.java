@@ -84,7 +84,7 @@ class WorkloadsTest {
     class OfficialSustained {
 
         @Test
-        @DisplayName("sends 1,500 per second for 180 s, by default once, with 4,000 virtual users and 70/20/10")
+        @DisplayName("sends 1,500 per second for 180 s, by default once, with 1,500 to 4,000 virtual users and 70/20/10")
         void defaults() {
             List<Workload> workloads = Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS);
 
@@ -94,7 +94,7 @@ class WorkloadsTest {
                 assertThat(execution.durationSeconds()).isEqualTo(180);
                 assertThat(execution.scheduledOperations()).isEqualTo(270_000);
                 assertThat(execution.users()).isEqualTo(5_000);
-                assertThat(execution.preAllocatedVUs()).isEqualTo(4_000);
+                assertThat(execution.preAllocatedVUs()).isEqualTo(1_500);
                 assertThat(execution.maxVUs()).isEqualTo(4_000);
                 assertThat(execution.mix()).isEqualTo(OperationMix.STANDARD);
                 assertThat(execution.planned()).isEqualTo(new OperationCounts(189_000, 54_000, 27_000));
@@ -110,7 +110,11 @@ class WorkloadsTest {
             assertThat(Workloads.of(Preset.SUSTAINED, vus(2_000, null))).singleElement()
                     .satisfies(execution -> assertThat(execution.maxVUs()).isEqualTo(4_000));
             assertThat(Workloads.of(Preset.SUSTAINED, vus(null, 2_000))).singleElement()
-                    .satisfies(execution -> assertThat(execution.preAllocatedVUs()).isEqualTo(2_000));
+                    .satisfies(execution -> assertThat(execution.preAllocatedVUs()).isEqualTo(1_500));
+            assertThat(Workloads.of(Preset.SUSTAINED, vus(4_000, 4_000))).singleElement()
+                    .satisfies(execution -> assertThat(execution.preAllocatedVUs()).isEqualTo(4_000));
+            assertThat(Workloads.of(Preset.SUSTAINED, vus(5_000, null))).singleElement()
+                    .satisfies(execution -> assertThat(execution.maxVUs()).isEqualTo(5_000));
             assertThat(Workloads.of(Preset.SUSTAINED, vus(5_000, 6_000))).singleElement()
                     .satisfies(execution -> assertThat(execution.preAllocatedVUs()).isEqualTo(5_000));
             assertThat(Workloads.of(Preset.SUSTAINED, options(null, null, null, null, null, null, 3, null)))
@@ -161,7 +165,10 @@ class WorkloadsTest {
                 assertThat(execution.preAllocatedVUs()).isEqualTo(2_000);
                 assertThat(execution.mix()).isEqualTo(new OperationMix(80, 10, 10));
             });
-            assertThat(Workloads.of(Preset.FULL, RunOptions.DEFAULTS)).hasSize(2);
+            assertThat(Workloads.of(Preset.FULL, RunOptions.DEFAULTS)).hasSize(2).last().satisfies(execution -> {
+                assertThat(execution.preAllocatedVUs()).isEqualTo(1_500);
+                assertThat(execution.maxVUs()).isEqualTo(4_000);
+            });
         }
     }
 
@@ -275,7 +282,7 @@ class WorkloadsTest {
         @DisplayName("is never official, also with exactly the official settings")
         void neverOfficial() {
             List<Workload> same = Workloads.of(Preset.CUSTOM,
-                    options(5_000, 1_500, 180, 4_000, 4_000, SUSTAINED, 1, OperationMix.STANDARD));
+                    options(5_000, 1_500, 180, 1_500, 4_000, SUSTAINED, 1, OperationMix.STANDARD));
 
             assertThat(same).isEqualTo(Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS));
             assertThat(Preset.CUSTOM.isOfficial()).isFalse();
@@ -295,7 +302,7 @@ class WorkloadsTest {
                 {"id":"race","type":"RACE","users":1000,"spaces":80,"warmUpSeconds":20,"preAllocatedVUs":1000,
                  "maxVUs":1000}""", Workload.class);
 
-        assertThat(sustained).isEqualTo(Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS).getFirst());
+        assertThat(sustained).isEqualTo(Workloads.of(Preset.SUSTAINED, vus(4_000, 4_000)).getFirst());
         assertThat(race).isEqualTo(Workload.race(1_000));
         assertThat(json.writeValueAsString(Workload.race(30))).contains("\"mix\":{\"reserve\":100,\"spaces\":0,\"deposit\":0}");
     }

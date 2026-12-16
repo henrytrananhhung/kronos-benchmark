@@ -24,7 +24,7 @@ export class SetupStepsComponent {
     const trial = trialStatement(this.store.summary()?.lastRuns ?? []);
     return STEPS.map((step, index) => {
       const entry = ENTRY_STEPS.includes(step.id as EntryStep)
-        ? stepState(step.id as EntryStep, points, this.store.keySaved())
+        ? stepState(step.id as EntryStep, points, this.store.keyReady())
         : null;
       const state =
         entry && known

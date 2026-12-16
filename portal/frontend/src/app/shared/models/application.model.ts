@@ -8,12 +8,19 @@ export interface ApplicationSummary {
   updatedAt: string;
   /** Whether a benchmark can start with the configuration. */
   valid: boolean;
+  /** Whether Seed, Audit and Cleanup need a management key. False only after the explicit choice of None. */
+  keyNeeded: boolean;
   /** Whether a management key is saved for the current address. The key itself is never sent to the browser. */
   keySaved: boolean;
   /** What is missing or wrong in the configuration. */
   issues: ValidationIssue[];
   /** The last finished run of each preset. */
   lastRuns: LastRun[];
+}
+
+/** Whether nothing about the management key prevents a run: it is saved, or none is needed. */
+export function keyReady({ keyNeeded, keySaved }: ApplicationSummary): boolean {
+  return keySaved || !keyNeeded;
 }
 
 export interface LastRun {

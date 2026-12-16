@@ -37,7 +37,8 @@ class ContractSchemasTest {
                     BASE + "run-files.schema.json", resource("schemas/run-files.schema.json"))));
 
     @ParameterizedTest
-    @ValueSource(strings = {"standard-seed.json", "custom-seed.json", "custom-api.json", "asynchronous.json"})
+    @ValueSource(strings = {"standard-seed.json", "custom-seed.json", "custom-api.json", "asynchronous.json",
+        "no-login.json", "no-authentication.json"})
     @DisplayName("published examples are valid")
     void examplesAreValid(String example) {
         assertThat(validate("participant-configuration.schema.json", resource("examples/" + example))).isEmpty();
@@ -51,7 +52,9 @@ class ContractSchemasTest {
             /application/baseUrl                     | "http://user:secret@app"              | /application/baseUrl
             /application/token                       | "secret"                              | /application
             /managementAuth/type                     | "API_KEY"                             | /managementAuth
-            /managementAuth/type                     | "NONE"                                | /managementAuth/type
+            /managementAuth/type                     | "none"                                | /managementAuth/type
+            /managementAuth                          | {}                                    | /managementAuth
+            /managementAuth                          | {"type":"NONE","header":"X-Key"}      | /managementAuth/header
             /managementPaths                         | {"seed":"bench/seed"}                 | /managementPaths/seed
             /managementPaths                         | {"audit":"//other-host/audit"}        | /managementPaths/audit
             /managementPaths                         | {"cleanup":"http://other-host/x"}     | /managementPaths/cleanup

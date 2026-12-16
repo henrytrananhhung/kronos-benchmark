@@ -34,13 +34,22 @@ public final class ManagementKey {
         }
         if (!HeaderRules.isValidValue(value)) {
             throw new KronosException("There is no usable management key. Set " + VALUE_VARIABLE
-                    + " in .env, or name a file with --key-file");
+                    + " in .env, or name a file with --key-file. An application whose seed, audit and cleanup need no "
+                    + "key says so with \"managementAuth\": {\"type\": \"NONE\"}");
         }
         return new ManagementKey(value);
     }
 
+    /** The keys that were entered in the portal. */
+    public static KeySource storedIn(Path secretsDirectory) {
+        return application -> stored(secretsDirectory, application.id(), application.baseUrl())
+                .orElseThrow(() -> new KronosException("There is no management key for " + application.id() + " at "
+                        + application.baseUrl() + ". Enter it under My App, step Connection, or choose there that these "
+                        + "endpoints need none"));
+    }
+
     /** Finds the key that was entered in the portal for this application at this address. */
-    public static Optional<ManagementKey> stored(Path secretsDirectory, String applicationId, String baseUrl) {
+    private static Optional<ManagementKey> stored(Path secretsDirectory, String applicationId, String baseUrl) {
         Path file = secretsDirectory.resolve(applicationId + ".json");
         if (!Files.isRegularFile(file)) {
             return Optional.empty();

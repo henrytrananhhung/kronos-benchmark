@@ -25,7 +25,7 @@ type Section = 'application' | 'authentication' | 'endpoints' | 'help';
 
 const LOCALHOST = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i;
 
-/** Step 1: where the application is, and how Kronos logs in to its three test endpoints. */
+/** Step 1: where the application is, and how its three test endpoints are protected. */
 @Component({
   selector: 'kronos-connection-section',
   imports: [
@@ -69,7 +69,7 @@ export class ConnectionSectionComponent {
   );
   protected readonly authenticationState = computed(() => {
     const state = sectionState(this.points(), ['/managementAuth']);
-    const keyMissing = !this.store.keySaved() && this.store.pendingKey() === '';
+    const keyMissing = !this.store.keyReady() && this.store.pendingKey() === '';
     if (state.kind === 'done' && keyMissing) {
       return { kind: 'open', label: 'Key missing' } satisfies StepState;
     }
@@ -100,6 +100,9 @@ export class ConnectionSectionComponent {
         .join(' · ') || 'Name and base URL',
   );
   protected readonly authenticationSummary = computed(() => {
+    if (!this.store.needsKey()) {
+      return 'None: Kronos sends no management key';
+    }
     const sent =
       this.authType() === 'API_KEY'
         ? `Header ${this.store.textAt(this.KEY_HEADER) || '…'}`
@@ -138,7 +141,8 @@ export class ConnectionSectionComponent {
   protected readonly localhost = computed(() => LOCALHOST.test(this.store.textAt(this.BASE_URL)));
   /** A key that was entered for another address is worthless. */
   protected readonly keyOutdated = computed(
-    () => this.store.summary()?.keySaved === true && !this.store.keySaved(),
+    () =>
+      this.store.needsKey() && this.store.summary()?.keySaved === true && !this.store.keySaved(),
   );
   protected readonly ownPaths = computed(
     () => Object.keys(this.store.valueAt(['managementPaths']) ?? {}).length > 0,
@@ -176,10 +180,5 @@ export class ConnectionSectionComponent {
     } else {
       this.store.set(this.pathOf(name), path.startsWith('/') ? path : '/' + path);
     }
-  }
-
-  /** The header has no default, because only the team knows its name. */
-  protected changeAuthType(type: string): void {
-    this.store.set(['managementAuth'], { type });
   }
 }

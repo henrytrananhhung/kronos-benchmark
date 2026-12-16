@@ -125,6 +125,60 @@ describe('ConnectionSectionComponent', () => {
     });
   });
 
+  describe('without management authentication', () => {
+    const SETUP =
+      '{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"},"managementAuth":{"type":"NONE"}}';
+
+    it('asks for no key and no header, and says what that means', () => {
+      show(SETUP);
+      open('Authentication');
+
+      expect(element.querySelector('input[type="password"]')).toBeNull();
+      expect(element.querySelector('[placeholder="X-Benchmark-Key"]')).toBeNull();
+      expect(element.textContent).toContain('Kronos adds no authentication header');
+      expect(element.textContent).toContain('X-Kronos-Contract-Version');
+      expect(element.textContent).toContain('isolated test environment');
+      expect(element.textContent).not.toContain('Key missing');
+    });
+
+    it('forgets a typed key and never sends it', () => {
+      const http = TestBed.inject(HttpTestingController);
+      vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+      show('{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"}}');
+      type('input[type="password"]', 'my-secret-key');
+
+      store.chooseManagementAuth('NONE');
+      fixture.detectChanges();
+      click('Continue');
+
+      const saving = http.expectOne('/api/applications/team-x');
+      expect(JSON.parse(store.text())).toMatchObject({ managementAuth: { type: 'NONE' } });
+      saving.flush({
+        summary: summaryOf({ keyNeeded: false, keySaved: false }),
+        configuration: store.text(),
+      });
+      http.expectNone('/api/applications/team-x/management-key');
+      expect(store.dirty()).toBe(false);
+    });
+
+    it('keeps a stored key, says so, and uses it again after changing back', () => {
+      show('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
+      store.summary.set(summaryOf());
+      store.chooseManagementAuth('NONE');
+      fixture.detectChanges();
+      if (!element.querySelector('mat-select')) {
+        open('Authentication');
+      }
+      expect(element.textContent).toContain('stays stored, and is not sent');
+
+      store.chooseManagementAuth('BEARER');
+      fixture.detectChanges();
+
+      expect(element.textContent).toContain('A key is saved for this base URL');
+      expect(store.keyReady()).toBe(true);
+    });
+  });
+
   it('asks for the key again when the address changes', () => {
     show('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
     store.summary.set(summaryOf());

@@ -33,8 +33,14 @@
         [label]="application.valid ? 'Configuration is valid' : 'Configuration has errors'"
       />
       <kronos-status-indicator
-        [status]="application.keySaved ? 'OK' : 'INCOMPLETE'"
-        [label]="application.keySaved ? 'Management key saved' : 'Management key missing'"
+        [status]="!application.keyNeeded || application.keySaved ? 'OK' : 'INCOMPLETE'"
+        [label]="
+          !application.keyNeeded
+            ? 'No management key needed'
+            : application.keySaved
+              ? 'Management key saved'
+              : 'Management key missing'
+        "
       />
       @if (worker(); as status) {
         <kronos-status-indicator
@@ -70,7 +76,8 @@
     @if (cleaning()) {
       <kronos-message kind="warning">
         Test data of an earlier benchmark is still in this application. Kronos removes it before the
-        next start. If that fails, check the cleanup path and the management key under My App.
+        next start. If that fails, check the cleanup path and the management authentication under My
+        App.
       </kronos-message>
     }
 

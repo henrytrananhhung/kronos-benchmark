@@ -193,7 +193,9 @@ export class SetupFlow {
   private saveNow(): Observable<boolean> {
     this.busy.set(true);
     return this.store.save().pipe(
-      switchMap((saved) => (this.store.pendingKey() === '' ? of(saved) : this.store.saveKey())),
+      switchMap((saved) =>
+        this.store.needsKey() && this.store.pendingKey() !== '' ? this.store.saveKey() : of(saved),
+      ),
       tap(() => this.refresh()),
       map(() => true),
       catchError((error: unknown) => {

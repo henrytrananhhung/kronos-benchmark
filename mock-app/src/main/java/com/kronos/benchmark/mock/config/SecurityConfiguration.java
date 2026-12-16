@@ -24,8 +24,11 @@ class SecurityConfiguration {
     @Order(1)
     SecurityFilterChain managementChain(HttpSecurity http, MockProperties properties) throws Exception {
         MockProperties.Paths paths = properties.paths();
-        return stateless(http.securityMatcher(paths.seed(), paths.audit(), paths.cleanup()))
-                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
+        stateless(http.securityMatcher(paths.seed(), paths.audit(), paths.cleanup()));
+        if (properties.managementOpen()) {
+            return http.authorizeHttpRequests(requests -> requests.anyRequest().permitAll()).build();
+        }
+        return http.authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .addFilterBefore(new ManagementKeyFilter(properties), UsernamePasswordAuthenticationFilter.class)
                 .build();
     }

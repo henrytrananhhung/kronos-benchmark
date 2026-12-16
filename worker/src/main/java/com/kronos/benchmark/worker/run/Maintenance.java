@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
-import com.kronos.benchmark.worker.config.ManagementKey;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.exception.RefusedException;
@@ -17,11 +17,11 @@ import java.util.UUID;
 public final class Maintenance {
 
     private final WorkerEnvironment environment;
-    private final ManagementKey key;
+    private final KeySource keys;
 
-    public Maintenance(WorkerEnvironment environment, ManagementKey key) {
+    public Maintenance(WorkerEnvironment environment, KeySource keys) {
         this.environment = environment;
-        this.key = key;
+        this.keys = keys;
     }
 
     /**
@@ -35,7 +35,7 @@ public final class Maintenance {
 
     /** Removes one batch of the application in the configuration. */
     public void cleanUp(ParticipantConfiguration configuration, String batchId) {
-        Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
+        Participant participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             new LoadLock(environment.stateDirectory()).requireFree();
             StateStore state = state(lock);
@@ -67,7 +67,7 @@ public final class Maintenance {
                         + String.join(", ", applications) + ". Choose one with --application");
             }
             Recovery recovery = new Recovery(environment, state);
-            batches.forEach(batch -> recovery.recover(batch, key));
+            batches.forEach(batch -> recovery.recover(batch, keys));
             List<String> runs = recovery.finishDeadRuns();
             state.forgetDeadRun();
             return new Recovered(batches.stream().map(OpenBatch::batchId).toList(), runs);

@@ -14,7 +14,7 @@ export const SETTINGS: WorkloadSettings = {
     minPreAllocatedVUs: 1500,
     minReservePercent: 70,
   },
-  recommended: { executions: 1, preAllocatedVUs: 4000, maxVUs: 4000, mix: MIX },
+  recommended: { executions: 1, preAllocatedVUs: 1500, maxVUs: 4000, mix: MIX },
   limits: {
     users: 5000,
     ratePerSecond: 1500,

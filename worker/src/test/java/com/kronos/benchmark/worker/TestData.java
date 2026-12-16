@@ -6,6 +6,7 @@ import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import java.io.IOException;
@@ -36,8 +37,15 @@ public final class TestData {
         return configuration(example, "http://mock:8080");
     }
 
-    public static ManagementKey key() {
-        return ManagementKey.load(null, Map.of("KRONOS_MANAGEMENT_KEY", KEY));
+    public static KeySource key() {
+        return application -> ManagementKey.load(null, Map.of("KRONOS_MANAGEMENT_KEY", KEY));
+    }
+
+    /** Fails the test when anyone asks for a key. */
+    public static KeySource noKey() {
+        return application -> {
+            throw new AssertionError("A key was asked for, although none is needed");
+        };
     }
 
     public static SeededBatch batch(int users, int spaces) {
@@ -50,7 +58,7 @@ public final class TestData {
                         .toList());
     }
 
-    private static String text(String example) {
+    public static String text(String example) {
         try (InputStream stream = TestData.class.getResourceAsStream("/kronos/examples/" + example + ".json")) {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {

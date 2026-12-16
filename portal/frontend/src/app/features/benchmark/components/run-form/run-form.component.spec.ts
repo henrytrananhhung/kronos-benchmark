@@ -133,9 +133,12 @@ describe('RunFormComponent', () => {
       answer(plan('sustained', [{ id: 'sustained-1', planned: [189000, 54000, 27000] }])),
     ).toEqual({
       preset: 'sustained',
-      options: { executions: 1, preAllocatedVUs: 4000, maxVUs: 4000, mix: MIX },
+      options: { executions: 1, preAllocatedVUs: 1500, maxVUs: 4000, mix: MIX },
     });
     expect(element.textContent).toContain('Recommended, not required');
+    expect(element.textContent).toContain('1,500 pre-allocated virtual users');
+    expect(element.textContent).toContain('1,500 virtual users do not guarantee 1,500 operations');
+    expect(element.textContent).toContain('not been tested with a full official load');
     expect(element.querySelector('.plan')!.textContent).toContain('189,000');
 
     type('[data-share="reserve"]', '60');
@@ -147,7 +150,7 @@ describe('RunFormComponent', () => {
     click('Restore recommended');
     expect(answer(plan('sustained', [{ id: 'sustained-1', planned: [1, 1, 1] }])).options).toEqual({
       executions: 1,
-      preAllocatedVUs: 4000,
+      preAllocatedVUs: 1500,
       maxVUs: 4000,
       mix: MIX,
     });
@@ -167,7 +170,7 @@ describe('RunFormComponent', () => {
 
     expect(answer({ code: 'INVALID_OPTIONS', message: 'Not allowed here' }, 422).options).toEqual({
       executions: 2,
-      preAllocatedVUs: 4000,
+      preAllocatedVUs: 1500,
       maxVUs: 4000,
       mix: { reserve: 80, spaces: 10, deposit: 10 },
     });

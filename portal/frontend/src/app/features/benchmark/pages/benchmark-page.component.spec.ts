@@ -11,6 +11,7 @@ const APPLICATION = {
   baseUrl: 'http://x',
   updatedAt: '2026-12-16T10:00:00Z',
   valid: true,
+  keyNeeded: true,
   keySaved: true,
   issues: [],
   lastRuns: [] as object[],
@@ -64,6 +65,22 @@ describe('BenchmarkPageComponent', () => {
     expect(element.textContent).toContain(reason);
     expect(element.textContent).toContain('Test data of an earlier benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  });
+
+  it('needs no management key when the application was set up without one', () => {
+    pass(0);
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, keyNeeded: false, keySaved: false }]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, blockedApplications: [] });
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('No management key needed');
+    expect(element.textContent).not.toContain('Enter the management key');
+    expect(element.textContent).not.toContain('1 missing');
   });
 
   it('advises a trial, but does not require one for an official benchmark', () => {

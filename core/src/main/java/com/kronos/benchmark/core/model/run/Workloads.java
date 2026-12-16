@@ -31,8 +31,12 @@ public final class Workloads {
 
     /** Recommended, not required: one execution. */
     public static final int RECOMMENDED_EXECUTIONS = 1;
-    /** Recommended, not required: 4,000 virtual users delivered 270,000 of 270,000 operations in Phase 3. */
-    public static final int RECOMMENDED_VUS = 4_000;
+    /**
+     * Recommended, not required: start with the official minimum and let k6 add virtual users up to 4,000. Not yet
+     * measured with the full load. Phase 3 delivered 270,000 of 270,000 operations with 4,000 from the start.
+     */
+    public static final int RECOMMENDED_PRE_ALLOCATED_VUS = OFFICIAL_MIN_PRE_ALLOCATED_VUS;
+    public static final int RECOMMENDED_MAX_VUS = 4_000;
     /** Recommended, not required. */
     public static final OperationMix RECOMMENDED_MIX = OperationMix.STANDARD;
 
@@ -83,8 +87,8 @@ public final class Workloads {
     private static List<Workload> officialSustained(RunOptions options) {
         Integer pre = options.preAllocatedVUs();
         Integer max = options.maxVUs();
-        int largest = max != null ? max : Math.max(RECOMMENDED_VUS, pre == null ? 0 : pre);
-        int start = pre != null ? pre : Math.min(RECOMMENDED_VUS, largest);
+        int largest = max != null ? max : Math.max(RECOMMENDED_MAX_VUS, pre == null ? 0 : pre);
+        int start = pre != null ? pre : Math.min(RECOMMENDED_PRE_ALLOCATED_VUS, largest);
         if (start < OFFICIAL_MIN_PRE_ALLOCATED_VUS) {
             throw new InvalidOptionsException("An official sustained benchmark needs at least "
                     + OFFICIAL_MIN_PRE_ALLOCATED_VUS + " pre-allocated virtual users");

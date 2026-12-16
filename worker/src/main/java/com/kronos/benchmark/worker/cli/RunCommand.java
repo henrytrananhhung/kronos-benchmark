@@ -9,7 +9,6 @@ import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.run.Workloads;
-import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.RunSpecs;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -66,12 +65,12 @@ final class RunCommand implements Callable<Integer> {
 
     @Option(names = "--pre-allocated-vus",
             description = "sustained, full and custom sustained: virtual users at the start. Official: at least 1500. "
-                    + "Default: 4000 official, the rate or at least 10 for custom")
+                    + "Default: 1500 official, the rate or at least 10 for custom")
     private Integer preAllocated;
 
     @Option(names = "--max-vus",
             description = "sustained, full and custom sustained: largest number of virtual users. Capacity of the load "
-                    + "generator, not a limit for the application. Default: 4000 official, 2 x rate for custom")
+                    + "generator, not a limit for the application. Default: 4000 official, or the pre-allocated number if that is larger; 2 x rate for custom")
     private Integer maximum;
 
     @Option(names = "--opening-balance",
@@ -93,7 +92,6 @@ final class RunCommand implements Callable<Integer> {
         Instant now = Instant.now();
         ConfigurationReader.Loaded loaded = ConnectionOptions.read(config);
         loaded.warnings().forEach(issue -> out.println(Output.describe(issue)));
-        ManagementKey key = connection.key();
         RunSpec request = checked(() -> RunSpecs.create(
                 new RunRequest("1", RunIds.create(now), now, preset, options, loaded.document()),
                 loaded.configuration().money(),
@@ -101,7 +99,7 @@ final class RunCommand implements Callable<Integer> {
 
         Cancellation cancellation = new Cancellation();
         try (ShutdownGuard guard = ShutdownGuard.install(cancellation)) {
-            RunResult result = new BenchmarkRunner(connection.environment(), key, cancellation)
+            RunResult result = new BenchmarkRunner(connection.environment(), connection.keys(), cancellation)
                     .run(request, loaded.configuration());
             Output.print(result, out);
             out.println("Details: " + connection.environment().data().result(result.runId()));

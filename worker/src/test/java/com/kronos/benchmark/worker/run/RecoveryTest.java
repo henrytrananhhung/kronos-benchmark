@@ -3,6 +3,7 @@ package com.kronos.benchmark.worker.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
@@ -16,6 +17,7 @@ import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
+import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.lock.WorkerLock;
@@ -298,6 +300,45 @@ class RecoveryTest {
 
         assertThat(receivedPaths()).containsExactly("/wrong", "/api/cleanup", "/api/audit");
         assertThat(state.openBatches()).isEmpty();
+    }
+
+    private static ParticipantConfiguration withManagement(ParticipantConfiguration configuration, String auth) {
+        ObjectNode document = JsonMappers.standard().valueToTree(configuration);
+        document.set("managementAuth", JsonMappers.standard().readTree(auth));
+        return JsonMappers.standard().treeToValue(document, ParticipantConfiguration.class);
+    }
+
+    @Test
+    @DisplayName("without the key of the earlier run, a batch is cleaned once the configuration says that none is needed")
+    void keyNoLongerNeeded() {
+        open(RACE);
+        OpenBatch batch = state.openBatches().getFirst();
+        KeySource nothing = application -> {
+            throw new KronosException("There is no management key");
+        };
+        Recovery recovery = new Recovery(environment, state);
+
+        assertThatThrownBy(() -> recovery.recover(batch, nothing, current(application.baseUrl())))
+                .isInstanceOf(ParticipantException.class).hasMessageContaining("There is no management key");
+        assertThat(state.openBatches()).as("a key that is needed stays needed").hasSize(1);
+
+        applicationCleans(RACE);
+        recovery.recover(batch, nothing, withManagement(current(application.baseUrl()), "{\"type\":\"NONE\"}"));
+        assertThat(application.received()).hasSize(2).allMatch(request -> request.authorization() == null);
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a batch that was created with a key is cleaned with the key, also when none is needed today")
+    void keyOfTheBatch() {
+        open(RACE);
+        applicationCleans(RACE);
+
+        new Recovery(environment, state).recover(state.openBatches().getFirst(), TestData.key(),
+                withManagement(current(application.baseUrl()), "{\"type\":\"NONE\"}"));
+
+        assertThat(application.received()).hasSize(2)
+                .allMatch(request -> request.authorization().equals("Bearer " + TestData.KEY));
     }
 
     @Test

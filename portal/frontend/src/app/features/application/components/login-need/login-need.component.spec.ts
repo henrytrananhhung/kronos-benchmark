@@ -41,7 +41,7 @@ describe('LoginNeedComponent', () => {
 
     expect(store.needsLogin()).toBe(true);
     expect(element.querySelectorAll<HTMLInputElement>('input[type="radio"]')[0].checked).toBe(true);
-    expect(element.textContent).toContain('Seed, Audit and Cleanup always need the management key');
+    expect(element.textContent).toContain('This concerns only your business APIs');
   });
 
   it('removes the login mapping for No, keeps everything else, and restores the default for Yes', () => {
@@ -60,6 +60,16 @@ describe('LoginNeedComponent', () => {
 
     expect(store.valueAt(['applicationAuth'])).toBeUndefined();
     expect(store.needsLogin()).toBe(true);
+  });
+
+  it('does not touch how Seed, Audit and Cleanup are protected', () => {
+    const managementAuth = { type: 'API_KEY', header: 'X-Bench' };
+    const { store, choose } = create({ ...WITH_LOGIN, managementAuth });
+
+    choose(1);
+    expect(store.valueAt(['managementAuth'])).toEqual(managementAuth);
+    choose(0);
+    expect(store.valueAt(['managementAuth'])).toEqual(managementAuth);
   });
 
   it('works for the standard format, which has no response mapping', () => {

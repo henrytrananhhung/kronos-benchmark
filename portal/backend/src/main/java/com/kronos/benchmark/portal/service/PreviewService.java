@@ -72,7 +72,7 @@ public class PreviewService {
     /** What a participant has to finish first, for each part that a preview can depend on. */
     private static final Map<String, String> FIRST = Map.of(
             "/application", "Enter the name and the address of your application first",
-            "/managementAuth", "Say first how Kronos sends the management key",
+            "/managementAuth", "Say first how Seed, Audit and Cleanup are protected",
             "/managementPaths", "Correct the paths of Seed, Audit and Cleanup first",
             "/money", "Say first how your Seed API writes amounts",
             "/seed/request", "The request of your Seed API is not described completely yet",
@@ -166,7 +166,7 @@ public class PreviewService {
     private static Map<String, String> managementHeaders(ParticipantConfiguration configuration) {
         ManagementAuth auth = configuration.managementAuth();
         Map<String, String> headers = new LinkedHashMap<>();
-        headers.put(auth.headerName(), auth.headerValue(HIDDEN));
+        headers.putAll(auth.headers(HIDDEN));
         headers.put("X-Kronos-Contract-Version", "1");
         headers.put("Content-Type", "application/json");
         return headers;

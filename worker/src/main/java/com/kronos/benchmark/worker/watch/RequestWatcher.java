@@ -130,15 +130,10 @@ public final class RequestWatcher {
     private void start(RunRequest request, Pulse pulse) {
         ParticipantConfiguration configuration =
                 new ConfigurationReader().read(request.configuration().toString()).configuration();
-        ParticipantConfiguration.Application application = configuration.application();
-        ManagementKey key = ManagementKey.stored(
-                environment.secretsDirectory(), application.id(), application.baseUrl())
-                .orElseThrow(() -> new KronosException("There is no management key for " + application.id() + " at "
-                        + application.baseUrl() + ". Enter it under My App"));
         Cancellation cancellation = new Cancellation();
         pulse.working(request.runId(), cancellation);
         LOG.info("Starting {}", request.runId());
-        new BenchmarkRunner(environment, key, cancellation).run(
+        new BenchmarkRunner(environment, ManagementKey.storedIn(environment.secretsDirectory()), cancellation).run(
                 RunSpecs.create(request, configuration.money(), new SecureRandom().nextInt(Integer.MAX_VALUE)),
                 configuration);
     }

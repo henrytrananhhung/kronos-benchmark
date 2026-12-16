@@ -10,7 +10,7 @@ import { ApplicationsService } from '../../../core/services/applications.service
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { ApplicationSummary } from '../../../shared/models/application.model';
+import { ApplicationSummary, keyReady } from '../../../shared/models/application.model';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { ENTRY_STEPS, firstOpenStep, openPoints, stepState } from '../utils/setup';
@@ -48,10 +48,10 @@ export class StartPageComponent {
     (this.flow.saved() ?? []).map((application) => {
       const points = openPoints(application.issues);
       const complete = ENTRY_STEPS.filter(
-        (step) => stepState(step, points, application.keySaved).kind === 'done',
+        (step) => stepState(step, points, keyReady(application)).kind === 'done',
       ).length;
       const trial = trialStatement(application.lastRuns);
-      const open = firstOpenStep(application.issues, application.keySaved);
+      const open = firstOpenStep(application.issues, keyReady(application));
       return {
         application,
         open,
@@ -118,7 +118,7 @@ export class StartPageComponent {
   }
 
   protected continueWith(application: ApplicationSummary): void {
-    const step = firstOpenStep(application.issues, application.keySaved);
+    const step = firstOpenStep(application.issues, keyReady(application));
     this.flow.open(application, step ?? 'review');
   }
 }

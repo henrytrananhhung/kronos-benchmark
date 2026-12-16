@@ -302,7 +302,7 @@ class PortalApiTest {
         assertThat(settings.at("/official/minPreAllocatedVUs").asInt()).isEqualTo(1_500);
         assertThat(settings.at("/official/minReservePercent").asInt()).isEqualTo(70);
         assertThat(settings.at("/recommended/executions").asInt()).isEqualTo(1);
-        assertThat(settings.at("/recommended/preAllocatedVUs").asInt()).isEqualTo(4_000);
+        assertThat(settings.at("/recommended/preAllocatedVUs").asInt()).isEqualTo(1_500);
         assertThat(settings.at("/recommended/maxVUs").asInt()).isEqualTo(4_000);
         assertThat(settings.at("/recommended/mix/reserve").asInt()).isEqualTo(70);
         assertThat(settings.at("/limits/executions").asInt()).isEqualTo(5);
@@ -318,7 +318,7 @@ class PortalApiTest {
         assertThat(official.path("category").asString()).isEqualTo("OFFICIAL");
         assertThat(official.path("executions")).hasSize(2);
         assertThat(official.at("/executions/1/id").asString()).isEqualTo("sustained-2");
-        assertThat(official.at("/executions/0/preAllocatedVUs").asInt()).isEqualTo(4_000);
+        assertThat(official.at("/executions/0/preAllocatedVUs").asInt()).isEqualTo(1_500);
         assertThat(official.path("scheduledOperations").asInt()).isEqualTo(540_000);
         assertThat(official.at("/planned/reserve").asInt()).isEqualTo(432_000);
 
@@ -377,6 +377,50 @@ class PortalApiTest {
         send(HttpMethod.PUT, path, Map.of("key", "another-key"));
         assertThat(lastRuns().at("/0/outdated").asBoolean()).isTrue();
         assertThat(lastRuns().toString()).doesNotContain("another-key");
+    }
+
+    private String keyOfStandard() {
+        Path file = directory.resolve("secrets/mock-standard.json");
+        return Files.exists(file) ? JsonFiles.read(file, StoredKey.class).key() : null;
+    }
+
+    private String open() {
+        return standard().replace("{ \"type\": \"BEARER\" }", "{ \"type\": \"NONE\" }");
+    }
+
+    @Test
+    @DisplayName("without management authentication, a run needs no key and later keys do not matter")
+    void noManagementKey() throws IOException {
+        assertThat(save("mock-standard", standard()).json().at("/summary/keyNeeded").asBoolean()).isTrue();
+        JsonFiles.write(data.heartbeat(), new Heartbeat(Instant.now(), null));
+        assertThat(send(HttpMethod.POST, "/api/runs", run("trial")).json().path("code").asString())
+                .isEqualTo("NO_KEY");
+
+        JsonNode summary = save("mock-standard", open()).json().path("summary");
+        assertThat(summary.path("keyNeeded").asBoolean()).isFalse();
+        assertThat(summary.path("keySaved").asBoolean()).isFalse();
+        assertThat(summary.path("valid").asBoolean()).isTrue();
+
+        finish(start());
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
+        send(HttpMethod.PUT, "/api/applications/mock-standard/management-key", Map.of("key", KEY));
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).as("a key that is not sent").isFalse();
+    }
+
+    @Test
+    @DisplayName("changing to no management authentication keeps the saved key, and changing back uses it again")
+    void keyIsKept() throws IOException {
+        ready();
+        finish(start());
+
+        assertThat(save("mock-standard", open()).json().at("/summary/keySaved").asBoolean()).isTrue();
+        assertThat(keyOfStandard()).isEqualTo(KEY);
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).as("tested with a key").isTrue();
+
+        JsonNode back = save("mock-standard", standard()).json().path("summary");
+        assertThat(back.path("keyNeeded").asBoolean()).isTrue();
+        assertThat(back.path("keySaved").asBoolean()).isTrue();
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
     }
 
     private Answer delete() {

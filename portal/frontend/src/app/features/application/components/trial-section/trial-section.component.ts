@@ -26,6 +26,7 @@ import {
 } from 'rxjs';
 import { ApiError, toApiError } from '../../../../core/services/api-error';
 import { ResultsService } from '../../../../core/services/results.service';
+import { keyReady } from '../../../../shared/models/application.model';
 import { RunsService } from '../../../../core/services/runs.service';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
@@ -112,7 +113,7 @@ export class TrialSectionComponent {
     if (!summary.valid) {
       return 'The setup is not complete yet. The step “Review” shows what is open.';
     }
-    if (!summary.keySaved) {
+    if (!keyReady(summary)) {
       return 'Enter the management key in the step “Connection” first.';
     }
     const worker = this.worker();

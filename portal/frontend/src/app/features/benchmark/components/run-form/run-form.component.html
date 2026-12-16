@@ -100,6 +100,7 @@
                     <mat-error>1 to {{ s.limits.virtualUsers | number }}</mat-error>
                   </mat-form-field>
                 </div>
+                <kronos-load-terms [users]="null" [minimum]="null" [rate]="null" />
                 <kronos-mix-fields [group]="custom.controls.mix" [single]="true" />
               }
             </section>
@@ -132,13 +133,15 @@
                   Restore recommended
                 </button>
               </div>
-              <p class="m-0 text-sm opacity-75">
-                Recommended, not required: {{ s.recommended.executions }} execution,
-                {{ s.recommended.preAllocatedVUs | number }} pre-allocated and
-                {{ s.recommended.maxVUs | number }} largest virtual users, mix
+              <p class="m-0">
+                <strong>Recommended, not required:</strong>
+                {{ s.recommended.executions }} execution,
+                {{ s.recommended.preAllocatedVUs | number }} pre-allocated virtual users, up to
+                {{ s.recommended.maxVUs | number }} virtual users, mix
                 {{ s.recommended.mix.reserve }}/{{ s.recommended.mix.spaces }}/{{
                   s.recommended.mix.deposit
-                }}.
+                }}
+                (reservations / space reads / deposits).
               </p>
               <div class="flex flex-wrap items-start gap-3">
                 <mat-form-field class="w-36">
@@ -165,6 +168,16 @@
                   >
                 </mat-form-field>
               </div>
+              <p class="m-0 max-w-5xl">
+                The recommended {{ s.recommended.preAllocatedVUs | number }} and
+                {{ s.recommended.maxVUs | number }} virtual users have not been tested with a full
+                official load yet. Earlier feasibility tests used 4,000 from the start.
+              </p>
+              <kronos-load-terms
+                [users]="s.official.sustainedUsers"
+                [minimum]="s.official.minPreAllocatedVUs"
+                [rate]="s.official.ratePerSecond"
+              />
               <kronos-mix-fields
                 [group]="official.controls.mix"
                 [minReserve]="s.official.minReservePercent"

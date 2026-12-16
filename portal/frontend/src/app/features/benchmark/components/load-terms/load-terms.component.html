@@ -1,0 +1,38 @@
+<mat-expansion-panel class="mat-elevation-z0">
+  <mat-expansion-panel-header>
+    <mat-panel-title>Test users, virtual users and operations per second</mat-panel-title>
+  </mat-expansion-panel-header>
+  <dl class="terms">
+    <dt>Test users</dt>
+    <dd>
+      Different people with their own account, created by your Seed API.
+      @if (users(); as number) {
+        This benchmark uses {{ number | number }}.
+      }
+    </dd>
+    <dt>Operations per second</dt>
+    <dd>
+      How many requests k6 tries to start every second, whether or not your application keeps up.
+      @if (rate(); as number) {
+        Required: {{ number | number }}.
+      }
+    </dd>
+    <dt>Pre-allocated virtual users (<code>preAllocatedVUs</code>)</dt>
+    <dd>
+      Senders that k6 prepares before the load starts. One sender waits for one answer at a time.
+      @if (minimum(); as number) {
+        Required: at least {{ number | number }}.
+      }
+    </dd>
+    <dt>Largest number of virtual users (<code>maxVUs</code>)</dt>
+    <dd>
+      The most senders that k6 may use. It adds some during the load when answers are slow, which
+      also costs the runner memory and processor time.
+    </dd>
+  </dl>
+  <p class="mt-3">
+    <strong>1,500 virtual users do not guarantee 1,500 operations per second.</strong> If answers
+    take two seconds, 1,500 operations per second need about 3,000 senders. When none is free, k6
+    drops the operation, and the report counts it as our failure to deliver, not as yours.
+  </p>
+</mat-expansion-panel>

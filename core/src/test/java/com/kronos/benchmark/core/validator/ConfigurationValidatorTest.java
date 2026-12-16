@@ -19,7 +19,7 @@ class ConfigurationValidatorTest {
     private final ConfigurationValidator validator = new ConfigurationValidator();
 
     @ParameterizedTest
-    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous", "no-login"})
+    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous", "no-login", "no-authentication"})
     void acceptsThePublishedExamples(String example) {
         assertThat(validator.validate(JsonMappers.standard().readTree(Examples.text(example)))).isEmpty();
     }
@@ -71,6 +71,28 @@ class ConfigurationValidatorTest {
                 assertThat(issue.location()).isEqualTo(location);
                 assertThat(issue.message()).contains(message);
             });
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            {"type":"NONE"}                          | Authorization   | protected
+            {"type":"NONE"}                          | X-Benchmark-Key | none
+            {"type":"API_KEY","header":"X-Benchmark-Key"} | X-Benchmark-Key | protected
+            {"type":"BEARER","header":"X-Key"}       | X-Other         | not allowed here
+            {"type":"NONE","header":"X-Key"}         | X-Other         | not allowed here
+            """)
+    void withoutAManagementKeyNoHeaderIsReservedForIt(String auth, String header, String message) {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("no-login"));
+        ((ObjectNode) configuration).set("managementAuth", JsonMappers.standard().readTree(auth));
+        ((ObjectNode) configuration.at("/operations/spaces/headers")).put(header, "text");
+
+        List<ValidationIssue> issues = validator.validate(configuration);
+
+        if (message.equals("none")) {
+            assertThat(issues).isEmpty();
+        } else {
+            assertThat(issues).anySatisfy(issue -> assertThat(issue.message()).contains(message));
         }
     }
 

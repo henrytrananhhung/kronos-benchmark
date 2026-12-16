@@ -8,6 +8,7 @@ export function summaryOf(changes: Partial<ApplicationSummary> = {}): Applicatio
     baseUrl: 'http://team-x',
     updatedAt: '2026-12-16T10:00:00Z',
     valid: true,
+    keyNeeded: true,
     keySaved: true,
     issues: [],
     lastRuns: [],

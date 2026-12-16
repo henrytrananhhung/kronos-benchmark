@@ -72,6 +72,22 @@ class PreviewServiceTest {
     }
 
     @Test
+    @DisplayName("without management authentication, the requests show no header for a key, only the fixed ones")
+    void noManagementKey() {
+        ExampleResponse example = example("no-authentication");
+
+        PreviewResponse preview = service.preview(example.configuration(), example.seedResponse());
+
+        assertThat(preview.issues()).isEmpty();
+        assertThat(preview.management().values()).hasSize(3).allSatisfy(request -> assertThat(request.headers())
+                .containsOnly(Map.entry("X-Kronos-Contract-Version", "1"),
+                        Map.entry("Content-Type", "application/json")));
+        assertThat(preview.operations().get("reserve").headers())
+                .containsOnly(Map.entry("X-User-Id", "1001"), Map.entry("Content-Type", "application/json"));
+        assertThat(preview.toString()).doesNotContain("[REDACTED]");
+    }
+
+    @Test
     @DisplayName("large IDs are not rounded")
     void largeNumbers() {
         ExampleResponse example = example("standard-seed");
