@@ -1,8 +1,63 @@
 # Status
 
-**Current phase:** 4.1 (a simpler My App). Parts 1 to 3, with the refinement of their layout below, are finished and wait
-for the owner's manual review. Parts 4 to 6 and Phase 5 are not approved yet. The plan is in
-[`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+**Current phase:** 4.1 (a simpler My App). Parts 1 to 6 are finished and wait for the owner's review. Phase 5 is not
+approved yet. The plan is in [`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+
+## Phase 4.1, Parts 4 to 6: verified on 2026-12-16
+
+Part 4: Business APIs by pasting. Part 5: Review with four statements, the integration trial, labels on Run Benchmark and
+Reports, and the demo with one click (B5). Part 6: verification. Decisions 44 to 50. Desktop screenshots of the rebuilt
+portal at 1440 pixels: [`evidence/phase4.1/parts4-6/`](evidence/phase4.1/parts4-6).
+
+- **Business APIs:** an overview with three cards (request and responses state, address, up to three problems). Each API
+  has a request (method and address, JSON body, the decision table), its responses as cases, and the reservation or
+  deposit ID or the reading of the spaces. Own headers, conditions on headers and the order of rules stay available.
+- **Suggestions** only for a UUID, the only date, and, with a real Seed answer, exactly one equal value. Space ID versus
+  number becomes a question. Amounts are never suggested; each amount form shows the value that Kronos sends.
+- **Review:** setup, request previews, integration trial and official benchmark are four separate statements, each with
+  what it means and does not mean, and a link to the place to continue. A preview that cannot be built links to its step.
+- **Integration trial:** explained first; nothing is sent before "Start the trial". It uses the run API, worker, k6 and
+  `result.json`. The result shows, per API, the cases that occurred and those that did not occur ("not tested"),
+  answers that fit no case and requests without an answer, with a link to the likely place.
+- **Run Benchmark** shows the statements and advises a trial when none passed with the current setup. It is not required.
+- **Reports** marks each run "Official" or "Trial, not official", and shows the planned size of a trial.
+- **B5:** "Open the demo" lets the portal create the application `demo` for `http://mock:8080` with the mock's key, then
+  opens Review. The key stays in the backend. Off by default; only the local `compose.yaml` switches it on.
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 367 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 252 tests in 43 files |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+| New backend tests | Demo off by default; key never in a response or in the settings' text; no application or key replaced; `official` and trial size in the history |
+| New frontend tests | Reading a request line; suggestions and questions; replacing keeps headers, responses and ID; rule order; response cases; safe business drafts; untouched overview; trial findings; statements; trial step; Run Benchmark advice |
+
+**In the browser**, scripts with Chrome at 1440 pixels against the rebuilt portal on port 8090 (not part of the repository):
+
+| What | Result |
+|---|---|
+| CityPark of the proposal, section 5, from an empty application: Connection, own Test data, reservation, spaces, deposit, Review, trial | Complete only by typing, pasting, choosing and accepting. Review: setup complete, 6 of 6 previews |
+| Comparison with `custom-api.json` | All six requests that Java builds are equal. Configuration and understood test data are equal except one name: the vehicle ID is `user.data.car_id`, named after the Seed field, where the example says `vehicleId` |
+| Questions on the way | Space ID or number for `12` in the path: asked. Amount in `cents`: not suggested |
+| Packets received by `mock-custom` from the start of the journey to "Start the trial" | 20 before and 20 after: nothing reached it. 997 after the trial |
+| Integration trial of CityPark | Passed. Reservations: 46 reserved, 30 taken, 134 already had one; "Too much load" did not occur and is listed as not tested |
+| Change one value after the trial, then undo it | "Passed, before the last change" with its time, then "Passed" again |
+| Race through the portal: CityPark on `mock-custom`, demo on `mock` | Both PASS, provisional: 1,000 attempts, 80 reserved, 920 "space taken", launch spread 22 and 34 ms, cleanup confirmed. First come, first served: not verified, as always |
+| Demo with one click, trial, Run Benchmark, Reports | Demo created and opened at Review; trial passed; no trial advice afterwards; runs labelled |
+| Import, open every step and API page, export: four examples and the difficult configuration of Phase 4 with unknown fields | Same text, before and after looking |
+| Pasting a request over a described one, without accepting the suggestions | Two suggestions offered, nothing written; no "Accept all" |
+| A broken deposit | Reserve and spaces previews are still built |
+| Requests other than previews, saves, key and demo before a Start | None. No console message |
+| Management key | In none of the 677 files of `kronos-data`, none of the logs of mock, mock-custom, portal and runner, no tracked file and no screenshot |
+
+**Defects found and fixed:** a new response of an own Seed format said "All required values are mapped" and hid the
+paste field while values were missing (from Parts 1 to 3) · the label of a statement ran into the next card · a recommended
+response case was shown as an error · default ID fields were guessed (`/id`, `X-Request-Id`) · the first Compose setting
+for the demo key could not start the read-only portal container; the key now comes as a variable (decision 50).
+
+**Not tested:** tablets and phones (out of scope for Parts 4 to 6), screen readers, browsers other than Chrome. The
+`sustained` and `full` presets. **A person who does not know Kronos has not connected an application yet: this needs the
+owner or a teammate.**
 
 ## Phase 4.1, refinement of Parts 1 to 3: verified on 2026-12-16
 
@@ -79,10 +134,10 @@ started in this phase: worker, k6 scripts and verification did not change.
 addresses · titles of panels were cut off on phones, and steps 4 and 5 were hidden · a refused secret still looked chosen ·
 a message stayed visible in the next step · before anything was pasted, the page showed eleven questions.
 
-**Limitations until Parts 4 and 5**
+**Limitations until Parts 4 and 5** (resolved by Parts 4 and 5, struck out)
 
-- The Business APIs still use the editor of Phase 4 inside the new step. Pasting comes with Part 4.
-- The trial starts on the page Run Benchmark. The demo needs the key from `.env`, unless it is saved already. Part 5.
+- ~~The Business APIs still use the editor of Phase 4 inside the new step.~~ Pasting since Part 4; the editor stays under "Edit fields directly".
+- ~~The trial starts on the page Run Benchmark. The demo needs the key from `.env`.~~ Trial in the setup and demo with one click since Part 5.
 - ~~An undecided seed request is kept only in its browser tab.~~ Since the refinement, a draft without secrets survives a closed tab.
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
 - No person without knowledge of Kronos has tried it yet. That is the real test of this phase.
@@ -214,6 +269,14 @@ the logs of worker and mock, and the key in the repository: no match. k6 gets no
 - PENDING answers and background work, and boards with several pages: unit tests or nothing until Phase 5.
 
 ## Known limitations
+
+- A pasted business request decides a connected Seed field by its own name (`user.data.car_id`). The name cannot be chosen
+  in the pages; the JSON editor can change it.
+- The run options are not kept after the worker takes a request, so Reports shows a trial's size, not whether its numbers
+  were chosen by hand.
+- The portal container holds the mock's key in a variable while the demo is switched on, like the mock itself.
+  `docker inspect` shows it to anyone who controls Docker on this computer.
+- The trial page assigns a failed check to a likely step by its group. It says "probably".
 
 - Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
 - Gradle checksum verification is missing. Phase 5.

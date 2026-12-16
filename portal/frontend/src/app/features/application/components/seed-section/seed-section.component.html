@@ -166,7 +166,7 @@
     [expanded]="expanded() === 'response'"
     (toggled)="toggle('response')"
   >
-    @if (pasteOpen() || !store.illustrative()) {
+    @if (pasteOpen() || !store.illustrative() || responseState().kind !== 'done') {
       <kronos-seed-answer />
     } @else {
       <p class="muted">

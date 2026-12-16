@@ -1,6 +1,6 @@
 # Phase 4.1: a simpler way to connect an application
 
-**Status: proposal, waits for approval. No source code has been changed.**
+**Status: approved by the owner, B1 to B5 included, and implemented in Parts 1 to 6. Results and deviations: [`status.md`](../../status.md).**
 Clickable mockup: open [`mockup.html`](mockup.html) in a browser. It has 12 screens with invented data.
 
 ## 1. The idea

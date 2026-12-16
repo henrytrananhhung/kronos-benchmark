@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -107,5 +107,39 @@ describe('SeedSectionComponent', () => {
     show('answer');
 
     expect(element.textContent).not.toContain('What Kronos understood');
+  });
+
+  it('offers the paste field, and never says "all mapped", while values of the answer are missing', () => {
+    vi.useFakeTimers();
+    try {
+      store.start('{"seed":{"request":{},"response":{}}}');
+      show('answer');
+      TestBed.tick();
+      vi.advanceTimersByTime(400);
+      TestBed.inject(HttpTestingController)
+        .match('/api/previews')
+        .forEach((request) =>
+          request.flush({
+            issues: [
+              {
+                severity: 'ERROR',
+                location: '/seed/response',
+                message: 'The list of users is missing',
+                hint: null,
+                missing: '/seed/response/users',
+              },
+            ],
+            management: {},
+            normalized: null,
+            operations: {},
+          }),
+        );
+      fixture.detectChanges();
+
+      expect(element.querySelector('kronos-seed-answer')).not.toBeNull();
+      expect(element.textContent).not.toContain('All required values are mapped');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
