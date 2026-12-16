@@ -17,6 +17,7 @@ import org.springframework.validation.annotation.Validated;
 public record MockProperties(
         @NotBlank(message = "Set MOCK_MANAGEMENT_KEY") String managementKey,
         String managementHeader,
+        @NotNull String userTokenHeader,
         @Min(1) int spaces,
         @Min(1) long priceMinor,
         @NotBlank String currency,

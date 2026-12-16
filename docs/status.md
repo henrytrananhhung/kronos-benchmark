@@ -1,23 +1,79 @@
 # Status
 
-**Current phase:** 3 (command line benchmark). Approved up to Phase 3, then stop for review.
+**Current phase:** 3 (command line benchmark), finished. Waiting for the owner's review. Phase 4 is not approved.
 
-## Verified
+## Verified on 2026-12-16
 
-| Date | What | Result |
+Windows 11, Docker 29.9.3, linux/amd64. All benchmark rows used one worker image and unchanged k6 scripts. Example results
+are in [`evidence/phase3/`](evidence/phase3); the complete runs are on the volume `kronos_kronos-data` under `/data/runs`.
+
+**Builds and tests**
+
+| What | Result |
+|---|---|
+| `gradlew build` | 232 tests, 0 failed: contract 24, core 86, mock 17, worker 105 |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+| `npm run build`, `npm test` in `portal/frontend` | Successful, 4 tests |
+| `docker compose build` | Worker and mock built |
+
+**Benchmarks**
+
+| What | Run | Result |
 |---|---|---|
-| 2026-12-16 | `gradlew build` with Gradle 9.9.4, Java 21, Spring Boot 4.1.3 | Successful; no tests yet |
-| 2026-12-16 | `npm run build`, `npm test` in `portal/frontend` | Successful, 4 tests |
-| 2026-12-16 | Images built on Windows 11, Docker 29.9.3, linux/amd64 | Worker runs Java 21.0.13.1 and k6 2.4.0 as a non-root user; mock is healthy |
-| 2026-12-16 | `gradlew :contract:build` | 23 tests: examples valid, broken configurations refused at the right field, OpenAPI references resolve |
-| 2026-12-16 | `gradlew :core:build` | 85 tests |
-| 2026-12-16 | `gradlew :mock-app:build` | 16 tests. Race of 1,000 threads inside the mock: 80 reservations, 80 charges, 920 refusals |
-| 2026-12-16 | Both mock services in Docker | Healthy; wrong key gives 401; the mock refuses to start without a key |
+| Trial, standard seed, twice without a restart | `050005-b7633c`, `050026-e5082d` | PASS, 300 of 300 sent each; 46 and 48 reservations |
+| Trial, custom seed format | `050048-d4ce44` | PASS, 300 of 300; 45 reservations |
+| Trial, other business APIs | `050109-ba8fc2` | PASS, 300 of 300; 46 reservations |
+| Race, 1,000 users | `050130-ae928e` | PASS, 80 successes and 920 refusals, sent within 35 ms |
+| Race, other business APIs | `050153-b3b804` | PASS, 80 and 920, sent within 15 ms |
+| 5 users who repeat spaces and amounts | `050216-f418c3` | PASS; 56 of 60 deposits reported as ambiguous |
+| 270,000 operations in 180 s, as a trial | `050611-9db32e` | PASS, see [feasibility](feasibility-phase3.md) |
+
+(Run IDs start with `20261216-`.)
+
+**Faults and missing evidence**
+
+| What | Result |
+|---|---|
+| Double booking, trial and race | FAIL, names the spaces and users |
+| Double charge | FAIL in two rules, names reservations and users |
+| Lost deposit | FAIL, names the users |
+| Missing audit evidence | INCOMPLETE |
+| Records of k6 lost | INCOMPLETE |
+| Too few virtual users (4 for 50/s, answers after 200 ms) | INVALID, 275 of 750 sent; indexes 0 to 320 without a gap or repetition; every second agrees with the raw records |
+
+**Locks, recovery, cancellation**
+
+| What | Result |
+|---|---|
+| Second `run`, or `recover`, during a run | Refused, exit 5 |
+| The same with the worker paused and `mustEndBy` in the past | Refused, exit 5 |
+| Worker container killed during load | The next run cleans the old batch, reports it as INCOMPLETE and passes |
+| The same, then the application restarts and loses its data | `recover` succeeds |
+| Recovery while the application does not answer | Marker stays, new run refused, exit 5 |
+| Only Java killed, container alive | k6 gone within 0.3 s, no further packets at the mock |
+| The same without the parent-death signal | k6 survives; `run` and `recover` refused until it has ended |
+| Ctrl+C and `docker stop` during load | k6 stops, cleanup confirmed, INCOMPLETE, exit 4 |
+| Wrong management key | Clear error, no load, exit 4. The marker stays until `recover` runs with the right key |
+
+**Credentials:** 1,200 login tokens of six runs and the management key were searched for in all 317 files of the volume, in
+the logs of worker and mock, and the key in the repository: no match. k6 gets no key in its environment or arguments.
 
 ## Not tested
 
-macOS, ARM64, anything on Google Cloud.
+- macOS, ARM64, Google Cloud, an application on another computer.
+- The official `sustained` and `full` presets. Full qualification is Phase 6.
+- PENDING answers and background work, and boards with several pages: unit tests or nothing until Phase 5.
+
+## Known limitations
+
+- Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
+- Gradle checksum verification is missing. Phase 5.
+- If a worker dies during a run with several workloads, the recovered `result.json` lists only the unfinished one. The
+  evidence of the finished ones stays in their folders.
+- If a worker dies after the cleanup but before the result is written, the run keeps the status RUNNING without a result.
+- The peak numbers of k6 are sampled once per second.
+- First come, first served cannot be verified from outside.
 
 ## Open issues
 
-None.
+The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.

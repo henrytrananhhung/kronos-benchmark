@@ -14,7 +14,7 @@ Live progress, real test results and open issues are in `docs/status.md`.
 |---|---|
 | Architecture, run lifecycle, locking | `docs/architecture.md` |
 | Decisions and their reasons | `docs/decisions.md` |
-| Progress, verification results, open issues | `docs/status.md` |
+| Progress, verification results, open issues | `docs/status.md`, `docs/feasibility-phase3.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/` |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 
@@ -104,8 +104,12 @@ cd portal/frontend && npm ci && npm run build && npm test
 cp .env.example .env                              # then set your own key
 docker compose build mock worker
 docker compose up -d --wait mock
-docker compose run --rm worker --help
+docker compose run --rm worker run --config /configs/standard-seed.json --preset trial
+node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the Gradle build
 ```
+
+`custom-seed.json` and `custom-api.json` need `mock-custom`. Rebuild the images after a change; the containers do not see
+the source code. Never delete the volume `kronos_kronos-data`: it holds the evidence of earlier runs.
 
 ## Verification requirements
 

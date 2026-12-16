@@ -1,0 +1,55 @@
+package com.kronos.benchmark.worker.config;
+
+import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.validator.HeaderRules;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+
+/** The management key of one application. It comes from a file or the environment, never from the command line. */
+public final class ManagementKey {
+
+    private static final String FILE_VARIABLE = "KRONOS_MANAGEMENT_KEY_FILE";
+    private static final String VALUE_VARIABLE = "KRONOS_MANAGEMENT_KEY";
+
+    private final String value;
+
+    private ManagementKey(String value) {
+        this.value = value;
+    }
+
+    /** @param file file chosen on the command line, or null */
+    public static ManagementKey load(Path file, Map<String, String> variables) {
+        String value;
+        if (file != null) {
+            value = read(file);
+        } else if (variables.containsKey(FILE_VARIABLE)) {
+            value = read(Path.of(variables.get(FILE_VARIABLE)));
+        } else {
+            value = variables.getOrDefault(VALUE_VARIABLE, "");
+        }
+        if (!HeaderRules.isValidValue(value)) {
+            throw new KronosException("There is no usable management key. Set " + VALUE_VARIABLE
+                    + " in .env, or name a file with --key-file");
+        }
+        return new ManagementKey(value);
+    }
+
+    private static String read(Path file) {
+        try {
+            return Files.readString(file).strip();
+        } catch (IOException e) {
+            throw new KronosException("The management key file " + file + " cannot be read");
+        }
+    }
+
+    public String value() {
+        return value;
+    }
+
+    @Override
+    public String toString() {
+        return "ManagementKey[hidden]";
+    }
+}

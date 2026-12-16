@@ -42,7 +42,7 @@ class BookingTest {
         private final CleanupService cleanup = new CleanupService(repository);
 
         private Application(Instant now, Fault... enabled) {
-            MockProperties properties = new MockProperties("key", "", 80, 1000, "USD", LocalTime.of(20, 0),
+            MockProperties properties = new MockProperties("key", "", "", 80, 1000, "USD", LocalTime.of(20, 0),
                     ZoneId.of("UTC"), "", Duration.ZERO, Set.of(enabled));
             BookingCalendar calendar = new BookingCalendar(properties, Clock.fixed(now, ZoneOffset.UTC));
             FaultInjector faults = new FaultInjector(properties);

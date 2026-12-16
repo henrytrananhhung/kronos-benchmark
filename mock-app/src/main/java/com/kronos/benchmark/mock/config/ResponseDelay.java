@@ -21,7 +21,8 @@ class ResponseDelay implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
         if (delay.isPositive()) {
-            registry.addInterceptor(this).addPathPatterns("/api/spaces", "/api/reservations", "/api/wallet/**");
+            registry.addInterceptor(this).addPathPatterns(
+                    "/api/spaces", "/api/reservations", "/api/wallet/**", "/v2/**");
         }
     }
 

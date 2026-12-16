@@ -19,6 +19,10 @@ and choices made while building. Newest last.
 | 12 | TypeScript stays at 6.0 | Angular 22.3 supports 6.0 only |
 | 13 | Tailwind without Preflight | Preflight resets borders and headings that Angular Material needs |
 | 14 | Gradle checksum verification is added in Phase 5 | Dependencies are still changing. Versions are locked already |
+| 15 | The measured part starts with k6's real arrival clock. k6 runs one second longer, and the plan ends the load | k6 cuts off about 0.1 s with 4,000 virtual users and does not report it. See [feasibility](feasibility-phase3.md) |
+| 16 | Missing evidence gives INCOMPLETE, also when the records we lost are our own. A proven violation still gives FAIL | Our gap must not accuse an application, and a gap must not hide a violation |
+| 17 | The mock offers a second set of business APIs | Shows with a real run that paths, names, types, login header and answers are only configuration |
+| 18 | After a successful recovery, `active-run.json` of the dead worker is removed | It would describe a run that no longer exists |
 
 ## Waiting for the mentor
 

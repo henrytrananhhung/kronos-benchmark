@@ -43,13 +43,14 @@
     "RunSpec": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schemaVersion", "runId", "createdAt", "preset", "randomSeed", "limits", "workloads", "configuration"],
+      "required": ["schemaVersion", "runId", "createdAt", "preset", "randomSeed", "openingBalanceMinor", "limits", "workloads", "configuration"],
       "properties": {
         "schemaVersion": { "const": "1" },
         "runId": { "type": "string" },
         "createdAt": { "$ref": "#/$defs/Timestamp" },
         "preset": { "enum": ["trial", "race", "sustained", "full"] },
         "randomSeed": { "type": "integer" },
+        "openingBalanceMinor": { "type": "integer", "minimum": 1, "description": "Money of every test user at the start." },
         "limits": { "$ref": "#/$defs/Limits" },
         "workloads": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Workload" } },
         "configuration": { "$ref": "participant-configuration.schema.json" }
@@ -141,7 +142,7 @@
       "properties": {
         "scheduled": { "$ref": "#/$defs/Count", "description": "Arrival slots." },
         "submitted": { "$ref": "#/$defs/Count", "description": "Logical operations really sent." },
-        "dropped": { "$ref": "#/$defs/Count", "description": "Dropped iterations counted by k6, including warm-up." },
+        "dropped": { "$ref": "#/$defs/Count", "description": "Dropped iterations counted by k6 in the whole test: warm-up, measured part and the extra second after it." },
         "httpRequests": { "$ref": "#/$defs/Count", "description": "Physical requests counted by k6, including warm-up." },
         "launchSpreadMillis": { "type": ["number", "null"], "description": "Race only: time between the first and the last request." },
         "total": { "$ref": "#/$defs/OperationMetrics" },

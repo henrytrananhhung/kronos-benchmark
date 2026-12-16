@@ -20,6 +20,8 @@ mock:
   management-key: ""
   # Empty: the key is sent as a bearer token. Otherwise the name of an API key header.
   management-header: ""
+  # Empty: users send a bearer token. Otherwise the name of a header that may hold the bare token instead.
+  user-token-header: ""
   spaces: 80
   price-minor: 1000
   currency: USD

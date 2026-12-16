@@ -1,3 +1,4 @@
-# Same application with another seed format and an API key header.
+# Same application with another seed format, an API key header, and a second business API under /v2.
 mock:
   management-header: X-Benchmark-Key
+  user-token-header: X-Session-Token

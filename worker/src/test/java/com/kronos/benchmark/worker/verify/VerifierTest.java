@@ -1,0 +1,286 @@
+package com.kronos.benchmark.worker.verify;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+
+import com.kronos.benchmark.core.model.evidence.AuditCharge;
+import com.kronos.benchmark.core.model.evidence.AuditReservation;
+import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
+import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.worker.model.Verdict;
+import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.Matching;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+class VerifierTest {
+
+    @Test
+    @DisplayName("a correct run passes every rule")
+    void correctRun() {
+        Verifier.Findings findings = Verifier.verify(new Scenario().build(), 0);
+
+        assertThat(findings.checks()).extracting(Check::status)
+                .containsOnly(Status.PASS, Status.NOT_APPLICABLE, Status.NOT_VERIFIED);
+        assertThat(Verifier.verdict(findings.checks())).isEqualTo(Verdict.PASS);
+        assertThat(findings.matching().reservations()).isEqualTo(new Matching(2, 0, 0, 0));
+        assertThat(findings.matching().deposits()).isEqualTo(new Matching(0, 1, 0, 0));
+    }
+
+    /** Each row damages the correct run in one place and names the rule that must notice it. */
+    static Stream<Arguments> damages() {
+        return Stream.of(
+                damage("two users get one space", "reservation.unique-space", Status.FAIL, run -> {
+                    run.reserve(1, "u3", "s1", Outcome.SUCCESS, null, "r3");
+                    run.store("r3", "u3", "s1");
+                    run.account("u3", 1, 2_000, 1_000);
+                }),
+                damage("a double booking without any audit", "reservation.unique-space", Status.FAIL, run -> {
+                    run.reserve(1, "u3", "s1", Outcome.SUCCESS, null, "r3");
+                    run.auditReadable = false;
+                }),
+                damage("one user gets two spaces", "reservation.unique-user", Status.FAIL, run -> {
+                    run.reserve(2, "u1", "s3", Outcome.SUCCESS, null, "r3");
+                    run.store("r3", "u1", "s3");
+                }),
+                damage("the same reservation is stored twice", "reservation.unique-user", Status.FAIL,
+                        run -> run.store("r9", "u1", "s1")),
+                damage("a confirmed reservation is lost", "reservation.confirmed-stored", Status.FAIL,
+                        run -> run.reservations.removeFirst()),
+                damage("a refused request was stored", "reservation.explained", Status.FAIL,
+                        run -> run.reserve(0, "u1", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null)),
+                damage("a reservation that nobody requested", "reservation.explained", Status.FAIL,
+                        run -> run.store("r9", "u3", "s3")),
+                damage("the same, but k6 crashed", "reservation.explained", Status.INCOMPLETE, run -> {
+                    run.store("r9", "u3", "s3");
+                    run.account("u3", 1, 2_000, 1_000);
+                    run.boardReserved = Set.of("s1", "s2", "s3");
+                    run.k6Finished = false;
+                }),
+                damage("the same, but our last record is lost", "reservation.explained", Status.INCOMPLETE, run -> {
+                    loseLastRecord(run);
+                    run.store("r9", "u3", "s3");
+                    run.account("u3", 1, 2_000, 1_000);
+                    run.boardReserved = Set.of("s1", "s2", "s3");
+                }),
+                damage("our last record is lost, and two users got one space", "reservation.unique-space",
+                        Status.FAIL, run -> {
+                            loseLastRecord(run);
+                            run.store("r9", "u3", "s1");
+                            run.account("u3", 1, 2_000, 1_000);
+                        }),
+                damage("our last record is lost, and an unknown deposit is stored", "financial.deposits",
+                        Status.INCOMPLETE, run -> {
+                            loseLastRecord(run);
+                            run.account("u3", 2, 4_000, 0);
+                        }),
+                damage("our last record is lost, and a confirmed deposit too", "financial.deposits", Status.FAIL,
+                        run -> {
+                            loseLastRecord(run);
+                            run.account("u3", 0, 0, 0);
+                        }),
+                damage("a reservation for another vehicle", "reservation.details", Status.FAIL,
+                        run -> run.reservations.set(0,
+                                new AuditReservation("r1", "u1", "other", "s1", Scenario.DATE, null))),
+                damage("a reservation for another day", "reservation.details", Status.FAIL,
+                        run -> run.reservations.set(0,
+                                new AuditReservation("r1", "u1", "v-u1", "s1", Scenario.DATE.plusDays(1), null))),
+                damage("\"space taken\" for a free space", "reservation.true-rejections", Status.FAIL,
+                        run -> run.reserve(1, "u2", "s3", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null)),
+                damage("\"already has a space\" for a user without one", "reservation.true-rejections", Status.FAIL,
+                        run -> run.reserve(1, "u3", "s1", Outcome.REJECTED, RejectionReason.ALREADY_HAS_SPACE, null)),
+                damage("a funded user is told to have no money", "reservation.expected-rejections", Status.FAIL,
+                        run -> run.reserve(1, "u3", "s1", Outcome.REJECTED, RejectionReason.INSUFFICIENT_BALANCE,
+                                null)),
+                damage("the board is out of date", "reservation.board", Status.FAIL,
+                        run -> run.boardReserved = Set.of("s1")),
+                damage("somebody else uses the spaces", "reservation.isolated", Status.INVALID,
+                        run -> run.otherReservations = 1),
+                damage("the price changed", "financial.price", Status.FAIL, run -> run.auditPrice = 900),
+                damage("a reservation is charged twice", "financial.one-charge", Status.FAIL,
+                        run -> run.charges.add(new AuditCharge("c9", "u1", "r1", 1_000))),
+                damage("a reservation is not charged", "financial.one-charge", Status.FAIL,
+                        run -> run.charges.removeFirst()),
+                damage("a charge without a reservation", "financial.one-charge", Status.FAIL,
+                        run -> run.charges.add(new AuditCharge("c9", "u3", null, 1_000))),
+                damage("the wrong user is charged", "financial.one-charge", Status.FAIL,
+                        run -> run.charges.set(0, new AuditCharge("c-r1", "u3", "r1", 1_000))),
+                damage("the wrong amount is charged", "financial.one-charge", Status.FAIL,
+                        run -> run.charges.set(0, new AuditCharge("c-r1", "u1", "r1", 999))),
+                damage("the application stores no charges", "financial.one-charge", Status.INCOMPLETE,
+                        run -> run.chargeEvidence = ChargeEvidence.UNAVAILABLE),
+                damage("the account is charged twice", "financial.charged-total", Status.FAIL,
+                        run -> run.account("u1", 0, 0, 2_000)),
+                damage("a balance does not add up", "financial.balance", Status.FAIL, run -> {
+                    var old = run.accounts.removeFirst();
+                    run.accounts.add(new com.kronos.benchmark.core.model.evidence.AuditAccount(old.userId(),
+                            old.vehicleRef(), old.openingMinor(), 0L, 0L, 1_000L, 10_000L));
+                }),
+                damage("another opening balance", "financial.opening", Status.FAIL, run -> {
+                    run.accounts.removeFirst();
+                    run.accounts.add(new com.kronos.benchmark.core.model.evidence.AuditAccount(
+                            "u1", "v-u1", 5_000L, 0L, 0L, 1_000L, 4_000L));
+                }),
+                damage("a confirmed deposit is lost", "financial.deposits", Status.FAIL,
+                        run -> run.account("u3", 0, 0, 0)),
+                damage("a deposit is counted twice", "financial.deposits", Status.FAIL,
+                        run -> run.account("u3", 2, 4_000, 0)),
+                damage("a deposit has another amount", "financial.deposits", Status.FAIL,
+                        run -> run.account("u3", 1, 1_999, 0)),
+                damage("the application reports no balances", "financial.deposits", Status.INCOMPLETE,
+                        run -> run.balanceEvidence = BalanceEvidence.UNAVAILABLE),
+                damage("a record is missing", "reconciliation.records", Status.INCOMPLETE, run -> run.loseRecord(1)),
+                damage("k6 crashed", "reconciliation.records", Status.INCOMPLETE, run -> run.k6Finished = false),
+                damage("the application does not finish", "reconciliation.settled", Status.INCOMPLETE,
+                        run -> run.settled = false),
+                damage("the audit does not answer", "reconciliation.settled", Status.INCOMPLETE,
+                        run -> run.auditReadable = false),
+                damage("a page of the audit is missing", "reconciliation.audit-complete", Status.INCOMPLETE,
+                        run -> run.extraTotal = 1),
+                damage("a user is missing in the audit", "reconciliation.audit-complete", Status.INCOMPLETE,
+                        run -> run.accounts.removeFirst()),
+                damage("the vehicle cannot be compared", "reservation.details", Status.INCOMPLETE,
+                        run -> run.accounts.removeFirst()),
+                damage("a user is missing, and another has the wrong vehicle", "reservation.details", Status.FAIL,
+                        run -> {
+                            run.accounts.removeFirst();
+                            run.reservations.set(1,
+                                    new AuditReservation("r2", "u2", "other", "s2", Scenario.DATE, null));
+                        }),
+                damage("a user is missing, and the reservation is for another day", "reservation.details",
+                        Status.FAIL, run -> {
+                            run.accounts.removeFirst();
+                            run.reservations.set(0, new AuditReservation("r1", "u1", "v-u1", "s1",
+                                    Scenario.DATE.plusDays(1), null));
+                        }),
+                damage("a user is missing, and another lost a deposit", "financial.deposits", Status.FAIL, run -> {
+                    run.accounts.removeFirst();
+                    run.account("u3", 0, 0, 0);
+                }),
+                damage("amounts of one account are missing", "financial.balance", Status.INCOMPLETE,
+                        run -> run.hideAmounts("u1")),
+                damage("amounts of one account are missing, and another lost a deposit", "financial.deposits",
+                        Status.FAIL, run -> {
+                            run.account("u3", 0, 0, 0);
+                            run.hideAmounts("u1");
+                        }),
+                damage("a reservation was not delivered with the audit", "reservation.confirmed-stored",
+                        Status.INCOMPLETE, run -> {
+                            run.reservations.removeFirst();
+                            run.extraTotal = 1;
+                        }),
+                damage("the same, with a double charge of another user", "financial.one-charge", Status.FAIL, run -> {
+                    run.reservations.removeFirst();
+                    run.extraTotal = 1;
+                    run.charges.add(new AuditCharge("c9", "u2", "r2", 1_000));
+                }),
+                damage("the same, with a space given to two users", "reservation.unique-space", Status.FAIL, run -> {
+                    run.reserve(1, "u3", "s1", Outcome.SUCCESS, null, "r3");
+                    run.extraTotal = 1;
+                }),
+                damage("an answer is an error", "performance.served", Status.FAIL,
+                        run -> run.reserve(1, "u2", "s1", Outcome.TECHNICAL_ERROR, null, null)),
+                damage("k6 did not send enough", "performance.load-delivered", Status.INVALID, run -> {
+                    run.attempts.removeLast();
+                    run.attempts.removeLast();
+                    run.account("u3", 0, 0, 0);
+                    run.dropped = 2;
+                }));
+    }
+
+    private static void loseLastRecord(Scenario run) {
+        run.attempts.removeLast();
+        run.lostRecords = 1;
+    }
+
+    @ParameterizedTest(name = "{0}: {1} is {2}")
+    @MethodSource("damages")
+    void damageIsFound(String name, String rule, Status expected, Consumer<Scenario> damage) {
+        Scenario scenario = new Scenario();
+        damage.accept(scenario);
+
+        List<Check> checks = Verifier.verify(scenario.build(), 0).checks();
+
+        assertThat(checks).filteredOn(check -> check.id().equals(rule)).singleElement()
+                .satisfies(check -> assertThat(check.status()).as(check.actual()).isEqualTo(expected));
+        assertThat(Verifier.verdict(checks)).as(unusual(checks)).isEqualTo(Verdict.valueOf(expected.name()));
+    }
+
+    /** Names the rules behind an unexpected verdict. */
+    private static String unusual(List<Check> checks) {
+        return checks.stream()
+                .filter(check -> check.status() == Status.FAIL || check.status() == Status.INCOMPLETE
+                        || check.status() == Status.INVALID)
+                .map(check -> check.id() + " " + check.status() + " " + check.offenders())
+                .collect(Collectors.joining("\n"));
+    }
+
+    @Test
+    @DisplayName("a timeout whose reservation and deposit exist once is no violation")
+    void committedWithoutConfirmation() {
+        Scenario scenario = new Scenario();
+        scenario.reserve(0, "u1", "s1", Outcome.UNKNOWN, null, null);
+        scenario.deposit(4, "u3", 2_000, Outcome.UNKNOWN);
+
+        assertOnlyNotServed(scenario);
+    }
+
+    @Test
+    @DisplayName("a timeout that stored nothing is no violation either")
+    void unconfirmedAndNotCommitted() {
+        Scenario scenario = new Scenario();
+        scenario.deposit(4, "u3", 2_000, Outcome.UNKNOWN);
+        scenario.account("u3", 0, 0, 0);
+
+        assertOnlyNotServed(scenario);
+    }
+
+    private static void assertOnlyNotServed(Scenario scenario) {
+        assertThat(Verifier.verify(scenario.build(), 0).checks())
+                .filteredOn(check -> check.status() == Status.FAIL)
+                .extracting(Check::id).containsExactly("performance.served");
+    }
+
+    @Test
+    @DisplayName("bad answers are not judged when we did not deliver the load")
+    void noPerformanceFailWithoutLoad() {
+        Scenario scenario = new Scenario();
+        scenario.reserve(1, "u2", "s1", Outcome.CAPACITY_ERROR, null, null);
+        scenario.attempts.removeLast();
+        scenario.attempts.removeLast();
+        scenario.account("u3", 0, 0, 0);
+
+        assertThat(Verifier.verdict(Verifier.verify(scenario.build(), 0).checks())).isEqualTo(Verdict.INVALID);
+    }
+
+    @Test
+    @DisplayName("without IDs, repeated requests are ambiguous and single ones are inferred")
+    void matchLevels() {
+        Scenario scenario = new Scenario();
+        scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, null);
+        scenario.reserve(3, "u2", "s2", Outcome.SUCCESS, null, null);
+        scenario.reserve(1, "u2", "s2", Outcome.UNKNOWN, null, null);
+        scenario.deposit(6, "u3", 2_000, Outcome.SUCCESS);
+        scenario.account("u3", 2, 4_000, 0);
+
+        Matching.Summary matching = Verifier.verify(scenario.build(), 0).matching();
+
+        assertThat(matching.reservations()).isEqualTo(new Matching(0, 1, 1, 0));
+        assertThat(matching.deposits()).isEqualTo(new Matching(0, 0, 2, 0));
+    }
+
+    private static Arguments damage(String name, String rule, Status status, Consumer<Scenario> damage) {
+        return arguments(name, rule, status, damage);
+    }
+}

@@ -38,4 +38,39 @@ class CustomSeedApiTest {
         String token = account.path("accessToken").asString();
         assertThat(client.get("/api/spaces", "Authorization", "Bearer " + token).status()).isEqualTo(200);
     }
+
+    @Test
+    @DisplayName("the second business API refuses with HTTP 200, uses cents and text IDs, and counts a repeat once")
+    void otherBusinessApi() {
+        MockClient client = new MockClient(port);
+        JsonNode seed = client.post("/api/seed", """
+                {"batch":"custom-2","page":{"from":0,"size":2,"of":2},
+                 "wallet":{"openingCents":10000,"currency":"USD"},"slots":80,"loginUntil":"%s"}"""
+                .formatted(MockClient.inOneHour()), "X-Benchmark-Key", MockClient.KEY).body();
+        String day = seed.at("/window/day").asString();
+        JsonNode first = seed.path("accounts").get(0);
+        JsonNode second = seed.path("accounts").get(1);
+
+        assertThat(claim(client, first, 7, day).body().path("result").asString()).isEqualTo("OK");
+        assertThat(claim(client, second, 7, day).body().path("why").asString()).isEqualTo("OCCUPIED");
+        assertThat(claim(client, first, 8, day).body().path("why").asString()).isEqualTo("ONE_PER_CAR");
+        assertThat(claim(client, second, 8, "2020-01-01").status()).isEqualTo(400);
+
+        String token = first.path("accessToken").asString();
+        for (int i = 0; i < 2; i++) {
+            assertThat(client.post("/v2/balance/top-ups", "{\"requestId\":\"same\",\"cents\":2500}",
+                    "X-Session-Token", token).status()).isEqualTo(200);
+        }
+        assertThat(client.get("/api/account", "X-Session-Token", token).body().path("balance").asInt())
+                .isEqualTo(100 - 10 + 25);
+        JsonNode lots = client.get("/v2/lots?day=" + day, "X-Session-Token", token).body().at("/data/lots");
+        assertThat(lots.get(6).toString()).isEqualTo("{\"ref\":\"7\",\"state\":\"TAKEN\"}");
+        assertThat(lots.get(7).path("state").asString()).isEqualTo("FREE");
+    }
+
+    private static MockClient.Answer claim(MockClient client, JsonNode account, int lot, String day) {
+        return client.put("/v2/lots/" + lot + "/claim",
+                "{\"car\":{\"id\":" + account.path("car_id") + "},\"day\":\"" + day + "\",\"confirmed\":true}",
+                "X-Session-Token", account.path("accessToken").asString());
+    }
 }

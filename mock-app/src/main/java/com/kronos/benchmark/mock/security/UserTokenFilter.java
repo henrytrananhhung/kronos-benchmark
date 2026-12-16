@@ -14,23 +14,29 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.filter.OncePerRequestFilter;
 
-/** Finds the user for a bearer token. While a request of a batch runs, the batch does not count as settled. */
+/**
+ * Finds the user for a bearer token, or for a bare token in another header when one is configured. While a request of
+ * a batch runs, the batch does not count as settled.
+ */
 public class UserTokenFilter extends OncePerRequestFilter {
 
     private static final String PREFIX = "Bearer ";
 
     private final ParkingRepository repository;
     private final Clock clock;
+    private final String tokenHeader;
 
-    public UserTokenFilter(ParkingRepository repository, Clock clock) {
+    /** @param tokenHeader name of the other header, or empty */
+    public UserTokenFilter(ParkingRepository repository, Clock clock, String tokenHeader) {
         this.repository = repository;
         this.clock = clock;
+        this.tokenHeader = tokenHeader;
     }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
-        Account account = findAccount(request.getHeader("Authorization"));
+        Account account = findAccount(findToken(request));
         if (account == null) {
             chain.doFilter(request, response);
             return;
@@ -50,11 +56,19 @@ public class UserTokenFilter extends OncePerRequestFilter {
         }
     }
 
-    private Account findAccount(String header) {
-        if (header == null || !header.startsWith(PREFIX)) {
+    private String findToken(HttpServletRequest request) {
+        String bearer = request.getHeader("Authorization");
+        if (bearer != null && bearer.startsWith(PREFIX)) {
+            return bearer.substring(PREFIX.length());
+        }
+        return tokenHeader.isEmpty() ? null : request.getHeader(tokenHeader);
+    }
+
+    private Account findAccount(String token) {
+        if (token == null) {
             return null;
         }
-        Account account = repository.findByToken(header.substring(PREFIX.length()));
+        Account account = repository.findByToken(token);
         boolean expired = account != null
                 && account.batch() != null
                 && clock.instant().isAfter(account.batch().credentialsExpireAt());

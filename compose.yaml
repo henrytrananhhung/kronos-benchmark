@@ -41,8 +41,14 @@ services:
     build:
       context: .
       dockerfile: worker/Dockerfile
+    environment:
+      KRONOS_MANAGEMENT_KEY_FILE: /run/secrets/management-key
+      # The applications under test run in this private network. Never set this in the cloud.
+      KRONOS_ALLOW_PRIVATE_TARGETS: "true"
     volumes:
       - kronos-data:/data
+      # Participant configurations, without credentials.
+      - ${KRONOS_CONFIG_DIR:-./contract/examples}:/configs:ro
     secrets: [management-key]
     # Login data and prepared requests stay in memory and disappear with the container.
     tmpfs:

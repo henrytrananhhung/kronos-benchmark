@@ -57,6 +57,14 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 - **No orphaned k6.** k6 gets a parent-death signal, Java is the container's main process, and k6 holds its own lock. The
   first two stop k6 quickly. The lock is the guarantee: while any k6 lives, no new run or recovery can start.
 
+## Constant load
+
+- An arrival slot is a moment when an operation is due. An operation index is taken only when an operation starts, so a
+  dropped slot never skips or repeats an operation.
+- The warm-up shows when k6's arrival clock really started. From there, Java counts what was sent in every second.
+- k6 runs one second longer than measured and stops at the last planned operation. After drops, a few operations follow
+  the measured part: they are verified, but not counted as delivered load.
+
 ## Files of a run
 
 ```

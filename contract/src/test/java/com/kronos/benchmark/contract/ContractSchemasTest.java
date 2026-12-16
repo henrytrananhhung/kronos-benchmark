@@ -37,7 +37,7 @@ class ContractSchemasTest {
                     BASE + "run-files.schema.json", resource("schemas/run-files.schema.json"))));
 
     @ParameterizedTest
-    @ValueSource(strings = {"standard-seed.json", "custom-seed.json", "asynchronous.json"})
+    @ValueSource(strings = {"standard-seed.json", "custom-seed.json", "custom-api.json", "asynchronous.json"})
     @DisplayName("published examples are valid")
     void examplesAreValid(String example) {
         assertThat(validate("participant-configuration.schema.json", resource("examples/" + example))).isEmpty();

@@ -1,0 +1,163 @@
+package com.kronos.benchmark.worker.verify;
+
+import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.Check.Rule;
+import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.EvidenceSource;
+import com.kronos.benchmark.worker.result.Metrics;
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+
+/** Whether we delivered the load, and whether the application coped with it. */
+final class PerformanceVerifier {
+
+    private static final int BLOCK_SECONDS = 10;
+    /** The pace rule compares the third minute with the second one. */
+    private static final int PACE_SECONDS = 180;
+
+    private static final Rule DELIVERED = rule("load-delivered", "Kronos sent the agreed load",
+            "Enough operations in every block of 10 seconds", EvidenceSource.OBSERVED);
+    private static final Rule SERVED = rule("served", "The application served the load the whole time",
+            "Enough correct answers in every block of 10 seconds, by send time", EvidenceSource.BOTH);
+    private static final Rule PACE = rule("keeps-pace", "Open work does not keep growing",
+            "Minute 3 has hardly more open operations than minute 2", EvidenceSource.BOTH);
+
+    private final Evidence evidence;
+    private final Metrics metrics;
+    private final Workload workload;
+
+    private PerformanceVerifier(Evidence evidence, Metrics metrics) {
+        this.evidence = evidence;
+        this.metrics = metrics;
+        this.workload = evidence.workload();
+    }
+
+    static List<Check> verify(Evidence evidence, Metrics metrics) {
+        if (evidence.load().measuredStartMillis() == null) {
+            String actual = "The measured part never started";
+            return List.of(DELIVERED.result(Status.INVALID, actual), SERVED.result(Status.INCOMPLETE, actual),
+                    PACE.result(Status.NOT_APPLICABLE, actual));
+        }
+        PerformanceVerifier verifier = new PerformanceVerifier(evidence, metrics);
+        return evidence.workload().isRace() ? verifier.race() : verifier.sustained();
+    }
+
+    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
+        return new Rule("performance." + id, CheckGroup.PERFORMANCE, description, expected, source);
+    }
+
+    private List<Check> race() {
+        boolean all = metrics.submitted() == workload.users();
+        return List.of(
+                DELIVERED.result(all ? Status.PASS : Status.INVALID,
+                        metrics.submitted() + " of " + workload.users() + " users sent their request, within "
+                                + metrics.launchSpreadMillis() + " ms"),
+                SERVED.result(Status.NOT_APPLICABLE, "A race is judged by reservation.race-total"),
+                PACE.result(Status.NOT_APPLICABLE, "A race has no constant load"));
+    }
+
+    private List<Check> sustained() {
+        Check delivered = delivered();
+        return List.of(delivered, onlyWithFullLoad(served(), delivered), onlyWithFullLoad(pace(), delivered));
+    }
+
+    private Check delivered() {
+        List<String> offenders = new ArrayList<>();
+        for (Block block : blocks()) {
+            // One operation may fall on the other side of a block's border.
+            long allowed = Math.max(1, evidence.limits().allowedLoss(block.scheduled()));
+            if (block.scheduled() - block.submitted() > allowed) {
+                offenders.add(block.name() + ": " + block.submitted() + " of " + block.scheduled() + " sent");
+            }
+        }
+        String actual = metrics.submitted() + " of " + metrics.scheduled() + " sent, k6 dropped "
+                + metrics.dropped() + " in the whole test, " + virtualUsers() + " of " + workload.maxVUs()
+                + " virtual users in the pool";
+        return DELIVERED.result(offenders.isEmpty() ? Status.PASS : Status.INVALID, actual, offenders,
+                offenders.isEmpty() ? null : "Repeat with more virtual users or on a stronger machine");
+    }
+
+    private String virtualUsers() {
+        return evidence.load().summary() == null ? "?" : String.valueOf(evidence.load().summary().peakVUs());
+    }
+
+    private Check served() {
+        List<String> offenders = new ArrayList<>();
+        long served = 0;
+        for (Block block : blocks()) {
+            served += block.served();
+            long lost = block.submitted() - block.served();
+            if (lost > evidence.limits().allowedLoss(block.submitted())) {
+                offenders.add(block.name() + ": " + lost + " of " + block.submitted() + " not served");
+            }
+        }
+        return SERVED.judge(served + " of " + metrics.submitted() + " served correctly", offenders,
+                "Look at the outcomes. Errors, timeouts and unexpected refusals count as not served");
+    }
+
+    private Check pace() {
+        if (workload.durationSeconds() < PACE_SECONDS) {
+            return PACE.result(Status.NOT_APPLICABLE, "Needs a test of at least " + PACE_SECONDS + " seconds");
+        }
+        double growth = (averageOutstanding(120, 180) - averageOutstanding(60, 120)) / 60;
+        double allowed = evidence.limits().lossTolerancePercent()
+                .multiply(BigDecimal.valueOf(workload.ratePerSecond())).doubleValue() / 100;
+        boolean steady = growth <= allowed;
+        return PACE.result(steady ? Status.PASS : Status.FAIL,
+                String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
+                        growth, allowed),
+                List.of(), steady ? null : "The application accepts work faster than it finishes it");
+    }
+
+    private double averageOutstanding(int from, int to) {
+        return metrics.series().stream()
+                .filter(second -> second.second() >= from && second.second() < to)
+                .mapToLong(Metrics.Second::outstanding)
+                .average()
+                .orElse(0);
+    }
+
+    /** Without the agreed load, a bad result proves nothing about the application. */
+    private static Check onlyWithFullLoad(Check check, Check delivered) {
+        if (check.status() != Status.FAIL || delivered.status() == Status.PASS) {
+            return check;
+        }
+        return new Check(check.id(), check.group(), Status.INVALID, check.description(), check.expected(),
+                check.actual() + ". Not judged, because the load was not delivered", check.evidence(),
+                check.offenders(), check.offenderCount(), check.hint());
+    }
+
+    private record Block(int from, int to, long scheduled, long submitted, long served) {
+
+        private String name() {
+            return "seconds " + from + " to " + to;
+        }
+    }
+
+    private List<Block> blocks() {
+        int duration = workload.durationSeconds();
+        int count = (duration + BLOCK_SECONDS - 1) / BLOCK_SECONDS;
+        long[] submitted = new long[count];
+        long[] served = new long[count];
+        long start = evidence.load().measuredStartMillis();
+        for (Attempt attempt : evidence.measured()) {
+            if (attempt.record() != null) {
+                long block = (attempt.record().sentMillis() - start) / (BLOCK_SECONDS * 1_000L);
+                int index = (int) Math.min(block, count - 1);
+                submitted[index]++;
+                served[index] += attempt.servedCorrectly() ? 1 : 0;
+            }
+        }
+        List<Block> blocks = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int from = i * BLOCK_SECONDS;
+            int to = Math.min(duration, from + BLOCK_SECONDS);
+            blocks.add(new Block(from, to, (long) (to - from) * workload.ratePerSecond(), submitted[i], served[i]));
+        }
+        return blocks;
+    }
+}

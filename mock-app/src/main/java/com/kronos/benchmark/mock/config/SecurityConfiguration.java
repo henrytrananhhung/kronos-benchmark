@@ -31,12 +31,14 @@ class SecurityConfiguration {
 
     @Bean
     @Order(2)
-    SecurityFilterChain userChain(HttpSecurity http, ParkingRepository repository, Clock clock) throws Exception {
+    SecurityFilterChain userChain(HttpSecurity http, ParkingRepository repository, Clock clock,
+            MockProperties properties) throws Exception {
         return stateless(http)
                 .authorizeHttpRequests(requests -> requests
                         .requestMatchers("/actuator/health").permitAll()
                         .anyRequest().authenticated())
-                .addFilterBefore(new UserTokenFilter(repository, clock), UsernamePasswordAuthenticationFilter.class)
+                .addFilterBefore(new UserTokenFilter(repository, clock, properties.userTokenHeader()),
+                        UsernamePasswordAuthenticationFilter.class)
                 .build();
     }
 

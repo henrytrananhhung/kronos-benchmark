@@ -1,0 +1,405 @@
+{
+  "schemaVersion" : "1",
+  "runId" : "20261216-050130-ae928e",
+  "application" : {
+    "id" : "mock-standard",
+    "name" : "Kronos mock, standard seed",
+    "baseUrl" : "http://mock:8080"
+  },
+  "preset" : "race",
+  "startedAt" : "2026-12-16T05:01:30.693949620Z",
+  "finishedAt" : "2026-12-16T05:01:51.562208594Z",
+  "verdict" : "PASS",
+  "provisional" : true,
+  "provisionalReasons" : [ "The loss tolerance is a proposal and not approved yet", "The request timeout is a proposal and not approved yet", "The rule for open work and the settlement time are proposals and not approved yet", "The minimum financial evidence is a proposal and not approved yet" ],
+  "cancelled" : false,
+  "limits" : {
+    "requestTimeoutMillis" : 30000,
+    "settlementTimeoutSeconds" : 120,
+    "lossTolerancePercent" : 1
+  },
+  "executions" : [ {
+    "workload" : {
+      "id" : "race",
+      "type" : "RACE",
+      "users" : 1000,
+      "spaces" : 80,
+      "warmUpSeconds" : 20,
+      "preAllocatedVUs" : 1000,
+      "maxVUs" : 1000
+    },
+    "batchId" : "20261216-050130-ae928e-race",
+    "verdict" : "PASS",
+    "metrics" : {
+      "scheduled" : 1000,
+      "submitted" : 1000,
+      "dropped" : 0,
+      "httpRequests" : 2000,
+      "launchSpreadMillis" : 35.0,
+      "total" : {
+        "submitted" : 1000,
+        "outcomes" : {
+          "SUCCESS" : 80,
+          "REJECTED" : 920,
+          "PENDING" : 0,
+          "CAPACITY_ERROR" : 0,
+          "TECHNICAL_ERROR" : 0,
+          "UNKNOWN" : 0
+        },
+        "rejectionReasons" : {
+          "SPACE_TAKEN" : 920
+        },
+        "latency" : {
+          "samples" : 1000,
+          "min" : 5.33,
+          "p50" : 31.87,
+          "p95" : 42.78,
+          "p99" : 44.74,
+          "max" : 57.23
+        }
+      },
+      "byOperation" : {
+        "reserve" : {
+          "submitted" : 1000,
+          "outcomes" : {
+            "SUCCESS" : 80,
+            "REJECTED" : 920,
+            "PENDING" : 0,
+            "CAPACITY_ERROR" : 0,
+            "TECHNICAL_ERROR" : 0,
+            "UNKNOWN" : 0
+          },
+          "rejectionReasons" : {
+            "SPACE_TAKEN" : 920
+          },
+          "latency" : {
+            "samples" : 1000,
+            "min" : 5.33,
+            "p50" : 31.87,
+            "p95" : 42.78,
+            "p99" : 44.74,
+            "max" : 57.23
+          }
+        }
+      },
+      "series" : [ {
+        "second" : 0,
+        "scheduled" : 1000,
+        "submitted" : 1000,
+        "completed" : 1000,
+        "outstanding" : 0,
+        "errors" : 0,
+        "p50" : 31.87,
+        "p95" : 42.78,
+        "p99" : 44.74
+      } ]
+    },
+    "matching" : {
+      "reservations" : {
+        "BY_ID" : 80,
+        "BY_REQUEST" : 0,
+        "AMBIGUOUS" : 0,
+        "MISSING" : 0
+      },
+      "deposits" : {
+        "BY_ID" : 0,
+        "BY_REQUEST" : 0,
+        "AMBIGUOUS" : 0,
+        "MISSING" : 0
+      }
+    },
+    "checks" : [ {
+      "id" : "reservation.unique-space",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "No space is given to two users",
+      "expected" : "At most one user per space",
+      "actual" : "80 spaces reserved",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.unique-user",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "No user or vehicle gets two spaces",
+      "expected" : "At most one space per user and vehicle",
+      "actual" : "80 confirmed, 80 stored",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.confirmed-stored",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Every confirmed reservation is stored",
+      "expected" : "Each confirmed user and space is in the audit",
+      "actual" : "80 confirmed, 80 of them stored",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.explained",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Every stored reservation was requested and not refused",
+      "expected" : "Each stored reservation belongs to a request that was confirmed, or whose outcome is unknown",
+      "actual" : "80 stored, 0 of them without a confirmed answer",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.details",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Reservations are for the right day and vehicle",
+      "expected" : "Booking date of the seed, and the vehicle of the user",
+      "actual" : "80 reservations compared",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.true-rejections",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Refusals are true",
+      "expected" : "\"Space taken\" only for reserved spaces, \"already has a space\" only for users with one",
+      "actual" : "920 refusals compared",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.expected-rejections",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Nobody is refused for a reason that should not occur",
+      "expected" : "No refusals because of money, opening time or other reasons",
+      "actual" : "0 such refusals",
+      "evidence" : "OBSERVED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.race-total",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "The race has exactly one winner per space",
+      "expected" : "80 successes, 920 business refusals and 80 stored reservations",
+      "actual" : "80 successes, 920 business refusals, 80 stored",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.board",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "The parking board shows the stored reservations",
+      "expected" : "The same spaces are reserved on the board and in the audit",
+      "actual" : "80 reserved on the board, 80 in the audit",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.isolated",
+      "group" : "RESERVATION",
+      "status" : "PASS",
+      "description" : "Nobody else used the spaces during the test",
+      "expected" : "No reservations outside this batch on the booking date",
+      "actual" : "0 other reservations",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reservation.first-come-first-served",
+      "group" : "RESERVATION",
+      "status" : "NOT_VERIFIED",
+      "description" : "The first request gets the space",
+      "expected" : "Order of arrival decides",
+      "actual" : "Cannot be seen from outside, because the network may change the order of requests",
+      "evidence" : "NONE",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.price",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "The price did not change",
+      "expected" : "The audit has the price of the seed",
+      "actual" : "seed 1000, audit 1000",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.one-charge",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "Every reservation is charged exactly once",
+      "expected" : "One charge at the booking price per reservation, and none without a reservation",
+      "actual" : "80 charges for 80 reservations",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.opening",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "Accounts start with the seeded balance",
+      "expected" : "Opening balance of the audit equals the seed",
+      "actual" : "1000 accounts compared",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.balance",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "Balances add up",
+      "expected" : "Opening + deposits - charges = closing, for every account",
+      "actual" : "1000 accounts compared",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.charged-total",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "Accounts are charged for their reservations",
+      "expected" : "Charged amount = price x reservations, for every account",
+      "actual" : "1000 accounts compared",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "financial.deposits",
+      "group" : "FINANCIAL",
+      "status" : "PASS",
+      "description" : "Every confirmed deposit is counted once",
+      "expected" : "For every user: confirmed <= stored <= confirmed + unknown, for number and sum",
+      "actual" : "0 confirmed, 0 stored",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reconciliation.records",
+      "group" : "RECONCILIATION",
+      "status" : "PASS",
+      "description" : "k6 recorded every operation once",
+      "expected" : "One record per finished operation, and no index twice",
+      "actual" : "2000 records for 2000 finished operations, 0 missing, 0 invalid, 0 unreadable",
+      "evidence" : "OBSERVED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reconciliation.settled",
+      "group" : "RECONCILIATION",
+      "status" : "PASS",
+      "description" : "The application finished its work",
+      "expected" : "The audit reports that nothing is open",
+      "actual" : "Settled at 2026-12-16T05:01:51.331359985Z",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reconciliation.audit-complete",
+      "group" : "RECONCILIATION",
+      "status" : "PASS",
+      "description" : "The audit is complete",
+      "expected" : "The pages have as many records as the totals, and exactly the seeded users",
+      "actual" : "80 reservations, 80 charges, 1000 accounts, 0 operations",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "reconciliation.pending",
+      "group" : "RECONCILIATION",
+      "status" : "NOT_APPLICABLE",
+      "description" : "Every accepted operation has a final outcome",
+      "expected" : "The audit explains every operation that was answered with PENDING",
+      "actual" : "All answers were final",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "performance.load-delivered",
+      "group" : "PERFORMANCE",
+      "status" : "PASS",
+      "description" : "Kronos sent the agreed load",
+      "expected" : "Enough operations in every block of 10 seconds",
+      "actual" : "1000 of 1000 users sent their request, within 35.0 ms",
+      "evidence" : "OBSERVED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "performance.served",
+      "group" : "PERFORMANCE",
+      "status" : "NOT_APPLICABLE",
+      "description" : "The application served the load the whole time",
+      "expected" : "Enough correct answers in every block of 10 seconds, by send time",
+      "actual" : "A race is judged by reservation.race-total",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "performance.keeps-pace",
+      "group" : "PERFORMANCE",
+      "status" : "NOT_APPLICABLE",
+      "description" : "Open work does not keep growing",
+      "expected" : "Minute 3 has hardly more open operations than minute 2",
+      "actual" : "A race has no constant load",
+      "evidence" : "BOTH",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    }, {
+      "id" : "cleanup.confirmed",
+      "group" : "CLEANUP",
+      "status" : "PASS",
+      "description" : "The test data was removed",
+      "expected" : "Cleanup answers CLEAN, and the audit shows nothing",
+      "actual" : "The application confirmed the cleanup, and the audit shows nothing left",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    } ],
+    "preparation" : {
+      "operations" : 2000,
+      "planBytes" : 109663,
+      "durationMillis" : 81
+    },
+    "generator" : {
+      "k6ExitCode" : 0,
+      "peakCpuPercent" : 8.9,
+      "peakMemoryMegabytes" : 329.9,
+      "availableProcessors" : 16
+    },
+    "cleanup" : {
+      "confirmed" : true,
+      "detail" : "The application confirmed the cleanup, and the audit shows nothing left"
+    },
+    "notes" : [ ]
+  } ],
+  "problems" : [ ]
+}

@@ -1,0 +1,123 @@
+package com.kronos.benchmark.worker.verify;
+
+import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.worker.load.K6Summary;
+import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.worker.result.Latency;
+import com.kronos.benchmark.worker.result.Metrics;
+import com.kronos.benchmark.worker.result.Metrics.OperationMetrics;
+import com.kronos.benchmark.worker.result.Metrics.Second;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.LongSummaryStatistics;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** Calculates all numbers of the report from the single records. */
+final class MetricsCalculator {
+
+    private MetricsCalculator() {
+    }
+
+    static Metrics calculate(Evidence evidence) {
+        List<Attempt> recorded = evidence.measured().stream().filter(item -> item.record() != null).toList();
+        Map<String, OperationMetrics> byOperation = new LinkedHashMap<>();
+        for (OperationType type : OperationType.values()) {
+            List<Attempt> own = recorded.stream().filter(item -> item.operation().type() == type).toList();
+            if (!own.isEmpty()) {
+                byOperation.put(type.configurationKey(), operationMetrics(own));
+            }
+        }
+        K6Summary summary = evidence.load().summary();
+        Workload workload = evidence.workload();
+        Long start = evidence.load().measuredStartMillis();
+        return new Metrics(
+                workload.scheduledOperations(),
+                recorded.size(),
+                summary == null ? 0 : summary.droppedIterations(),
+                summary == null ? evidence.load().records().size() : summary.httpRequests(),
+                workload.isRace() ? launchSpread(recorded) : null,
+                operationMetrics(recorded),
+                byOperation,
+                start == null ? List.of() : series(workload, recorded, start));
+    }
+
+    private static Double launchSpread(List<Attempt> recorded) {
+        LongSummaryStatistics sent =
+                recorded.stream().mapToLong(item -> item.record().sentMillis()).summaryStatistics();
+        return sent.getCount() == 0 ? null : (double) (sent.getMax() - sent.getMin());
+    }
+
+    private static OperationMetrics operationMetrics(List<Attempt> attempts) {
+        Map<Outcome, Long> outcomes = new EnumMap<>(Outcome.class);
+        for (Outcome outcome : Outcome.values()) {
+            outcomes.put(outcome, 0L);
+        }
+        Map<String, Long> reasons = new TreeMap<>();
+        for (Attempt attempt : attempts) {
+            outcomes.merge(attempt.outcome(), 1L, Long::sum);
+            if (attempt.reason() != null) {
+                reasons.merge(attempt.reason().name(), 1L, Long::sum);
+            }
+        }
+        return new OperationMetrics(attempts.size(), outcomes, reasons, latency(attempts));
+    }
+
+    private static Latency latency(List<Attempt> attempts) {
+        return Latency.of(attempts.stream().mapToDouble(item -> item.record().durationMillis()).toArray());
+    }
+
+    private static List<Second> series(Workload workload, List<Attempt> recorded, long start) {
+        int seconds = workload.isRace() ? raceSeconds(recorded, start) : workload.durationSeconds();
+        List<List<Attempt>> bySendTime = new ArrayList<>();
+        for (int i = 0; i < seconds; i++) {
+            bySendTime.add(new ArrayList<>());
+        }
+        long[] completed = new long[seconds];
+        for (Attempt attempt : recorded) {
+            bySendTime.get(second(attempt.record().sentMillis(), start, seconds)).add(attempt);
+            if (attempt.finalMillis() != null && attempt.finalMillis() < start + seconds * 1_000L) {
+                completed[second(attempt.finalMillis(), start, seconds)]++;
+            }
+        }
+        List<Second> series = new ArrayList<>();
+        long outstanding = 0;
+        for (int i = 0; i < seconds; i++) {
+            List<Attempt> own = bySendTime.get(i);
+            Latency latency = latency(own);
+            outstanding += own.size() - completed[i];
+            series.add(new Second(i, scheduled(workload, i), own.size(), completed[i], outstanding, errors(own),
+                    latency.p50(), latency.p95(), latency.p99()));
+        }
+        return series;
+    }
+
+    private static long scheduled(Workload workload, int second) {
+        if (workload.isRace()) {
+            return second == 0 ? workload.users() : 0;
+        }
+        return workload.ratePerSecond();
+    }
+
+    private static long errors(List<Attempt> attempts) {
+        return attempts.stream()
+                .filter(item -> item.outcome() == Outcome.CAPACITY_ERROR
+                        || item.outcome() == Outcome.TECHNICAL_ERROR
+                        || item.outcome() == Outcome.UNKNOWN)
+                .count();
+    }
+
+    /** A race lasts until its last answer. */
+    private static int raceSeconds(List<Attempt> recorded, long start) {
+        long last = recorded.stream().mapToLong(item -> item.record().endedMillis()).max().orElse(start);
+        return (int) Math.max(1, (last - start) / 1_000 + 1);
+    }
+
+    /** Operations just outside the window count for its first or last second. */
+    private static int second(long millis, long start, int seconds) {
+        return (int) Math.max(0, Math.min((millis - start) / 1_000, seconds - 1));
+    }
+}

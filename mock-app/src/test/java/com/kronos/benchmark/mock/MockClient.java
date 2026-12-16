@@ -47,6 +47,11 @@ final class MockClient {
                 .POST(HttpRequest.BodyPublishers.ofString(body)));
     }
 
+    Answer put(String path, String body, String... headers) {
+        return send(request(path, headers).header("Content-Type", "application/json")
+                .PUT(HttpRequest.BodyPublishers.ofString(body)));
+    }
+
     Answer get(String path, String... headers) {
         return send(request(path, headers).GET());
     }

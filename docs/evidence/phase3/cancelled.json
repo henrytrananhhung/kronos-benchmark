@@ -1,0 +1,68 @@
+{
+  "schemaVersion" : "1",
+  "runId" : "20261216-051615-774c09",
+  "application" : {
+    "id" : "mock-standard",
+    "name" : "Kronos mock, standard seed",
+    "baseUrl" : "http://mock:8080"
+  },
+  "preset" : "trial",
+  "startedAt" : "2026-12-16T05:16:15.597352984Z",
+  "finishedAt" : "2026-12-16T05:16:22.420249864Z",
+  "verdict" : "INCOMPLETE",
+  "provisional" : true,
+  "provisionalReasons" : [ "The loss tolerance is a proposal and not approved yet", "The request timeout is a proposal and not approved yet", "The rule for open work and the settlement time are proposals and not approved yet", "The minimum financial evidence is a proposal and not approved yet" ],
+  "cancelled" : true,
+  "limits" : {
+    "requestTimeoutMillis" : 30000,
+    "settlementTimeoutSeconds" : 120,
+    "lossTolerancePercent" : 1
+  },
+  "executions" : [ {
+    "workload" : {
+      "id" : "trial",
+      "type" : "SUSTAINED",
+      "users" : 50,
+      "spaces" : 80,
+      "ratePerSecond" : 20,
+      "durationSeconds" : 40,
+      "warmUpSeconds" : 3,
+      "warmUpRatePerSecond" : 10,
+      "preAllocatedVUs" : 20,
+      "maxVUs" : 40
+    },
+    "batchId" : "20261216-051615-774c09-trial",
+    "verdict" : "INCOMPLETE",
+    "metrics" : null,
+    "matching" : null,
+    "checks" : [ {
+      "id" : "cleanup.confirmed",
+      "group" : "CLEANUP",
+      "status" : "PASS",
+      "description" : "The test data was removed",
+      "expected" : "Cleanup answers CLEAN, and the audit shows nothing",
+      "actual" : "The application confirmed the cleanup, and the audit shows nothing left",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    } ],
+    "preparation" : {
+      "operations" : 829,
+      "planBytes" : 56626,
+      "durationMillis" : 74
+    },
+    "generator" : {
+      "k6ExitCode" : 105,
+      "peakCpuPercent" : 0.4,
+      "peakMemoryMegabytes" : 48.6,
+      "availableProcessors" : 16
+    },
+    "cleanup" : {
+      "confirmed" : true,
+      "detail" : "The application confirmed the cleanup, and the audit shows nothing left"
+    },
+    "notes" : [ "The run was cancelled" ]
+  } ],
+  "problems" : [ "trial: The run was cancelled" ]
+}

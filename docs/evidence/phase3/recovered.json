@@ -1,0 +1,48 @@
+{
+  "schemaVersion" : "1",
+  "runId" : "20261216-051119-846fa3",
+  "application" : {
+    "id" : "mock-standard",
+    "name" : "Kronos mock, standard seed",
+    "baseUrl" : "http://mock:8080"
+  },
+  "preset" : "trial",
+  "startedAt" : "2026-12-16T05:11:19.787193086Z",
+  "finishedAt" : "2026-12-16T05:11:40.330213395Z",
+  "verdict" : "INCOMPLETE",
+  "provisional" : true,
+  "provisionalReasons" : [ "The loss tolerance is a proposal and not approved yet", "The request timeout is a proposal and not approved yet", "The rule for open work and the settlement time are proposals and not approved yet", "The minimum financial evidence is a proposal and not approved yet" ],
+  "cancelled" : false,
+  "limits" : {
+    "requestTimeoutMillis" : 30000,
+    "settlementTimeoutSeconds" : 120,
+    "lossTolerancePercent" : 1
+  },
+  "executions" : [ {
+    "workload" : {
+      "id" : "trial",
+      "type" : "SUSTAINED",
+      "users" : 50,
+      "spaces" : 80,
+      "ratePerSecond" : 20,
+      "durationSeconds" : 30,
+      "warmUpSeconds" : 3,
+      "warmUpRatePerSecond" : 10,
+      "preAllocatedVUs" : 20,
+      "maxVUs" : 40
+    },
+    "batchId" : "20261216-051119-846fa3-trial",
+    "verdict" : "INCOMPLETE",
+    "metrics" : null,
+    "matching" : null,
+    "checks" : [ ],
+    "preparation" : null,
+    "generator" : null,
+    "cleanup" : {
+      "confirmed" : true,
+      "detail" : "The application confirmed the cleanup, and the audit shows nothing left"
+    },
+    "notes" : [ "The worker ended before the test was finished" ]
+  } ],
+  "problems" : [ "The worker ended before the run was finished. The test data was removed afterwards" ]
+}

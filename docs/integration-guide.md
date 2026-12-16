@@ -153,7 +153,8 @@ Kronos first asks for `"section": "status"` until `settled` is `true`. Then it r
 
 ## 4. Describe your business APIs
 
-Start from [`standard-seed.json`](../contract/examples/standard-seed.json). Example:
+Start from [`standard-seed.json`](../contract/examples/standard-seed.json). An application with other paths, names, types,
+login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/examples/custom-api.json). Example:
 
 ```json
 "reserve": {

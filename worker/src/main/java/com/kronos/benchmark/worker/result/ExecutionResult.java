@@ -1,0 +1,24 @@
+package com.kronos.benchmark.worker.result;
+
+import com.kronos.benchmark.worker.model.Verdict;
+import com.kronos.benchmark.worker.model.Workload;
+import java.util.List;
+
+/** Result of one workload. Parts that were not reached are null. */
+public record ExecutionResult(
+        Workload workload,
+        String batchId,
+        Verdict verdict,
+        Metrics metrics,
+        Matching.Summary matching,
+        List<Check> checks,
+        Preparation preparation,
+        GeneratorUsage generator,
+        CleanupResult cleanup,
+        List<String> notes) {
+
+    public ExecutionResult {
+        checks = List.copyOf(checks);
+        notes = List.copyOf(notes);
+    }
+}

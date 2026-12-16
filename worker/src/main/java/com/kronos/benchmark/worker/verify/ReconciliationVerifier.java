@@ -1,0 +1,114 @@
+package com.kronos.benchmark.worker.verify;
+
+import com.kronos.benchmark.core.model.evidence.AuditAccount;
+import com.kronos.benchmark.core.model.evidence.AuditSection;
+import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.worker.load.LoadResult;
+import com.kronos.benchmark.worker.model.AuditFacts;
+import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.Check.Rule;
+import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.EvidenceSource;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/** Whether the evidence itself is complete. Gaps lead to INCOMPLETE, never to PASS. */
+final class ReconciliationVerifier {
+
+    private static final Rule RECORDS = rule("records", "k6 recorded every operation once",
+            "One record per finished operation, and no index twice", EvidenceSource.OBSERVED);
+    private static final Rule SETTLED = rule("settled", "The application finished its work",
+            "The audit reports that nothing is open", EvidenceSource.PARTICIPANT_REPORTED);
+    private static final Rule AUDIT_COMPLETE = rule("audit-complete", "The audit is complete",
+            "The pages have as many records as the totals, and exactly the seeded users",
+            EvidenceSource.PARTICIPANT_REPORTED);
+    private static final Rule PENDING = rule("pending", "Every accepted operation has a final outcome",
+            "The audit explains every operation that was answered with PENDING", EvidenceSource.BOTH);
+
+    private ReconciliationVerifier() {
+    }
+
+    /** @param invalidIndexes records with a repeated or unknown index */
+    static List<Check> verify(Evidence evidence, long invalidIndexes) {
+        return List.of(records(evidence, invalidIndexes), settled(evidence), auditComplete(evidence),
+                pending(evidence));
+    }
+
+    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
+        return new Rule("reconciliation." + id, CheckGroup.RECONCILIATION, description, expected, source);
+    }
+
+    private static Check records(Evidence evidence, long invalidIndexes) {
+        LoadResult load = evidence.load();
+        if (load.summary() == null) {
+            return RECORDS.result(Status.INCOMPLETE, "k6 ended early with exit code " + load.usage().k6ExitCode()
+                    + ", " + load.records().size() + " records");
+        }
+        long expected = evidence.finishedRequests();
+        long missing = evidence.attempts().stream().filter(attempt -> attempt.record() == null).count();
+        boolean complete = expected == load.records().size() && missing == 0 && invalidIndexes == 0
+                && load.unreadableLines() == 0;
+        return RECORDS.result(complete ? Status.PASS : Status.INCOMPLETE,
+                load.records().size() + " records for " + expected + " finished operations, " + missing + " missing, "
+                        + invalidIndexes + " invalid, " + load.unreadableLines() + " unreadable");
+    }
+
+    private static Check settled(Evidence evidence) {
+        return evidence.hasFacts()
+                ? SETTLED.result(Status.PASS, "Settled at " + evidence.audit().status().snapshotAt())
+                : SETTLED.result(Status.INCOMPLETE, evidence.missingFacts());
+    }
+
+    private static Check auditComplete(Evidence evidence) {
+        if (!evidence.hasFacts()) {
+            return AUDIT_COMPLETE.result(Status.INCOMPLETE, evidence.missingFacts());
+        }
+        AuditFacts audit = evidence.audit();
+        List<String> offenders = new ArrayList<>();
+        compare(audit, AuditSection.RESERVATIONS, audit.reservations().size(), offenders);
+        if (audit.status().evidence().charges() == ChargeEvidence.TRANSACTIONS) {
+            compare(audit, AuditSection.CHARGES, audit.charges().size(), offenders);
+        }
+        compare(audit, AuditSection.ACCOUNTS, audit.accounts().size(), offenders);
+        compare(audit, AuditSection.OPERATIONS, audit.operations().size(), offenders);
+
+        Set<String> audited = new HashSet<>(audit.accounts().stream().map(AuditAccount::userId).toList());
+        Set<String> seeded = new HashSet<>(evidence.batch().users().stream().map(SeededUser::userId).toList());
+        if (!audited.equals(seeded)) {
+            offenders.add("accounts: not the same users as in the seed");
+        }
+        if (audited.size() != audit.accounts().size()) {
+            offenders.add("accounts: a user appears twice");
+        }
+        return AUDIT_COMPLETE.result(offenders.isEmpty() ? Status.PASS : Status.INCOMPLETE,
+                audit.reservations().size() + " reservations, " + audit.charges().size() + " charges, "
+                        + audit.accounts().size() + " accounts, " + audit.operations().size() + " operations",
+                offenders, offenders.isEmpty() ? null : "Read all pages from one unchanged state");
+    }
+
+    private static void compare(AuditFacts audit, AuditSection section, int found, List<String> offenders) {
+        long total = audit.status().totals().of(section);
+        if (total != found) {
+            offenders.add(section.key() + ": total " + total + ", but " + found + " records");
+        }
+    }
+
+    private static Check pending(Evidence evidence) {
+        long accepted = evidence.attempts().stream()
+                .filter(attempt -> attempt.record() != null && attempt.record().outcome() == Outcome.PENDING)
+                .count();
+        if (accepted == 0) {
+            return PENDING.result(Status.NOT_APPLICABLE, "All answers were final");
+        }
+        List<String> open = evidence.attempts().stream()
+                .filter(attempt -> attempt.outcome() == Outcome.PENDING).map(Attempt::describe).toList();
+        return PENDING.result(open.isEmpty() ? Status.PASS : Status.INCOMPLETE,
+                accepted + " accepted, " + open.size() + " without a final outcome", open,
+                open.isEmpty() ? null : "List every accepted operation in the audit section \"operations\"");
+    }
+}
