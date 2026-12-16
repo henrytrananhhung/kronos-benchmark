@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kronos-benchmark.local/schemas/run-files.schema.json",
+  "title": "Run files",
+  "description": "Files the worker writes for one run: run-spec.json, status.json and result.json. None of them contains credentials.",
+  "$defs": {
+    "Count": { "type": "integer", "minimum": 0 },
+    "Verdict": {
+      "enum": ["PASS", "FAIL", "INVALID", "INCOMPLETE"],
+      "description": "FAIL: a violation is proven. INVALID: Kronos did not deliver the agreed load. INCOMPLETE: evidence is missing."
+    },
+    "Timestamp": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T[0-9:.]+Z$" },
+
+    "Workload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "type", "users", "spaces", "preAllocatedVUs", "maxVUs"],
+      "properties": {
+        "id": { "enum": ["race", "sustained-1", "sustained-2", "trial"] },
+        "type": { "enum": ["RACE", "SUSTAINED"] },
+        "users": { "type": "integer", "minimum": 1 },
+        "spaces": { "type": "integer", "minimum": 1 },
+        "ratePerSecond": { "type": "integer", "minimum": 1, "description": "Logical operations per second. SUSTAINED only." },
+        "durationSeconds": { "type": "integer", "minimum": 1 },
+        "warmUpSeconds": { "type": "integer", "minimum": 0, "description": "Not measured." },
+        "warmUpRatePerSecond": { "type": "integer", "minimum": 1 },
+        "preAllocatedVUs": { "type": "integer", "minimum": 1 },
+        "maxVUs": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "Limits": {
+      "description": "Proposed values that still need approval.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requestTimeoutMillis", "settlementTimeoutSeconds", "lossTolerancePercent"],
+      "properties": {
+        "requestTimeoutMillis": { "type": "integer", "minimum": 100 },
+        "settlementTimeoutSeconds": { "type": "integer", "minimum": 0 },
+        "lossTolerancePercent": { "type": "number", "minimum": 0, "maximum": 100 }
+      }
+    },
+
+    "RunSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "runId", "createdAt", "preset", "randomSeed", "limits", "workloads", "configuration"],
+      "properties": {
+        "schemaVersion": { "const": "1" },
+        "runId": { "type": "string" },
+        "createdAt": { "$ref": "#/$defs/Timestamp" },
+        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "randomSeed": { "type": "integer" },
+        "limits": { "$ref": "#/$defs/Limits" },
+        "workloads": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/Workload" } },
+        "configuration": { "$ref": "participant-configuration.schema.json" }
+      }
+    },
+
+    "Status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "runId", "state", "stage", "updatedAt"],
+      "properties": {
+        "schemaVersion": { "const": "1" },
+        "runId": { "type": "string" },
+        "state": { "enum": ["RUNNING", "FINISHED"] },
+        "stage": {
+          "enum": ["VALIDATE", "SEED", "PREPARE", "EXECUTE", "AUDIT", "VERIFY", "CLEANUP", "PUBLISH"]
+        },
+        "executionId": { "type": ["string", "null"] },
+        "executionNumber": { "type": "integer", "minimum": 0 },
+        "executionCount": { "type": "integer", "minimum": 0 },
+        "updatedAt": { "$ref": "#/$defs/Timestamp" },
+        "verdict": { "anyOf": [{ "$ref": "#/$defs/Verdict" }, { "type": "null" }] }
+      }
+    },
+
+    "Check": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "group", "status", "description", "expected", "actual", "evidence", "offenders", "offenderCount"],
+      "properties": {
+        "id": { "type": "string" },
+        "group": { "enum": ["RESERVATION", "FINANCIAL", "RECONCILIATION", "PERFORMANCE", "CLEANUP"] },
+        "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "INVALID", "NOT_APPLICABLE", "NOT_VERIFIED"] },
+        "description": { "type": "string" },
+        "expected": { "type": "string" },
+        "actual": { "type": "string" },
+        "evidence": {
+          "enum": ["OBSERVED", "PARTICIPANT_REPORTED", "BOTH", "NONE"],
+          "description": "OBSERVED: seen by Kronos from outside. PARTICIPANT_REPORTED: taken from the audit."
+        },
+        "offenders": { "type": "array", "maxItems": 20, "items": { "type": "string" } },
+        "offenderCount": { "$ref": "#/$defs/Count" },
+        "hint": { "type": ["string", "null"], "description": "What the participant can check." }
+      }
+    },
+    "Latency": {
+      "description": "Milliseconds, calculated from single measurements.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["samples"],
+      "properties": {
+        "samples": { "$ref": "#/$defs/Count" },
+        "min": { "type": ["number", "null"] },
+        "p50": { "type": ["number", "null"] },
+        "p95": { "type": ["number", "null"] },
+        "p99": { "type": ["number", "null"] },
+        "max": { "type": ["number", "null"] }
+      }
+    },
+    "Outcomes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["SUCCESS", "REJECTED", "PENDING", "CAPACITY_ERROR", "TECHNICAL_ERROR", "UNKNOWN"],
+      "properties": {
+        "SUCCESS": { "$ref": "#/$defs/Count" },
+        "REJECTED": { "$ref": "#/$defs/Count" },
+        "PENDING": { "$ref": "#/$defs/Count" },
+        "CAPACITY_ERROR": { "$ref": "#/$defs/Count" },
+        "TECHNICAL_ERROR": { "$ref": "#/$defs/Count" },
+        "UNKNOWN": { "$ref": "#/$defs/Count" }
+      }
+    },
+    "OperationMetrics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["submitted", "outcomes", "rejectionReasons", "latency"],
+      "properties": {
+        "submitted": { "$ref": "#/$defs/Count" },
+        "outcomes": { "$ref": "#/$defs/Outcomes" },
+        "rejectionReasons": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Count" } },
+        "latency": { "$ref": "#/$defs/Latency" }
+      }
+    },
+    "Metrics": {
+      "description": "Measured window only, without warm-up.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheduled", "submitted", "dropped", "httpRequests", "total", "byOperation", "series"],
+      "properties": {
+        "scheduled": { "$ref": "#/$defs/Count", "description": "Arrival slots." },
+        "submitted": { "$ref": "#/$defs/Count", "description": "Logical operations really sent." },
+        "dropped": { "$ref": "#/$defs/Count", "description": "Dropped iterations counted by k6, including warm-up." },
+        "httpRequests": { "$ref": "#/$defs/Count", "description": "Physical requests counted by k6, including warm-up." },
+        "launchSpreadMillis": { "type": ["number", "null"], "description": "Race only: time between the first and the last request." },
+        "total": { "$ref": "#/$defs/OperationMetrics" },
+        "byOperation": { "type": "object", "additionalProperties": { "$ref": "#/$defs/OperationMetrics" } },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["second", "scheduled", "submitted", "completed", "outstanding", "errors", "p50", "p95", "p99"],
+            "properties": {
+              "second": { "$ref": "#/$defs/Count" },
+              "scheduled": { "$ref": "#/$defs/Count" },
+              "submitted": { "$ref": "#/$defs/Count" },
+              "completed": { "$ref": "#/$defs/Count", "description": "Answers with a final outcome in this second." },
+              "outstanding": { "$ref": "#/$defs/Count", "description": "Sent but without a final outcome at the end of this second." },
+              "errors": { "$ref": "#/$defs/Count", "description": "Capacity, technical and unknown outcomes, by send time." },
+              "p50": { "type": ["number", "null"] },
+              "p95": { "type": ["number", "null"] },
+              "p99": { "type": ["number", "null"] }
+            }
+          }
+        }
+      }
+    },
+    "Matching": {
+      "description": "How confirmed operations were linked to stored facts. Only BY_ID is exact.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["BY_ID", "BY_REQUEST", "AMBIGUOUS", "MISSING"],
+      "properties": {
+        "BY_ID": { "$ref": "#/$defs/Count" },
+        "BY_REQUEST": { "$ref": "#/$defs/Count" },
+        "AMBIGUOUS": { "$ref": "#/$defs/Count" },
+        "MISSING": { "$ref": "#/$defs/Count" }
+      }
+    },
+    "Execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["workload", "batchId", "verdict", "checks", "notes", "cleanup"],
+      "properties": {
+        "workload": { "$ref": "#/$defs/Workload" },
+        "batchId": { "type": "string" },
+        "verdict": { "$ref": "#/$defs/Verdict" },
+        "metrics": { "anyOf": [{ "$ref": "#/$defs/Metrics" }, { "type": "null" }] },
+        "matching": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["reservations", "deposits"],
+              "properties": {
+                "reservations": { "$ref": "#/$defs/Matching" },
+                "deposits": { "$ref": "#/$defs/Matching" }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/Check" } },
+        "preparation": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["operations", "planBytes", "durationMillis"],
+              "properties": {
+                "operations": { "$ref": "#/$defs/Count" },
+                "planBytes": { "$ref": "#/$defs/Count" },
+                "durationMillis": { "$ref": "#/$defs/Count" }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "generator": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["k6ExitCode", "peakCpuPercent", "peakMemoryMegabytes", "availableProcessors"],
+              "properties": {
+                "k6ExitCode": { "type": "integer" },
+                "peakCpuPercent": { "type": ["number", "null"], "description": "Share of all available processors." },
+                "peakMemoryMegabytes": { "type": ["number", "null"] },
+                "availableProcessors": { "type": "integer" }
+              }
+            },
+            { "type": "null" }
+          ]
+        },
+        "cleanup": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["confirmed", "detail"],
+          "properties": { "confirmed": { "type": "boolean" }, "detail": { "type": "string" } }
+        },
+        "notes": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "Result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schemaVersion", "runId", "application", "preset", "startedAt", "finishedAt",
+        "verdict", "provisional", "provisionalReasons", "cancelled", "limits", "executions", "problems"
+      ],
+      "properties": {
+        "schemaVersion": { "const": "1" },
+        "runId": { "type": "string" },
+        "application": {
+          "type": "object",
+          "required": ["id", "name", "baseUrl"],
+          "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "baseUrl": { "type": "string" } }
+        },
+        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "startedAt": { "$ref": "#/$defs/Timestamp" },
+        "finishedAt": { "$ref": "#/$defs/Timestamp" },
+        "verdict": { "$ref": "#/$defs/Verdict" },
+        "provisional": { "type": "boolean", "description": "True while the result depends on limits that are not approved." },
+        "provisionalReasons": { "type": "array", "items": { "type": "string" } },
+        "cancelled": { "type": "boolean" },
+        "limits": { "$ref": "#/$defs/Limits" },
+        "executions": { "type": "array", "items": { "$ref": "#/$defs/Execution" } },
+        "problems": { "type": "array", "items": { "type": "string" }, "description": "Why the run could not be completed." }
+      }
+    }
+  }
+}
