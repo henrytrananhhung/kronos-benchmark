@@ -1,0 +1,48 @@
+# Requirements before a shared deployment on Google Cloud
+
+The local prototype is safe because only its owner can reach it: no login, ports on 127.0.0.1, private targets allowed.
+A shared service accepts addresses from other people and sends credentials and load to them. Nothing below is built yet
+unless it says so. **All of it must be done and tested before anyone else can use a shared deployment.**
+
+## 1. Target validation
+
+| Requirement | Today |
+|---|---|
+| `KRONOS_ALLOW_PRIVATE_TARGETS` is never set | Off by default; on in `compose.yaml` |
+| Refuse loopback, private, link-local, metadata, multicast and unspecified addresses | Done for IPv4 and IPv6 in `TargetPolicy` |
+| Also refuse carrier-grade NAT (100.64.0.0/10), other reserved ranges, and IPv4 addresses hidden in IPv6 | Missing |
+| Only allow targets that an administrator has approved for that participant, so that nobody can send load to a third party | Missing |
+| Only allow agreed ports | Missing |
+| Network rules (VPC firewall, egress) that block internal ranges even if the program has an error | Missing |
+
+## 2. DNS rebinding
+
+Java resolves the name and checks every address once, before the run. The Java HTTP client and k6 then resolve the name
+again, so a name that changes in between could lead requests and credentials to an internal address.
+
+- Resolve once per run, check the addresses, and use exactly those for every connection of Java and k6. The host name
+  stays in the `Host` header and for checking the certificate. k6 offers the `hosts` and `blacklistIPs` options for this.
+- Needs a test with a name whose address changes after the check.
+
+## 3. HTTPS
+
+- Refuse `http://` targets outside local development. Login data and the management key would be readable on the way.
+- Certificates must be valid. There is no switch to ignore errors.
+- Redirects are not followed. Done.
+- The portal itself is reachable only through HTTPS and a login.
+
+## 4. Resource limits
+
+| Limit | Why |
+|---|---|
+| Who may start a run, and how many per participant and day | Load costs money on both sides |
+| One run at a time for each worker. Done through the global lock | Two runs would disturb each other's measurements |
+| Largest users, rate, duration and virtual users of a trial | Today a trial accepts any positive number |
+| Largest size of a configuration, an answer and an audit | A huge answer could exhaust the worker's memory |
+| CPU, memory and disk of the containers, and how long results are kept | One run must not harm the machine |
+| Longest time of a run. Done through `mustEndBy` | A hanging run must end |
+
+## 5. Already planned elsewhere
+
+Keys in Secret Manager instead of a volume, a virtual machine for each worker, and a check that every business API really
+requires the login (Phase 5).

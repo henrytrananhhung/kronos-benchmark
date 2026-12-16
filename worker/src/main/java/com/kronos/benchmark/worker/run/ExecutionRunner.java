@@ -15,10 +15,7 @@ import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.plan.OperationPlanner;
 import com.kronos.benchmark.worker.plan.PlanWriter;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
-import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.CleanupResult;
-import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.Preparation;
 import com.kronos.benchmark.worker.state.JsonFiles;
@@ -50,9 +47,6 @@ final class ExecutionRunner {
     private static final Duration PREPARATION = Duration.ofMinutes(5);
     /** A board may come from a cache that needs a moment. */
     private static final int BOARD_ATTEMPTS = 5;
-    private static final Check.Rule CLEANED = new Check.Rule("cleanup.confirmed", CheckGroup.CLEANUP,
-            "The test data was removed", "Cleanup answers CLEAN, and the audit shows nothing",
-            EvidenceSource.PARTICIPANT_REPORTED);
 
     private final RunSpec spec;
     private final Participant participant;
@@ -116,14 +110,20 @@ final class ExecutionRunner {
             stage.accept(Stage.CLEANUP);
             cleanup = cleanUp(batchId);
         }
-        return result(workload, batchId, progress, cleanup);
+        ExecutionResult result = ExecutionResults.withCleanup(beforeCleanup(workload, batchId, progress), cleanup);
+        // Saved before the marker is removed. Afterwards, nothing else would remember this execution.
+        files.writeExecution(result);
+        if (cleanup.confirmed()) {
+            state.close(batchId);
+        }
+        return result;
     }
 
     private void execute(Workload workload, String batchId, Path runtime, Progress progress, Consumer<Stage> stage) {
         stage.accept(Stage.SEED);
         Instant loginUntil = Instant.ofEpochSecond(Instant.now().plus(longest(spec, workload)).getEpochSecond());
         SeededBatch batch = new Seeder(participant.management(), cancellation)
-                .seed(spec.runId(), batchId, workload, spec.openingBalanceMinor(), loginUntil);
+                .seed(spec, workload, loginUntil);
         VariableContext context = new VariableContext(
                 spec.runId(), batchId, batch.booking(), participant.configuration().money());
         requireFreeBoard(participant.board().read(context, batch.users().getFirst()), batch);
@@ -152,6 +152,8 @@ final class ExecutionRunner {
                 Verifier.verify(evidence, EvidenceBuilder.invalidIndexes(plan, progress.load));
         progress.notes.addAll(progress.findings.notes());
         JsonFiles.write(files.execution(workload.id()).resolve("verification.json"), progress.findings.checks());
+        // The cleanup takes time. If the worker dies during it, a proven violation must not be lost.
+        files.writeExecution(beforeCleanup(workload, batchId, progress));
     }
 
     private static void requireFreeBoard(BoardState board, SeededBatch batch) {
@@ -207,29 +209,15 @@ final class ExecutionRunner {
             return new CleanupResult(false, "k6 is still alive, so the cleanup has to wait");
         }
         CleanupResult result = new BatchCleaner(participant.management()).clean(spec.runId(), batchId);
-        if (result.confirmed()) {
-            state.close(batchId);
-        } else {
+        if (!result.confirmed()) {
             LOG.error("{} is not cleaned up: {}", batchId, result.detail());
         }
         return result;
     }
 
-    private static ExecutionResult result(
-            Workload workload, String batchId, Progress progress, CleanupResult cleanup) {
-        Verifier.Findings findings = progress.findings;
-        List<Check> checks = new ArrayList<>(findings == null ? List.of() : findings.checks());
-        checks.add(CLEANED.result(cleanup.confirmed() ? Check.Status.PASS : Check.Status.INCOMPLETE, cleanup.detail()));
-        return new ExecutionResult(workload, batchId,
-                // Without a verification, a successful cleanup alone must not look like a PASS.
-                Verifier.verdict(findings == null ? List.of() : checks),
-                findings == null ? null : findings.metrics(),
-                findings == null ? null : findings.matching(),
-                checks,
-                progress.preparation,
-                progress.load == null ? null : progress.load.usage(),
-                cleanup,
-                progress.notes);
+    private static ExecutionResult beforeCleanup(Workload workload, String batchId, Progress progress) {
+        return ExecutionResults.beforeCleanup(workload, batchId, progress.findings, progress.preparation,
+                progress.load == null ? null : progress.load.usage(), progress.notes);
     }
 
     private static void deleteLoginData(Path directory) {

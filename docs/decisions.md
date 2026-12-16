@@ -23,9 +23,18 @@ and choices made while building. Newest last.
 | 16 | Missing evidence gives INCOMPLETE, also when the records we lost are our own. A proven violation still gives FAIL | Our gap must not accuse an application, and a gap must not hide a violation |
 | 17 | The mock offers a second set of business APIs | Shows with a real run that paths, names, types, login header and answers are only configuration |
 | 18 | After a successful recovery, `active-run.json` of the dead worker is removed | It would describe a run that no longer exists |
+| 19 | Official presets check USD 10 themselves, before the load. A trial accepts any price and currency | Seed and audit of an application that charges a wrong price everywhere agree with each other |
+| 20 | Space numbers must be 1 to 80, each once. Space IDs stay free | Review of Phase 3. IDs belong to the participant, the numbers are the common language |
+| 21 | Every execution is saved before its batch marker is removed, and any run without a result is completed once both locks are held | Review of Phase 3. Finished executions were lost, and a run could stay RUNNING forever |
+| 22 | The paths of seed, audit and cleanup are fixed. Only the seed format can be mapped | One simple rule for participants. A prefix in the base URL solves conflicts |
 
 ## Waiting for the mentor
 
 Until these are approved, results that use them are marked `provisional`:
 loss tolerance (proposed 1% per 10 s block) · backlog growth rule · request timeout (proposed 30 s, affects the score) ·
 settlement wait · minimum financial evidence · status of paged space APIs.
+
+**Launch spread of the race:** the time between the first and the last request is measured and reported in every race.
+There is no limit for it and it does not change the verdict until the mentor decides on one.
+
+Requirements before a shared cloud deployment are in [cloud-requirements](cloud-requirements.md).

@@ -24,6 +24,15 @@ public final class Maintenance {
         this.key = key;
     }
 
+    /**
+     * What a recovery did.
+     *
+     * @param batches batches whose test data is removed now
+     * @param runs    runs that have a result now
+     */
+    public record Recovered(List<String> batches, List<String> runs) {
+    }
+
     /** Removes one batch of the application in the configuration. */
     public void cleanUp(ParticipantConfiguration configuration, String batchId) {
         Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
@@ -41,11 +50,11 @@ public final class Maintenance {
     }
 
     /**
-     * Recovers the open batches of one application and returns their IDs.
+     * Recovers the open batches of one application, and completes runs whose worker died before it wrote the result.
      *
      * @param applicationId null when only one application has open batches
      */
-    public List<String> recover(String applicationId) {
+    public Recovered recover(String applicationId) {
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             new LoadLock(environment.stateDirectory()).requireFree();
             StateStore state = state(lock);
@@ -57,10 +66,11 @@ public final class Maintenance {
                 throw new RefusedException("Several applications have open batches: "
                         + String.join(", ", applications) + ". Choose one with --application");
             }
-            Recovery recovery = new Recovery(environment, state, key);
-            batches.forEach(recovery::recover);
+            Recovery recovery = new Recovery(environment, state);
+            batches.forEach(batch -> recovery.recover(batch, key));
+            List<String> runs = recovery.finishDeadRuns();
             state.forgetDeadRun();
-            return batches.stream().map(OpenBatch::batchId).toList();
+            return new Recovered(batches.stream().map(OpenBatch::batchId).toList(), runs);
         }
     }
 

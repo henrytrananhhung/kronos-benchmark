@@ -57,6 +57,10 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 - **No orphaned k6.** k6 gets a parent-death signal, Java is the container's main process, and k6 holds its own lock. The
   first two stop k6 quickly. The lock is the guarantee: while any k6 lives, no new run or recovery can start.
 
+- **A dead worker loses nothing that was finished.** The next run or `recover` holds both locks, so every run without a
+  result must be dead. After the cleanup, it combines the saved `execution.json` files into `result.json`. A violation
+  that was already proven stays a FAIL.
+
 ## Constant load
 
 - An arrival slot is a moment when an operation is due. An operation index is taken only when an operation starts, so a
@@ -76,7 +80,8 @@ runs/<run-id>/
     ├── records.txt         one line per operation that k6 finished
     ├── summary.json        k6 totals
     ├── audit.json          facts reported by the application
-    └── verification.json   every check with its evidence
+    ├── verification.json   every check with its evidence
+    └── execution.json      the finished part of result.json, saved before the batch marker is removed
 ```
 
 Login data and prepared requests exist only in the worker's memory-backed `/run/kronos`.

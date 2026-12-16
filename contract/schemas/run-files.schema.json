@@ -268,7 +268,7 @@
         "cancelled": { "type": "boolean" },
         "limits": { "$ref": "#/$defs/Limits" },
         "executions": { "type": "array", "items": { "$ref": "#/$defs/Execution" } },
-        "problems": { "type": "array", "items": { "type": "string" }, "description": "Why the run could not be completed." }
+        "problems": { "type": "array", "items": { "type": "string" }, "description": "What went wrong with the run, for example that a worker ended and the result was completed afterwards." }
       }
     }
   }

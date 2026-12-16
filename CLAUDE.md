@@ -5,7 +5,7 @@
 Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
 to each one, then checks the outcome against facts the application reports, and produces one consistent result.
 
-Current scope: a local Docker prototype. **Phases 0 to 3 are approved. Do not start Phase 4 without the owner's approval.**
+Current scope: a local Docker prototype. **Phases 0 to 4 are approved. Do not start Phase 5 without the owner's approval.**
 Live progress, real test results and open issues are in `docs/status.md`.
 
 ## Where to read more
@@ -15,6 +15,7 @@ Live progress, real test results and open issues are in `docs/status.md`.
 | Architecture, run lifecycle, locking | `docs/architecture.md` |
 | Decisions and their reasons | `docs/decisions.md` |
 | Progress, verification results, open issues | `docs/status.md`, `docs/feasibility-phase3.md` |
+| Requirements before a shared cloud deployment | `docs/cloud-requirements.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/` |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 
@@ -81,7 +82,7 @@ Material, Tailwind, SCSS, Docker Compose. Chart.js, CodeMirror and Playwright ar
 | Sustained | 1,500 logical operations/s for 180 s = 270,000; 70% reservations, 20% space reads, 10% deposits. Run twice |
 | Trial | Small and configurable, for local checks |
 
-- Official presets are fixed. Never relax a rule to make a local run pass.
+- Official presets are fixed, including USD 10 per reservation and the space numbers 1 to 80. Never relax a rule to make a local run pass.
 - Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`.
 - Missing evidence is never a PASS. Inferred or ambiguous matches are labelled as such.
 - A dropped iteration is our failure to deliver, not the participant's. An operation index is never reused.
@@ -120,7 +121,8 @@ the source code. Never delete the volume `kronos_kronos-data`: it holds the evid
 
 ## Git and deployment
 
-- Local commits after verified work are allowed. **Never push. Never create cloud resources.**
+- Local commits after verified work are allowed. **Never push without the owner's approval. Never create cloud resources.**
+- Commit messages never mention Claude.
 - Keep every change inside this repository. Never modify the parking projects or participant repositories.
 
 ## Skills

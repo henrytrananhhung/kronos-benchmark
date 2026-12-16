@@ -1,0 +1,252 @@
+package com.kronos.benchmark.worker.run;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.worker.FakeParticipant;
+import com.kronos.benchmark.worker.TestData;
+import com.kronos.benchmark.worker.config.WorkerEnvironment;
+import com.kronos.benchmark.worker.exception.ParticipantException;
+import com.kronos.benchmark.worker.lock.WorkerLock;
+import com.kronos.benchmark.worker.model.Limits;
+import com.kronos.benchmark.worker.model.Preset;
+import com.kronos.benchmark.worker.model.RunSpec;
+import com.kronos.benchmark.worker.model.RunStatus;
+import com.kronos.benchmark.worker.model.Verdict;
+import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CleanupResult;
+import com.kronos.benchmark.worker.result.EvidenceSource;
+import com.kronos.benchmark.worker.result.ExecutionResult;
+import com.kronos.benchmark.worker.result.GeneratorUsage;
+import com.kronos.benchmark.worker.result.Latency;
+import com.kronos.benchmark.worker.result.Matching;
+import com.kronos.benchmark.worker.result.Metrics;
+import com.kronos.benchmark.worker.result.Preparation;
+import com.kronos.benchmark.worker.result.RunResult;
+import com.kronos.benchmark.worker.state.ActiveRun;
+import com.kronos.benchmark.worker.state.JsonFiles;
+import com.kronos.benchmark.worker.state.OpenBatch;
+import com.kronos.benchmark.worker.state.RunDirectory;
+import com.kronos.benchmark.worker.state.StateStore;
+import com.kronos.benchmark.worker.verify.Verifier;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import tools.jackson.databind.JsonNode;
+
+/** A worker may die at any moment. Afterwards every run gets a result, and nothing that was finished is lost. */
+class RecoveryTest {
+
+    private static final String RUN = "20261216-100000-abcdef";
+    private static final CleanupResult CLEAN = new CleanupResult(true, "clean");
+    private static final Workload RACE = Workload.race();
+    private static final Workload FIRST = Workload.sustained("sustained-1", 4_000);
+    private static final Workload SECOND = Workload.sustained("sustained-2", 4_000);
+
+    @TempDir
+    private Path directory;
+
+    private final FakeParticipant application = new FakeParticipant();
+    private WorkerEnvironment environment;
+    private WorkerLock lock;
+    private StateStore state;
+    private RunDirectory files;
+    private RunSpec spec;
+
+    /** A dead worker with a full benchmark of three executions. */
+    @BeforeEach
+    void start() {
+        environment = new WorkerEnvironment(directory, directory, directory, true);
+        lock = WorkerLock.acquire(environment.stateDirectory());
+        JsonNode configuration = JsonMappers.standard()
+                .valueToTree(TestData.configuration("standard-seed", application.baseUrl()));
+        spec = new RunSpec("1", RUN, Instant.EPOCH, Preset.FULL, 1, 10_000, Limits.PROPOSED,
+                List.of(RACE, FIRST, SECOND), configuration);
+        files = new RunDirectory(environment.runsDirectory(), RUN);
+        files.writeSpec(spec);
+        files.writeStatus(status(RunStatus.State.RUNNING));
+        StateStore dead = new StateStore(environment.stateDirectory(), lock, "dead");
+        dead.begin(new ActiveRun(RUN, "dead", "reference-mock", Instant.EPOCH, Instant.EPOCH));
+        state = new StateStore(environment.stateDirectory(), lock, "new");
+    }
+
+    @AfterEach
+    void stop() {
+        lock.close();
+        application.close();
+    }
+
+    private static RunStatus status(RunStatus.State value) {
+        return new RunStatus("1", RUN, value, RunStatus.Stage.EXECUTE, "race", 1, 3, Instant.EPOCH, null);
+    }
+
+    private ExecutionResult execution(Workload workload, Check.Status status) {
+        Latency latency = new Latency(1_000, 1.5, 2.0, 3.25, 4.0, 5.0);
+        Map<Outcome, Long> outcomes = new EnumMap<>(Outcome.class);
+        for (Outcome outcome : Outcome.values()) {
+            outcomes.put(outcome, outcome == Outcome.SUCCESS ? 80L : outcome == Outcome.REJECTED ? 920L : 0L);
+        }
+        Metrics.OperationMetrics all =
+                new Metrics.OperationMetrics(1_000, outcomes, Map.of("SPACE_TAKEN", 920L), latency);
+        Metrics metrics = new Metrics(1_000, 1_000, 0, 2_000, 35.0, all, Map.of("reserve", all),
+                List.of(new Metrics.Second(0, 1_000, 1_000, 1_000, 0, 0, 2.0, 3.0, null)));
+        Check check = new Check.Rule("reservation.x", CheckGroup.RESERVATION, "A rule", "Something",
+                EvidenceSource.BOTH).result(status, "actual", List.of("space 7"), "hint");
+        Matching matching = new Matching(80, 0, 0, 0);
+        return ExecutionResults.beforeCleanup(workload, spec.batchId(workload),
+                new Verifier.Findings(metrics, new Matching.Summary(matching, matching), List.of(check), List.of()),
+                new Preparation(1_000, 10, 5), new GeneratorUsage(0, 12.5, 100.0, 16), List.of("a note"));
+    }
+
+    private void open(Workload workload) {
+        JsonFiles.write(environment.stateDirectory().resolve("open-batches").resolve(spec.batchId(workload) + ".json"),
+                new OpenBatch(spec.batchId(workload), RUN, "reference-mock", workload, Instant.EPOCH,
+                        spec.configuration()));
+    }
+
+    private void applicationCleans(Workload workload) {
+        application.answer(200, "{\"batchId\":\"" + spec.batchId(workload) + "\",\"status\":\"CLEAN\",\"remaining\":"
+                + "{\"users\":0,\"reservations\":0,\"pendingOperations\":0}}");
+        application.answer(200, """
+                {"batchId":"%s","section":"status","settled":true,"outstanding":0,
+                 "snapshotAt":"2026-12-16T10:00:00Z","serverTime":"2026-12-16T10:00:00Z","targetDate":null,
+                 "priceMinor":null,"currency":null,
+                 "totals":{"reservations":0,"charges":0,"accounts":0,"operations":0},
+                 "otherReservationsOnTargetDate":0,"evidence":{"charges":"TRANSACTIONS","balances":"AVAILABLE"}}"""
+                .formatted(spec.batchId(workload)));
+    }
+
+    private RunResult recover() {
+        Recovery recovery = new Recovery(environment, state);
+        state.openBatches().forEach(batch -> recovery.recover(batch, TestData.key()));
+        assertThat(recovery.finishDeadRuns()).containsExactly(RUN);
+        assertThat(files.isFinished()).isTrue();
+        assertThat(recovery.finishDeadRuns()).isEmpty();
+        return files.readResult();
+    }
+
+    @Test
+    @DisplayName("a saved execution is read back without any change")
+    void roundTrip() {
+        ExecutionResult written = ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN);
+        files.writeExecution(written);
+
+        assertThat(files.readExecution("race")).contains(written);
+        assertThat(files.readExecution("sustained-1")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("death in the second execution: the first one keeps its full result")
+    void secondExecution() {
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN);
+        files.writeExecution(race);
+        open(FIRST);
+        applicationCleans(FIRST);
+
+        RunResult result = recover();
+
+        assertThat(result.executions()).hasSize(2);
+        assertThat(result.executions().getFirst()).isEqualTo(race);
+        assertThat(result.executions().get(1).verdict()).isEqualTo(Verdict.INCOMPLETE);
+        assertThat(result.executions().get(1).cleanup().confirmed()).isTrue();
+        assertThat(result.verdict()).isEqualTo(Verdict.INCOMPLETE);
+        assertThat(result.problems()).anyMatch(problem -> problem.contains("2 of 3"));
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a violation proven before the worker died stays a FAIL")
+    void provenViolation() {
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN));
+        open(FIRST);
+        applicationCleans(FIRST);
+
+        assertThat(recover().verdict()).isEqualTo(Verdict.FAIL);
+    }
+
+    @Test
+    @DisplayName("death during the cleanup: the verification is kept and the cleanup is completed")
+    void duringCleanup() {
+        files.writeExecution(execution(RACE, Check.Status.PASS));
+        open(RACE);
+        applicationCleans(RACE);
+
+        ExecutionResult race = recover().executions().getFirst();
+
+        assertThat(race.metrics().submitted()).isEqualTo(1_000);
+        assertThat(race.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(race.checks()).extracting(Check::id).containsExactly("reservation.x", "cleanup.confirmed");
+    }
+
+    @Test
+    @DisplayName("death after the last cleanup: the complete result is written later")
+    void beforePublishing() {
+        for (Workload workload : spec.workloads()) {
+            files.writeExecution(ExecutionResults.withCleanup(execution(workload, Check.Status.PASS), CLEAN));
+        }
+
+        RunResult result = recover();
+
+        assertThat(result.executions()).hasSize(3);
+        assertThat(result.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(result.problems()).singleElement().asString().contains("completed afterwards");
+        assertThat(application.received()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("death between the result and the status: only the status is written")
+    void beforeTheStatus() throws Exception {
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN));
+        recover();
+        byte[] written = Files.readAllBytes(files.resultFile());
+        files.writeStatus(status(RunStatus.State.RUNNING));
+
+        recover();
+
+        assertThat(Files.readAllBytes(files.resultFile())).isEqualTo(written);
+    }
+
+    @Test
+    @DisplayName("death before the first execution: the run still gets a result")
+    void beforeTheFirstExecution() {
+        RunResult result = recover();
+
+        assertThat(result.executions()).isEmpty();
+        assertThat(result.verdict()).isEqualTo(Verdict.INCOMPLETE);
+    }
+
+    @Test
+    @DisplayName("as long as a batch is open, the run waits and keeps its marker")
+    void cleanupFails() {
+        open(RACE);
+        application.answer(403, "");
+        Recovery recovery = new Recovery(environment, state);
+
+        assertThatThrownBy(() -> recovery.recover(state.openBatches().getFirst(), TestData.key()))
+                .isInstanceOf(ParticipantException.class).hasMessageContaining("stays blocked");
+        assertThat(recovery.finishDeadRuns()).isEmpty();
+        assertThat(state.openBatches()).hasSize(1);
+        assertThat(files.hasResult()).isFalse();
+    }
+
+    @Test
+    @DisplayName("a damaged run folder does not block the others")
+    void damagedFolder() throws Exception {
+        Path damaged = Files.createDirectories(environment.runsDirectory().resolve("20250101-000000-damage"));
+        Files.writeString(damaged.resolve("run-spec.json"), "{");
+
+        recover();
+    }
+}

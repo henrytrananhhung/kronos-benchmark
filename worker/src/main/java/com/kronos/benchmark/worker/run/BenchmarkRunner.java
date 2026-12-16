@@ -7,10 +7,10 @@ import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.load.K6Runner;
 import com.kronos.benchmark.worker.lock.LoadLock;
 import com.kronos.benchmark.worker.lock.WorkerLock;
+import com.kronos.benchmark.worker.model.OfficialPrice;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.RunStatus;
 import com.kronos.benchmark.worker.model.RunStatus.Stage;
-import com.kronos.benchmark.worker.model.Verdict;
 import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -43,6 +43,7 @@ public final class BenchmarkRunner {
 
     /** Runs all workloads of the specification. A refused start changes nothing. */
     public RunResult run(RunSpec spec, ParticipantConfiguration configuration) {
+        OfficialPrice.check(spec.preset(), configuration.money());
         Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
         String ownerId = UUID.randomUUID().toString();
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
@@ -51,15 +52,15 @@ public final class BenchmarkRunner {
             StateStore state = new StateStore(environment.stateDirectory(), lock, ownerId);
             recoverEarlierBatches(state, configuration);
 
-            RunDirectory files = new RunDirectory(environment.runsDirectory(), spec.runId());
-            files.writeSpec(spec);
             state.begin(new ActiveRun(spec.runId(), ownerId, configuration.application().id(), spec.createdAt(),
                     spec.createdAt().plus(longest(spec))));
+            RunDirectory files = new RunDirectory(environment.runsDirectory(), spec.runId());
+            files.writeSpec(spec);
             K6Runner k6 = new K6Runner(environment.k6Directory(), loadLock, cancellation);
             ExecutionRunner runner = new ExecutionRunner(spec, participant, state, files,
                     environment.runtimeDirectory(), k6, loadLock, cancellation);
             RunResult result = runAll(spec, configuration, runner, files);
-            ResultPublisher.publish(files, result);
+            RunResults.publish(files, result);
             state.end();
             return result;
         }
@@ -72,6 +73,7 @@ public final class BenchmarkRunner {
     }
 
     private void recoverEarlierBatches(StateStore state, ParticipantConfiguration configuration) {
+        Recovery recovery = new Recovery(environment, state);
         for (OpenBatch batch : state.openBatches()) {
             if (!batch.applicationId().equals(configuration.application().id())) {
                 continue;
@@ -81,14 +83,14 @@ public final class BenchmarkRunner {
                 throw new RefusedException("An earlier batch of this application is still open at " + address
                         + ". Use the recover command first");
             }
-            new Recovery(environment, state, key).recover(batch);
+            recovery.recover(batch, key);
         }
+        recovery.finishDeadRuns();
     }
 
     private RunResult runAll(
             RunSpec spec, ParticipantConfiguration configuration, ExecutionRunner runner, RunDirectory files) {
         List<ExecutionResult> executions = new ArrayList<>();
-        List<String> problems = new ArrayList<>();
         for (Workload workload : spec.workloads()) {
             int number = executions.size() + 1;
             ExecutionResult execution = runner.run(workload, stage -> {
@@ -96,25 +98,12 @@ public final class BenchmarkRunner {
                 files.writeStatus(status(spec, workload, number, stage));
             });
             executions.add(execution);
-            if (execution.metrics() == null) {
-                execution.notes().forEach(note -> problems.add(workload.id() + ": " + note));
-            }
-            if (!execution.cleanup().confirmed()) {
-                problems.add(workload.id() + ": the test data is not removed. " + execution.cleanup().detail());
-                break;
-            }
-            if (cancellation.isRequested()) {
+            if (!execution.cleanup().confirmed() || cancellation.isRequested()) {
                 break;
             }
         }
-        Verdict verdict = Verdict.worstOf(executions.stream().map(ExecutionResult::verdict).toList());
-        if (executions.size() < spec.workloads().size()) {
-            problems.add("Only " + executions.size() + " of " + spec.workloads().size() + " workloads were started");
-            verdict = Verdict.worstOf(List.of(verdict, Verdict.INCOMPLETE));
-        }
-        return new RunResult("1", spec.runId(), configuration.application(), spec.preset(), spec.createdAt(),
-                Instant.now(), verdict, true, ResultPublisher.PROVISIONAL_REASONS, cancellation.isRequested(),
-                spec.limits(), executions, problems);
+        return RunResults.combine(
+                spec, configuration.application(), executions, cancellation.isRequested(), List.of());
     }
 
     private static RunStatus status(RunSpec spec, Workload workload, int number, Stage stage) {

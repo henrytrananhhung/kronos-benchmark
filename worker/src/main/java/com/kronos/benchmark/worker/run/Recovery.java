@@ -1,20 +1,22 @@
 package com.kronos.benchmark.worker.run;
 
+import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.model.RunSpec;
-import com.kronos.benchmark.worker.model.Verdict;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.ExecutionResult;
-import com.kronos.benchmark.worker.result.RunResult;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.RunDirectory;
 import com.kronos.benchmark.worker.state.StateStore;
-import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,19 +30,17 @@ public final class Recovery {
 
     private final WorkerEnvironment environment;
     private final StateStore state;
-    private final ManagementKey key;
 
-    public Recovery(WorkerEnvironment environment, StateStore state, ManagementKey key) {
+    public Recovery(WorkerEnvironment environment, StateStore state) {
         this.environment = environment;
         this.state = state;
-        this.key = key;
     }
 
     /**
      * Cleans one batch at the address where it was created. Its marker is removed only when the application confirms
      * that nothing is left, so a failed recovery keeps the application blocked.
      */
-    public void recover(OpenBatch batch) {
+    public void recover(OpenBatch batch, ManagementKey key) {
         LOG.info("Recovering {}", batch.batchId());
         ParticipantConfiguration configuration =
                 JsonMappers.standard().treeToValue(batch.configuration(), ParticipantConfiguration.class);
@@ -50,23 +50,55 @@ public final class Recovery {
             throw new ParticipantException("The earlier batch " + batch.batchId() + " could not be cleaned up, so "
                     + batch.applicationId() + " stays blocked. " + cleanup.detail());
         }
-        writeMissingResult(batch, configuration, cleanup);
+        RunDirectory files = new RunDirectory(environment.runsDirectory(), batch.runId());
+        if (files.hasSpec() && !files.hasResult()) {
+            ExecutionResult execution = files.readExecution(batch.workload().id())
+                    .orElseGet(() -> ExecutionResults.unfinished(batch.workload(), batch.batchId()));
+            files.writeExecution(ExecutionResults.withCleanup(execution, cleanup));
+        }
         state.close(batch.batchId());
         LOG.info("{} is clean", batch.batchId());
     }
 
-    private void writeMissingResult(
-            OpenBatch batch, ParticipantConfiguration configuration, CleanupResult cleanup) {
-        RunDirectory files = new RunDirectory(environment.runsDirectory(), batch.runId());
-        if (!files.hasSpec() || files.hasResult()) {
+    /**
+     * Writes the missing results of dead runs from their saved executions, and returns the run IDs. Holding both locks
+     * proves that no run is alive, so every run without a result is a dead one. A run with an open batch has to wait
+     * for {@link #recover}.
+     */
+    public List<String> finishDeadRuns() {
+        Set<String> waiting = state.openBatches().stream().map(OpenBatch::runId).collect(Collectors.toSet());
+        List<String> finished = new ArrayList<>();
+        for (String runId : RunDirectory.list(environment.runsDirectory())) {
+            RunDirectory files = new RunDirectory(environment.runsDirectory(), runId);
+            if (waiting.contains(runId) || !files.hasSpec() || files.isFinished()) {
+                continue;
+            }
+            try {
+                finish(files);
+                finished.add(runId);
+                LOG.info("Completed the files of {}", runId);
+            } catch (KronosException e) {
+                // One damaged folder must not block every later run.
+                LOG.warn("Run {} cannot be completed. {}", runId, e.getMessage());
+            }
+        }
+        return finished;
+    }
+
+    private static void finish(RunDirectory files) {
+        if (files.hasResult()) {
+            RunResults.finishStatus(files, files.readResult());
             return;
         }
         RunSpec spec = files.readSpec();
-        ExecutionResult execution = new ExecutionResult(batch.workload(), batch.batchId(), Verdict.INCOMPLETE, null,
-                null, List.of(), null, null, cleanup, List.of("The worker ended before the test was finished"));
-        ResultPublisher.publish(files, new RunResult("1", spec.runId(), configuration.application(), spec.preset(),
-                spec.createdAt(), Instant.now(), Verdict.INCOMPLETE, true, ResultPublisher.PROVISIONAL_REASONS, false,
-                spec.limits(), List.of(execution),
-                List.of("The worker ended before the run was finished. The test data was removed afterwards")));
+        ParticipantConfiguration configuration =
+                JsonMappers.standard().treeToValue(spec.configuration(), ParticipantConfiguration.class);
+        List<ExecutionResult> executions = spec.workloads().stream()
+                .map(workload -> files.readExecution(workload.id()))
+                .flatMap(Optional::stream)
+                .toList();
+        RunResults.publish(files, RunResults.combine(spec, configuration.application(), executions, false,
+                List.of("The worker ended before it wrote the result. "
+                        + "The result was completed afterwards from the saved executions")));
     }
 }

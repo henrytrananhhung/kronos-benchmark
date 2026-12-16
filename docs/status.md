@@ -1,6 +1,20 @@
 # Status
 
-**Current phase:** 3 (command line benchmark), finished. Waiting for the owner's review. Phase 4 is not approved.
+**Current phase:** 4 (portal), approved on 2026-12-16 and in progress. Phase 3 is reviewed, and the findings are fixed.
+
+## Fixes after the review of Phase 3
+
+Verified on 2026-12-16 with rebuilt images. `gradlew build`: 259 tests, 0 failed (core 86, contract 24, mock 17, worker 132).
+
+| What | Run | Result |
+|---|---|---|
+| Race against a mock that charges USD 9 everywhere | `062449-eb7c08` | Refused before any load, INCOMPLETE, names both prices |
+| Trial against the same mock | | PASS, 300 of 300. Trials accept any price |
+| Race with USD 10 | | PASS, 80 and 920 |
+| `full`, container killed in `sustained-1`, then `recover` | `062552-06e5d9` | INCOMPLETE. The race keeps its PASS with all 25 checks and its metrics ([result](evidence/phase3/recovered-full.json)) |
+| Java killed after the cleanup, before the result was written | `062654-a35836` | The next run, of another application, completed it: FINISHED, PASS, with a note |
+
+Wrong space numbers and IDs, different spaces between seed pages, and death at five more moments have unit tests.
 
 ## Verified on 2026-12-16
 
@@ -68,12 +82,12 @@ the logs of worker and mock, and the key in the repository: no match. k6 gets no
 
 - Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
 - Gradle checksum verification is missing. Phase 5.
-- If a worker dies during a run with several workloads, the recovered `result.json` lists only the unfinished one. The
-  evidence of the finished ones stays in their folders.
-- If a worker dies after the cleanup but before the result is written, the run keeps the status RUNNING without a result.
+- A run whose worker died shows RUNNING until the next run or `recover` completes it.
 - The peak numbers of k6 are sampled once per second.
 - First come, first served cannot be verified from outside.
 
 ## Open issues
+
+Requirements before a shared cloud deployment: [cloud-requirements](cloud-requirements.md).
 
 The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.

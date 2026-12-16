@@ -50,17 +50,18 @@
           "properties": {
             "open": { "type": "boolean" },
             "date": { "$ref": "#/$defs/Date" },
-            "price": { "type": "number", "exclusiveMinimum": 0 }
+            "price": { "type": "number", "exclusiveMinimum": 0, "description": "The official presets need USD 10." }
           }
         },
         "spaces": {
           "type": "array",
+          "description": "All spaces, the same on every page, with different IDs.",
           "items": {
             "type": "object",
             "required": ["spaceId", "number"],
             "properties": {
               "spaceId": { "$ref": "#/$defs/FlexibleId" },
-              "number": { "type": "integer" },
+              "number": { "type": "integer", "description": "Logical number of the space: 1 to requiredSpaces, each exactly once." },
               "data": { "type": "object" }
             }
           }

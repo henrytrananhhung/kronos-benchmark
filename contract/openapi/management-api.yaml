@@ -10,6 +10,8 @@ info:
     - Every call may be repeated safely. Kronos repeats a call after a timeout, 429 or 5xx.
     - Answer within 60 seconds.
     - Report facts from your database of record, never a verdict and never data from a cache.
+    - The three paths are fixed: `/api/seed`, `/api/audit` and `/api/cleanup`, below the base URL of your configuration.
+      The request and answer of seed can be mapped to your own format. Audit and cleanup have this format only.
 servers:
   - url: https://your-application.example.com
 security:
@@ -24,7 +26,9 @@ paths:
         Creates users with one vehicle each, a funded wallet and valid login data.
 
         - The same batch and offset always return the same users. Fresh login data is allowed.
-        - Send all parking spaces and the booking information with every page.
+        - Send all parking spaces and the booking information with every page. Space IDs may be any text or number.
+          The logical numbers are 1 to 80, each exactly once.
+        - The official presets need a price of USD 10. A trial accepts any price.
         - Open booking for this batch, whatever the time of day.
         - Never delete data of another batch. Answer 409 SPACES_NOT_FREE when other reservations are in the way.
 

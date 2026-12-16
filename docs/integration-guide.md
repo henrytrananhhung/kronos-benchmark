@@ -11,6 +11,16 @@ or message queue. You do not install or import anything from Kronos.
 
 Your business APIs stay as they are.
 
+| What | Address | Format |
+|---|---|---|
+| Seed | **Fixed:** `POST /api/seed` | Request and answer are configurable |
+| Audit | **Fixed:** `POST /api/audit` | Fixed |
+| Cleanup | **Fixed:** `POST /api/cleanup` | Fixed |
+| Business APIs | Configurable | Configurable |
+
+The fixed addresses are below `application.baseUrl`. With the base URL `https://parking.example.com/bench`, Kronos calls
+`https://parking.example.com/bench/api/seed`. If these paths are taken, use a base URL with its own prefix.
+
 | File | Use |
 |---|---|
 | [`contract/openapi/management-api.yaml`](../contract/openapi/management-api.yaml) | Exact definition of the three endpoints |
@@ -71,6 +81,9 @@ Content-Type: application/json
 - `headers` are complete: Kronos sends them unchanged with every request of that user. JWT, opaque tokens, Basic
   authentication, API keys and several headers together all work.
 - `data` is yours. Add whatever your business requests need.
+- Every page lists the same 80 spaces. `spaceId` is your own ID, any text or number. `number` is the logical number:
+  1 to 80, each exactly once.
+- The official presets need a price of **USD 10**. Kronos checks it before any load. A trial accepts any price and currency.
 - All spaces must be free on the booking date, and booking must be open for this batch at any time of day.
 - Never delete data of another batch. Answer 409 `SPACES_NOT_FREE` instead.
 

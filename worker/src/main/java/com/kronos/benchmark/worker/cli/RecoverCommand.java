@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.cli;
 
 import com.kronos.benchmark.worker.run.Maintenance;
-import java.util.List;
+import java.io.PrintWriter;
 import java.util.concurrent.Callable;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
@@ -25,10 +25,14 @@ final class RecoverCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
-        List<String> recovered =
+        Maintenance.Recovered recovered =
                 new Maintenance(connection.environment(), connection.key()).recover(application);
-        spec.commandLine().getOut().println(
-                recovered.isEmpty() ? "Nothing to recover" : "Recovered: " + String.join(", ", recovered));
+        PrintWriter out = spec.commandLine().getOut();
+        recovered.batches().forEach(batch -> out.println("Cleaned up: " + batch));
+        recovered.runs().forEach(run -> out.println("Result completed: " + run));
+        if (recovered.batches().isEmpty() && recovered.runs().isEmpty()) {
+            out.println("Nothing to recover");
+        }
         return ExitCode.OK;
     }
 }

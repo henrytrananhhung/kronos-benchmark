@@ -11,5 +11,9 @@ public enum Preset {
     @JsonProperty("sustained")
     SUSTAINED,
     @JsonProperty("full")
-    FULL
+    FULL;
+
+    public boolean isOfficial() {
+        return this != TRIAL;
+    }
 }

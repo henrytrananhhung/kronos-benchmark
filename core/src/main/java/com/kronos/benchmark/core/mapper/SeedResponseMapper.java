@@ -112,7 +112,7 @@ public final class SeedResponseMapper {
         JsonNode booking = standard.path("booking");
         List<SeededSpace> spaces = new ArrayList<>();
         for (JsonNode space : standard.path("spaces")) {
-            spaces.add(new SeededSpace(space.path("spaceId"), space.path("number").asInt(), object(space.path("data"))));
+            spaces.add(new SeededSpace(space.path("spaceId"), space.path("number").asInt(0), object(space.path("data"))));
         }
         List<SeededUser> users = new ArrayList<>();
         for (JsonNode user : standard.path("users")) {
