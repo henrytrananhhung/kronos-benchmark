@@ -1,0 +1,38 @@
+name: kronos
+
+services:
+  mock:
+    image: kronos-mock:local
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: mock-app/Dockerfile
+    ports:
+      - "127.0.0.1:${KRONOS_MOCK_PORT:-8091}:8080"
+    networks: [kronos]
+
+  # Started on demand: docker compose run --rm worker <command>
+  worker:
+    image: kronos-worker:local
+    pull_policy: never
+    profiles: [cli]
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    depends_on:
+      mock:
+        condition: service_healthy
+    volumes:
+      - kronos-data:/data
+    # Login data and prepared requests stay in memory and disappear with the container.
+    tmpfs:
+      - /run/kronos:size=512m,mode=0700,uid=10001,gid=10001
+    # Time for the worker to stop k6 and clean up the test data.
+    stop_grace_period: 60s
+    networks: [kronos]
+
+networks:
+  kronos:
+
+volumes:
+  kronos-data:

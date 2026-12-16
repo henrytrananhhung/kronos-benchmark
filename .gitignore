@@ -1,0 +1,27 @@
+# Build output
+.gradle/
+build/
+out/
+*.class
+node_modules/
+dist/
+.angular/
+
+# Local configuration and secrets
+.env
+*.key
+*.pem
+infra/local/secrets/
+
+# Local results
+/runs/
+/local-data/
+
+# Tools
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+__pycache__/
+.claude/settings.local.json
+.DS_Store

@@ -1,0 +1,141 @@
+# Kronos Benchmark: project instructions
+
+## Purpose and scope
+
+Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
+to each one, then checks the outcome against facts the application reports, and produces one consistent result.
+
+Current scope: a local Docker prototype. **Phases 0 to 3 are approved. Do not start Phase 4 without the owner's approval.**
+Live progress, real test results and open issues are in `docs/status.md`.
+
+## Where to read more
+
+| Topic | File |
+|---|---|
+| Architecture, run lifecycle, locking | `docs/architecture.md` |
+| Decisions and their reasons | `docs/decisions.md` |
+| Progress, verification results, open issues | `docs/status.md` |
+| What participants implement | `docs/integration-guide.md`, `contract/` |
+| Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
+
+## Architecture
+
+| Module | Responsibility | May depend on |
+|---|---|---|
+| `contract` | OpenAPI, JSON Schemas, examples. Resources only | nothing |
+| `core` | Plain Java library: configuration models, validation, mapping, templates, request building, money | `contract` |
+| `worker` | Picocli CLI: seed, prepare, run k6, audit, verify, clean up, write results | `core` |
+| `mock-app` | Reference participant (Spring Boot, in memory) | `contract`, in tests only. Never `core` |
+| `portal/frontend` | Angular application. Only a shell until Phase 4 | HTTP only |
+| `portal/backend` | Spring Boot API, created in Phase 4 | `core` |
+
+Changing any of these needs the owner's approval:
+
+1. **Java decides, k6 sends.** Java prepares every request before the load and verifies afterwards. k6 only sends,
+   classifies and records. There are no Java-to-k6 calls during measured load.
+2. **Portal and worker share only files.** The portal never calls a participant application and never mounts the Docker
+   socket. The worker is complete without the portal.
+3. **Only a released file lock proves that a worker has stopped.** No force option and no timestamp overrides a held lock.
+   k6 holds its own lock, so an orphaned k6 blocks every new run.
+4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine.
+5. Not used: Thymeleaf, FreeMarker, DuckDB, SQL databases, Redis, Kafka, Kubernetes, rules engines, NgRx, Bootstrap.
+
+## Participant integration boundary
+
+- **Kronos talks to participants only through HTTP and JSON.** Participants never import our code or adopt our stack.
+- **Participants implement Seed, Audit and Cleanup themselves**, in their own application, including database work,
+  authentication, financial evidence and cleanup logic. Their business APIs stay as they are.
+- Kronos contains no participant names, adapters, database queries or special cases. If an integration seems to need a
+  worker change, the contract lacks a *generic* ability: raise it with the owner.
+- The mock is only our reference for developing and verifying Kronos.
+
+Endpoints: `POST /api/seed` (mappable request and response), `POST /api/audit` and `POST /api/cleanup` (fixed format).
+One JSON configuration describes the business APIs: typed placeholders such as `{{user.data.vehicleId}}`, JSON Pointers
+and response rules. It allows no scripts or expressions.
+
+## Technologies and dependencies
+
+Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, networknt JSON Schema, Picocli, k6, Angular, Angular
+Material, Tailwind, SCSS, Docker Compose. Chart.js, CodeMirror and Playwright arrive with the portal.
+
+- Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
+  without a documented reason. Lock files are committed.
+- npm manages frontend packages, with `npm ci` and a committed `package-lock.json`. TypeScript must stay in the range
+  Angular supports.
+- No dynamic versions and no `latest` image tags. Add a dependency only when the JDK or an existing library cannot do it.
+
+## Code structure and conventions
+
+- **Java:** `controller -> service -> repository`, with `dto`, `model`, `mapper`, `config`, `security` and `exception`
+  packages. Thin controllers, constructor injection, records for data, no Lombok.
+- **Angular:** `core`, `layout`, `shared` and `features/<application|benchmark|reports>` with `pages`, `components`,
+  `services` and `models`. Separate `.ts`, `.html`, `.scss` and `.spec.ts` files. Never repeat Java logic in TypeScript.
+- Money is integer minor units or `BigDecimal`, never floating point.
+- Create a package, class, interface or folder only when it has content and a current use.
+
+## Benchmark workload
+
+| Preset | Definition |
+|---|---|
+| Race | 1,000 users, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections |
+| Sustained | 1,500 logical operations/s for 180 s = 270,000; 70% reservations, 20% space reads, 10% deposits. Run twice |
+| Trial | Small and configurable, for local checks |
+
+- Official presets are fixed. Never relax a rule to make a local run pass.
+- Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`.
+- Missing evidence is never a PASS. Inferred or ambiguous matches are labelled as such.
+- A dropped iteration is our failure to deliver, not the participant's. An operation index is never reused.
+- Tolerance, backlog, timeout and settlement limits are **proposals**. Results using them stay `provisional` until the
+  mentor approves them. First come, first served is always reported as not independently verified.
+
+## Security and credentials
+
+- Never put tokens or management keys in logs, artifacts, exceptions, command-line arguments, examples or Git.
+- User login data and prepared requests live only in the worker's memory-backed `/run/kronos`.
+- Templates cannot set protected headers. Redirects are not followed. Link-local and metadata addresses are always blocked.
+- Local ports bind to 127.0.0.1, because the prototype has no login.
+
+## Build, test and run
+
+```bash
+./gradlew build                                   # Java build and tests (Windows: gradlew.bat)
+./gradlew resolveAndLockAll --write-locks         # after changing a Java dependency
+cd portal/frontend && npm ci && npm run build && npm test
+cp .env.example .env                              # then set your own key
+docker compose build mock worker
+docker compose up -d --wait mock
+docker compose run --rm worker --help
+```
+
+## Verification requirements
+
+- Build and test each phase before the next one. Run the real thing, not only unit tests.
+- Every rule that can fail needs a test in which it does fail.
+- Report actual results, including failures. State what was not tested; never claim an untested platform works.
+- Record verified results in `docs/status.md`.
+
+## Git and deployment
+
+- Local commits after verified work are allowed. **Never push. Never create cloud resources.**
+- Keep every change inside this repository. Never modify the parking projects or participant repositories.
+
+## Skills
+
+- `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks from Phase 4.
+- Where a skill differs from this file, this file wins: no Lombok, no Testcontainers databases, no Kubernetes or
+  Terraform, no Alpine runtime images, and `-Djarmode=tools` instead of `layertools`.
+
+## Compact instructions
+
+When the conversation is compacted, keep:
+- the approved decisions above and any later approval or correction by the owner, in their words;
+- the current phase, what is finished, and the exact next step;
+- unresolved issues and workarounds, with file paths;
+- actual verification results (command, outcome, numbers), clearly separated from what is untested.
+
+Drop file listings, long logs and superseded ideas. After compaction, read `docs/status.md` before continuing.
+
+## Keeping this file useful
+
+Update it in the same commit when an approved decision or a command changes. Keep it under 200 lines; put detail in
+`docs/` or `.claude/rules/`.

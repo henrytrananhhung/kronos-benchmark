@@ -1,0 +1,13 @@
+<nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Main pages" class="mx-auto max-w-6xl">
+  @for (page of pages; track page.path) {
+    <a
+      mat-tab-link
+      [routerLink]="page.path"
+      routerLinkActive
+      #link="routerLinkActive"
+      [active]="link.isActive"
+      >{{ page.label }}</a
+    >
+  }
+</nav>
+<mat-tab-nav-panel #panel />

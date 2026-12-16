@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.pdf binary
+*.png binary
+
+# Third-party skills stay byte-identical to their source.
+.claude/skills/** -text

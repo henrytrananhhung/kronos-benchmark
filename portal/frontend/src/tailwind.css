@@ -1,0 +1,4 @@
+/* Preflight is left out on purpose: it resets borders and headings that Angular Material relies on. */
+@layer theme, base, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
