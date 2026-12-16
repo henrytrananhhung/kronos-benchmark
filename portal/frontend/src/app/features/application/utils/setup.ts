@@ -18,11 +18,14 @@ export const STEPS: { id: StepId; label: string }[] = [
 export type EntryStep = 'connection' | 'test-data' | 'apis';
 export const ENTRY_STEPS: EntryStep[] = ['connection', 'test-data', 'apis'];
 
+/** The sections of one business API. */
+export type ApiPart = 'request' | 'responses' | 'id' | 'board';
+
 /** Something that a person still has to enter or correct, in the words of the pages. */
 export interface OpenPoint {
   step: EntryStep;
   /** Part of the step, for a direct link. */
-  link: { api?: OperationName; part?: 'request' | 'answer' };
+  link: { api?: OperationName; part?: 'request' | 'answer' | ApiPart };
   kind: 'missing' | 'wrong' | 'hint';
   /** The place in the configuration, as a JSON Pointer. The management key has its own name, because it is stored apart. */
   place: string;
@@ -164,7 +167,7 @@ function linkOf(place: string): Pick<OpenPoint, 'step' | 'link'> {
   const [group, name] = pathOf(place);
   if (group === 'operations') {
     const api = OPERATIONS.find((operation) => operation.name === name)?.name;
-    return { step: 'apis', link: api ? { api } : {} };
+    return { step: 'apis', link: api ? { api, part: apiPartOf(place, api) ?? 'request' } : {} };
   }
   if (group === 'seed') {
     return { step: 'test-data', link: { part: name === 'request' ? 'request' : 'answer' } };
@@ -219,4 +222,39 @@ export function idFrom(name: string): string {
     .slice(0, 50)
     .replace(/^-+|-+$/g, '');
   return id.length >= 2 ? id : id === '' ? '' : `app-${id}`;
+}
+
+/**
+ * The section of a business API that a place belongs to, or null for another place. The API as a whole counts as its
+ * request, because that is where it is described first.
+ */
+export function apiPartOf(place: string, operation: OperationName, text = ''): ApiPart | null {
+  const root = `/operations/${operation}`;
+  if (place !== root && !place.startsWith(root + '/')) {
+    return null;
+  }
+  const [part] = pathOf(place.slice(root.length));
+  switch (part) {
+    case 'outcomes':
+      return 'responses';
+    case 'correlation':
+      return 'id';
+    case 'board':
+      return 'board';
+    case undefined:
+      // "PENDING answers need correlation" is about the responses.
+      return /PENDING|correlation/i.test(text) ? 'responses' : 'request';
+    default:
+      return 'request';
+  }
+}
+
+/** What is left in each section of a business API. */
+export function apiStates(
+  points: OpenPoint[],
+  operation: OperationName,
+): Record<ApiPart, StepState> {
+  const of = (part: ApiPart) =>
+    stateOf(points.filter((point) => apiPartOf(point.place, operation, point.text) === part));
+  return { request: of('request'), responses: of('responses'), id: of('id'), board: of('board') };
 }

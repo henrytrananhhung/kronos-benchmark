@@ -1,0 +1,53 @@
+<p class="muted">
+  Optional. With an ID, Kronos matches each {{ noun() }} exactly with the facts in your audit.
+  Without one, it matches by user, space and amount, and the report says so.
+</p>
+<mat-form-field class="w-full max-w-xl">
+  <mat-label>Where is the ID of a {{ noun() }}?</mat-label>
+  <mat-select [value]="source()" (valueChange)="change($event)">
+    <mat-option value="none">There is no ID</mat-option>
+    <mat-option value="response.body">In a field of the response body</mat-option>
+    <mat-option value="response.header">In a header of the response</mat-option>
+    <mat-option value="request"
+      >My application keeps the unique request ID that Kronos sends</mat-option
+    >
+  </mat-select>
+</mat-form-field>
+@switch (source()) {
+  @case ('response.body') {
+    <kronos-pointer-field
+      class="max-w-xl"
+      caption="Field with the ID"
+      label="Field of the response body with the ID"
+      example="reservationId"
+      [pointer]="store.textAt([...path(), 'path'])"
+      [fields]="fields()"
+      (pointerChange)="setPath($event)"
+    />
+    @if (fields().length === 0) {
+      <p class="muted">
+        Paste an example of the successful response above to choose from its fields.
+      </p>
+    }
+  }
+  @case ('response.header') {
+    <mat-form-field class="w-full max-w-xl">
+      <mat-label>Header with the ID</mat-label>
+      <input
+        matInput
+        #header
+        placeholder="X-Claim-Number"
+        [value]="store.textAt([...path(), 'name'])"
+        (change)="setHeader(header.value)"
+      />
+    </mat-form-field>
+  }
+  @case ('request') {
+    <p class="muted">
+      Send “Unique request ID” in a header or a field of the request, and report it in your audit.
+    </p>
+  }
+}
+@if (problem(); as issue) {
+  <p class="field-problem">{{ issue }}</p>
+}

@@ -195,6 +195,38 @@ describe('ConfigurationStore', () => {
     expect(store.dirty()).toBe(false);
   });
 
+  it('brings back safe drafts of business requests, but never examples of responses', () => {
+    store.start('{"application":{"id":"team-x"}}');
+    saveTeamX();
+    store.setPastedRequest('reserve', {
+      line: 'PUT /v2/lots/12/claim?access_key=secret-query',
+      text: '{"car":"c-1","auth":{"value":"secret-auth"}}',
+      decisions: {
+        '/car': '{{user.data.vehicleId}}',
+        '/auth/value': 'Bearer secret-mixed {{batch.id}}',
+      },
+    });
+    store.setCaseSample('reserve:REJECTED:SPACE_TAKEN', '{"code":"TAKEN","token":"secret-case"}');
+
+    const draft = localStorage.getItem('kronos.draft.team-x') ?? '';
+    expect(draft).toContain('/v2/lots/12/claim');
+    expect(draft).not.toContain('secret-');
+    expect(draft).not.toContain('TAKEN');
+
+    store.close();
+    sessionStorage.clear();
+    store.open('team-x').subscribe();
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: '{"application":{"id":"team-x"}}' });
+
+    const kept = store.pastedRequest('reserve');
+    expect(kept.decisions).toEqual({ '/car': '{{user.data.vehicleId}}' });
+    expect(JSON.stringify(kept)).not.toContain('secret-');
+    expect(store.caseSamples()).toEqual({});
+    expect(store.dirty()).toBe(false);
+  });
+
   it('keeps the typed key out of the configuration and forgets it when it is stored', () => {
     store.start('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
     saveTeamX();

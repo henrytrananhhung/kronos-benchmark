@@ -1,92 +1,263 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { OperationName } from '../../models/preview.model';
 import { ConfigurationStore } from '../../services/configuration.store';
-import { fieldsIn, firstItem, listsIn } from '../../utils/answer-fields';
-import { JsonValue, parseForDisplay } from '../../utils/json-document';
-import { ConditionsComponent } from '../conditions/conditions.component';
+import { SetupFlow } from '../../services/setup-flow.service';
+import { fieldName } from '../../utils/answer-fields';
+import { METHODS } from '../../utils/api-request';
+import { isObject } from '../../utils/json-document';
+import { describeValue, valuesIn } from '../../utils/pasted-request';
+import { CASES, caseIndex } from '../../utils/response-cases';
+import { ApiPart, apiStates, inWords, StepState } from '../../utils/setup';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
-import { OutcomeRulesComponent } from '../outcome-rules/outcome-rules.component';
-import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
+import { PasteRequestComponent } from '../paste-request/paste-request.component';
+import { RequestIdComponent } from '../request-id/request-id.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
+import { ResponseCasesComponent } from '../response-cases/response-cases.component';
+import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
+import { SpacesBoardComponent } from '../spaces-board/spaces-board.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
 
 const EXPLANATIONS: Record<OperationName, string> = {
-  reserve: 'A test user reserves one parking space. The request has to say which space.',
-  spaces: 'A test user looks at the parking spaces. One answer has to contain all of them.',
-  deposit: 'A test user adds money to the account. The request has to contain the amount.',
+  reserve:
+    'A test user reserves one parking space. Kronos calls this API for 70% of the load and in the race.',
+  spaces:
+    'A test user looks at all parking spaces. Kronos calls this API for 20% of the load, and once after the test to compare the spaces with your audit.',
+  deposit: 'A test user adds money to the account. Kronos calls this API for 10% of the load.',
+};
+const ID_HEADINGS: Record<OperationName, string> = {
+  reserve: 'Reservation ID',
+  deposit: 'Deposit ID',
+  spaces: '',
 };
 
-/** One business API: its request, and what its answers mean. */
+/**
+ * One business API in sections: the request, what the responses mean, and the ID of a reservation or how the spaces are
+ * read. One section is open at a time.
+ */
 @Component({
   selector: 'kronos-operation-section',
   imports: [
-    ConditionsComponent,
     FieldMappingComponent,
-    JsonEditorComponent,
     MatButtonModule,
-    MatCardModule,
-    MatExpansionModule,
     MatFormFieldModule,
-    MatInputModule,
     MatSelectModule,
-    MessageComponent,
-    OutcomeRulesComponent,
-    PointerFieldComponent,
+    PasteRequestComponent,
+    RequestIdComponent,
     RequestPreviewComponent,
+    ResponseCasesComponent,
+    SetupPanelComponent,
+    SpacesBoardComponent,
     TemplateTextComponent,
   ],
   templateUrl: './operation-section.component.html',
   styleUrl: './operation-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex flex-col gap-3' },
 })
 export class OperationSectionComponent {
   protected readonly store = inject(ConfigurationStore);
+  private readonly flow = inject(SetupFlow);
 
   readonly operation = input.required<OperationName>();
+  /** Section from the address of the page. */
+  readonly part = input<string>();
 
-  protected readonly methods = ['GET', 'POST', 'PUT', 'PATCH'];
+  protected readonly methods = METHODS;
   protected readonly explanation = computed(() => EXPLANATIONS[this.operation()]);
+  protected readonly idHeading = computed(() => ID_HEADINGS[this.operation()]);
   protected readonly root = computed(() => ['operations', this.operation()]);
   protected readonly method = computed(() => this.store.textAt(this.at('method')));
-  protected readonly hasBody = computed(() => this.store.valueAt(this.at('body')) !== undefined);
   protected readonly variables = computed(() => this.store.variables(this.operation()));
-  protected readonly json = computed(() =>
-    JSON.stringify(this.store.valueAt(this.root()) ?? {}, null, 2),
-  );
+  protected readonly described = computed(() => this.store.valueAt(this.at('path')) !== undefined);
 
-  private readonly answer = computed(() => parseForDisplay(this.store.samples()[this.operation()]));
-  protected readonly fields = computed(() => fieldsIn(this.answer()));
-  protected readonly lists = computed(() => listsIn(this.answer()));
-  protected readonly itemFields = computed(() =>
-    fieldsIn(firstItem(this.answer(), this.store.textAt(this.at('board', 'items')))),
+  private readonly pasting = viewChild(PasteRequestComponent);
+  private readonly pasteAgain = signal(false);
+  protected readonly hasPasted = computed(() => {
+    const { line, text } = this.store.pastedRequest(this.operation());
+    return (line ?? '').trim() !== '' || text.trim() !== '';
+  });
+  protected readonly showPasting = computed(
+    () => this.pasteAgain() || this.hasPasted() || !this.described(),
   );
+  protected readonly pasteReady = computed(() => this.pasting()?.ready() ?? false);
+  protected readonly pasteNote = computed(() => this.pasting()?.note() ?? '');
+  protected readonly editingFields = signal(false);
+  /** Own headers are shown when there are some. */
+  protected readonly headersOpen = linkedSignal(() => this.headerCount() > 0);
+  protected readonly previewOpen = signal(false);
 
-  protected readonly correlation = computed(
-    () => this.store.textAt(this.at('correlation', 'from')) || 'none',
+  private readonly states = computed(() => apiStates(this.store.openPoints(), this.operation()));
+  protected readonly requestState = computed<StepState>(() => {
+    if (this.hasPasted() && this.showPasting()) {
+      const open = this.pasting()?.open() ?? 0;
+      return { kind: 'open', label: open > 0 ? `${open} to map` : 'Not used yet' };
+    }
+    return this.described() ? this.states().request : { kind: 'open', label: '1 to do' };
+  });
+  protected readonly responsesState = computed<StepState>(() => {
+    const required = this.missingCases();
+    const state = this.states().responses;
+    return state.kind === 'done' && required > 0
+      ? { kind: 'open', label: `${required} to do` }
+      : state;
+  });
+  protected readonly idState = computed(() => this.states().id);
+  protected readonly boardState = computed(() => this.states().board);
+
+  /** Required cases that are not described yet. */
+  private readonly missingCases = computed(() => {
+    const rules = this.rules();
+    return CASES[this.operation()].filter(
+      ({ need, meaning }) => need === 'required' && caseIndex(rules, meaning) < 0,
+    ).length;
+  });
+  private readonly rules = computed(() => {
+    const value = this.store.valueAt(this.at('outcomes'));
+    return Array.isArray(value) ? value : [];
+  });
+
+  /** The address in words, such as "PUT /v2/lots/“Space ID”/claim". */
+  protected readonly address = computed(() =>
+    this.described() ? `${this.method()} ${inWords(this.store.textAt(this.at('path')))}` : '',
   );
+  /** The saved values of the request in words, part by part. */
+  protected readonly savedValues = computed(() => {
+    const variables = this.variables();
+    const query = this.store.valueAt(this.at('query'));
+    const body = this.store.valueAt(this.at('body'));
+    return [
+      ...Object.entries(isObject(query) ? query : {}).map(([name, value]) => ({
+        key: `?${name}`,
+        name,
+        where: 'URL parameter',
+        ...describeValue(`?${name}`, value, variables),
+      })),
+      ...(isObject(body)
+        ? valuesIn(body).map(({ pointer, value }) => ({
+            key: pointer,
+            name: fieldName(pointer),
+            where: '',
+            ...describeValue(pointer, value, variables),
+          }))
+        : []),
+    ];
+  });
+  protected readonly headerCount = computed(() => {
+    const headers = this.store.valueAt(this.at('headers'));
+    return isObject(headers) ? Object.keys(headers).length : 0;
+  });
+
+  protected readonly requestSummary = computed(() => {
+    if (this.hasPasted() && this.showPasting()) {
+      return 'Pasted, not used yet';
+    }
+    if (!this.described()) {
+      return 'Paste a request that works today';
+    }
+    const values = this.savedValues().length;
+    return `${this.address()} · ${values} ${values === 1 ? 'value' : 'values'}${
+      this.headerCount() > 0 ? ` · ${this.headerCount()} own headers` : ''
+    }`;
+  });
+  protected readonly responsesSummary = computed(() => {
+    const rules = this.rules();
+    const described = CASES[this.operation()]
+      .filter(({ meaning }) => caseIndex(rules, meaning) >= 0)
+      .map(({ label }) => label);
+    return described.length > 0 ? described.join(' · ') : 'Say what your responses mean';
+  });
+  protected readonly idSummary = computed(() => {
+    const from = this.store.textAt(this.at('correlation', 'from'));
+    switch (from) {
+      case 'response.body':
+        return `In the response field ${fieldName(this.store.textAt(this.at('correlation', 'path')))}`;
+      case 'response.header':
+        return `In the response header ${this.store.textAt(this.at('correlation', 'name'))}`;
+      case 'request':
+        return 'Your application keeps the unique request ID of Kronos';
+      default:
+        return 'No ID: Kronos matches by user, space and amount';
+    }
+  });
+  protected readonly boardSummary = computed(() => {
+    const items = this.store.textAt(this.at('board', 'items'));
+    if (items === '') {
+      return 'Which field lists the spaces and marks a reserved one';
+    }
+    const reserved = this.store.valueAt(this.at('board', 'reservedWhen'));
+    const condition = isObject(reserved) ? Object.keys(reserved).map(fieldName).join(', ') : '';
+    return `${fieldName(items)}[] · ID ${fieldName(this.store.textAt(this.at('board', 'spaceId'))) || '?'}${
+      condition ? ` · reserved by ${condition}` : ''
+    }`;
+  });
+
+  /** One section is open at a time: the one in the address, or the first with something left to do. */
+  protected readonly expanded = linkedSignal<
+    { session: number; operation: OperationName; part: string | undefined },
+    ApiPart | null
+  >({
+    source: () => ({
+      session: this.store.session(),
+      operation: this.operation(),
+      part: this.part(),
+    }),
+    computation: ({ part, operation }) =>
+      untracked(() => {
+        if (part === 'request' || part === 'responses' || part === 'id') {
+          return part;
+        }
+        if (part === 'board' && operation === 'spaces') {
+          return 'board';
+        }
+        if (this.requestState().kind !== 'done') {
+          return 'request';
+        }
+        if (this.responsesState().kind !== 'done') {
+          return 'responses';
+        }
+        return operation === 'spaces' && this.boardState().kind !== 'done' ? 'board' : null;
+      }),
+  });
+
+  protected toggle(part: ApiPart): void {
+    this.expanded.update((open) => (open === part ? null : part));
+  }
+
+  protected panelState(state: StepState, optional = false): PanelState {
+    return optional && state.kind === 'done' ? 'optional' : state.kind;
+  }
 
   protected at(...names: string[]): string[] {
     return [...this.root(), ...names];
   }
 
-  protected changeCorrelation(from: string): void {
-    const start: Record<string, JsonValue> = {
-      request: { from },
-      'response.body': { from, path: '/id' },
-      'response.header': { from, name: 'X-Request-Id' },
-    };
-    if (from === 'none') {
-      this.store.remove(this.at('correlation'));
-    } else {
-      this.store.set(this.at('correlation'), start[from]);
-    }
+  protected replaceRequest(): void {
+    this.pasteAgain.set(true);
+  }
+
+  protected keepRequest(): void {
+    this.pasteAgain.set(false);
+    this.store.setPastedRequest(this.operation(), { line: '', text: '', decisions: {} });
+  }
+
+  /** Writes the pasted request into the setup, saves it and goes on with the responses. */
+  protected useRequest(): void {
+    this.pasting()?.use(() => {
+      this.pasteAgain.set(false);
+      this.flow.save().subscribe((saved) => saved && this.expanded.set('responses'));
+    });
   }
 }

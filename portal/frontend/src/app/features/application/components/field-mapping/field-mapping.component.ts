@@ -5,8 +5,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { ConfigurationStore } from '../../services/configuration.store';
-import { PreviewVariable } from '../../models/preview.model';
-import { fieldName, fieldsIn, firstItem } from '../../utils/answer-fields';
+import { OperationName, PreviewVariable } from '../../models/preview.model';
 import { freeName, isContainer, isObject, JsonPath, JsonValue } from '../../utils/json-document';
 import {
   Origin,
@@ -16,7 +15,6 @@ import {
   valueLabel,
   variableOf,
 } from '../../utils/kronos-values';
-import { looksSecret } from '../../utils/suggestions';
 import { OriginChipComponent } from '../origin-chip/origin-chip.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
 
@@ -102,38 +100,13 @@ export class FieldMappingComponent {
 
   /** Choosing one of them connects the field and uses it, so nobody has to go back to the test data first. */
   protected readonly otherFields = computed(() => {
-    if (!this.store.customAnswer() || this.store.illustrative()) {
-      return [];
-    }
-    const { users, spaces } = this.store.mapping();
-    const lists = [
-      {
-        list: 'users',
-        items: users.items,
-        used: [
-          ...Object.values(users.data),
-          users.userId,
-          ...Object.values(users.headers).map(({ path }) => path),
-        ],
-        offered: this.isOffered('user.userId'),
-      },
-      {
-        list: 'spaces',
-        items: spaces.items,
-        used: [...Object.values(spaces.data), spaces.spaceId, spaces.number],
-        offered: this.isOffered('space.spaceId'),
-      },
-    ];
-    return lists
-      .filter(({ offered }) => offered)
-      .flatMap(({ list, items, used }) =>
-        fieldsIn(firstItem(this.store.seedAnswer(), items))
-          .filter(({ pointer }) => !used.includes(pointer) && !looksSecret(pointer))
-          .map(({ pointer }) => ({
-            source: `${FIELD}${list}:${pointer}`,
-            label: `${fieldName(items)}[].${fieldName(pointer)}`,
-          })),
-      );
+    const [group, operation] = this.path();
+    return group === 'operations'
+      ? this.store.seedFields(operation as OperationName).map(({ list, pointer, label }) => ({
+          source: `${FIELD}${list}:${pointer}`,
+          label,
+        }))
+      : [];
   });
 
   protected issueAt(path: JsonPath): string | null {

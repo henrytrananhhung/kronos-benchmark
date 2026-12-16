@@ -1,0 +1,54 @@
+.apis {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.api {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.75rem;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.states {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0.5rem 0 0;
+
+  div {
+    display: flex;
+    gap: 0.5rem;
+  }
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+    color: var(--state-warning-text);
+
+    &[data-state='done'] {
+      color: var(--state-good-text);
+    }
+
+    &[data-state='wrong'] {
+      color: var(--state-critical-text, var(--state-warning-text));
+    }
+  }
+}
+
+.problems {
+  margin: 0.5rem 0 0;
+  padding-left: 1.25rem;
+  color: var(--mat-sys-on-surface-variant);
+}

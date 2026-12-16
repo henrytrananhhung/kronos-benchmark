@@ -11,10 +11,13 @@ import {
 import { AnswerField, shortText } from './answer-fields';
 import { valueLabel, variableOf, variablesIn } from './kronos-values';
 import { inWords } from './setup';
-import { hidesValue } from './suggestions';
+import { hasLiteralText, hidesValue, maskedUrl } from './suggestions';
 
 /** A pasted request and what people have decided about its values. Undecided values are not in "decisions". */
 export interface PastedRequest {
+  /** Method and address of a business request, such as "PUT /v2/lots/12/claim". A Seed request has none. */
+  line?: string;
+  /** The JSON body. */
   text: string;
   /** Place of a value, and what Kronos writes there: a placeholder, a text with placeholders or a fixed value. */
   decisions: Record<string, JsonValue>;
@@ -101,20 +104,48 @@ export const NOT_KEPT = '••• not kept';
  */
 export function safeToKeep(pasted: PastedRequest): PastedRequest | null {
   const { body } = readRequest(pasted.text);
-  if (body === null) {
+  // A business request without a body, such as a GET, still has a request line worth keeping.
+  const bodyless = pasted.line !== undefined && pasted.text.trim() === '';
+  if (body === null && !bodyless) {
     return null;
   }
-  const hidden = valuesIn(body).filter(({ pointer }) => hidesValue(pointer));
+  const hidden = body ? valuesIn(body).filter(({ pointer }) => hidesValue(pointer)) : [];
   const masked = hidden.reduce<JsonValue>(
     (root, { pointer }) => setAt(root, pathOf(pointer), NOT_KEPT),
-    body,
+    body ?? {},
   );
-  const decisions = Object.fromEntries(
-    Object.entries(pasted.decisions).filter(
-      ([pointer, decision]) => !hidesValue(pointer) || hasVariables(decision),
+  return {
+    ...(pasted.line === undefined
+      ? {}
+      : { line: maskedUrl(pasted.line).replaceAll('•••', encodeURIComponent(NOT_KEPT)) }),
+    text: bodyless ? '' : JSON.stringify(masked, null, 2),
+    decisions: safeDecisions(pasted.decisions),
+  };
+}
+
+/**
+ * The name of a place for the rules about secrets: a URL parameter "?access_key" counts like a body field
+ * "/access_key". Parts of a path have no name.
+ */
+export function nameOfPlace(place: string): string {
+  if (place.startsWith('?')) {
+    return '/' + place.slice(1);
+  }
+  return place.startsWith('path:') ? '/path' : place;
+}
+
+/**
+ * Decisions that may outlive the tab. For a field that looks like a secret, only placeholders are safe: a text such as
+ * "{{batch.id}}:my-password" would keep the password.
+ */
+function safeDecisions(decisions: Record<string, JsonValue>): Record<string, JsonValue> {
+  return Object.fromEntries(
+    Object.entries(decisions).filter(
+      ([place, decision]) =>
+        !hidesValue(nameOfPlace(place)) ||
+        (hasVariables(decision) && !hasLiteralText(String(decision))),
     ),
   );
-  return { text: JSON.stringify(masked, null, 2), decisions };
 }
 
 /** What Kronos writes into one field of a request, in words, and an example of it. */
@@ -143,7 +174,7 @@ export function describeValue(
   }
   return {
     label: 'Always the same',
-    example: hidesValue(pointer) ? '•••' : shortText(value),
+    example: hidesValue(nameOfPlace(pointer)) ? '•••' : shortText(value),
     kind: 'fixed',
   };
 }

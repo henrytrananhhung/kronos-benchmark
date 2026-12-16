@@ -1,0 +1,126 @@
+<p class="muted">
+  After the test, Kronos reads the parking spaces once and compares them with the reservations that
+  your audit reports. One response has to contain all spaces.
+</p>
+
+<div class="flex flex-col gap-2">
+  <h4>Example response body</h4>
+  @if (showEditor()) {
+    <p class="muted">
+      Paste the body of one successful response of this API. It stays in this browser tab only.
+      Without an example, type the field names below.
+    </p>
+    <kronos-json-editor
+      label="Example response body of View the spaces"
+      height="9rem"
+      placeholder='For example: { "data": { "lots": [ { "ref": 12, "state": "TAKEN" } ] } }'
+      [value]="text()"
+      (valueChange)="setExample($event)"
+    />
+    @if (wrong()) {
+      <p class="field-problem">This is not valid JSON yet.</p>
+    } @else if (text().trim() !== '') {
+      <div>
+        <button mat-button type="button" (click)="editExample(false)">Done editing</button>
+      </div>
+    }
+  } @else {
+    <div class="pasted">
+      <div class="pasted-head">
+        <span>Example response body</span>
+        <button mat-button type="button" (click)="editExample(true)">Edit JSON</button>
+      </div>
+      <pre class="compact-json" tabindex="0" aria-label="Example response body">{{ masked() }}</pre>
+    </div>
+  }
+</div>
+
+<kronos-decision-list label="How Kronos reads the spaces" [columns]="columns">
+  <kronos-decision-row
+    samplePosition="after"
+    name="List of spaces"
+    detail="where all spaces are"
+    [sample]="listRow().example"
+    [decided]="listRow().decided"
+    [suggestion]="listRow().label"
+    [reason]="listRow().suggestion?.reason ?? ''"
+    [problem]="listRow().problem"
+    (used)="setList(listRow().suggestion!.value)"
+  >
+    <kronos-pointer-field
+      example="Choose or type a field"
+      label="Response field with the list of spaces"
+      [pointer]="items()"
+      [fields]="lists()"
+      (pointerChange)="setList($event)"
+    />
+  </kronos-decision-row>
+  <kronos-decision-row
+    samplePosition="after"
+    name="Space ID"
+    detail="inside one space, the ID that Seed returned"
+    [sample]="idRow().example"
+    [decided]="idRow().decided"
+    [suggestion]="idRow().label"
+    [reason]="idRow().suggestion?.reason ?? ''"
+    [problem]="idRow().problem"
+    [waitsFor]="idRow().waitsFor"
+    (used)="setSpaceId(idRow().suggestion!.value)"
+  >
+    <kronos-pointer-field
+      example="Choose or type a field"
+      label="Response field with the space ID"
+      [pointer]="spaceId()"
+      [fields]="itemFields()"
+      (pointerChange)="setSpaceId($event)"
+    />
+  </kronos-decision-row>
+  <kronos-decision-row
+    samplePosition="after"
+    name="Space is reserved"
+    detail="the field and value that mark a reserved space"
+    question="Which field and value mean that a space is reserved? Kronos does not guess it."
+    [decided]="reservedRow().decided"
+    [problem]="reservedRow().problem"
+    [waitsFor]="reservedRow().waitsFor"
+  >
+    <div class="flex flex-wrap items-start gap-2">
+      <kronos-pointer-field
+        class="min-w-48 grow"
+        example="state"
+        label="Field that marks a reserved space"
+        [pointer]="reservedField()"
+        [fields]="itemFields()"
+        (pointerChange)="reservedField.set($event)"
+      />
+      <mat-form-field class="w-48">
+        <input
+          matInput
+          #values
+          placeholder="TAKEN"
+          aria-label="Value of a reserved space"
+          (keydown.enter)="useReserved(values.value)"
+        />
+      </mat-form-field>
+      <button mat-stroked-button type="button" (click)="useReserved(values.value)">Use</button>
+    </div>
+    @if (seenValues()) {
+      <p class="muted">Values in your example: {{ seenValues() }}</p>
+    }
+  </kronos-decision-row>
+</kronos-decision-list>
+
+<mat-expansion-panel class="mat-elevation-z0">
+  <mat-expansion-panel-header>
+    <mat-panel-title>More conditions for a reserved space</mat-panel-title>
+    <mat-panel-description>Advanced, when one field is not enough</mat-panel-description>
+  </mat-expansion-panel-header>
+  <ng-template matExpansionPanelContent>
+    <kronos-conditions
+      before="A space is reserved when"
+      noun="condition for reserved spaces"
+      [path]="[...BOARD, 'reservedWhen']"
+      [fields]="itemFields()"
+    />
+  </ng-template>
+</mat-expansion-panel>

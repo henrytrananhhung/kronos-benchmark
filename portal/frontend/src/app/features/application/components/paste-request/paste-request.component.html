@@ -1,39 +1,77 @@
 <div class="flex flex-col gap-4">
   @if (showEditor()) {
-    <div>
-      <p class="muted mb-2">
-        Paste the JSON body of one request that your Seed API accepts, for example from your API
-        documentation or Postman. Values that look like secrets are hidden and are not kept after
-        this browser tab is closed.
-      </p>
+    <div class="flex flex-col gap-2">
+      @if (operation()) {
+        <p class="muted">
+          Paste one request that works today, for example from your API documentation or Postman:
+          the method with the address, and the JSON body if there is one. Values that look like
+          secrets are hidden and are not kept after this browser tab is closed.
+        </p>
+        <mat-form-field class="w-full">
+          <mat-label>Method and address</mat-label>
+          <input
+            matInput
+            #line
+            autocomplete="off"
+            spellcheck="false"
+            [placeholder]="examples().line"
+            [value]="pasted().line ?? ''"
+            (input)="pasteLine(line.value)"
+          />
+        </mat-form-field>
+      } @else {
+        <p class="muted">
+          Paste the JSON body of one request that your Seed API accepts, for example from your API
+          documentation or Postman. Values that look like secrets are hidden and are not kept after
+          this browser tab is closed.
+        </p>
+      }
       <kronos-json-editor
-        label="Request body of your Seed API"
+        [label]="
+          operation() ? 'Request body (JSON), if there is one' : 'Request body of your Seed API'
+        "
         [height]="pasted().text.trim() === '' ? '9rem' : '16rem'"
-        [placeholder]="EXAMPLE"
+        [placeholder]="examples().body"
         [value]="pasted().text"
         (valueChange)="paste($event)"
       />
       @if (read().problem) {
-        <p class="field-problem mt-1">{{ read().problem }}</p>
-      } @else if (pasted().text.trim() !== '') {
-        <button mat-button type="button" class="mt-1" (click)="doneEditing()">Done editing</button>
+        <p class="field-problem">{{ read().problem }}</p>
+      } @else if (started()) {
+        <div>
+          <button mat-button type="button" (click)="doneEditing()">Done editing</button>
+        </div>
       }
     </div>
   } @else {
     <div class="pasted">
       <div class="pasted-head">
-        <span
-          >Request body · {{ rows().length }} {{ rows().length === 1 ? 'field' : 'fields' }}</span
-        >
-        <button mat-button type="button" (click)="edit()">Edit JSON</button>
+        <span>
+          {{ operation() ? 'Pasted request' : 'Request body' }} · {{ rows().length }}
+          {{ rows().length === 1 ? noun().slice(0, -1) : noun() }}
+        </span>
+        <button mat-button type="button" (click)="edit()">
+          {{ operation() ? 'Edit request' : 'Edit JSON' }}
+        </button>
       </div>
       <pre
         #compact
         class="compact-json"
         tabindex="0"
-        aria-label="Pasted request body, with secrets hidden"
-        >{{ masked() }}</pre>
+        aria-label="Pasted request, with secrets hidden"
+      >@if (operation()) {<strong>{{ maskedLine() }}</strong>
+}{{ masked() }}</pre>
     </div>
+  }
+
+  @if (read().otherAddress; as other) {
+    <kronos-message>
+      Kronos sends every request to the base URL from the step Connection (<code>{{
+        store.textAt(['application', 'baseUrl']) || 'not entered yet'
+      }}</code
+      >), not to <code>{{ other }}</code>. Only the path and the URL parameters are taken from the
+      pasted address.
+    </kronos-message>
   }
 
   @if (notKept()) {
@@ -45,25 +83,37 @@
 
   @if (rows().length > 0) {
     <div class="flex flex-col gap-2">
-      <h4>Map the fields of the request</h4>
+      <h4>Map the {{ noun() }} of the request</h4>
       <p class="muted">
-        Kronos sends different values in each call. For each field, choose what Kronos fills in.
+        Kronos sends different values in each call. For each {{ noun().slice(0, -1) }}, choose what
+        Kronos fills in.
+        @if (operation()) {
+          Parts of the address without digits, such as <code>/v2/lots</code>, are sent as they are.
+        }
       </p>
+      @if (operation() === 'deposit') {
+        <kronos-message>
+          Kronos never guesses whether an amount is in dollars or in cents. Choose the deposit
+          amount in the form that your API expects. Each choice shows the value that Kronos sends.
+        </kronos-message>
+      }
       <kronos-decision-list
-        label="Fields of the request"
+        label="Values of the request"
         [columns]="['API field', 'Sample value', 'Value to fill', 'Status']"
       >
-        @for (row of rows(); track row.pointer) {
+        @for (row of rows(); track row.place) {
           <kronos-decision-row
             [name]="row.name"
+            [detail]="row.detail"
             [code]="true"
             [sample]="row.pastedValue"
             [decided]="row.decided"
             [decidedNote]="row.decidedNote"
-            [suggestion]="row.suggestionLabel"
-            [reason]="row.suggestion?.reason ?? ''"
+            [suggestion]="row.offer?.label ?? null"
+            [reason]="row.offer?.reason ?? ''"
+            [question]="row.question"
             [problem]="row.problem"
-            (used)="useText(row.pointer, suggested(row.suggestion!.value))"
+            (used)="accept(row.place, row.offer!)"
           >
             <mat-form-field class="w-full">
               <mat-select
@@ -86,6 +136,16 @@
                     }
                   </mat-optgroup>
                 }
+                @if (seedFields().length > 0) {
+                  <mat-optgroup label="Seed response · not connected yet">
+                    @for (field of seedFields(); track field.list + field.pointer) {
+                      <mat-option [value]="FIELD + field.list + ':' + field.pointer">
+                        {{ field.label }}
+                        <span class="muted">· e.g. {{ field.value }}</span>
+                      </mat-option>
+                    }
+                  </mat-optgroup>
+                }
                 <mat-optgroup label="Your own value">
                   <mat-option [value]="ALWAYS" [disabled]="!row.keepable"
                     >Always the same: {{ row.pastedValue }}</mat-option
@@ -100,14 +160,14 @@
                 [label]="'Text for ' + row.name"
                 [value]="row.draft"
                 [variables]="variables()"
-                (valueChange)="writeText(row.pointer, $event)"
+                (valueChange)="writeText(row.place, $event)"
               />
               <button
                 mat-stroked-button
                 type="button"
                 class="mt-1"
                 [disabled]="!row.draftReady"
-                (click)="useText(row.pointer, row.draft)"
+                (click)="useText(row.place, row.draft)"
               >
                 Use this text
               </button>
@@ -115,14 +175,21 @@
           </kronos-decision-row>
         }
       </kronos-decision-list>
-      @for (problem of generalProblems(); track $index) {
-        <p class="field-problem">{{ problem }}</p>
-      }
-      @if (error()) {
-        <p class="field-problem">{{ error() }}</p>
-      }
     </div>
+  } @else if (operation() && read().method && !read().problem) {
+    <p class="muted">
+      This request has no values to map. It is sent exactly as pasted, with the login of the test
+      user.
+    </p>
+  }
+  @for (problem of generalProblems(); track $index) {
+    <p class="field-problem">{{ problem }}</p>
+  }
+  @if (error()) {
+    <p class="field-problem">{{ error() }}</p>
+  }
 
+  @if (started() && !read().problem) {
     <div>
       <button
         mat-button
@@ -138,11 +205,14 @@
             title="Request that Kronos will send"
             [request]="preview()"
             [upToDate]="upToDate()"
+            [illustrative]="operation() !== null && store.illustrative()"
           />
           @if (open() > 0) {
             <p>
-              {{ open() === 1 ? '1 field is' : open() + ' fields are' }} shown as pasted, because
-              {{ open() === 1 ? 'it is' : 'they are' }} not mapped yet.
+              {{
+                open() === 1 ? '1 ' + noun().slice(0, -1) + ' is' : open() + ' ' + noun() + ' are'
+              }}
+              shown as pasted, because {{ open() === 1 ? 'it is' : 'they are' }} not mapped yet.
             </p>
           }
           <p class="muted">

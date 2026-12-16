@@ -1,0 +1,201 @@
+<p class="muted">
+  Describe each case by the status code and, where the status code is not enough, by fields of the
+  response body. Kronos never guesses what a response means.
+</p>
+
+<ol class="cases" aria-label="Cases of the responses">
+  @for (card of cards(); track card.meaning) {
+    @let open = opened() === card.meaning;
+    <li class="case" [class.open]="open" [attr.data-described]="card.described">
+      <div class="case-head">
+        <div class="min-w-0 grow">
+          <div class="flex flex-wrap items-baseline gap-x-3">
+            <strong>{{ card.label }}</strong>
+            <span class="need" [attr.data-need]="card.need">{{ card.needLabel }}</span>
+          </div>
+          <div class="muted">
+            @if (card.described) {
+              <span aria-hidden="true">✓&nbsp;</span>{{ card.summary }}
+            } @else {
+              {{ card.explanation }}
+            }
+          </div>
+        </div>
+        @if (!card.described && card.need === 'required') {
+          <span class="pill" data-kind="open">Needs your input</span>
+        }
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-expanded]="open"
+          [attr.aria-label]="
+            (open ? 'Close ' : card.described ? 'Change ' : 'Describe ') + card.label
+          "
+          (click)="toggle(card.meaning)"
+        >
+          {{ open ? 'Close' : card.described ? 'Change' : 'Describe' }}
+        </button>
+      </div>
+
+      @if (open) {
+        <div class="case-body">
+          @if (card.described) {
+            <p class="muted">{{ card.explanation }}</p>
+          }
+          <mat-form-field class="w-60">
+            <mat-label>Status codes</mat-label>
+            <input
+              matInput
+              #status
+              placeholder="200"
+              [value]="card.status"
+              (change)="changeStatus(card, status)"
+            />
+            <mat-hint>Several codes with commas: 429, 503</mat-hint>
+          </mat-form-field>
+
+          @if (card.meaning !== 'CAPACITY_ERROR') {
+            <div class="flex flex-col gap-2">
+              <h5>Example response body <span class="muted">(optional)</span></h5>
+              @if (card.showEditor) {
+                <p class="muted">
+                  Paste the body of one such response to choose its fields. It stays in this browser
+                  tab only and is never saved.
+                </p>
+                <kronos-json-editor
+                  [label]="'Example response body for ' + card.label"
+                  height="8rem"
+                  placeholder='For example: { "result": "DENIED", "why": "OCCUPIED" }'
+                  [value]="card.text"
+                  (valueChange)="setExample(card.meaning, $event)"
+                />
+                @if (card.exampleProblem) {
+                  <p class="field-problem">This is not valid JSON yet.</p>
+                } @else if (card.text.trim() !== '') {
+                  <div>
+                    <button mat-button type="button" (click)="editExample(card.meaning, false)">
+                      Done editing
+                    </button>
+                  </div>
+                }
+              } @else {
+                <div class="pasted">
+                  <div class="pasted-head">
+                    <span>Example response body · {{ card.fields.length }} fields</span>
+                    <button mat-button type="button" (click)="editExample(card.meaning, true)">
+                      Edit JSON
+                    </button>
+                  </div>
+                  <pre class="compact-json" tabindex="0" aria-label="Example response body">{{
+                    card.masked
+                  }}</pre>
+                </div>
+              }
+            </div>
+
+            @if (card.fields.length > 0) {
+              <fieldset class="fields">
+                <legend>Fields that identify “{{ card.label }}”</legend>
+                @if (!card.described) {
+                  <p class="muted">Enter the status code first.</p>
+                }
+                @for (field of card.fields; track field.pointer) {
+                  <mat-checkbox
+                    [checked]="field.used"
+                    [disabled]="!card.described || !field.usable"
+                    (change)="toggleField(card, field.pointer, field.value, $event.checked)"
+                  >
+                    <code>{{ field.name }}</code> is <span class="sample">{{ field.shown }}</span>
+                  </mat-checkbox>
+                }
+                <p class="muted">
+                  Tick only fields that differ between the cases, such as a result code. Not the ID
+                  of a reservation, which changes every time.
+                </p>
+              </fieldset>
+            }
+          }
+
+          @if (card.otherConditions.length > 0 || card.headerConditions.length > 0) {
+            <div>
+              <h5 class="mb-1">Further conditions</h5>
+              <ul class="m-0 pl-5">
+                @for (condition of card.otherConditions; track condition.pointer) {
+                  <li>
+                    {{ condition.text }}
+                    <button
+                      mat-button
+                      type="button"
+                      [attr.aria-label]="'Remove the condition ' + condition.text"
+                      (click)="removeCondition(card, condition.pointer)"
+                    >
+                      Remove
+                    </button>
+                  </li>
+                }
+                @for (condition of card.headerConditions; track condition) {
+                  <li>{{ condition }} <span class="muted">(change it under “All rules”)</span></li>
+                }
+              </ul>
+            </div>
+          }
+
+          @if (card.shadow; as shadow) {
+            <kronos-message kind="warning">
+              Kronos checks “{{ shadow.label }}” first, and it fits every response of this case. So
+              this case is never recognised.
+              <button mat-button type="button" (click)="checkFirst(card)">
+                Check “{{ card.label }}” first
+              </button>
+            </kronos-message>
+          }
+          @if (card.sameCase > 0) {
+            <p class="muted">
+              {{ card.sameCase }} more
+              {{ card.sameCase === 1 ? 'rule describes' : 'rules describe' }} this case. Change
+              {{ card.sameCase === 1 ? 'it' : 'them' }} under “All rules”.
+            </p>
+          }
+          @if (card.problem) {
+            <p class="field-problem">{{ card.problem }}</p>
+          }
+          @if (card.described) {
+            <div>
+              <button mat-button type="button" (click)="remove(card)">Remove this case</button>
+            </div>
+          }
+        </div>
+      }
+    </li>
+  }
+</ol>
+
+@if (problem(); as issue) {
+  <p class="field-problem">{{ issue }}</p>
+}
+
+@if (more().length > 0) {
+  <mat-form-field class="w-96">
+    <mat-label>Add another case</mat-label>
+    <mat-select #another (valueChange)="add($event); another.value = null">
+      @for (kind of more(); track kind.meaning) {
+        <mat-option [value]="kind.meaning">{{ kind.label }}</mat-option>
+      }
+    </mat-select>
+  </mat-form-field>
+}
+
+<mat-expansion-panel class="mat-elevation-z0">
+  <mat-expansion-panel-header>
+    <mat-panel-title>All rules, in the order Kronos checks them</mat-panel-title>
+    <mat-panel-description>
+      Advanced: order, header conditions
+      @if (others() > 0) {
+        · {{ others() }} more
+      }
+    </mat-panel-description>
+  </mat-expansion-panel-header>
+  <ng-template matExpansionPanelContent>
+    <kronos-outcome-rules [operation]="operation()" [fields]="allFields()" />
+  </ng-template>
+</mat-expansion-panel>

@@ -202,3 +202,182 @@ describe('PasteRequestComponent', () => {
     TestBed.inject(HttpTestingController).expectNone(() => true);
   });
 });
+
+describe('PasteRequestComponent for a business API', () => {
+  const OPERATION = ['operations', 'reserve'];
+  let store: ConfigurationStore;
+  let fixture: ComponentFixture<PasteRequestComponent>;
+  let loader: HarnessLoader;
+  let element: HTMLElement;
+  let asked: string[];
+  let confirmed: boolean;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    asked = [];
+    confirmed = true;
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ConfirmationService,
+          useValue: {
+            ask: ({ title }: { title: string }) => {
+              asked.push(title);
+              return of(confirmed);
+            },
+          },
+        },
+        {
+          provide: PreviewsService,
+          useValue: {
+            create: () =>
+              of({
+                issues: [],
+                management: {},
+                normalized: null,
+                operations: {
+                  reserve: {
+                    method: 'PUT',
+                    url: null,
+                    headers: {},
+                    body: null,
+                    problem: null,
+                    variables: [
+                      { name: 'space.spaceId', sample: '12' },
+                      { name: 'space.number', sample: '12' },
+                      { name: 'booking.date', sample: '"2026-12-17"' },
+                      { name: 'batch.id', sample: '"b-1"' },
+                    ],
+                  },
+                },
+              }),
+          },
+        },
+      ],
+    });
+    store = TestBed.inject(ConfigurationStore);
+    store.start(
+      JSON.stringify({
+        application: { baseUrl: 'http://host.docker.internal:9000' },
+        operations: {
+          reserve: {
+            method: 'POST',
+            path: '/old',
+            body: { old: true },
+            headers: { 'X-Api-Version': '2' },
+            correlation: { from: 'response.header', name: 'X-Claim-Number' },
+            outcomes: [{ as: 'SUCCESS', status: [201] }],
+          },
+        },
+      }),
+    );
+    fixture = TestBed.createComponent(PasteRequestComponent);
+    fixture.componentRef.setInput('target', 'reserve');
+    loader = TestbedHarnessEnvironment.loader(fixture);
+    element = fixture.nativeElement as HTMLElement;
+    await settle();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await vi.advanceTimersByTimeAsync(400);
+    fixture.detectChanges();
+  }
+
+  async function paste(line: string, body = ''): Promise<void> {
+    store.setPastedRequest('reserve', { line, text: body, decisions: {} });
+    await settle();
+  }
+
+  async function choose(name: string, option: RegExp): Promise<void> {
+    const select = await loader.getHarness(
+      MatSelectHarness.with({ selector: `[aria-label="Value for ${name}"]` }),
+    );
+    await select.clickOptions({ text: option });
+    await settle();
+  }
+
+  it('replaces method, address, URL parameters and body, and keeps headers, responses and ID', async () => {
+    await paste('PUT /v2/lots/12/claim?day=2026-12-17', '{ "confirmed": true }');
+    const component = fixture.componentInstance;
+    expect(component.open()).toBe(3);
+
+    // The only date is suggested, but nothing is used before "Accept".
+    expect(element.querySelector('[aria-label="Accept Booking date for day"]')).not.toBeNull();
+    component.use(() => undefined);
+    expect(store.valueAt([...OPERATION, 'path'])).toBe('/old');
+
+    element.querySelector<HTMLElement>('[aria-label="Accept Booking date for day"]')!.click();
+    await settle();
+    await choose('/v2/lots/{12}/claim', /Space ID/);
+    await choose('confirmed', /Always the same/);
+    expect(component.ready()).toBe(true);
+    component.use(() => undefined);
+
+    expect(asked).toEqual(['Replace the request of “Reserve a space”?']);
+    expect(store.valueAt(OPERATION)).toEqual({
+      method: 'PUT',
+      path: '/v2/lots/{{space.spaceId}}/claim',
+      query: { day: '{{booking.date}}' },
+      body: { confirmed: true },
+      headers: { 'X-Api-Version': '2' },
+      correlation: { from: 'response.header', name: 'X-Claim-Number' },
+      outcomes: [{ as: 'SUCCESS', status: [201] }],
+    });
+    expect(store.pastedRequest('reserve').line).toBe('');
+  });
+
+  it('suggests nothing from sample values that Kronos invented', async () => {
+    await paste('PUT /v2/lots/12/claim');
+
+    expect(element.textContent).not.toContain('have this value');
+    expect(element.querySelector('[aria-label^="Accept"]')).toBeNull();
+  });
+
+  it('asks which of two values with the same real sample is meant, and accepts neither', async () => {
+    store.setSample('seed', '{ "users": [], "spaces": [] }');
+    await paste('PUT /v2/lots/12/claim');
+
+    expect(element.textContent).toContain('Space ID and Space number have this value');
+    expect(element.querySelector('[aria-label^="Accept"]')).toBeNull();
+    expect(fixture.componentInstance.open()).toBe(1);
+  });
+
+  it('keeps nothing when the replacement is refused', async () => {
+    confirmed = false;
+    await paste('GET /v2/lots');
+    fixture.componentInstance.use(() => undefined);
+
+    expect(store.valueAt([...OPERATION, 'path'])).toBe('/old');
+  });
+
+  it('asks before a text with literal content is used for a field that looks like a secret', async () => {
+    await paste('POST /v2/lots', '{ "apiKey": "k-1" }');
+    confirmed = false;
+    await choose('apiKey', /Text that contains/);
+    const text = element.querySelector<HTMLInputElement>('[aria-label="Text for apiKey"]');
+    expect(text).not.toBeNull();
+    (fixture.componentInstance as unknown as { useText: (p: string, t: string) => void }).useText(
+      '/apiKey',
+      'k-1-{{batch.id}}',
+    );
+    await settle();
+
+    expect(asked).toEqual(['Save this text in your setup?']);
+    expect(store.pastedRequest('reserve').decisions).toEqual({});
+  });
+
+  it('shows a secret URL parameter as ••• in the pasted request', async () => {
+    await paste('GET /v2/lots?access_key=AK-123');
+    (fixture.componentInstance as unknown as { doneEditing: () => void }).doneEditing();
+    await settle();
+
+    const compact = element.querySelector('[aria-label="Pasted request, with secrets hidden"]');
+    expect(compact?.textContent).toContain('/v2/lots?access_key=');
+    expect(element.textContent).not.toContain('AK-123');
+  });
+});

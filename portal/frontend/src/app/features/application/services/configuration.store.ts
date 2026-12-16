@@ -20,9 +20,12 @@ import {
   setAt,
   toPointer,
 } from '../utils/json-document';
+import { fieldName, fieldsIn, firstItem } from '../utils/answer-fields';
+import { SeedField } from '../utils/api-request';
 import { readMapping, standardMapping, usagesIn } from '../utils/kronos-values';
 import { NOTHING_PASTED, PastedRequest, safeToKeep } from '../utils/pasted-request';
 import { openPoints } from '../utils/setup';
+import { looksSecret } from '../utils/suggestions';
 import { PreviewsService } from './previews.service';
 
 /** Sample answers of the application. They help with choosing fields. */
@@ -31,6 +34,12 @@ type Samples = Record<SampleName, string>;
 
 const NO_SAMPLES: Samples = { seed: '', reserve: '', deposit: '', spaces: '' };
 
+/** Requests of the business APIs that somebody is working on. */
+export type PastedRequests = Partial<Record<OperationName, PastedRequest>>;
+
+/** Example response bodies of the business APIs, one for each case, such as "reserve:REJECTED:SPACE_TAKEN". */
+export type CaseSamples = Record<string, string>;
+
 /**
  * What stays in this browser tab: it can contain logins of test users, so it is never saved or exported. A safe copy
  * of the pasted seed request outlives the tab, see safeToKeep.
@@ -38,6 +47,13 @@ const NO_SAMPLES: Samples = { seed: '', reserve: '', deposit: '', spaces: '' };
 interface TabData {
   samples: Samples;
   pastedSeedRequest: PastedRequest;
+  pastedRequests: PastedRequests;
+  caseSamples: CaseSamples;
+}
+
+/** What may outlive the tab: drafts of pasted requests without secrets. Response examples never. */
+interface BrowserDraft extends PastedRequest {
+  apis?: PastedRequests;
 }
 
 /**
@@ -65,6 +81,9 @@ export class ConfigurationStore {
   readonly samples = signal<Samples>(NO_SAMPLES);
   /** A seed request that somebody is working on. It becomes part of the configuration when all is decided. */
   readonly pastedSeedRequest = signal<PastedRequest>(NOTHING_PASTED);
+  /** Business requests that somebody is working on. Each becomes part of the configuration when all is decided. */
+  readonly pastedRequests = signal<PastedRequests>({});
+  readonly caseSamples = signal<CaseSamples>({});
   /** Typed, but not stored yet. It only lives in memory, and no answer of the backend ever contains it. */
   readonly pendingKey = signal('');
   /** What the backend knows about the saved configuration. Null for a new one. */
@@ -189,6 +208,61 @@ export class ConfigurationStore {
     this.keepInTab();
   }
 
+  pastedRequest(operation: OperationName): PastedRequest {
+    return this.pastedRequests()[operation] ?? { line: '', text: '', decisions: {} };
+  }
+
+  setPastedRequest(operation: OperationName, pasted: PastedRequest): void {
+    this.pastedRequests.update((all) => ({ ...all, [operation]: pasted }));
+    this.keepInTab();
+  }
+
+  setCaseSample(name: string, text: string): void {
+    this.caseSamples.update((samples) => ({ ...samples, [name]: text }));
+    this.keepInTab();
+  }
+
+  /**
+   * Fields of the pasted Seed response that no request uses yet, for a business API. Only with a real response, never
+   * with invented values, and never fields that look like secrets. Space fields only for a reservation.
+   */
+  seedFields(operation: OperationName): SeedField[] {
+    if (!this.customAnswer() || this.illustrative()) {
+      return [];
+    }
+    const { users, spaces } = this.mapping();
+    const lists = [
+      {
+        list: 'users' as const,
+        items: users.items,
+        used: [
+          ...Object.values(users.data),
+          users.userId,
+          ...Object.values(users.headers).map(({ path }) => path),
+        ],
+      },
+      ...(operation === 'reserve'
+        ? [
+            {
+              list: 'spaces' as const,
+              items: spaces.items,
+              used: [...Object.values(spaces.data), spaces.spaceId, spaces.number],
+            },
+          ]
+        : []),
+    ];
+    return lists.flatMap(({ list, items, used }) =>
+      fieldsIn(firstItem(this.seedAnswer(), items))
+        .filter(({ pointer }) => pointer !== '' && !used.includes(pointer) && !looksSecret(pointer))
+        .map(({ pointer, value }) => ({
+          list,
+          pointer,
+          label: `${fieldName(items)}[].${fieldName(pointer)}`,
+          value,
+        })),
+    );
+  }
+
   /**
    * Makes a field of the seed answer available to the business requests and returns its variable. The name comes from
    * the field, so nobody has to invent one.
@@ -280,6 +354,8 @@ export class ConfigurationStore {
     this.text.set(text);
     this.samples.set(kept?.samples ?? NO_SAMPLES);
     this.pastedSeedRequest.set(kept?.pastedSeedRequest ?? NOTHING_PASTED);
+    this.pastedRequests.set(kept?.pastedRequests ?? {});
+    this.caseSamples.set(kept?.caseSamples ?? {});
   }
 
   private inventedAnswer(): JsonValue {
@@ -320,9 +396,11 @@ export class ConfigurationStore {
       const data: TabData = {
         samples: this.samples(),
         pastedSeedRequest: this.pastedSeedRequest(),
+        pastedRequests: this.pastedRequests(),
+        caseSamples: this.caseSamples(),
       };
       sessionStorage.setItem(storageKey(id), JSON.stringify(data));
-      keepInBrowser(id, this.pastedSeedRequest());
+      keepInBrowser(id, this.pastedSeedRequest(), this.pastedRequests());
     }
   }
 }
@@ -331,33 +409,54 @@ export class ConfigurationStore {
  * Keeps unfinished work on the seed request in this browser, without values that look like secrets or logins. While
  * the text is no JSON, it cannot be checked, so the last safe copy stays.
  */
-function keepInBrowser(id: string, pasted: PastedRequest): void {
-  if (pasted.text.trim() === '') {
+function keepInBrowser(id: string, pasted: PastedRequest, apis: PastedRequests): void {
+  const before = readDraft(id);
+  const started = (request: PastedRequest) =>
+    request.text.trim() !== '' || (request.line ?? '').trim() !== '';
+  // While a text is no JSON, it cannot be checked, so the last safe copy of it stays.
+  const seed = pasted.text.trim() === '' ? NOTHING_PASTED : (safeToKeep(pasted) ?? before);
+  const safeApis = Object.fromEntries(
+    Object.entries(apis)
+      .filter(([, request]) => started(request))
+      .map(([name, request]) => [
+        name,
+        safeToKeep(request) ?? before?.apis?.[name as OperationName] ?? null,
+      ])
+      .filter(([, request]) => request !== null),
+  ) as PastedRequests;
+  const draft: BrowserDraft = { ...(seed ?? NOTHING_PASTED), apis: safeApis };
+  if (!started(draft) && Object.keys(safeApis).length === 0) {
     localStorage.removeItem(draftKey(id));
-    return;
-  }
-  const safe = safeToKeep(pasted);
-  if (safe !== null) {
-    localStorage.setItem(draftKey(id), JSON.stringify(safe));
+  } else {
+    localStorage.setItem(draftKey(id), JSON.stringify(draft));
   }
 }
 
-function keptInBrowser(id: string): TabData | null {
+function readDraft(id: string): BrowserDraft | null {
   const text = localStorage.getItem(draftKey(id));
   if (text === null) {
     return null;
   }
   try {
-    const draft = JSON.parse(text) as Partial<PastedRequest>;
+    const draft = JSON.parse(text) as Partial<BrowserDraft>;
     return typeof draft.text === 'string' && typeof draft.decisions === 'object'
-      ? {
-          samples: NO_SAMPLES,
-          pastedSeedRequest: { text: draft.text, decisions: draft.decisions ?? {} },
-        }
+      ? { text: draft.text, decisions: draft.decisions ?? {}, apis: draft.apis ?? {} }
       : null;
   } catch {
     return null;
   }
+}
+
+function keptInBrowser(id: string): TabData | null {
+  const draft = readDraft(id);
+  return (
+    draft && {
+      samples: NO_SAMPLES,
+      pastedSeedRequest: { text: draft.text, decisions: draft.decisions },
+      pastedRequests: draft.apis ?? {},
+      caseSamples: {},
+    }
+  );
 }
 
 function keptInTab(id: string): TabData | null {
@@ -367,6 +466,8 @@ function keptInTab(id: string): TabData | null {
     data && {
       samples: { ...NO_SAMPLES, ...data.samples },
       pastedSeedRequest: data.pastedSeedRequest ?? NOTHING_PASTED,
+      pastedRequests: data.pastedRequests ?? {},
+      caseSamples: data.caseSamples ?? {},
     }
   );
 }

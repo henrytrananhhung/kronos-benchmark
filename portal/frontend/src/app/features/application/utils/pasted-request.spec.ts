@@ -106,4 +106,36 @@ describe('pasted-request', () => {
     expect(describeValue('/currency', 'USD', variables).example).toContain('USD');
     expect(describeValue('/note', 'run {{batch.id}}', variables).kind).toBe('text');
   });
+
+  it('drops a decision for a secret field that mixes a Kronos value with literal text', () => {
+    const kept = safeToKeep({
+      text: '{"apiToken":"t-1","auth":{"value":"v-1"},"accessKey":"a-1","note":"n"}',
+      decisions: {
+        '/apiToken': '{{batch.id}}:real-password',
+        '/auth/value': 'Bearer {{batch.id}}',
+        '/accessKey': 'AK-{{batch.id}}-secret',
+        '/note': 'Batch {{batch.id}}',
+      },
+    });
+
+    expect(kept?.decisions).toEqual({
+      '/auth/value': 'Bearer {{batch.id}}',
+      '/note': 'Batch {{batch.id}}',
+    });
+    expect(kept?.text).not.toContain('v-1');
+    expect(kept?.text).not.toContain('a-1');
+  });
+
+  it('keeps the request line of a business request without secret URL parameters', () => {
+    const kept = safeToKeep({
+      line: 'GET http://h:9000/v2/lots?day=2026-12-17&access_key=AK-1',
+      text: '',
+      decisions: { '?day': '{{booking.date}}', '?access_key': 'AK-1' },
+    });
+
+    expect(kept?.line).not.toContain('AK-1');
+    expect(kept?.line).toContain('day=2026-12-17');
+    expect(kept?.text).toBe('');
+    expect(kept?.decisions).toEqual({ '?day': '{{booking.date}}' });
+  });
 });

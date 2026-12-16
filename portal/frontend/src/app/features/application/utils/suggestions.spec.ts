@@ -1,9 +1,11 @@
 import { fieldsIn, listsIn } from './answer-fields';
 import { JsonValue } from './json-document';
 import {
+  hasLiteralText,
   hidesValue,
   looksSecret,
   maskedJson,
+  maskedUrl,
   suggestField,
   suggestForSeedRequest,
   withoutSecrets,
@@ -96,5 +98,44 @@ describe('suggestions', () => {
       '{ "batch": "b", "apiToken": "•••", "big": 12345678901234567890, "n": {"jwt": "•••"} }',
     );
     expect(maskedJson('not json "token": x')).toBe('not json "token": x');
+  });
+
+  it('recognises unconventional and nested credential names', () => {
+    expect(looksSecret('/accessKey')).toBe(true);
+    expect(looksSecret('/access_key')).toBe(true);
+    expect(looksSecret('/AWS-Secret-Access-Key')).toBe(true);
+    expect(looksSecret('/privateKey')).toBe(true);
+    expect(looksSecret('/auth/value')).toBe(true);
+    expect(looksSecret('/credentials/0/value')).toBe(true);
+    expect(looksSecret('/authorization/scheme')).toBe(true);
+    expect(looksSecret('/authKey')).toBe(true);
+    // Not secrets: an author, a key of a space, the value of a booking.
+    expect(looksSecret('/author')).toBe(false);
+    expect(looksSecret('/authorName')).toBe(false);
+    expect(looksSecret('/spaceKey')).toBe(false);
+    expect(looksSecret('/booking/value')).toBe(false);
+  });
+
+  it('masks nested credentials without changing anything else', () => {
+    const text =
+      '{"auth":{"type":"key","value":"s3cr3t"},"access_key":"AK-1","list":[{"credentials":{"user":"u","pw":"p"}},7],"big":12345678901234567890}';
+    expect(maskedJson(text)).toBe(
+      '{"auth":{"type":"•••","value":"•••"},"access_key":"•••","list":[{"credentials":{"user":"•••","pw":"•••"}},7],"big":12345678901234567890}',
+    );
+  });
+
+  it('masks URL parameters that look like secrets', () => {
+    expect(maskedUrl('http://h/v2/lots?day=2026-12-17&access_key=AK-1&api_token=x')).toBe(
+      'http://h/v2/lots?day=2026-12-17&access_key=•••&api_token=•••',
+    );
+    expect(maskedUrl('http://h/v2/lots/12')).toBe('http://h/v2/lots/12');
+  });
+
+  it('finds literal text beside placeholders', () => {
+    expect(hasLiteralText('{{batch.id}}')).toBe(false);
+    expect(hasLiteralText('Bearer {{user.data.token}}')).toBe(false);
+    expect(hasLiteralText('{{batch.id}}-{{operation.uuid}}')).toBe(false);
+    expect(hasLiteralText('{{batch.id}}:my-password')).toBe(true);
+    expect(hasLiteralText('sk_live_123 {{batch.id}}')).toBe(true);
   });
 });

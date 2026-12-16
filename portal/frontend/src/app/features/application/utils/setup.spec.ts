@@ -36,7 +36,7 @@ describe('setup', () => {
       ['apis', '“Deposit money” is not described yet'],
     ]);
     expect(points[1].link).toEqual({ part: 'answer' });
-    expect(points[4].link).toEqual({ api: 'reserve' });
+    expect(points[4].link).toEqual({ api: 'reserve', part: 'request' });
   });
 
   it('asks for the ID only when there is a name, because the name becomes the ID', () => {

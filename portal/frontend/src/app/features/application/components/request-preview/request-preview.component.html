@@ -7,13 +7,13 @@
       tabindex="0"
       [class.old]="!upToDate()"
       [attr.aria-label]="title()"
-    ><strong>{{ request.method }}</strong> {{ request.url }}
+    ><strong>{{ request.method }}</strong> {{ url() }}
 @for (header of headers(); track header[0]) {<span class="header">{{ header[0] }}:</span> {{ header[1] }}
 }@if (body()) {
 {{ body() }}}</pre>
     @if (hidden()) {
       <p class="mt-1 muted">
-        Fields whose names look like secrets or logins are shown as •••. Kronos sends their real
+        Values whose names look like secrets or logins are shown as •••. Kronos sends their real
         values.
       </p>
     }
