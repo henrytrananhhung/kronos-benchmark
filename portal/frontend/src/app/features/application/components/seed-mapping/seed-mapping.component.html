@@ -1,0 +1,163 @@
+<table class="data-table stacked">
+  <thead>
+    <tr>
+      <th scope="col">Field in your seed answer</th>
+      <th scope="col">Value found</th>
+      <th scope="col">What it is for Kronos</th>
+      <th scope="col">Where it is used</th>
+      <th scope="col"><span class="cdk-visually-hidden">Remove</span></th>
+    </tr>
+  </thead>
+  @for (group of groups(); track group.title) {
+    <tbody>
+      <tr>
+        <th colspan="5" scope="colgroup" class="group">
+          <h3>{{ group.title }}</h3>
+          <span class="opacity-75">{{ group.explanation }}</span>
+        </th>
+      </tr>
+      @for (row of group.rows; track row.path.join('/')) {
+        <tr>
+          <td class="field">
+            @if (editable()) {
+              <kronos-pointer-field
+                [pointer]="row.pointer"
+                [fields]="row.fields"
+                [label]="'Field for ' + row.label"
+                [problem]="issueAt(row.path)"
+                (pointerChange)="connect(row.path, $event)"
+              />
+            } @else {
+              <code>{{ fieldName(row.pointer) }}</code>
+            }
+          </td>
+          <td class="found">
+            @if (row.missing) {
+              <span class="field-problem">not in the sample answer</span>
+            } @else {
+              <code>{{ row.found }}</code>
+            }
+          </td>
+          <td>
+            @if (editable() && row.key !== null) {
+              <mat-form-field>
+                <input
+                  matInput
+                  #name
+                  [value]="row.key"
+                  [attr.aria-label]="'Name of the value ' + row.key"
+                  (change)="rename(row.path, name)"
+                />
+              </mat-form-field>
+            } @else {
+              → {{ row.label }}
+            }
+          </td>
+          <td>
+            @for (use of row.usedFor; track $index) {
+              <div>{{ use }}</div>
+            } @empty {
+              <span class="opacity-60">–</span>
+            }
+          </td>
+          <td>
+            @if (editable() && row.key !== null) {
+              <button
+                mat-button
+                type="button"
+                [attr.aria-label]="'Remove the value ' + row.key"
+                (click)="remove(row.path)"
+              >
+                Remove
+              </button>
+            }
+          </td>
+        </tr>
+      }
+      @if (editable() && group.data) {
+        <tr>
+          <td colspan="5">
+            <button mat-button type="button" [matMenuTriggerFor]="more">
+              + Add a value that your requests need
+            </button>
+            <mat-menu #more>
+              @for (field of group.addable; track field.pointer) {
+                <button mat-menu-item type="button" (click)="add(group.data, field)">
+                  {{ fieldName(field.pointer) }}
+                  <span class="opacity-60">· {{ shortText(field.value) }}</span>
+                </button>
+              }
+              <button mat-menu-item type="button" (click)="add(group.data, null)">
+                Another field …
+              </button>
+            </mat-menu>
+          </td>
+        </tr>
+      }
+    </tbody>
+  }
+</table>
+
+<h3 class="mt-6">Login of a test user</h3>
+<p class="mb-3 opacity-75">
+  Kronos adds these headers to every request of the user. You do not need them in your business
+  APIs.
+</p>
+@for (login of logins(); track $index) {
+  <div class="mb-2 flex flex-wrap items-center gap-2">
+    @if (editable()) {
+      <span>Header</span>
+      <mat-form-field class="w-48">
+        <input
+          matInput
+          #header
+          [value]="login.name"
+          aria-label="Name of the login header"
+          (change)="rename(login.path, header)"
+        />
+      </mat-form-field>
+      <span>=</span>
+      <mat-form-field class="w-40">
+        <input
+          matInput
+          #prefix
+          [value]="login.prefix"
+          placeholder="nothing"
+          aria-label="Text in front of the login"
+          (change)="changePrefix(login.path, prefix.value)"
+        />
+        <mat-hint>Text in front, e.g. Bearer</mat-hint>
+      </mat-form-field>
+      <span>+</span>
+      <kronos-pointer-field
+        class="w-56"
+        label="Field with the login"
+        example="accessToken"
+        [pointer]="login.pointer"
+        [fields]="userFields()"
+        [problem]="login.found === false ? 'Not in the sample answer' : null"
+        (pointerChange)="connect([...login.path, 'path'], $event)"
+      />
+      <button
+        mat-button
+        type="button"
+        [disabled]="logins().length === 1"
+        [attr.aria-label]="'Remove the login header ' + login.name"
+        (click)="remove(login.path)"
+      >
+        Remove
+      </button>
+    } @else {
+      <code>{{ login.name }}</code>
+      <span
+        >= <code>users[].{{ fieldName(login.pointer) }}</code></span
+      >
+    }
+    @if (issueAt(login.path); as issue) {
+      <span class="field-problem">{{ issue }}</span>
+    }
+  </div>
+}
+@if (editable()) {
+  <button mat-button type="button" (click)="addLogin()">+ Add login header</button>
+}

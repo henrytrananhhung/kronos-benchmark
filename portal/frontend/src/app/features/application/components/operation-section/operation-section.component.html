@@ -1,0 +1,213 @@
+<div class="grid items-start gap-4 xl:grid-cols-3">
+  <div class="flex min-w-0 flex-col gap-4 xl:col-span-2">
+    <kronos-message>{{ explanation() }}</kronos-message>
+
+    <mat-card appearance="outlined">
+      <mat-card-header><h2 mat-card-title>Request</h2></mat-card-header>
+      <mat-card-content class="flex flex-col gap-5 pt-4">
+        <div class="flex flex-wrap items-start gap-2">
+          <mat-form-field class="w-28">
+            <mat-select
+              [value]="method()"
+              aria-label="HTTP method"
+              (valueChange)="store.set(at('method'), $event)"
+            >
+              @for (name of methods; track name) {
+                <mat-option [value]="name">{{ name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <kronos-template-text
+            class="min-w-64 grow"
+            label="Path"
+            example="/api/reservations"
+            [value]="store.textAt(at('path'))"
+            [variables]="variables()"
+            [problem]="store.issueAt(at('path'))"
+            (valueChange)="store.set(at('path'), $event)"
+          />
+        </div>
+
+        <section>
+          <h3 class="mb-2">Body</h3>
+          @if (method() === 'GET' && !hasBody()) {
+            <p class="opacity-75">A GET request has no body. Use URL parameters.</p>
+          } @else {
+            <kronos-field-mapping [path]="at('body')" [variables]="variables()" />
+            @if (store.issueAt(at('body')); as issue) {
+              <p class="field-problem">{{ issue }}</p>
+            }
+            @if (method() === 'GET') {
+              <button mat-stroked-button type="button" (click)="store.remove(at('body'))">
+                Remove the body
+              </button>
+            }
+          }
+        </section>
+
+        <section>
+          <h3 class="mb-2">URL parameters</h3>
+          <kronos-field-mapping
+            kinds="query"
+            noun="parameter"
+            [path]="at('query')"
+            [variables]="variables()"
+          />
+        </section>
+
+        <section>
+          <h3 class="mb-2">Headers</h3>
+          <p class="mb-2 opacity-75">
+            The login of the user and the content type are added by Kronos. Add only headers of your
+            own.
+          </p>
+          <kronos-field-mapping
+            kinds="header"
+            noun="header"
+            [path]="at('headers')"
+            [variables]="variables()"
+          />
+        </section>
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header><h2 mat-card-title>What the answers mean</h2></mat-card-header>
+      <mat-card-content class="flex flex-col gap-4 pt-4">
+        <mat-expansion-panel class="mat-elevation-z0">
+          <mat-expansion-panel-header>
+            <mat-panel-title>Choose fields from a sample answer (optional)</mat-panel-title>
+          </mat-expansion-panel-header>
+          <ng-template matExpansionPanelContent>
+            <p class="mb-2">
+              Paste an answer of this API. It stays in this browser tab and is not saved.
+            </p>
+            <kronos-json-editor
+              label="Sample answer of this API"
+              height="10rem"
+              [value]="store.samples()[operation()]"
+              (valueChange)="store.setSample(operation(), $event)"
+            />
+          </ng-template>
+        </mat-expansion-panel>
+        <kronos-outcome-rules [operation]="operation()" [fields]="fields()" />
+      </mat-card-content>
+    </mat-card>
+
+    @if (operation() === 'spaces') {
+      <mat-card appearance="outlined">
+        <mat-card-header><h2 mat-card-title>Reading the spaces</h2></mat-card-header>
+        <mat-card-content class="flex flex-col gap-3 pt-4">
+          <p>After the test, Kronos compares this answer with the stored reservations.</p>
+          <div class="pair">
+            <span>List of spaces</span>
+            <kronos-pointer-field
+              label="Field with the list of spaces"
+              example="data.lots"
+              [pointer]="store.textAt(at('board', 'items'))"
+              [fields]="lists()"
+              [problem]="store.issueAt(at('board', 'items'))"
+              (pointerChange)="store.set(at('board', 'items'), $event)"
+            />
+            <span>Space ID, inside one space</span>
+            <kronos-pointer-field
+              label="Field with the space ID"
+              example="id"
+              [pointer]="store.textAt(at('board', 'spaceId'))"
+              [fields]="itemFields()"
+              [problem]="store.issueAt(at('board', 'spaceId'))"
+              (pointerChange)="store.set(at('board', 'spaceId'), $event)"
+            />
+          </div>
+          <kronos-conditions
+            before="A space is reserved when"
+            noun="condition for reserved spaces"
+            [path]="at('board', 'reservedWhen')"
+            [fields]="itemFields()"
+          />
+        </mat-card-content>
+      </mat-card>
+    } @else {
+      <mat-card appearance="outlined">
+        <mat-card-header><h2 mat-card-title>Finding the request again</h2></mat-card-header>
+        <mat-card-content class="flex flex-col gap-3 pt-4">
+          <p>
+            With an ID, Kronos can match each request exactly with the facts in your audit. Without
+            one, it has to conclude from user, space and amount.
+          </p>
+          <mat-form-field>
+            <mat-label>Where the ID is</mat-label>
+            <mat-select [value]="correlation()" (valueChange)="changeCorrelation($event)">
+              <mat-option value="none">There is no ID</mat-option>
+              <mat-option value="response.body">In a field of your answer</mat-option>
+              <mat-option value="response.header">In a header of your answer</mat-option>
+              <mat-option value="request"
+                >Your application keeps the request ID of Kronos</mat-option
+              >
+            </mat-select>
+          </mat-form-field>
+          @switch (correlation()) {
+            @case ('response.body') {
+              <div class="pair">
+                <span>Field with the ID</span>
+                <kronos-pointer-field
+                  label="Field with the ID"
+                  example="reservationId"
+                  [pointer]="store.textAt(at('correlation', 'path'))"
+                  [fields]="fields()"
+                  (pointerChange)="store.set(at('correlation', 'path'), $event)"
+                />
+              </div>
+            }
+            @case ('response.header') {
+              <mat-form-field>
+                <mat-label>Header with the ID</mat-label>
+                <input
+                  matInput
+                  #header
+                  [value]="store.textAt(at('correlation', 'name'))"
+                  (change)="store.set(at('correlation', 'name'), header.value.trim())"
+                />
+              </mat-form-field>
+            }
+            @case ('request') {
+              <p class="opacity-75">
+                Send "Unique request ID" in a header or body field above, and report it in your
+                audit.
+              </p>
+            }
+          }
+          @if (store.issueAt(at('correlation')) ?? store.issueAt(root()); as issue) {
+            <p class="field-problem">{{ issue }}</p>
+          }
+        </mat-card-content>
+      </mat-card>
+    }
+  </div>
+
+  <mat-card appearance="outlined" class="preview min-w-0">
+    <mat-card-content class="flex flex-col gap-4">
+      @if (store.samples().seed.trim() === '') {
+        <kronos-message kind="warning">
+          Paste a sample answer under "Seed" first. Then you see the request here, and you can
+          choose fields of your seed answer.
+        </kronos-message>
+      } @else {
+        <kronos-request-preview
+          title="Request that Kronos sends"
+          [request]="store.preview()?.operations?.[operation()]"
+          [upToDate]="store.upToDate()"
+        />
+        <p class="opacity-75">
+          Made with your sample answer by the same code as in the benchmark. Nothing is sent.
+        </p>
+      }
+      <mat-expansion-panel class="mat-elevation-z0">
+        <mat-expansion-panel-header>
+          <mat-panel-title>Configuration as JSON</mat-panel-title>
+        </mat-expansion-panel-header>
+        <pre class="json-view">{{ json() }}</pre>
+      </mat-expansion-panel>
+    </mat-card-content>
+  </mat-card>
+</div>

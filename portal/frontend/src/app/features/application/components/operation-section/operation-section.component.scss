@@ -1,0 +1,19 @@
+.pair {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 24rem);
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+@media (max-width: 40rem) {
+  .pair {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (min-width: 80rem) {
+  .preview {
+    position: sticky;
+    top: 1rem;
+  }
+}

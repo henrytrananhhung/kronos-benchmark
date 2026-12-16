@@ -1,0 +1,15 @@
+.stage {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+
+  &.current {
+    border-color: var(--mat-sys-primary);
+    outline: 1px solid var(--mat-sys-primary);
+    background: var(--mat-sys-surface-container);
+  }
+
+  &.open {
+    opacity: 0.65;
+  }
+}

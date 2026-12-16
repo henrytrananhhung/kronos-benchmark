@@ -1,0 +1,12 @@
+<figure class="print-together m-0">
+  <figcaption class="mb-1">
+    <h4>{{ title() }}</h4>
+  </figcaption>
+  <div class="area">
+    <canvas
+      #canvas
+      role="img"
+      [attr.aria-label]="title() + '. The numbers are in the table below.'"
+    ></canvas>
+  </div>
+</figure>

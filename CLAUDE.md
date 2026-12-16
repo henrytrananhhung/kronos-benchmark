@@ -27,8 +27,8 @@ Live progress, real test results and open issues are in `docs/status.md`.
 | `core` | Plain Java library: configuration models, validation, mapping, templates, request building, money | `contract` |
 | `worker` | Picocli CLI: seed, prepare, run k6, audit, verify, clean up, write results | `core` |
 | `mock-app` | Reference participant (Spring Boot, in memory) | `contract`, in tests only. Never `core` |
-| `portal/frontend` | Angular application. Only a shell until Phase 4 | HTTP only |
-| `portal/backend` | Spring Boot API, created in Phase 4 | `core` |
+| `portal/frontend` | Angular application: My App, Run Benchmark, Reports | HTTP only |
+| `portal/backend` | Spring Boot API: configurations, keys, previews, run requests, results. Serves the Angular files | `core` |
 
 Changing any of these needs the owner's approval:
 
@@ -58,7 +58,7 @@ and response rules. It allows no scripts or expressions.
 ## Technologies and dependencies
 
 Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, networknt JSON Schema, Picocli, k6, Angular, Angular
-Material, Tailwind, SCSS, Docker Compose. Chart.js, CodeMirror and Playwright arrive with the portal.
+Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is added in Phase 5.
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
   without a documented reason. Lock files are committed.
@@ -102,15 +102,15 @@ Material, Tailwind, SCSS, Docker Compose. Chart.js, CodeMirror and Playwright ar
 ```bash
 ./gradlew build                                   # Java build and tests (Windows: gradlew.bat)
 ./gradlew resolveAndLockAll --write-locks         # after changing a Java dependency
-cd portal/frontend && npm ci && npm run build && npm test
+cd portal/frontend && npm ci && npm run build && npm test && npm run format:check
 cp .env.example .env                              # then set your own key
-docker compose build mock worker
-docker compose up -d --wait mock
+docker compose build
+docker compose up -d --wait mock portal runner      # http://localhost:8090
 docker compose run --rm worker run --config /configs/standard-seed.json --preset trial
 node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the Gradle build
 ```
 
-`custom-seed.json` and `custom-api.json` need `mock-custom`. Rebuild the images after a change; the containers do not see
+`runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`. Rebuild the images after a change; the containers do not see
 the source code. Never delete the volume `kronos_kronos-data`: it holds the evidence of earlier runs.
 
 ## Verification requirements

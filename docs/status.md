@@ -1,6 +1,54 @@
 # Status
 
-**Current phase:** 4 (portal), approved on 2026-12-16 and in progress. Phase 3 is reviewed, and the findings are fixed.
+**Current phase:** 4 (portal) is finished and waits for the owner's review. Phase 5 is not approved yet.
+
+## Phase 4: verified on 2026-12-16
+
+Windows 11, Docker 29.9.3, Chrome, images built from this state. Screenshots, one printed report and the files of the
+visual editor test are in [`evidence/phase4/`](evidence/phase4).
+
+**Builds and tests**
+
+| What | Result |
+|---|---|
+| `gradlew clean build` | 328 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 93 tests in 23 files |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+
+**In the browser.** A script used the real pages with Chrome. It never set a configuration as JSON, except in the import tests.
+
+| What | Run | Result |
+|---|---|---|
+| Standard example changed into the custom one with the visual editor only | | Same content as `custom-api.json`, except name and ID. Valid |
+| Trial with that configuration | `074135-1ec269`, `075356-cf0f84` | PASS, 300 of 300 sent, all reservations matched by ID |
+| Race with that configuration | `074826-2983c7` | PASS, 80 and 920, sent within 18 ms |
+| Trial, standard mock | `074224-feabcf` | PASS, 300 of 300 |
+| Cancelled during the load, standard and custom | `074248-569da8`, `074259-2e9aeb` | INCOMPLETE, cleanup confirmed, 2.2 s |
+| Worker killed during the load, then started again | `074744-f59662` | Warning after 17 s, start blocked; then INCOMPLETE and cleaned up |
+| Second start during a run, wrong numbers, page reload | | Refused, explained, progress kept |
+| Import and export of all examples, and of one with nested lists, empty values, unusual names and a 24-digit number | | Same text; same content after visual changes |
+| Report compared with the downloaded `result.json` | | Same numbers, all checks shown |
+| Downloads of result and evidence, printing | | Work; printed pages checked one by one for PASS, FAIL and several workloads |
+| 390 and 820 pixels wide, every page and section | | Nothing wider than the page. Large tables scroll |
+
+That configuration has own management paths and key header, a nested seed request, seed fields with other names, an own
+login header, the space in the path, a nested body, a URL parameter, refusals with status 200 and an ID in a header.
+
+Runs through the portal API, with standard, custom seed and custom APIs, wrong key, wrong cleanup path, `docker stop`, and
+command line and portal together, gave the expected results (`065154` to `065503`).
+
+**Credentials:** 300 login tokens of six runs and the management key were searched for in all 596 files of the volume, the
+logs of all four containers, the API answers and evidence of 91 runs, and the downloads; the key also in the repository and
+the printed reports: no match. No login file was left in the worker after the runs.
+
+**Defects found in the browser and fixed**
+
+- A new condition could replace an existing one.
+- A saved application that was still loading could replace an example or a file opened in the meantime.
+- After inserting a value, typing went nowhere, because the cursor had left the field.
+- Without a sample answer, the preview showed a misleading error.
+- Printed reports contained buttons and a coloured background, and charts were too wide.
+- Select boxes had no name for screen readers.
 
 ## Fixes after the review of Phase 3
 
@@ -75,14 +123,19 @@ the logs of worker and mock, and the key in the repository: no match. k6 gets no
 ## Not tested
 
 - macOS, ARM64, Google Cloud, an application on another computer.
-- The official `sustained` and `full` presets. Full qualification is Phase 6.
+- The official `sustained` and `full` presets to the end. Full qualification is Phase 6.
+- Browsers other than Chrome, screen readers, and the printer dialog itself (pages were made with Chrome's PDF function).
+- The browser checks are not part of the repository yet. Playwright tests are Phase 5.
 - PENDING answers and background work, and boards with several pages: unit tests or nothing until Phase 5.
 
 ## Known limitations
 
 - Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
 - Gradle checksum verification is missing. Phase 5.
-- A run whose worker died shows RUNNING until the next run or `recover` completes it.
+- A sample answer is kept only in its browser tab. In a new tab it has to be pasted again to see previews.
+- A run that never started shows no application or workload in the history.
+- The visual editor cannot be used while the JSON is broken or has a number that a browser would round. It says so.
+- A run whose worker died shows RUNNING until a worker starts, the next run begins or `recover` completes it.
 - The peak numbers of k6 are sampled once per second.
 - First come, first served cannot be verified from outside.
 

@@ -1,0 +1,115 @@
+import { Preset, Verdict } from '../../../shared/models/run.model';
+
+/** Content of result.json. The worker writes it, and nothing here is calculated again. */
+export interface RunResult {
+  schemaVersion: string;
+  runId: string;
+  application: { id: string; name: string; baseUrl: string };
+  preset: Preset;
+  startedAt: string;
+  finishedAt: string;
+  verdict: Verdict;
+  provisional: boolean;
+  provisionalReasons: string[];
+  cancelled: boolean;
+  limits: {
+    requestTimeoutMillis: number;
+    settlementTimeoutSeconds: number;
+    lossTolerancePercent: number;
+  };
+  executions: ExecutionResult[];
+  problems: string[];
+}
+
+/** Parts that were not reached are null. */
+export interface ExecutionResult {
+  workload: Workload;
+  batchId: string;
+  verdict: Verdict;
+  metrics: Metrics | null;
+  matching: { reservations: Matches; deposits: Matches } | null;
+  checks: Check[];
+  preparation: { operations: number; planBytes: number; durationMillis: number } | null;
+  generator: {
+    k6ExitCode: number | null;
+    peakCpuPercent: number | null;
+    peakMemoryMegabytes: number | null;
+    availableProcessors: number | null;
+  } | null;
+  cleanup: { confirmed: boolean; detail: string } | null;
+  notes: string[];
+}
+
+export interface Workload {
+  id: string;
+  type: 'RACE' | 'SUSTAINED';
+  users: number;
+  spaces: number;
+  ratePerSecond?: number;
+  durationSeconds?: number;
+  warmUpSeconds: number;
+  preAllocatedVUs: number;
+  maxVUs: number;
+}
+
+export interface Metrics {
+  scheduled: number;
+  submitted: number;
+  dropped: number;
+  httpRequests: number;
+  launchSpreadMillis: number | null;
+  total: OperationMetrics;
+  byOperation: Record<string, OperationMetrics>;
+  series: Second[];
+}
+
+export type Outcome =
+  'SUCCESS' | 'REJECTED' | 'PENDING' | 'CAPACITY_ERROR' | 'TECHNICAL_ERROR' | 'UNKNOWN';
+
+export interface OperationMetrics {
+  submitted: number;
+  outcomes: Record<Outcome, number>;
+  rejectionReasons: Record<string, number>;
+  latency: {
+    samples: number;
+    min: number;
+    p50: number;
+    p95: number;
+    p99: number;
+    max: number;
+  } | null;
+}
+
+export interface Second {
+  second: number;
+  scheduled: number;
+  submitted: number;
+  completed: number;
+  outstanding: number;
+  errors: number;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+}
+
+export interface Matches {
+  BY_ID: number;
+  BY_REQUEST: number;
+  AMBIGUOUS: number;
+  MISSING: number;
+}
+
+export type CheckGroup = 'RESERVATION' | 'FINANCIAL' | 'RECONCILIATION' | 'PERFORMANCE' | 'CLEANUP';
+
+export interface Check {
+  id: string;
+  group: CheckGroup;
+  status: Verdict | 'NOT_APPLICABLE' | 'NOT_VERIFIED';
+  description: string;
+  expected: string;
+  actual: string;
+  evidence: 'OBSERVED' | 'PARTICIPANT_REPORTED' | 'BOTH' | 'NONE';
+  offenders: string[];
+  offenderCount: number;
+  hint: string | null;
+}

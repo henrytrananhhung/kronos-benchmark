@@ -1,0 +1,45 @@
+import { DecimalPipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import { Check, CheckGroup } from '../../models/result.model';
+
+const GROUPS: { group: CheckGroup; title: string }[] = [
+  { group: 'RESERVATION', title: 'Reservations' },
+  { group: 'FINANCIAL', title: 'Money' },
+  { group: 'RECONCILIATION', title: 'Evidence' },
+  { group: 'PERFORMANCE', title: 'Load and performance' },
+  { group: 'CLEANUP', title: 'Cleanup' },
+];
+const EVIDENCE: Record<Check['evidence'], string> = {
+  OBSERVED: 'Measured by Kronos',
+  PARTICIPANT_REPORTED: 'Reported by the application',
+  BOTH: 'Measured and reported',
+  NONE: 'None',
+};
+
+/** Every rule with what was expected, what was found, and how we know. */
+@Component({
+  selector: 'kronos-checks-table',
+  imports: [DecimalPipe, StatusIndicatorComponent],
+  templateUrl: './checks-table.component.html',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block overflow-x-auto' },
+})
+export class ChecksTableComponent {
+  readonly checks = input.required<Check[]>();
+
+  protected readonly evidence = EVIDENCE;
+  protected readonly groups = computed(() => {
+    const known = new Set<string>(GROUPS.map(({ group }) => group));
+    // A group of a newer worker is shown too, with its own name.
+    const others = [...new Set(this.checks().map((check) => check.group))]
+      .filter((group) => !known.has(group))
+      .map((group) => ({ group, title: group as string }));
+    return [...GROUPS, ...others]
+      .map(({ group, title }) => ({
+        title,
+        checks: this.checks().filter((check) => check.group === group),
+      }))
+      .filter(({ checks }) => checks.length > 0);
+  });
+}

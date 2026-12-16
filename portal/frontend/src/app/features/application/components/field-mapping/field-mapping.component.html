@@ -1,0 +1,138 @@
+@if (!nested() && rows().length > 0) {
+  <div class="columns titles" aria-hidden="true">
+    <span>{{ noun() === 'field' ? 'Field in your request' : 'Name' }}</span>
+    <span>Value to send</span>
+    <span>Where it comes from</span>
+  </div>
+}
+<ul class="m-0 list-none p-0">
+  @for (row of rows(); track isList() ? $index : row.path.join('/')) {
+    <li>
+      <div class="columns">
+        @if (isList()) {
+          <span class="self-center">Item {{ $index + 1 }}</span>
+        } @else {
+          <mat-form-field>
+            <input
+              matInput
+              #name
+              class="name"
+              [value]="row.key"
+              [attr.aria-label]="'Name of the ' + noun()"
+              (change)="rename(row, name)"
+            />
+          </mat-form-field>
+        }
+        <mat-form-field>
+          <mat-select
+            [value]="row.source"
+            [aria-label]="'Value of ' + row.key"
+            panelWidth=""
+            (valueChange)="changeSource(row, $event)"
+          >
+            @if (row.variable && !isOffered(row.variable)) {
+              <mat-option [value]="row.source">{{ valueLabel(row.variable) }}</mat-option>
+            }
+            @if (seedValues().length > 0) {
+              <mat-optgroup label="From your seed answer">
+                @for (option of seedValues(); track option.source) {
+                  <mat-option [value]="option.source">{{ option.label }}</mat-option>
+                }
+              </mat-optgroup>
+            }
+            @if (kronosValues().length > 0) {
+              <mat-optgroup label="Created by Kronos">
+                @for (option of kronosValues(); track option.source) {
+                  <mat-option [value]="option.source">{{ option.label }}</mat-option>
+                }
+              </mat-optgroup>
+            }
+            <mat-optgroup label="Something else">
+              @for (option of fixedKinds(); track option.kind) {
+                <mat-option [value]="option.kind">{{ option.label }}</mat-option>
+              }
+            </mat-optgroup>
+          </mat-select>
+        </mat-form-field>
+        <div class="self-center">
+          @switch (row.source) {
+            @case ('text') {
+              <kronos-template-text
+                [value]="$any(row.value)"
+                [label]="'Text of ' + row.key"
+                [variables]="variables()"
+                (valueChange)="changeValue(row, $event)"
+              />
+            }
+            @case ('number') {
+              <mat-form-field class="w-40">
+                <input
+                  matInput
+                  #number
+                  type="number"
+                  step="any"
+                  [value]="row.value"
+                  [attr.aria-label]="'Number of ' + row.key"
+                  (change)="changeNumber(row, number)"
+                />
+              </mat-form-field>
+            }
+            @case ('boolean') {
+              <mat-form-field class="w-40">
+                <mat-select
+                  [value]="row.value"
+                  [aria-label]="'Choice of ' + row.key"
+                  (valueChange)="changeValue(row, $event)"
+                >
+                  <mat-option [value]="true">Yes (true)</mat-option>
+                  <mat-option [value]="false">No (false)</mat-option>
+                </mat-select>
+              </mat-form-field>
+            }
+            @case ('null') {}
+            @case ('group') {
+              <span class="opacity-70">Contains the fields below</span>
+            }
+            @case ('list') {
+              <span class="opacity-70">Contains the items below</span>
+            }
+            @default {
+              <kronos-origin-chip [origin]="row.origin">
+                <code>{{ row.from }}</code>
+                @if (row.sample !== null) {
+                  <span class="opacity-75"> · e.g. {{ row.sample }}</span>
+                }
+              </kronos-origin-chip>
+            }
+          }
+        </div>
+        <button
+          mat-button
+          type="button"
+          class="self-center"
+          [attr.aria-label]="'Remove ' + row.key"
+          (click)="remove(row)"
+        >
+          Remove
+        </button>
+      </div>
+      @if (issueAt(row.path); as issue) {
+        <p class="field-problem">{{ issue }}</p>
+      }
+      @if (row.source === 'group' || row.source === 'list') {
+        <kronos-field-mapping
+          class="inside"
+          [path]="row.path"
+          [variables]="variables()"
+          [nested]="true"
+        />
+      }
+    </li>
+  }
+</ul>
+@if (problem()) {
+  <p class="field-problem" role="alert">{{ problem() }}</p>
+}
+<button mat-button type="button" (click)="add()">
+  + Add {{ isList() ? 'item' : noun() }}{{ nested() ? ' here' : '' }}
+</button>

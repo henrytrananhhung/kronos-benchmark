@@ -1,4 +1,73 @@
-<kronos-not-available
-  heading="Run Benchmark"
-  alternative="For now, start a benchmark with the worker command line. See README.md."
-/>
+<h1 class="mb-4">Run Benchmark</h1>
+
+@if (error() ?? connectionError(); as problem) {
+  <kronos-message class="mb-4" kind="error">
+    {{ problem.message }}
+    @if (problem.issues.length > 0) {
+      <kronos-issue-list class="mt-2 block" [issues]="problem.issues" />
+    }
+  </kronos-message>
+}
+
+@if (run()) {
+  @if (progress(); as current) {
+    <kronos-run-progress [progress]="current" (cancelled)="cancel()" (closed)="open(null)" />
+  }
+} @else if (applications()?.length === 0) {
+  <p>There is no application yet. <a routerLink="/my-app">Describe your application first</a>.</p>
+} @else if (selected()) {
+  @let application = selected()!;
+  <div class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <mat-form-field class="w-80">
+        <mat-label>Application</mat-label>
+        <mat-select [value]="application.id" (valueChange)="choose($event)">
+          @for (candidate of applications(); track candidate.id) {
+            <mat-option [value]="candidate.id">{{ candidate.name }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <code>{{ application.baseUrl }}</code>
+      <kronos-status-indicator
+        [status]="application.valid ? 'OK' : 'FAIL'"
+        [label]="application.valid ? 'Configuration is valid' : 'Configuration has errors'"
+      />
+      <kronos-status-indicator
+        [status]="application.keySaved ? 'OK' : 'INCOMPLETE'"
+        [label]="application.keySaved ? 'Management key saved' : 'Management key missing'"
+      />
+      @if (worker(); as status) {
+        <kronos-status-indicator
+          [status]="status.available ? 'OK' : 'PROBLEM'"
+          [label]="status.available ? 'Worker is ready' : 'No worker'"
+        />
+      }
+      <a routerLink="/my-app">My App</a>
+    </div>
+
+    @if (worker()?.available === false) {
+      <kronos-message kind="warning">
+        No worker is running. Start it with <code>docker compose up -d runner</code>.
+      </kronos-message>
+    }
+    @if (otherRun(); as active) {
+      <kronos-message>
+        A benchmark is running.
+        <a routerLink="/run" [queryParams]="{ run: active }">Show its progress</a>
+      </kronos-message>
+    }
+    @if (cleaning()) {
+      <kronos-message kind="warning">
+        Test data of an earlier benchmark is still in this application. Kronos removes it before the
+        next start. If that fails, check the cleanup path and the management key under My App.
+      </kronos-message>
+    }
+
+    <kronos-run-form
+      [applicationId]="application.id"
+      [obstacle]="obstacle()"
+      [busy]="starting()"
+      (started)="start($event)"
+    />
+  </div>
+}

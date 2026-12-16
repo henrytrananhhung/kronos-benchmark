@@ -1,0 +1,103 @@
+<div class="flex flex-col gap-4">
+  <kronos-message>
+    Before every test, Kronos asks your seed endpoint for test users and parking spaces. The values
+    in your answer, such as the vehicle ID of a user, are what your business APIs get later.
+  </kronos-message>
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <h2 mat-card-title>1. What Kronos asks for</h2>
+    </mat-card-header>
+    <mat-card-content class="pt-4">
+      <mat-button-toggle-group
+        class="mb-4"
+        aria-label="Format of the seed request"
+        hideSingleSelectionIndicator
+        [value]="customRequest()"
+        (change)="changeRequest($event.value)"
+      >
+        <mat-button-toggle [value]="false">Standard request</mat-button-toggle>
+        <mat-button-toggle [value]="true">My own request</mat-button-toggle>
+      </mat-button-toggle-group>
+      <div class="grid gap-6 lg:grid-cols-5">
+        <div class="lg:col-span-3">
+          @if (customRequest()) {
+            <kronos-field-mapping [path]="BODY" [variables]="store.variables('seed')" />
+            @if (store.issueAt(BODY); as issue) {
+              <p class="field-problem">{{ issue }}</p>
+            }
+          } @else {
+            <p>
+              Your endpoint reads the standard request on the right. Choose "My own request" if it
+              needs other field names.
+            </p>
+          }
+        </div>
+        <kronos-request-preview
+          class="lg:col-span-2"
+          title="Request that Kronos sends"
+          [request]="store.preview()?.management?.seed"
+          [upToDate]="store.upToDate()"
+        />
+      </div>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <h2 mat-card-title>2. What your endpoint answers</h2>
+    </mat-card-header>
+    <mat-card-content class="flex flex-col gap-3 pt-4">
+      <p>
+        Paste an answer of your seed endpoint with one user and one space. You then choose fields
+        from a list instead of typing them. It stays in this browser tab and is not saved. Replace
+        real logins with any text.
+      </p>
+      <kronos-json-editor
+        label="Sample answer of your seed endpoint"
+        height="16rem"
+        [value]="store.samples().seed"
+        (valueChange)="store.setSample('seed', $event)"
+      />
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header>
+      <h2 mat-card-title>3. Connect your answer with Kronos</h2>
+    </mat-card-header>
+    <mat-card-content class="flex flex-col gap-4 pt-4">
+      <mat-button-toggle-group
+        class="self-start"
+        aria-label="Format of the seed answer"
+        hideSingleSelectionIndicator
+        [value]="store.customAnswer()"
+        (change)="changeAnswer($event.value)"
+      >
+        <mat-button-toggle [value]="false">Standard answer</mat-button-toggle>
+        <mat-button-toggle [value]="true">My own answer</mat-button-toggle>
+      </mat-button-toggle-group>
+      <kronos-seed-mapping />
+      @if (store.samples().seed.trim() === '') {
+        <kronos-message kind="warning">
+          Without a sample answer, Kronos cannot show the values or check the connections.
+        </kronos-message>
+      } @else if (sampleProblem()) {
+        <kronos-message kind="error">
+          Kronos cannot read the sample answer: {{ sampleProblem() }}
+        </kronos-message>
+      }
+      @if (normalized().length > 0) {
+        <h3>What Kronos understood</h3>
+        <div class="grid gap-4 md:grid-cols-3">
+          @for (part of normalized(); track part.title) {
+            <div class="min-w-0">
+              <div class="mb-1 opacity-75">{{ part.title }}</div>
+              <pre class="json-view">{{ part.json }}</pre>
+            </div>
+          }
+        </div>
+      }
+    </mat-card-content>
+  </mat-card>
+</div>

@@ -1,0 +1,88 @@
+<ol class="m-0 flex list-none flex-col gap-3 p-0">
+  @for (rule of rules(); track $index) {
+    <li class="rule-box">
+      <div class="flex flex-wrap items-center gap-2">
+        <span>When the status is</span>
+        <mat-form-field class="w-28">
+          <input
+            matInput
+            #status
+            [value]="rule.statuses"
+            placeholder="200, 201"
+            [attr.aria-label]="'Status codes of rule ' + ($index + 1)"
+            (change)="changeStatuses(rule.path, status, rule.statuses)"
+          />
+        </mat-form-field>
+        <span>it means</span>
+        <mat-form-field class="w-72">
+          <mat-select
+            [value]="rule.meaning"
+            [aria-label]="'Meaning of rule ' + ($index + 1)"
+            (valueChange)="changeMeaning(rule.path, $event)"
+          >
+            @for (meaning of meanings(); track meaning.value) {
+              <mat-option [value]="meaning.value">{{ meaning.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <span class="ml-auto flex">
+          <button
+            mat-button
+            type="button"
+            class="min-w-8 px-2"
+            [disabled]="$first"
+            [attr.aria-label]="'Move rule ' + ($index + 1) + ' up'"
+            (click)="move($index, -1)"
+          >
+            ↑
+          </button>
+          <button
+            mat-button
+            type="button"
+            class="min-w-8 px-2"
+            [disabled]="$last"
+            [attr.aria-label]="'Move rule ' + ($index + 1) + ' down'"
+            (click)="move($index, 1)"
+          >
+            ↓
+          </button>
+          <button
+            mat-button
+            type="button"
+            class="px-2"
+            [disabled]="rules().length === 1"
+            [attr.aria-label]="'Remove rule ' + ($index + 1)"
+            (click)="remove($index)"
+          >
+            Remove
+          </button>
+        </span>
+      </div>
+      <div class="flex flex-wrap items-end gap-x-4">
+        <kronos-conditions
+          [path]="rule.conditions"
+          [fields]="fields()"
+          before="and the answer has"
+          noun="condition on a field"
+        />
+        <kronos-conditions
+          [path]="rule.headerConditions"
+          [header]="true"
+          before="and the answer has the header"
+          noun="condition on a header"
+        />
+      </div>
+      @if (rule.problem) {
+        <p class="field-problem">{{ rule.problem }}</p>
+      }
+    </li>
+  }
+</ol>
+@if (problem()) {
+  <p class="field-problem mt-2">{{ problem() }}</p>
+}
+<button mat-button type="button" (click)="add()">+ Add rule</button>
+<p class="opacity-75">
+  Kronos checks the rules from top to bottom, and the first one that fits decides. An answer without
+  a fitting rule counts as a technical error.
+</p>

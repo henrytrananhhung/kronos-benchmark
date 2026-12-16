@@ -1,0 +1,17 @@
+:host {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0.125rem 0.5rem;
+  border-left: 3px solid var(--state-neutral);
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container);
+  overflow-wrap: anywhere;
+}
+
+:host([data-origin='seed']) {
+  border-color: #257de0;
+}
+
+:host([data-origin='kronos']) {
+  border-color: #00b894;
+}

@@ -13,7 +13,7 @@ the outcome against facts the application reports, and writes one consistent res
 | `core` | Shared Java library: validation, mapping, request building |
 | `worker` | Command line program that runs a benchmark. Uses k6 to send the load |
 | `mock-app` | A small parking application, used to develop and check Kronos |
-| `portal` | Web application. Only an empty shell for now |
+| `portal` | Web application: describe an application, run benchmarks, read reports |
 
 ## Requirements
 
@@ -25,23 +25,38 @@ Windows PowerShell:
 
 ```powershell
 Copy-Item .env.example .env    # then change KRONOS_MANAGEMENT_KEY
-docker compose build mock worker
-docker compose up -d --wait mock
-docker compose run --rm worker --help
+docker compose build
+docker compose up -d --wait mock portal runner
 ```
 
 macOS or Linux:
 
 ```bash
 cp .env.example .env           # then change KRONOS_MANAGEMENT_KEY
-docker compose build mock worker
-docker compose up -d --wait mock
-docker compose run --rm worker --help
+docker compose build
+docker compose up -d --wait mock portal runner
 ```
+
+Then open http://localhost:8090.
 
 Only Windows on amd64 has been tested.
 
-## Run a benchmark
+## Run a benchmark in the browser
+
+1. **My App:** choose *New* and an example, change the name, ID and address, and connect your fields. Save it, then enter
+   the management key. For the mock, take the example "Kronos mock, standard seed" and the key from your `.env`.
+2. **Run Benchmark:** choose a workload and start. The page shows each step, and you can cancel.
+3. **Reports:** read, print or download the result.
+
+- An application on your own computer has the address `http://host.docker.internal:<port>`, because Kronos runs in a container.
+- `portal` is the web application. `runner` is the worker that waits for its requests. No benchmark starts without it.
+- The portal has no login, so it listens only on this computer.
+
+Screenshots are in [docs/evidence/phase4](docs/evidence/phase4).
+
+## Run a benchmark on the command line
+
+This works without the portal.
 
 ```bash
 docker compose run --rm worker validate --config /configs/standard-seed.json

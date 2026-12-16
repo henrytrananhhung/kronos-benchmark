@@ -1,0 +1,75 @@
+@let run = progress().run;
+<mat-card appearance="outlined">
+  <mat-card-content class="flex flex-col gap-4">
+    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
+      <h2>{{ run.applicationName ?? run.applicationId ?? 'Benchmark' }}</h2>
+      <kronos-status-indicator [status]="run.verdict ?? run.state" />
+      <span>{{ run.preset }}</span>
+      <span class="opacity-75">{{ run.requestedAt | date: 'medium' }}</span>
+      <code>{{ run.runId }}</code>
+    </div>
+
+    @if (run.state === 'QUEUED') {
+      <mat-progress-bar mode="indeterminate" aria-label="Waiting" />
+      <p>
+        Waiting for the worker. It starts as soon as no other benchmark is running and earlier test
+        data is removed.
+      </p>
+    } @else if (run.state === 'RUNNING') {
+      <mat-progress-bar mode="indeterminate" aria-label="Running" />
+      @if (progress().executionCount > 1) {
+        <p>
+          Workload {{ progress().executionNumber }} of {{ progress().executionCount }}:
+          {{ progress().executionId }}
+        </p>
+      }
+    }
+
+    @if (run.state !== 'NOT_STARTED') {
+      <ol class="m-0 grid list-none gap-2 p-0 sm:grid-cols-2 lg:grid-cols-4">
+        @for (entry of stages(); track entry.stage; let number = $index) {
+          <li
+            class="stage"
+            [class]="entry.state"
+            [attr.aria-current]="entry.state === 'current' ? 'step' : null"
+          >
+            <strong>{{ entry.state === 'done' ? '✓' : number + 1 }} {{ entry.label }}</strong>
+            <span class="cdk-visually-hidden">{{ entry.state }}</span>
+            <div class="opacity-75">{{ entry.explanation }}</div>
+          </li>
+        }
+      </ol>
+    }
+
+    @if (active() && !progress().workerResponds) {
+      <kronos-message kind="warning">
+        The worker shows no sign of life. The result will be INCOMPLETE if it has stopped. Start it
+        again with
+        <code>docker compose up -d runner</code>. It then removes the test data of this run by
+        itself.
+      </kronos-message>
+    }
+    @if (run.state === 'NOT_STARTED') {
+      <kronos-message kind="error">Nothing was sent. {{ progress().detail }}</kronos-message>
+    }
+
+    <div class="flex flex-wrap gap-3">
+      @if (run.state === 'FINISHED') {
+        <a mat-flat-button [routerLink]="['/reports', run.runId]">Open report</a>
+      }
+      @if (active()) {
+        @if (progress().cancelRequested) {
+          <p>Stopping. The test data is removed first.</p>
+        } @else if (progress().cancellable) {
+          <button mat-stroked-button type="button" (click)="cancelled.emit()">
+            Cancel benchmark
+          </button>
+        } @else {
+          <p class="opacity-75">This run was started on the command line and is stopped there.</p>
+        }
+      } @else {
+        <button mat-stroked-button type="button" (click)="closed.emit()">New benchmark</button>
+      }
+    </div>
+  </mat-card-content>
+</mat-card>

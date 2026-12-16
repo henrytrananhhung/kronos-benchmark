@@ -1,0 +1,123 @@
+import { TestBed } from '@angular/core/testing';
+import { ExecutionResult } from '../../models/result.model';
+import { TimeChartComponent } from '../time-chart/time-chart.component';
+import { ExecutionReportComponent } from './execution-report.component';
+import { Component, input } from '@angular/core';
+
+@Component({ selector: 'kronos-time-chart', template: '{{ title() }}' })
+class ChartStubComponent {
+  readonly title = input<string>();
+  readonly unit = input<string>();
+  readonly lines = input<unknown[]>();
+}
+
+const LATENCY = { samples: 3, min: 1, p50: 2, p95: 3.25, p99: 4, max: 5 };
+const OUTCOMES = {
+  SUCCESS: 80,
+  REJECTED: 920,
+  PENDING: 0,
+  CAPACITY_ERROR: 1,
+  TECHNICAL_ERROR: 2,
+  UNKNOWN: 3,
+};
+const RESERVE = {
+  submitted: 1006,
+  outcomes: OUTCOMES,
+  rejectionReasons: { SPACE_TAKEN: 920 },
+  latency: LATENCY,
+};
+const RESULT: ExecutionResult = {
+  workload: {
+    id: 'race',
+    type: 'RACE',
+    users: 1000,
+    spaces: 80,
+    warmUpSeconds: 20,
+    preAllocatedVUs: 1000,
+    maxVUs: 1000,
+  },
+  batchId: 'b1',
+  verdict: 'FAIL',
+  metrics: {
+    scheduled: 1010,
+    submitted: 1006,
+    dropped: 4,
+    httpRequests: 2000,
+    launchSpreadMillis: 35,
+    total: RESERVE,
+    byOperation: { reserve: RESERVE },
+    series: [
+      {
+        second: 0,
+        scheduled: 1010,
+        submitted: 1006,
+        completed: 1006,
+        outstanding: 0,
+        errors: 6,
+        p50: 2,
+        p95: 3,
+        p99: 4,
+      },
+    ],
+  },
+  matching: null,
+  checks: [
+    {
+      id: 'reservation.unique-space',
+      group: 'RESERVATION',
+      status: 'FAIL',
+      description: 'No space is given to two users',
+      expected: 'At most one user per space',
+      actual: '81 reservations',
+      evidence: 'BOTH',
+      offenders: ['space 7'],
+      offenderCount: 25,
+      hint: 'Use a unique constraint',
+    },
+  ],
+  preparation: null,
+  generator: null,
+  cleanup: { confirmed: false, detail: 'The application did not answer' },
+  notes: [],
+};
+
+describe('ExecutionReportComponent', () => {
+  function show(execution: ExecutionResult): HTMLElement {
+    TestBed.overrideComponent(ExecutionReportComponent, {
+      remove: { imports: [TimeChartComponent] },
+      add: { imports: [ChartStubComponent] },
+    });
+    const fixture = TestBed.createComponent(ExecutionReportComponent);
+    fixture.componentRef.setInput('execution', execution);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  it('shows delivery, refusals, errors and the proof of a violation', () => {
+    const text = show(RESULT).textContent.replace(/\s+/g, ' ');
+
+    expect(text).toContain('of 1,010 planned, 4 dropped by Kronos');
+    expect(text).toContain('space taken 920');
+    expect(text).toMatch(/Errors\s*6/);
+    expect(text).toContain('25 affected:');
+    expect(text).toContain('space 7');
+    expect(text).toContain('Only the first 1 are in the result');
+    expect(text).toContain('Use a unique constraint');
+    expect(text).toContain('Not confirmed');
+  });
+
+  it('shows charts only for a load over time', () => {
+    expect(show(RESULT).querySelector('kronos-time-chart')).toBeNull();
+    TestBed.resetTestingModule();
+    const workload = { ...RESULT.workload, type: 'SUSTAINED' as const, ratePerSecond: 20 };
+    expect(show({ ...RESULT, workload }).querySelectorAll('kronos-time-chart')).toHaveLength(3);
+  });
+
+  it('does not invent numbers for a test that was not finished', () => {
+    const element = show({ ...RESULT, metrics: null, checks: [], cleanup: null });
+
+    expect(element.textContent).toContain('there are no measurements');
+    expect(element.textContent).toContain('Not reached');
+    expect(element.querySelector('.tiles')).toBeNull();
+  });
+});

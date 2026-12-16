@@ -1,0 +1,19 @@
+:host {
+  display: block;
+  padding: 0.625rem 0.875rem;
+  border-left: 4px solid var(--mat-sys-primary);
+  border-radius: 4px;
+  background: var(--mat-sys-surface-container);
+}
+
+:host([data-kind='success']) {
+  border-color: var(--state-good);
+}
+
+:host([data-kind='warning']) {
+  border-color: var(--state-warning);
+}
+
+:host([data-kind='error']) {
+  border-color: var(--state-critical);
+}

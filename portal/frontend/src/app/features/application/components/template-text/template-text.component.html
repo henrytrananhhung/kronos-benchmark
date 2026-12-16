@@ -1,0 +1,41 @@
+<div class="flex items-center gap-2">
+  <mat-form-field class="grow">
+    <input
+      matInput
+      #field
+      [value]="value()"
+      [placeholder]="example()"
+      [attr.aria-label]="label()"
+      [attr.aria-invalid]="problem() !== null"
+      (input)="valueChange.emit(field.value)"
+    />
+    @if (problem()) {
+      <mat-hint class="field-problem">{{ problem() }}</mat-hint>
+    }
+  </mat-form-field>
+  <button mat-button type="button" [matMenuTriggerFor]="values" (menuClosed)="goOn(field)">
+    Insert value
+  </button>
+  <mat-menu #values>
+    @for (option of options(); track option.name) {
+      <button mat-menu-item type="button" (click)="insert(field, option.name)">
+        {{ option.label }}
+        @if (option.sample) {
+          <span class="opacity-60">· {{ option.sample }}</span>
+        }
+      </button>
+    } @empty {
+      <span class="block px-4 py-2">Values appear when the configuration has no errors.</span>
+    }
+  </mat-menu>
+</div>
+@if (used().length > 0) {
+  <p class="mt-1 flex flex-wrap gap-x-4 opacity-75">
+    @for (value of used(); track value.text) {
+      <span
+        ><code>{{ value.text }}</code> is the {{ value.label
+        }}{{ value.sample ? ', here ' + value.sample : '' }}</span
+      >
+    }
+  </p>
+}

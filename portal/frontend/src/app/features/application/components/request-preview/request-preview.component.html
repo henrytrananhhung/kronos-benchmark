@@ -1,0 +1,17 @@
+<h3 class="mb-1">{{ title() }}</h3>
+@if (request(); as request) {
+  @if (request.problem) {
+    <p class="field-problem">{{ request.problem }}</p>
+  } @else {
+    <pre
+      tabindex="0"
+      [class.old]="!upToDate()"
+      [attr.aria-label]="title()"
+    ><strong>{{ request.method }}</strong> {{ request.url }}
+@for (header of headers(); track header[0]) {<span class="header">{{ header[0] }}:</span> {{ header[1] }}
+}@if (request.body) {
+{{ request.body }}}</pre>
+  }
+} @else {
+  <p class="opacity-75">The request appears when the configuration has the right structure.</p>
+}

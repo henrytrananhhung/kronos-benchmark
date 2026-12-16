@@ -1,0 +1,40 @@
+<div class="flex flex-col gap-4">
+  <mat-card appearance="outlined">
+    <mat-card-header><h2 mat-card-title>Findings</h2></mat-card-header>
+    <mat-card-content class="pt-4">
+      @if (store.issues().length > 0) {
+        <kronos-issue-list
+          [issues]="store.issues()"
+          [selectable]="true"
+          (selected)="issueSelected.emit($event)"
+        />
+      } @else if (store.preview()) {
+        <kronos-message kind="success">
+          The configuration is complete. A benchmark will show whether your application behaves as
+          described.
+        </kronos-message>
+      } @else {
+        <p>Checking …</p>
+      }
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header><h2 mat-card-title>How your data is connected</h2></mat-card-header>
+    <mat-card-content class="overflow-x-auto pt-4"><kronos-data-flow /></mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-header><h2 mat-card-title>All requests</h2></mat-card-header>
+    <mat-card-content class="grid gap-6 pt-4 md:grid-cols-2">
+      @for (entry of requests(); track entry.title) {
+        <kronos-request-preview
+          class="min-w-0"
+          [title]="entry.title"
+          [request]="entry.request"
+          [upToDate]="store.upToDate()"
+        />
+      }
+    </mat-card-content>
+  </mat-card>
+</div>

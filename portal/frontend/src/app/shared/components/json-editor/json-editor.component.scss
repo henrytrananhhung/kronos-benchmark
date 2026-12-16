@@ -1,0 +1,21 @@
+:host {
+  display: block;
+}
+
+.editor {
+  overflow: hidden;
+  height: var(--editor-height);
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: 4px;
+  background: #fff;
+
+  // CodeMirror creates these elements itself, so they do not get the attribute of this component.
+  ::ng-deep .cm-editor {
+    height: 100%;
+    font-size: 0.8125rem;
+  }
+
+  ::ng-deep .cm-scroller {
+    overflow: auto;
+  }
+}

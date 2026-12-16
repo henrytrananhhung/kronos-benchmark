@@ -1,4 +1,52 @@
-<kronos-not-available
-  heading="Reports"
-  alternative="For now, read result.json in the run folder. See README.md."
-/>
+<header class="mb-4 flex flex-wrap items-center gap-4">
+  <h1 class="mr-auto">Reports</h1>
+  @if (applications().length > 1) {
+    <mat-form-field class="w-80">
+      <mat-label>Application</mat-label>
+      <mat-select [value]="filter()" (valueChange)="filter.set($event)">
+        <mat-option value="">All</mat-option>
+        @for (application of applications(); track application.id) {
+          <mat-option [value]="application.id">{{ application.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  }
+</header>
+
+@if (error(); as problem) {
+  <kronos-message kind="error">{{ problem.message }}</kronos-message>
+}
+@if (runs()?.length === 0) {
+  <p>No benchmark has run yet. <a routerLink="/run">Start the first one</a>.</p>
+} @else if (runs()) {
+  <div class="overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Result</th>
+          <th scope="col">Application</th>
+          <th scope="col">Workload</th>
+          <th scope="col">Started</th>
+          <th scope="col">Run</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (run of shown(); track run.runId) {
+          <tr>
+            <td><kronos-status-indicator [status]="run.verdict ?? run.state" /></td>
+            <td>{{ run.applicationName ?? run.applicationId ?? '–' }}</td>
+            <td>{{ run.preset ?? '–' }}</td>
+            <td>{{ run.requestedAt | date: 'medium' }}</td>
+            <td>
+              @if (run.state === 'FINISHED') {
+                <a [routerLink]="['/reports', run.runId]">{{ run.runId }}</a>
+              } @else {
+                <a routerLink="/run" [queryParams]="{ run: run.runId }">{{ run.runId }}</a>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+}

@@ -1,0 +1,10 @@
+.option {
+  padding: 0.25rem 0.75rem 0.75rem 0.25rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+
+  &.chosen {
+    border-color: var(--mat-sys-primary);
+    outline: 1px solid var(--mat-sys-primary);
+  }
+}

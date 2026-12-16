@@ -32,6 +32,8 @@ and choices made while building. Newest last.
 | 25 | A management key that was entered in the portal counts only for the address it was entered for | Changing the address must not send the key somewhere else |
 | 26 | The worker service holds no lock between runs | The command line stays usable while the portal is running |
 | 27 | The portal saves a configuration with mistakes in its meaning, but not with a wrong structure | Unfinished work can be kept, and unknown fields could hold credentials |
+| 28 | Sample answers stay in the browser tab. They are not saved or exported | They can contain real logins of test users |
+| 29 | The editor shows `window.day` and names such as "Vehicle ID" instead of JSON Pointers and placeholders | Participants should not have to learn the syntax of Kronos |
 
 ## Waiting for the mentor
 

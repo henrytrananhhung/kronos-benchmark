@@ -1,0 +1,49 @@
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Result</th>
+      <th scope="col">Rule</th>
+      <th scope="col">Expected</th>
+      <th scope="col">Found</th>
+      <th scope="col">Evidence</th>
+    </tr>
+  </thead>
+  @for (group of groups(); track group.title) {
+    <tbody>
+      <tr>
+        <th colspan="5" scope="colgroup" class="pt-4">
+          <h4 class="m-0">{{ group.title }}</h4>
+        </th>
+      </tr>
+      @for (check of group.checks; track check.id) {
+        <tr>
+          <td><kronos-status-indicator [status]="check.status" /></td>
+          <td>{{ check.description }}</td>
+          <td>{{ check.expected }}</td>
+          <td>
+            {{ check.actual }}
+            @if (check.offenderCount > 0) {
+              <div class="mt-1">
+                <strong>{{ check.offenderCount | number }} affected:</strong>
+                <ul class="m-0 pl-4">
+                  @for (offender of check.offenders; track $index) {
+                    <li>{{ offender }}</li>
+                  }
+                </ul>
+                @if (check.offenderCount > check.offenders.length) {
+                  <span class="opacity-75">
+                    Only the first {{ check.offenders.length }} are in the result.
+                  </span>
+                }
+              </div>
+            }
+            @if (check.hint) {
+              <p class="mt-1"><strong>Hint:</strong> {{ check.hint }}</p>
+            }
+          </td>
+          <td>{{ evidence[check.evidence] }}</td>
+        </tr>
+      }
+    </tbody>
+  }
+</table>

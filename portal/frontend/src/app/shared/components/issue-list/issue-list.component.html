@@ -1,0 +1,27 @@
+<ul class="m-0 flex list-none flex-col gap-3 p-0">
+  @for (issue of issues(); track $index) {
+    <li class="flex flex-col gap-0.5">
+      <span class="flex items-baseline gap-3">
+        <kronos-status-indicator
+          [status]="issue.severity === 'ERROR' ? 'FAIL' : 'INCOMPLETE'"
+          [label]="issue.severity === 'ERROR' ? 'Error' : 'Warning'"
+        />
+        @if (selectable()) {
+          <button
+            type="button"
+            class="cursor-pointer border-0 bg-transparent p-0 text-left underline"
+            (click)="selected.emit(issue)"
+          >
+            <code>{{ issue.location || '(whole file)' }}</code>
+          </button>
+        } @else {
+          <code>{{ issue.location || '(whole file)' }}</code>
+        }
+      </span>
+      <span>{{ issue.message }}</span>
+      @if (issue.hint) {
+        <span class="opacity-75">{{ issue.hint }}</span>
+      }
+    </li>
+  }
+</ul>

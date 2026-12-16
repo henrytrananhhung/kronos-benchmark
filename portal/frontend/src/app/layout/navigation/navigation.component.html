@@ -1,4 +1,10 @@
-<nav mat-tab-nav-bar [tabPanel]="panel" aria-label="Main pages" class="mx-auto max-w-6xl">
+<nav
+  mat-tab-nav-bar
+  mat-stretch-tabs="false"
+  [tabPanel]="panel"
+  aria-label="Main pages"
+  class="mx-auto max-w-7xl"
+>
   @for (page of pages; track page.path) {
     <a
       mat-tab-link

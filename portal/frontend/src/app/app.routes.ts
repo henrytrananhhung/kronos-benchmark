@@ -24,5 +24,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/reports/pages/reports-page.component').then((m) => m.ReportsPageComponent),
   },
+  {
+    path: 'reports/:runId',
+    title: 'Report · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/reports/pages/report-page.component').then((m) => m.ReportPageComponent),
+  },
   { path: '**', redirectTo: 'my-app' },
 ];

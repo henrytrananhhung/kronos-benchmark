@@ -1,0 +1,26 @@
+<mat-form-field class="w-full">
+  <input
+    matInput
+    #field
+    [value]="shown()"
+    [placeholder]="example()"
+    [attr.aria-label]="label()"
+    [attr.aria-invalid]="problem() !== null"
+    [matAutocomplete]="suggestions"
+    (input)="search(field.value)"
+    (change)="commit(field.value)"
+  />
+  <mat-autocomplete #suggestions (optionSelected)="commit($event.option.value)">
+    @for (option of options(); track option.name) {
+      <mat-option [value]="option.name">
+        <span class="flex justify-between gap-4">
+          <code>{{ option.name || '(the whole answer)' }}</code>
+          <span class="truncate opacity-70">{{ option.sample }}</span>
+        </span>
+      </mat-option>
+    }
+  </mat-autocomplete>
+  @if (problem()) {
+    <mat-hint class="field-problem">{{ problem() }}</mat-hint>
+  }
+</mat-form-field>

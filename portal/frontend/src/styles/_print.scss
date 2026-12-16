@@ -1,0 +1,33 @@
+// The report is printed with the browser, also for saving it as a PDF.
+@media print {
+  @page {
+    margin: 14mm;
+  }
+
+  kronos-header,
+  kronos-navigation {
+    display: none !important;
+  }
+
+  body {
+    background: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .print-page {
+    break-before: page;
+  }
+
+  .print-together,
+  .data-table tr {
+    break-inside: avoid;
+  }
+
+  // Titles stay together with what follows, also the title of a group inside a table.
+  h2,
+  h3,
+  .data-table tr:has(> th[scope='colgroup']) {
+    break-after: avoid;
+  }
+}

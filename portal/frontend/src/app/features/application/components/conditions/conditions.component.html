@@ -1,0 +1,45 @@
+@for (condition of conditions(); track $index) {
+  <div class="mt-2 flex flex-wrap items-center gap-2">
+    <span>{{ before() }}</span>
+    @if (header()) {
+      <mat-form-field class="w-48">
+        <input
+          matInput
+          #place
+          [value]="condition.place"
+          aria-label="Header of the answer"
+          (change)="changePlace(condition.path, place.value)"
+        />
+      </mat-form-field>
+    } @else {
+      <kronos-pointer-field
+        class="w-48"
+        label="Field of the answer"
+        example="result.code"
+        [pointer]="condition.place"
+        [fields]="fields()"
+        (pointerChange)="changePlace(condition.path, $event)"
+      />
+    }
+    <span>=</span>
+    <mat-form-field class="w-56">
+      <input
+        matInput
+        #values
+        [value]="condition.values"
+        placeholder="OK, DONE"
+        aria-label="Allowed values, separated by commas"
+        (change)="changeValues(condition.path, values.value)"
+      />
+    </mat-form-field>
+    <button
+      mat-button
+      type="button"
+      [attr.aria-label]="'Remove the condition on ' + condition.place"
+      (click)="remove(condition.path)"
+    >
+      Remove
+    </button>
+  </div>
+}
+<button mat-button type="button" (click)="add()">+ Add {{ noun() }}</button>

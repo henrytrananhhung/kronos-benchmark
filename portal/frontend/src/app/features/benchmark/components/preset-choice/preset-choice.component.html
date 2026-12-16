@@ -1,0 +1,25 @@
+<mat-radio-group
+  class="grid gap-3 sm:grid-cols-2"
+  aria-label="Workload"
+  [value]="preset()"
+  (change)="preset.set($event.value)"
+>
+  @for (option of presets; track option.id) {
+    <div class="option" [class.chosen]="option.id === preset()">
+      <mat-radio-button [value]="option.id">
+        <strong>{{ option.name }}</strong>
+        <span class="opacity-70">
+          · {{ option.official ? 'official, fixed' : 'for checking' }}</span
+        >
+      </mat-radio-button>
+      <div class="pl-10">
+        <p>{{ option.summary }}</p>
+        <ul class="mt-1 mb-0 pl-4 opacity-75">
+          @for (detail of option.details; track detail) {
+            <li>{{ detail }}</li>
+          }
+        </ul>
+      </div>
+    </div>
+  }
+</mat-radio-group>

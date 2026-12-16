@@ -1,10 +1,10 @@
 # Architecture
 
 ```
- Browser ─► PORTAL (Angular + Spring Boot, Phase 4)
+ Browser ─► PORTAL (Angular + Spring Boot) ───► kronos-secrets volume  (management keys)
                │ run request, cancel request
                ▼
-        kronos-data volume  (state · runs)
+        kronos-data volume  (configs · requests · state · runs)
                ▲ status, results
                │
             WORKER (Java CLI + k6, one image) ─── HTTP and JSON ──► PARTICIPANT APPLICATION
@@ -24,10 +24,24 @@ contract (resources only)
    ▲                         ▲ tests only
 core (plain Java)         mock-app
    ▲
-worker, portal/backend (Phase 4)
+worker, portal/backend ◄── HTTP ── portal/frontend
 ```
 
 The mock does not depend on `core`. If it did, it could pass because of shared code rather than because of the contract.
+
+## Portal
+
+- **The configuration text is the only state of the editor.** The forms and the JSON editor change the same text, so a
+  field without a place in the forms is kept.
+- **Previews come from the backend**, built by the same classes as in the worker. Angular never fills in a template, and
+  nothing is sent to the participant.
+- **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
+  code as the command line. Cancelling is a file too.
+- **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
+  address it was entered for.
+- **Reports show `result.json`.** Angular calculates no verdict and no percentile.
+- The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
+  disturb the measurement.
 
 ## A run
 

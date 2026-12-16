@@ -1,0 +1,47 @@
+<table class="data-table min-w-xl">
+  <thead>
+    <tr>
+      <th scope="col">Your seed answer</th>
+      <th scope="col"><span class="cdk-visually-hidden">becomes</span></th>
+      <th scope="col">Value in Kronos</th>
+      <th scope="col"><span class="cdk-visually-hidden">is sent as</span></th>
+      <th scope="col">Your business requests</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (flow of flows(); track flow.variable) {
+      <tr>
+        <td>
+          <kronos-origin-chip [origin]="flow.origin">
+            @if (flow.origin === 'kronos') {
+              Created by Kronos
+            } @else if (flow.field) {
+              <code>{{ flow.field }}</code>
+            } @else {
+              <span class="field-problem">Not connected in Seed</span>
+            }
+          </kronos-origin-chip>
+        </td>
+        <td aria-hidden="true">→</td>
+        <td>
+          {{ flow.label }}
+          @if (flow.sample) {
+            <div class="opacity-70">e.g. {{ flow.sample }}</div>
+          }
+        </td>
+        <td aria-hidden="true">→</td>
+        <td>
+          @for (use of flow.uses; track $index) {
+            <div>
+              {{ use.operation }} · <code>{{ use.place }}</code>
+            </div>
+          }
+        </td>
+      </tr>
+    } @empty {
+      <tr>
+        <td colspan="5">No business request uses a Kronos value yet.</td>
+      </tr>
+    }
+  </tbody>
+</table>
