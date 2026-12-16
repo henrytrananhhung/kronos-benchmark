@@ -23,7 +23,7 @@ public record FinishedParts(ParticipantConfiguration configuration, Set<String> 
     private static final List<String> PARTS = parts();
 
     private static List<String> parts() {
-        List<String> parts = new ArrayList<>(List.of("/application", "/managementAuth", "/managementPaths", "/money",
+        List<String> parts = new ArrayList<>(List.of("/application", "/applicationAuth", "/managementAuth", "/managementPaths", "/money",
                 "/seed", "/seed/request", "/seed/response", "/operations"));
         for (OperationType type : OperationType.values()) {
             String operation = operation(type);

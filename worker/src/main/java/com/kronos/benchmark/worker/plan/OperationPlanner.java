@@ -1,7 +1,9 @@
 package com.kronos.benchmark.worker.plan;
 
 import com.kronos.benchmark.core.model.operation.OperationType;
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.OperationCounts;
+import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.Workload;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -14,14 +16,14 @@ import java.util.stream.IntStream;
 /**
  * Decides what every operation does. The same random seed gives the same choices. Users may repeat spaces and amounts,
  * as real users do.
+ *
+ * <p>The operation types follow the mix of the workload, see {@link OperationMix}. Every complete group of the mix is
+ * shuffled on its own, so each second has nearly the same shares. The operations of a last, incomplete group are
+ * shuffled once. For the 70/20/10 mix and a number of operations that divides by 10, the plan is the same as before
+ * Phase 4.2 for the same random seed.
  */
 public final class OperationPlanner {
 
-    /** 70% reservations, 20% reads, 10% deposits. */
-    private static final List<OperationType> MIX = List.of(
-            OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE,
-            OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE,
-            OperationType.SPACES, OperationType.SPACES, OperationType.DEPOSIT);
     private static final int LARGEST_DEPOSIT = 5;
 
     private final String batchId;
@@ -63,16 +65,37 @@ public final class OperationPlanner {
 
     private void planSustained(List<PlannedOperation> plan) {
         int count = workload.scheduledOperations();
-        OperationType[] group = MIX.toArray(OperationType[]::new);
+        OperationType[] group = workload.mix().group().toArray(OperationType[]::new);
+        int complete = count - count % group.length;
+        OperationType[] rest = rest(count - complete);
         for (int i = 0; i < count; i++) {
-            int position = i % group.length;
-            if (position == 0) {
-                Collections.shuffle(Arrays.asList(group), random);
+            OperationType type;
+            if (i < complete) {
+                int position = i % group.length;
+                if (position == 0) {
+                    // The same array is shuffled again, as before Phase 4.2, so that the plans stay the same.
+                    Collections.shuffle(Arrays.asList(group), random);
+                }
+                type = group[position];
+            } else {
+                if (i == complete) {
+                    Collections.shuffle(Arrays.asList(rest), random);
+                }
+                type = rest[i - complete];
             }
-            OperationType type = group[position];
             int space = type == OperationType.RESERVE ? random.nextInt(workload.spaces()) : -1;
             plan.add(operation(plan.size(), type, random.nextInt(workload.users()), space));
         }
+    }
+
+    /** The operations of the last, incomplete group, by the largest remainder method of the mix. */
+    private OperationType[] rest(int operations) {
+        OperationCounts counts = workload.mix().remainder(operations);
+        List<OperationType> rest = new ArrayList<>();
+        for (OperationType type : OperationType.values()) {
+            rest.addAll(Collections.nCopies(counts.of(type), type));
+        }
+        return rest.toArray(OperationType[]::new);
     }
 
     private PlannedOperation operation(int index, OperationType type, int user, int space) {

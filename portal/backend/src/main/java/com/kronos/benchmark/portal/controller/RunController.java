@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.portal.dto.request.StartRunRequest;
+import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.dto.response.RunProgress;
 import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
@@ -54,6 +55,12 @@ class RunController {
     @GetMapping("/runs/{runId}")
     RunProgress find(@PathVariable String runId) {
         return runs.find(runId);
+    }
+
+    /** The response cases the run tested. Only their meaning, never a literal of the configuration. */
+    @GetMapping("/runs/{runId}/cases")
+    RunCases cases(@PathVariable String runId) {
+        return runs.cases(runId);
     }
 
     @PostMapping("/runs/{runId}/cancel")

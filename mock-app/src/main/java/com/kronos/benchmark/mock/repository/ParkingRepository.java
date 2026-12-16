@@ -25,6 +25,7 @@ public class ParkingRepository {
 
     private final ReentrantLock lock = new ReentrantLock();
     private final Map<String, Account> accountsByToken = new ConcurrentHashMap<>();
+    private final Map<String, Account> accountsById = new ConcurrentHashMap<>();
     private final Map<String, Batch> batches = new HashMap<>();
     private final Set<String> closedBatches = new HashSet<>();
     private final Map<String, Reservation> reservations = new LinkedHashMap<>();
@@ -48,9 +49,15 @@ public class ParkingRepository {
         return accountsByToken.get(token);
     }
 
+    /** Can be called outside a transaction. For the business APIs without a login. */
+    public Account findByUserId(String userId) {
+        return userId == null ? null : accountsById.get(userId);
+    }
+
     public void addAccount(Account account) {
         requireTransaction();
         accountsByToken.put(account.token(), account);
+        accountsById.put(String.valueOf(account.userId()), account);
     }
 
     public Batch findBatch(String batchId) {
@@ -110,7 +117,10 @@ public class ParkingRepository {
             bySpace.remove(new DayKey(reservation.date(), reservation.spaceId()), reservation);
             byVehicle.remove(new DayKey(reservation.date(), reservation.account().vehicleId()), reservation);
         }
-        batch.accounts().values().forEach(account -> accountsByToken.remove(account.token()));
+        batch.accounts().values().forEach(account -> {
+            accountsByToken.remove(account.token());
+            accountsById.remove(String.valueOf(account.userId()));
+        });
         return old.size();
     }
 

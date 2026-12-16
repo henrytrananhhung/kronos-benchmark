@@ -1,9 +1,9 @@
 package com.kronos.benchmark.worker.load;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.lock.LoadLock;
-import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.run.Cancellation;
 import java.io.IOException;
 import java.nio.file.Files;

@@ -2,10 +2,13 @@ package com.kronos.benchmark.worker.cli;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.RunSpecs;
@@ -34,25 +37,41 @@ final class RunCommand implements Callable<Integer> {
     private Path config;
 
     @Option(names = "--preset", defaultValue = "trial",
-            description = "trial: small local check. race: 1,000 users for 80 spaces. sustained: 1,500 operations/s for "
-                    + "180 s, twice. full: race and sustained. Default: ${DEFAULT-VALUE}")
+            description = "trial: the fixed integration trial. race: official, 1,000 users for 80 spaces. sustained: "
+                    + "official, 1,500 operations/s for 180 s. full: official race and sustained. custom: your own "
+                    + "load, never official. Default: ${DEFAULT-VALUE}")
     private Preset preset;
 
-    @Option(names = "--users", description = "Only for trial. Default: 50")
+    @Option(names = "--shape", description = "custom only: race or sustained")
+    private Workload.Type shape;
+
+    @Option(names = "--users", description = "custom only: test users. In a race, one reservation each. "
+            + "Default: 1000 for a race, 50 otherwise")
     private Integer users;
 
-    @Option(names = "--rate", description = "Only for trial: operations per second. Default: 20")
+    @Option(names = "--rate", description = "custom sustained only: operations per second. Default: 20")
     private Integer rate;
 
-    @Option(names = "--duration", description = "Only for trial: measured seconds. Default: 15")
+    @Option(names = "--duration", description = "custom sustained only: measured seconds. Default: 15")
     private Integer duration;
 
-    @Option(names = "--pre-allocated-vus", description = "Only for trial: virtual users at the start")
+    @Option(names = "--executions",
+            description = "sustained, full and custom sustained: executions one after the other. Default: 1")
+    private Integer executions;
+
+    @Option(names = "--mix", paramLabel = "R,S,D", converter = MixConverter.class,
+            description = "sustained, full and custom sustained: percent of reservations, space reads and deposits, "
+                    + "whole numbers with a total of 100. Official: at least 70%% reservations. Default: 70,20,10")
+    private OperationMix mix;
+
+    @Option(names = "--pre-allocated-vus",
+            description = "sustained, full and custom sustained: virtual users at the start. Official: at least 1500. "
+                    + "Default: 4000 official, the rate or at least 10 for custom")
     private Integer preAllocated;
 
     @Option(names = "--max-vus",
-            description = "Largest number of virtual users. Capacity of the load generator, not a limit for the "
-                    + "application. Default: 2 x rate for trial, 4000 for sustained")
+            description = "sustained, full and custom sustained: largest number of virtual users. Capacity of the load "
+                    + "generator, not a limit for the application. Default: 4000 official, 2 x rate for custom")
     private Integer maximum;
 
     @Option(names = "--opening-balance",
@@ -68,11 +87,9 @@ final class RunCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        RunOptions options = new RunOptions(users, rate, duration, preAllocated, maximum, openingBalance);
-        checked(() -> {
-            options.check(preset);
-            return options;
-        });
+        RunOptions options =
+                new RunOptions(users, rate, duration, preAllocated, maximum, openingBalance, shape, executions, mix);
+        checked(() -> Workloads.of(preset, options));
         Instant now = Instant.now();
         ConfigurationReader.Loaded loaded = ConnectionOptions.read(config);
         loaded.warnings().forEach(issue -> out.println(Output.describe(issue)));
@@ -90,6 +107,25 @@ final class RunCommand implements Callable<Integer> {
             out.println("Details: " + connection.environment().data().result(result.runId()));
             out.flush();
             return guard.exitWith(ExitCode.of(result.verdict()));
+        }
+    }
+
+    /** Reads "70,20,10". */
+    static final class MixConverter implements CommandLine.ITypeConverter<OperationMix> {
+
+        @Override
+        public OperationMix convert(String value) {
+            String[] parts = value.split(",", -1);
+            if (parts.length != 3) {
+                throw new CommandLine.TypeConversionException(
+                        "Give three whole numbers for reservations, space reads and deposits, such as 70,20,10");
+            }
+            try {
+                return new OperationMix(Integer.parseInt(parts[0].strip()), Integer.parseInt(parts[1].strip()),
+                        Integer.parseInt(parts[2].strip()));
+            } catch (NumberFormatException e) {
+                throw new CommandLine.TypeConversionException("The shares must be whole numbers, such as 70,20,10");
+            }
         }
     }
 

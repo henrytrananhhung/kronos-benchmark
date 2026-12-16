@@ -10,6 +10,7 @@ import com.kronos.benchmark.core.model.seed.SeededUser;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Map;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 
@@ -85,5 +86,31 @@ class SeedResponseMapperTest {
 
     private static JsonNode json(String text) {
         return JsonMappers.standard().readTree(text);
+    }
+
+    @Test
+    @DisplayName("without a login, users have no headers and the answer needs no expiry; headers in it are not sent")
+    void withoutLogin() {
+        SeedResponseMapper none = new SeedResponseMapper(Examples.configuration("no-login"));
+        String bare = STANDARD.replace("\"credentialsExpireAt\": \"2026-12-16T12:00:00Z\",", "")
+                .replace("\"headers\": {\"Authorization\": \"Bearer secret-token\"},", "");
+
+        SeedPage page = none.map(json(bare), BATCH);
+        assertThat(page.credentialsExpireAt()).isNull();
+        assertThat(page.users().getFirst().headers()).isEmpty();
+        assertThat(page.users().getFirst().initialBalanceMinor()).isEqualTo(10_000);
+        assertThat(none.map(json(STANDARD), BATCH).users().getFirst().headers()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("with a login, a user without login header or an answer without expiry is refused")
+    void loginNeeded() {
+        String noHeaders = STANDARD.replace("\"headers\": {\"Authorization\": \"Bearer secret-token\"},", "");
+        String noExpiry = STANDARD.replace("\"credentialsExpireAt\": \"2026-12-16T12:00:00Z\",", "");
+
+        assertThatThrownBy(() -> standard.map(json(noHeaders), BATCH)).isInstanceOf(SeedResponseException.class)
+                .hasMessageContaining("User 1001 has no login header");
+        assertThatThrownBy(() -> standard.map(json(noExpiry), BATCH)).isInstanceOf(SeedResponseException.class)
+                .hasMessageContaining("credentialsExpireAt");
     }
 }

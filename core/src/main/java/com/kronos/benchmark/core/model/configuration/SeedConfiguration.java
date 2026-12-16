@@ -9,7 +9,11 @@ public record SeedConfiguration(Request request, Response response) {
     public record Request(JsonNode body) {
     }
 
-    /** All values are JSON Pointers. Pointers inside an item start at that item. */
+    /**
+     * All values are JSON Pointers. Pointers inside an item start at that item.
+     *
+     * @param credentialsExpireAt null when the business APIs need no login
+     */
     public record Response(String credentialsExpireAt, Booking booking, Spaces spaces, Users users) {
     }
 
@@ -26,7 +30,7 @@ public record SeedConfiguration(Request request, Response response) {
     public record Users(String items, String userId, Map<String, HeaderSource> headers, Map<String, String> data) {
 
         public Users {
-            headers = Map.copyOf(headers);
+            headers = headers == null ? Map.of() : Map.copyOf(headers);
             data = Map.copyOf(data);
         }
     }

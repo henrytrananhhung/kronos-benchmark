@@ -1,0 +1,5 @@
+# Same application, but the business APIs need no login: a request names its user in the header X-User-Id.
+# This is the reference for a participant that chooses "no login" (applicationAuth NONE). Seed, audit and cleanup
+# keep their management key.
+mock:
+  user-id-header: X-User-Id

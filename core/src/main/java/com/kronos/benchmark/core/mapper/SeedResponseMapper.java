@@ -33,10 +33,12 @@ public final class SeedResponseMapper {
 
     private final SeedConfiguration.Response mapping;
     private final MoneyConverter money;
+    private final boolean login;
 
     public SeedResponseMapper(ParticipantConfiguration configuration) {
         this.mapping = configuration.seed() == null ? null : configuration.seed().response();
         this.money = new MoneyConverter(configuration.money());
+        this.login = configuration.needsLogin();
     }
 
     /**
@@ -61,7 +63,9 @@ public final class SeedResponseMapper {
 
     private JsonNode toStandard(JsonNode answer, String batchId) {
         ObjectNode standard = JsonNodeFactory.instance.objectNode().put("batchId", batchId);
-        standard.set("credentialsExpireAt", read(answer, mapping.credentialsExpireAt(), "credentialsExpireAt"));
+        if (mapping.credentialsExpireAt() != null) {
+            standard.set("credentialsExpireAt", read(answer, mapping.credentialsExpireAt(), "credentialsExpireAt"));
+        }
         ObjectNode booking = standard.putObject("booking");
         booking.set("open", read(answer, mapping.booking().open(), "booking/open"));
         booking.set("date", read(answer, mapping.booking().date(), "booking/date"));
@@ -118,8 +122,13 @@ public final class SeedResponseMapper {
         for (JsonNode user : standard.path("users")) {
             users.add(toUser(user));
         }
+        JsonNode expiry = standard.path("credentialsExpireAt");
+        if (login && expiry.isMissingNode()) {
+            throw new SeedResponseException("The seed answer has no credentialsExpireAt. It is needed because the test "
+                    + "users log in. If your business APIs need no login, say so in the configuration");
+        }
         return new SeedPage(
-                instant(standard.path("credentialsExpireAt").asString()),
+                expiry.isMissingNode() ? null : instant(expiry.asString()),
                 new Booking(
                         booking.path("open").asBoolean(),
                         date(booking.path("date").asString()),
@@ -131,6 +140,15 @@ public final class SeedResponseMapper {
     private SeededUser toUser(JsonNode user) {
         String userId = user.path("userId").asString();
         Map<String, String> headers = new LinkedHashMap<>();
+        if (!login) {
+            // The business APIs need no login: Kronos sends no login header, also when the answer has some.
+            ObjectNode data = object(user.path("data"));
+            return new SeededUser(userId, headers, data, money.toMinor(data.path("initialBalance").decimalValue()));
+        }
+        if (user.path("headers").isEmpty()) {
+            throw new SeedResponseException("User " + userId + " has no login header. If your business APIs need no "
+                    + "login, say so in the configuration");
+        }
         for (Map.Entry<String, JsonNode> header : user.path("headers").properties()) {
             String name = header.getKey();
             String value = header.getValue().asString();

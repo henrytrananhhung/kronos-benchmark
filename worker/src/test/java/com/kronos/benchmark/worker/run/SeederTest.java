@@ -5,13 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
-import com.kronos.benchmark.worker.model.Workload;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.IntFunction;
@@ -42,6 +42,21 @@ class SeederTest {
                 JsonMappers.standard().createObjectNode());
         return new Seeder(Participant.connect(TestData.configuration("standard-seed", application.baseUrl()),
                 TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
+    }
+
+    private SeededBatch seed(String example, Preset preset, Workload workload) {
+        RunSpec spec = new RunSpec("1", "run-1", Instant.EPOCH, preset, 1, 10_000, Limits.PROPOSED, List.of(workload),
+                JsonMappers.standard().createObjectNode());
+        return new Seeder(Participant.connect(TestData.configuration(example, application.baseUrl()),
+                TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
+    }
+
+    /** A seed answer of an application whose business APIs need no login: no headers and no expiry. */
+    private static String answerWithoutLogin(int users) {
+        return "{\"batchId\":\"run-1-trial\",\"booking\":{\"open\":true,\"date\":\"2026-12-17\",\"price\":10},"
+                + "\"spaces\":" + normal() + ",\"users\":" + IntStream.range(0, users)
+                        .mapToObj(i -> "{\"userId\":" + i + ",\"data\":{\"vehicleId\":" + i + ",\"initialBalance\":100}}")
+                        .collect(Collectors.joining(",", "[", "]")) + "}";
     }
 
     private SeededBatch trial() {
@@ -78,7 +93,7 @@ class SeederTest {
     void officialPrice(String price) {
         answerRace(price, normal());
 
-        assertThatThrownBy(() -> seed(Preset.RACE, Workload.race())).hasMessageContaining("price of USD 10.00");
+        assertThatThrownBy(() -> seed(Preset.RACE, Workload.race(1_000))).hasMessageContaining("price of USD 10.00");
         assertThat(application.received()).hasSize(1);
     }
 
@@ -87,7 +102,7 @@ class SeederTest {
     void rightPrice() {
         answerRace("10.00", normal());
 
-        SeededBatch batch = seed(Preset.RACE, Workload.race());
+        SeededBatch batch = seed(Preset.RACE, Workload.race(1_000));
         assertThat(batch.users()).hasSize(1_000);
         assertThat(batch.booking().priceMinor()).isEqualTo(1_000);
     }
@@ -137,10 +152,28 @@ class SeederTest {
     }
 
     @Test
+    @DisplayName("an application without login is seeded without headers and without an expiry")
+    void withoutLogin() {
+        application.answer(200, answerWithoutLogin(5));
+
+        SeededBatch batch = seed("no-login", Preset.TRIAL, Workload.trial(5, 10, 5, 10, 10));
+
+        assertThat(batch.users()).hasSize(5).allSatisfy(user -> assertThat(user.headers()).isEmpty());
+    }
+
+    @Test
+    @DisplayName("an application with login refuses a seed answer without login headers or expiry")
+    void loginMissing() {
+        application.answer(200, answerWithoutLogin(5));
+
+        assertThatThrownBy(this::trial).hasMessageContaining("has no login header");
+    }
+
+    @Test
     @DisplayName("every seed page must have the same spaces")
     void laterPages() {
         answerRace("10", normal().replace("{\"spaceId\":1,\"number\":1}", "{\"spaceId\":1000,\"number\":1}"));
 
-        assertThatThrownBy(() -> seed(Preset.RACE, Workload.race())).hasMessageContaining("differ between seed pages");
+        assertThatThrownBy(() -> seed(Preset.RACE, Workload.race(1_000))).hasMessageContaining("differ between seed pages");
     }
 }

@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.state;
 
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.Workload;
 import java.time.Instant;
 import tools.jackson.databind.JsonNode;
 

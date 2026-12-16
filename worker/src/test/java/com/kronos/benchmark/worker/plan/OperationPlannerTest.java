@@ -3,7 +3,15 @@ package com.kronos.benchmark.worker.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.operation.OperationType;
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.RunOptions;
+import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.Workloads;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -11,6 +19,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class OperationPlannerTest {
 
@@ -31,7 +41,7 @@ class OperationPlannerTest {
     @Test
     @DisplayName("the official sustained plan has 270,000 operations, 70/20/10, and the same mix in every second")
     void sustained() {
-        Workload workload = Workload.sustained("sustained-1", 4_000);
+        Workload workload = Workload.sustained("sustained-1", 5_000, 1_500, 180, 4_000, 4_000, OperationMix.STANDARD);
         List<PlannedOperation> plan = plan("run-a-sustained-1", workload, 1);
 
         assertThat(workload.scheduledOperations()).isEqualTo(270_000);
@@ -50,7 +60,7 @@ class OperationPlannerTest {
     @Test
     @DisplayName("in a race every user reserves once, and every space is wanted by 12 or 13 users")
     void race() {
-        List<PlannedOperation> plan = plan("run-a-race", Workload.race(), 1);
+        List<PlannedOperation> plan = plan("run-a-race", Workload.race(1_000), 1);
         List<PlannedOperation> race = plan.subList(1_000, 2_000);
 
         assertThat(plan).hasSize(2_000);
@@ -71,5 +81,76 @@ class OperationPlannerTest {
         assertThat(choices(plan("run-c-trial", trial, 8))).isNotEqualTo(choices(first));
         assertThat(again).extracting(PlannedOperation::uuid)
                 .doesNotContainAnyElementsOf(first.stream().map(PlannedOperation::uuid).toList());
+    }
+
+    /** Fingerprint of a whole plan: index, type, user, space, amount and ID of every operation. */
+    private static String fingerprint(List<PlannedOperation> plan) throws NoSuchAlgorithmException {
+        StringBuilder text = new StringBuilder();
+        plan.forEach(item -> text.append(item.index()).append(',').append(item.type()).append(',').append(item.user())
+                .append(',').append(item.space()).append(',').append(item.amountMinor()).append(',').append(item.uuid())
+                .append('\n'));
+        return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest(text.toString().getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    @DisplayName("plans with 70/20/10 are exactly those of the planner before Phase 4.2, for the same random seed")
+    void samePlansAsBefore() throws NoSuchAlgorithmException {
+        // Captured with the planner of commit a8affa6, before the mix became configurable.
+        assertThat(fingerprint(plan("run-a-sustained-1", Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS)
+                .getFirst(), 1))).isEqualTo("5a2ea2f0c15e35e6912f859f8beb392730c9d3d594dd5f27dc59c0a2e5af7d41");
+        assertThat(fingerprint(plan("run-a-sustained-2", Workload.sustained("sustained-2", 5_000, 1_500, 180, 4_000,
+                4_000, OperationMix.STANDARD), 42)))
+                .isEqualTo("eddb937fcbfdf5b0d2ff3ce2c9e2d47bdf2af125c6ef82557516b49db2a8418a");
+        assertThat(fingerprint(plan("run-a-race", Workloads.of(Preset.RACE, RunOptions.DEFAULTS).getFirst(), 1)))
+                .isEqualTo("71b8ffa98b1e3798a05c67693e010c0561d1ff0b56fbd76bfc51c7457eecb3b6");
+        assertThat(fingerprint(plan("run-a-trial", Workloads.trial(), 7)))
+                .isEqualTo("bde77f7fb642cb752a4ac86d3d7732bca19fcf8f0cdcccc0f19c90b7ea4e009f");
+    }
+
+    @Test
+    @DisplayName("the plan has exactly the counts of the mix, also when they do not divide evenly")
+    void mixes() {
+        for (OperationMix mix : List.of(OperationMix.RESERVATIONS_ONLY, new OperationMix(0, 100, 0),
+                new OperationMix(0, 0, 100), new OperationMix(50, 30, 20), new OperationMix(33, 33, 34),
+                new OperationMix(80, 10, 10))) {
+            Workload workload = Workload.sustained("sustained-1", 30, 7, 13, 10, 20, mix);
+            List<PlannedOperation> plan = plan("run-a-sustained-1", workload, 3);
+            List<PlannedOperation> measured = plan.subList(workload.warmUpOperations(), plan.size());
+
+            assertThat(measured).as(mix.toString()).hasSize(91);
+            for (OperationType type : OperationType.values()) {
+                assertThat(measured.stream().filter(item -> item.type() == type).count()).as("%s %s", mix, type)
+                        .isEqualTo(workload.planned().of(type));
+            }
+            assertThat(plan.subList(0, workload.warmUpOperations()))
+                    .allMatch(item -> item.type() == OperationType.SPACES);
+            assertThat(choices(plan("run-b-sustained-1", workload, 3))).isEqualTo(choices(plan));
+        }
+    }
+
+    @Test
+    @DisplayName("an excluded operation never appears in the measured part, and every complete group has the mix")
+    void excluded() {
+        Workload workload = Workload.sustained("sustained-1", 100, 100, 10, 100, 200, new OperationMix(75, 0, 25));
+        List<PlannedOperation> measured = plan("run-a-sustained-1", workload, 5)
+                .subList(workload.warmUpOperations(), workload.warmUpOperations() + 1_000);
+
+        assertThat(measured).noneMatch(item -> item.type() == OperationType.SPACES);
+        for (int start = 0; start < 1_000; start += 4) {
+            assertThat(count(measured.subList(start, start + 4), PlannedOperation::type))
+                    .isEqualTo(Map.of(OperationType.RESERVE, 3L, OperationType.DEPOSIT, 1L));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {30, 80, 100, 200, 500})
+    @DisplayName("a smaller race gives every user one reservation and spreads the users over the 80 spaces")
+    void smallerRace(int users) {
+        List<PlannedOperation> race = plan("run-a-race", Workload.race(users), 1).subList(users, 2 * users);
+
+        assertThat(race).allMatch(item -> item.type() == OperationType.RESERVE);
+        assertThat(race).extracting(PlannedOperation::user).doesNotHaveDuplicates().hasSize(users);
+        assertThat(count(race, PlannedOperation::space)).hasSize(Math.min(users, 80));
     }
 }

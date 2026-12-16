@@ -8,9 +8,9 @@ import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
 import com.kronos.benchmark.worker.result.Check.Status;
-import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import java.util.ArrayList;
@@ -101,6 +101,10 @@ final class FinancialVerifier {
             return rule.result(Status.NOT_APPLICABLE,
                     "The application stores only a sum per account. It is checked by financial.charged-total");
         }
+        if (noReservations() && evidence.audit().charges().isEmpty() && evidence.isComplete(AuditSection.CHARGES)) {
+            return rule.result(Status.NOT_APPLICABLE,
+                    "Not part of this workload: no reservation was planned, and the audit has no reservation or charge");
+        }
         Map<String, List<AuditCharge>> charges = evidence.audit().charges().stream()
                 .collect(Collectors.groupingBy(charge -> String.valueOf(charge.reservationId())));
         List<String> offenders = new ArrayList<>();
@@ -150,6 +154,10 @@ final class FinancialVerifier {
     }
 
     private Check chargedTotal(Rule rule) {
+        if (noReservations() && completeAccounts().allMatch(account -> account.chargedMinor() == 0)) {
+            return rule.result(Status.NOT_APPLICABLE,
+                    "Not part of this workload: no reservation was planned, and no account was charged");
+        }
         Map<String, Long> reservations = evidence.audit().reservations().stream()
                 .collect(Collectors.groupingBy(AuditReservation::userId, Collectors.counting()));
         Function<AuditAccount, Long> expected =
@@ -175,6 +183,11 @@ final class FinancialVerifier {
     }
 
     private Check deposits(Rule rule) {
+        if (evidence.excludes(OperationType.DEPOSIT)
+                && completeAccounts().allMatch(account -> account.depositCount() == 0 && account.depositMinor() == 0)) {
+            return rule.result(Status.NOT_APPLICABLE,
+                    "Not part of this workload: no deposit was planned, and no account has one");
+        }
         Map<String, Amount> confirmed = new HashMap<>();
         Map<String, Amount> possible = new HashMap<>();
         evidence.of(OperationType.DEPOSIT).forEach(attempt -> {
@@ -202,6 +215,12 @@ final class FinancialVerifier {
         boolean allKnown = evidence.knowsAllRequests();
         return rule.judge(actual, allKnown ? joined(tooFew, tooMany) : tooFew, allKnown ? List.of() : tooMany,
                 "Store the deposit before answering, and count a repeated request only once");
+    }
+
+    /** No reservation was planned, and the complete audit shows that none was made. */
+    private boolean noReservations() {
+        return evidence.excludes(OperationType.RESERVE) && evidence.audit().reservations().isEmpty()
+                && evidence.isComplete(AuditSection.RESERVATIONS);
     }
 
     private static String stored(AuditAccount account) {

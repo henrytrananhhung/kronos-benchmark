@@ -12,6 +12,7 @@ import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.LastRun;
+import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.RunRecord;
 import com.kronos.benchmark.portal.model.StoredApplication;
@@ -21,6 +22,7 @@ import com.kronos.benchmark.portal.repository.RunRepository;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -120,6 +122,38 @@ public class ApplicationService {
                 lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all));
     }
 
+    /** The response cases a run tested, and whether the application has changed since. */
+    public RunCases cases(RunRecord run) {
+        Optional<StoredApplication> stored =
+                run.applicationId() == null ? Optional.empty() : applications.find(run.applicationId());
+        boolean outdated = stored.map(application -> {
+            JsonNode current = reader.check(application.configuration()).document();
+            return isOutdated(run, current, keys.savedAt(application.id(), applicationField(current, "baseUrl")));
+        }).orElse(true);
+        Map<String, List<RunCases.Case>> operations = new LinkedHashMap<>();
+        JsonNode tested = run.configuration() == null ? null : run.configuration().path("operations");
+        for (OperationType type : OperationType.values()) {
+            JsonNode outcomes = tested == null ? null : tested.path(type.configurationKey()).path("outcomes");
+            if (outcomes != null && outcomes.isArray()) {
+                List<RunCases.Case> cases = new ArrayList<>();
+                for (JsonNode outcome : outcomes) {
+                    cases.add(new RunCases.Case(text(outcome.path("as")), text(outcome.path("reason"))));
+                }
+                operations.put(type.configurationKey(), List.copyOf(cases));
+            }
+        }
+        return new RunCases(run.runId(), outdated, operations);
+    }
+
+    private static String text(JsonNode node) {
+        return node.isString() ? node.asString() : null;
+    }
+
+    private static boolean isOutdated(RunRecord run, JsonNode current, Optional<Instant> keySavedAt) {
+        boolean sameKey = keySavedAt.isPresent() && !keySavedAt.get().isAfter(run.requestedAt());
+        return !sameKey || run.configuration() == null || !isSameSetup(run.configuration(), current);
+    }
+
     /** @param all all runs, newest first */
     private static List<LastRun> lastRuns(
             String id, JsonNode current, Optional<Instant> keySavedAt, List<RunRecord> all) {
@@ -127,9 +161,8 @@ public class ApplicationService {
         for (RunRecord run : all) {
             if (id.equals(run.applicationId()) && run.preset() != null && run.status() != null
                     && run.status().state() == RunStatus.State.FINISHED) {
-                boolean sameKey = keySavedAt.isPresent() && !keySavedAt.get().isAfter(run.requestedAt());
                 last.putIfAbsent(run.preset(), new LastRun(run.runId(), run.preset(), run.requestedAt(),
-                        run.status().verdict(), !sameKey || !isSameSetup(run.configuration(), current)));
+                        run.status().verdict(), isOutdated(run, current, keySavedAt)));
             }
         }
         return List.copyOf(last.values());

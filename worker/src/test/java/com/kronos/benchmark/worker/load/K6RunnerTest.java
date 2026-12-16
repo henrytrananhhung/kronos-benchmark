@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.load;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.operation.Outcome;
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.Workload;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

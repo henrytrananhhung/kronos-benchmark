@@ -7,9 +7,11 @@ import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.FakeParticipant;
@@ -19,7 +21,6 @@ import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.lock.WorkerLock;
 import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
-import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.CleanupResult;
@@ -55,9 +56,9 @@ class RecoveryTest {
 
     private static final String RUN = "20261216-100000-abcdef";
     private static final CleanupResult CLEAN = new CleanupResult(true, "clean");
-    private static final Workload RACE = Workload.race();
-    private static final Workload FIRST = Workload.sustained("sustained-1", 4_000);
-    private static final Workload SECOND = Workload.sustained("sustained-2", 4_000);
+    private static final Workload RACE = Workload.race(1_000);
+    private static final Workload FIRST = Workload.sustained("sustained-1", 5_000, 1_500, 180, 4_000, 4_000, OperationMix.STANDARD);
+    private static final Workload SECOND = Workload.sustained("sustained-2", 5_000, 1_500, 180, 4_000, 4_000, OperationMix.STANDARD);
 
     @TempDir
     private Path directory;

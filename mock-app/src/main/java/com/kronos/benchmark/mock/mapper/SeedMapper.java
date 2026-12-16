@@ -35,15 +35,16 @@ public class SeedMapper {
 
     public SeedResponse toStandard(SeedService.Page page) {
         Batch batch = page.batch();
+        boolean login = properties.userLogin();
         return new SeedResponse(
                 batch.id(),
-                batch.credentialsExpireAt(),
+                login ? batch.credentialsExpireAt() : null,
                 new SeedResponse.Booking(true, batch.window().date(), Money.fromMinor(properties.priceMinor())),
                 spaceIds().mapToObj(id -> new SeedResponse.Space(id, id)).toList(),
                 page.accounts().stream()
                         .map(account -> new SeedResponse.User(
                                 String.valueOf(account.userId()),
-                                Map.of("Authorization", "Bearer " + account.token()),
+                                login ? Map.of("Authorization", "Bearer " + account.token()) : null,
                                 new SeedResponse.Data(
                                         account.vehicleId(), Money.fromMinor(account.openingMinor()))))
                         .toList());

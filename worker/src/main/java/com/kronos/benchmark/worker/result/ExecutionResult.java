@@ -1,12 +1,14 @@
 package com.kronos.benchmark.worker.result;
 
+import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.Workload;
 import java.util.List;
 
 /** Result of one workload. Parts that were not reached are null. */
 public record ExecutionResult(
         Workload workload,
+        OperationCounts planned,
         String batchId,
         Verdict verdict,
         Metrics metrics,

@@ -20,6 +20,7 @@ public record MockProperties(
         String managementHeader,
         @NotNull @Valid Paths paths,
         @NotNull String userTokenHeader,
+        String userIdHeader,
         @Min(1) int spaces,
         @Min(1) long priceMinor,
         @NotBlank String currency,
@@ -33,7 +34,13 @@ public record MockProperties(
     }
 
     public MockProperties {
+        userIdHeader = userIdHeader == null ? "" : userIdHeader;
         faults = faults == null ? Set.of() : Set.copyOf(faults);
+    }
+
+    /** Whether the business APIs need a login. Without one, the user is named by the header userIdHeader. */
+    public boolean userLogin() {
+        return userIdHeader.isEmpty();
     }
 
     /** Leaves out the key and the token. */

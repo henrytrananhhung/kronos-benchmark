@@ -122,10 +122,10 @@ class RequestWatcherTest {
     @Test
     @DisplayName("official presets stay fixed, also for requests")
     void fixedPreset() {
-        request(runId, Instant.now(), Preset.RACE, new RunOptions(5, null, null, null, null, null), configuration());
+        request(runId, Instant.now(), Preset.RACE, new RunOptions(5, null, null, null, null, null, null, null, null), configuration());
         saveKey("http://127.0.0.1:1");
 
-        assertThat(refused()).contains("official presets are fixed");
+        assertThat(refused()).contains("official race is fixed");
     }
 
     @Test

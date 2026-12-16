@@ -34,6 +34,13 @@
       "required": ["type"],
       "properties": { "type": { "enum": ["NONE"] } }
     },
+    "applicationAuth": {
+      "type": "object",
+      "description": "How the test users log in at the business APIs. LOGIN_HEADERS, the default when missing: the Seed answer has login headers for every user, which Kronos sends with each of the user's requests. NONE: the business APIs need no login; Kronos sends no login header and needs no credentialsExpireAt. Independent of managementAuth, which always protects seed, audit and cleanup.",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "enum": ["LOGIN_HEADERS", "NONE"] } }
+    },
     "managementAuth": {
       "description": "How Kronos sends the management key to seed, audit and cleanup. The key itself is stored separately.",
       "type": "object",
@@ -135,7 +142,7 @@
     "seedResponseMapping": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["credentialsExpireAt", "booking", "spaces", "users"],
+      "required": ["booking", "spaces", "users"],
       "properties": {
         "credentialsExpireAt": { "$ref": "#/$defs/jsonPointer" },
         "booking": {
@@ -164,7 +171,7 @@
           "type": "object",
           "description": "Pointers inside one item start at that item.",
           "additionalProperties": false,
-          "required": ["items", "userId", "headers", "data"],
+          "required": ["items", "userId", "data"],
           "properties": {
             "items": { "$ref": "#/$defs/jsonPointer" },
             "userId": { "$ref": "#/$defs/jsonPointer" },

@@ -266,6 +266,105 @@ class PortalApiTest {
     }
 
     @Test
+    @DisplayName("an older trial shows the cases it tested, without literals, and is outdated until the setup is restored")
+    void casesOfOlderTrial() throws IOException {
+        ready();
+        String older = start();
+        finish(older);
+        finish(start());
+
+        assertThat(save("mock-standard", standard().replace("/reservations", "/bookings")).status()).isEqualTo(200);
+        Answer cases = get("/api/runs/" + older + "/cases");
+
+        assertThat(cases.status()).isEqualTo(200);
+        assertThat(cases.json().path("outdated").asBoolean()).isTrue();
+        assertThat(cases.json().at("/operations/reserve/1/as").asString()).isEqualTo("REJECTED");
+        assertThat(cases.json().at("/operations/reserve/1/reason").asString()).isEqualTo("SPACE_TAKEN");
+        assertThat(cases.json().at("/operations/deposit")).hasSize(2);
+        assertThat(cases.text()).doesNotContain("http://", "{{", "Authorization", "baseUrl", "headers", KEY);
+
+        save("mock-standard", standard());
+        assertThat(get("/api/runs/" + older + "/cases").json().path("outdated").asBoolean()).isFalse();
+        send(HttpMethod.DELETE, "/api/applications/mock-standard", null);
+        assertThat(get("/api/runs/" + older + "/cases").json().path("outdated").asBoolean()).isTrue();
+        assertThat(get("/api/runs/unknown/cases").status()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("the workload settings keep official requirements, recommended settings and runner limits apart")
+    void workloadSettings() {
+        JsonNode settings = get("/api/workloads").json();
+
+        assertThat(settings.at("/official/raceUsers").asInt()).isEqualTo(1_000);
+        assertThat(settings.at("/official/ratePerSecond").asInt()).isEqualTo(1_500);
+        assertThat(settings.at("/official/durationSeconds").asInt()).isEqualTo(180);
+        assertThat(settings.at("/official/operationsPerExecution").asInt()).isEqualTo(270_000);
+        assertThat(settings.at("/official/minPreAllocatedVUs").asInt()).isEqualTo(1_500);
+        assertThat(settings.at("/official/minReservePercent").asInt()).isEqualTo(70);
+        assertThat(settings.at("/recommended/executions").asInt()).isEqualTo(1);
+        assertThat(settings.at("/recommended/preAllocatedVUs").asInt()).isEqualTo(4_000);
+        assertThat(settings.at("/recommended/maxVUs").asInt()).isEqualTo(4_000);
+        assertThat(settings.at("/recommended/mix/reserve").asInt()).isEqualTo(70);
+        assertThat(settings.at("/limits/executions").asInt()).isEqualTo(5);
+        assertThat(settings.at("/trial/users").asInt()).isEqualTo(50);
+        assertThat(settings.at("/trial/scheduledOperations").asInt()).isEqualTo(300);
+    }
+
+    @Test
+    @DisplayName("a workload preview gives the planned counts of the worker, and refuses what the preset does not allow")
+    void workloadPreview() {
+        JsonNode official = send(HttpMethod.POST, "/api/workloads/preview", Map.of("preset", "sustained", "options",
+                Map.of("executions", 2, "mix", Map.of("reserve", 80, "spaces", 10, "deposit", 10)))).json();
+        assertThat(official.path("category").asString()).isEqualTo("OFFICIAL");
+        assertThat(official.path("executions")).hasSize(2);
+        assertThat(official.at("/executions/1/id").asString()).isEqualTo("sustained-2");
+        assertThat(official.at("/executions/0/preAllocatedVUs").asInt()).isEqualTo(4_000);
+        assertThat(official.path("scheduledOperations").asInt()).isEqualTo(540_000);
+        assertThat(official.at("/planned/reserve").asInt()).isEqualTo(432_000);
+
+        JsonNode spacesOnly = send(HttpMethod.POST, "/api/workloads/preview", Map.of("preset", "custom", "options",
+                Map.of("shape", "SUSTAINED", "ratePerSecond", 10, "durationSeconds", 5,
+                        "mix", Map.of("reserve", 0, "spaces", 100, "deposit", 0)))).json();
+        assertThat(spacesOnly.path("category").asString()).isEqualTo("CUSTOM");
+        assertThat(spacesOnly.path("official").asBoolean()).isFalse();
+        assertThat(spacesOnly.at("/planned/spaces").asInt()).isEqualTo(50);
+        assertThat(spacesOnly.at("/planned/reserve").asInt()).isZero();
+
+        JsonNode race = send(HttpMethod.POST, "/api/workloads/preview",
+                Map.of("preset", "custom", "options", Map.of("shape", "RACE", "users", 100))).json();
+        assertThat(race.at("/executions/0/maxVUs").asInt()).isEqualTo(100);
+        assertThat(race.at("/planned/reserve").asInt()).isEqualTo(100);
+
+        Answer tooFewReservations = send(HttpMethod.POST, "/api/workloads/preview", Map.of("preset", "sustained",
+                "options", Map.of("mix", Map.of("reserve", 60, "spaces", 30, "deposit", 10))));
+        assertThat(tooFewReservations.status()).isEqualTo(422);
+        assertThat(tooFewReservations.json().path("code").asString()).isEqualTo("INVALID_OPTIONS");
+        assertThat(send(HttpMethod.POST, "/api/workloads/preview",
+                Map.of("preset", "race", "options", Map.of("users", 100))).status()).isEqualTo(422);
+        assertThat(send(HttpMethod.POST, "/api/workloads/preview", Map.of("preset", "custom", "options",
+                Map.of("shape", "SUSTAINED", "ratePerSecond", 1_500, "durationSeconds", 181))).json().path("message")
+                .asString()).contains("270000");
+    }
+
+    @Test
+    @DisplayName("a custom benchmark is never official, and the history shows its category and size")
+    void customRun() throws IOException {
+        ready();
+        Answer answer = send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset",
+                "custom", "options", Map.of("shape", "SUSTAINED", "mix",
+                        Map.of("reserve", 70, "spaces", 20, "deposit", 10), "ratePerSecond", 1_500,
+                        "durationSeconds", 180)));
+
+        assertThat(answer.status()).as(answer.text()).isEqualTo(202);
+        assertThat(answer.json().at("/run/category").asString()).isEqualTo("CUSTOM");
+        assertThat(answer.json().at("/run/official").asBoolean()).isFalse();
+        String runId = answer.json().at("/run/runId").asString();
+        finish(runId);
+        assertThat(get("/api/runs").json().get(0).path("size").asString())
+                .isEqualTo("50 users, 20 per second for 15 s, mix 70/20/10");
+    }
+
+    @Test
     @DisplayName("the last trial counts as outdated after a change of the key, and not when the same key is entered")
     void outdatedKey() throws IOException {
         ready();
@@ -389,7 +488,15 @@ class PortalApiTest {
         assertThat(send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset", "race",
                 "options", Map.of("users", 5))).json().path("code").asString()).isEqualTo("INVALID_OPTIONS");
         assertThat(send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset", "trial",
-                "options", Map.of("users", 0))).status()).isEqualTo(400);
+                "options", Map.of("users", 10))).json().path("code").asString()).isEqualTo("INVALID_OPTIONS");
+        assertThat(send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset", "custom",
+                "options", Map.of("shape", "SUSTAINED", "users", 0))).json().path("code").asString())
+                .isEqualTo("INVALID_OPTIONS");
+        assertThat(send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset", "sustained",
+                "options", Map.of("mix", Map.of("reserve", 60, "spaces", 30, "deposit", 10)))).json().path("message")
+                .asString()).contains("70");
+        assertThat(send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset", "trial",
+                "options", Map.of("openingBalance", 0))).status()).isEqualTo(400);
         assertThat(send(HttpMethod.POST, "/api/runs", run("everything")).status()).isEqualTo(400);
 
         save("mock-standard", standard().replace("USD", "EUR"));
@@ -428,7 +535,7 @@ class PortalApiTest {
         assertThat(finished.path("verdict").asString()).isEqualTo("PASS");
         assertThat(finished.path("applicationName").asString()).contains("Kronos mock");
         assertThat(finished.path("official").asBoolean()).isFalse();
-        assertThat(finished.path("size").asString()).isEqualTo("50 users, 20 per second for 15 s");
+        assertThat(finished.path("size").asString()).isEqualTo("50 users, 20 per second for 15 s, mix 70/20/10");
         assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cancel", null).status()).isEqualTo(409);
     }
 

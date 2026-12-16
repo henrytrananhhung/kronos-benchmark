@@ -1,6 +1,6 @@
 name: kronos
 
-# The reference application. Two services show two seed formats of the same program.
+# The reference application. The services show two seed formats and an application without login, all one program.
 x-mock: &mock
   image: kronos-mock:local
   pull_policy: never
@@ -46,6 +46,17 @@ services:
       SPRING_PROFILES_ACTIVE: custom-seed
     ports:
       - "127.0.0.1:${KRONOS_MOCK_CUSTOM_PORT:-8092}:8080"
+
+  # The reference for business APIs without a login: users are named by X-User-Id. Seed, Audit and Cleanup still need
+  # the management key. Start it with: docker compose --profile no-login up -d --wait mock-no-login
+  mock-no-login:
+    <<: *mock
+    profiles: [no-login]
+    environment:
+      <<: *mock-environment
+      SPRING_PROFILES_ACTIVE: no-login
+    ports:
+      - "127.0.0.1:${KRONOS_MOCK_NO_LOGIN_PORT:-8093}:8080"
 
   portal:
     image: kronos-portal:local

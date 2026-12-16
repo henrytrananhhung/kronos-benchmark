@@ -7,6 +7,7 @@ package com.kronos.benchmark.core.model.configuration;
 public record ParticipantConfiguration(
         String specVersion,
         Application application,
+        ApplicationAuth applicationAuth,
         ManagementAuth managementAuth,
         ManagementPaths managementPaths,
         MoneySettings money,
@@ -16,6 +17,11 @@ public record ParticipantConfiguration(
     public ParticipantConfiguration {
         managementPaths = managementPaths == null ? ManagementPaths.STANDARD : managementPaths;
         operations = operations == null ? new Operations(null, null, null) : operations;
+    }
+
+    /** Whether the test users log in with headers from the Seed answer. True when the configuration does not say. */
+    public boolean needsLogin() {
+        return applicationAuth == null || applicationAuth.type() != ApplicationAuth.Type.NONE;
     }
 
     public record Application(String id, String name, String baseUrl) {

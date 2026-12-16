@@ -2,12 +2,12 @@ package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.K6Summary;
-import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.result.Latency;
+import com.kronos.benchmark.worker.result.Metrics;
 import com.kronos.benchmark.worker.result.Metrics.OperationMetrics;
 import com.kronos.benchmark.worker.result.Metrics.Second;
-import com.kronos.benchmark.worker.result.Metrics;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;

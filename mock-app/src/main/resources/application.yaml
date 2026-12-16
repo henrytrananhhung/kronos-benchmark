@@ -27,6 +27,8 @@ mock:
     cleanup: /api/cleanup
   # Empty: users send a bearer token. Otherwise the name of a header that may hold the bare token instead.
   user-token-header: ""
+  # Empty: the business APIs need a login. Otherwise they need none, and a request names its user in this header.
+  user-id-header: ""
   spaces: 80
   price-minor: 1000
   currency: USD

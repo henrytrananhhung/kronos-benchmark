@@ -5,11 +5,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
-import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
-import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.util.UUID;
@@ -35,7 +35,7 @@ class LoadRulesTest {
     @DisplayName("a constant delay passes, growing open work does not")
     void pace(int slowerPerSecond, Status expected) {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1);
+        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         IntStream.range(0, 1_800).forEach(i ->
                 scenario.attempts.add(read(i, i * 100L, 10_000 + (long) slowerPerSecond * i / 10)));
@@ -49,7 +49,7 @@ class LoadRulesTest {
     @DisplayName("a race needs one winner per space and business refusals for everybody else")
     void raceTotal() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4);
+        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
         scenario.attempts.clear();
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s2", Outcome.SUCCESS, null, "r2");
@@ -70,7 +70,7 @@ class LoadRulesTest {
     @DisplayName("open work is counted until the answer arrives")
     void series() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1, 3, 0, 1, 1, 1);
+        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1, 3, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         scenario.attempts.add(read(0, 0, 1_500));
         scenario.attempts.add(read(1, 1_000, 100));

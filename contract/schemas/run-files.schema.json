@@ -16,7 +16,7 @@
       "additionalProperties": false,
       "required": ["id", "type", "users", "spaces", "preAllocatedVUs", "maxVUs"],
       "properties": {
-        "id": { "enum": ["race", "sustained-1", "sustained-2", "trial"] },
+        "id": { "type": "string", "pattern": "^(race|trial|sustained-[1-9][0-9]*)$" },
         "type": { "enum": ["RACE", "SUSTAINED"] },
         "users": { "type": "integer", "minimum": 1 },
         "spaces": { "type": "integer", "minimum": 1 },
@@ -25,8 +25,36 @@
         "warmUpSeconds": { "type": "integer", "minimum": 0, "description": "Not measured." },
         "warmUpRatePerSecond": { "type": "integer", "minimum": 1 },
         "preAllocatedVUs": { "type": "integer", "minimum": 1 },
-        "maxVUs": { "type": "integer", "minimum": 1 }
+        "maxVUs": { "type": "integer", "minimum": 1 },
+        "mix": {
+          "$ref": "#/$defs/Mix",
+          "description": "Shares of the measured operations. Missing in files written before Phase 4.2: a race then means reservations only, and a constant load 70/20/10."
+        }
       }
+    },
+    "Mix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reserve", "spaces", "deposit"],
+      "properties": {
+        "reserve": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "spaces": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "deposit": { "type": "integer", "minimum": 0, "maximum": 100 }
+      }
+    },
+    "OperationCounts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reserve", "spaces", "deposit"],
+      "properties": {
+        "reserve": { "$ref": "#/$defs/Count" },
+        "spaces": { "$ref": "#/$defs/Count" },
+        "deposit": { "$ref": "#/$defs/Count" }
+      }
+    },
+    "Preset": {
+      "enum": ["trial", "race", "sustained", "full", "custom"],
+      "description": "trial: the fixed integration trial. race, sustained and full: official. custom: chosen freely, never official."
     },
     "Limits": {
       "description": "Proposed values that still need approval.",
@@ -48,7 +76,7 @@
         "schemaVersion": { "const": "1" },
         "runId": { "type": "string" },
         "createdAt": { "$ref": "#/$defs/Timestamp" },
-        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "preset": { "$ref": "#/$defs/Preset" },
         "randomSeed": { "type": "integer" },
         "openingBalanceMinor": { "type": "integer", "minimum": 1, "description": "Money of every test user at the start." },
         "limits": { "$ref": "#/$defs/Limits" },
@@ -66,9 +94,9 @@
         "schemaVersion": { "const": "1" },
         "runId": { "type": "string", "pattern": "^\\d{8}-\\d{6}-[0-9a-f]{6}$" },
         "requestedAt": { "$ref": "#/$defs/Timestamp" },
-        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "preset": { "$ref": "#/$defs/Preset" },
         "options": {
-          "description": "Missing values mean the default. Official presets accept only maxVUs and openingBalance.",
+          "description": "Missing values mean the default. The worker checks which options a preset allows.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
@@ -77,7 +105,10 @@
             "durationSeconds": { "type": "integer", "minimum": 1 },
             "preAllocatedVUs": { "type": "integer", "minimum": 1 },
             "maxVUs": { "type": "integer", "minimum": 1 },
-            "openingBalance": { "type": "number", "exclusiveMinimum": 0 }
+            "openingBalance": { "type": "number", "exclusiveMinimum": 0 },
+            "shape": { "enum": ["RACE", "SUSTAINED"], "description": "custom only" },
+            "executions": { "type": "integer", "minimum": 1 },
+            "mix": { "$ref": "#/$defs/Mix" }
           }
         },
         "configuration": { "$ref": "participant-configuration.schema.json" }
@@ -217,6 +248,10 @@
       "required": ["workload", "batchId", "verdict", "checks", "notes", "cleanup"],
       "properties": {
         "workload": { "$ref": "#/$defs/Workload" },
+        "planned": {
+          "$ref": "#/$defs/OperationCounts",
+          "description": "Measured operations of each kind that the plan scheduled. Missing in results written before Phase 4.2."
+        },
         "batchId": { "type": "string" },
         "verdict": { "$ref": "#/$defs/Verdict" },
         "metrics": { "anyOf": [{ "$ref": "#/$defs/Metrics" }, { "type": "null" }] },
@@ -290,7 +325,7 @@
           "required": ["id", "name", "baseUrl"],
           "properties": { "id": { "type": "string" }, "name": { "type": "string" }, "baseUrl": { "type": "string" } }
         },
-        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "preset": { "$ref": "#/$defs/Preset" },
         "startedAt": { "$ref": "#/$defs/Timestamp" },
         "finishedAt": { "$ref": "#/$defs/Timestamp" },
         "verdict": { "$ref": "#/$defs/Verdict" },

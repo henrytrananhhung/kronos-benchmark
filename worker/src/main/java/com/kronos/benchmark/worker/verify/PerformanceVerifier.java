@@ -1,9 +1,9 @@
 package com.kronos.benchmark.worker.verify;
 
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
 import com.kronos.benchmark.worker.result.Check.Status;
-import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.Metrics;

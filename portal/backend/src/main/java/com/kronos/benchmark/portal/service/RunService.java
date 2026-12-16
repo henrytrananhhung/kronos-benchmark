@@ -4,12 +4,15 @@ import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.run.Heartbeat;
+import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.portal.dto.request.StartRunRequest;
+import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.dto.response.RunProgress;
 import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
@@ -19,6 +22,7 @@ import com.kronos.benchmark.portal.repository.RunRepository;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
@@ -70,7 +74,7 @@ public class RunService {
         RunOptions options = request.toRunOptions();
         ConfigurationReader.Loaded application = applications.requireReady(request.applicationId());
         try {
-            options.check(request.preset());
+            Workloads.of(request.preset(), options);
             OfficialPrice.check(request.preset(), application.configuration().money());
         } catch (InvalidOptionsException e) {
             throw PortalException.invalid("INVALID_OPTIONS", e.getMessage());
@@ -129,6 +133,11 @@ public class RunService {
         return runs.folder(runId);
     }
 
+    /** The response cases the run was started with, to judge its findings against. */
+    public RunCases cases(String runId) {
+        return applications.cases(record(runId));
+    }
+
     private RunRecord record(String runId) {
         return runs.find(runId).orElseThrow(() -> PortalException.notFound("This run"));
     }
@@ -142,18 +151,48 @@ public class RunService {
         RunSummary.State state = status == null
                 ? (run.queued() ? RunSummary.State.QUEUED : RunSummary.State.RUNNING)
                 : RunSummary.State.valueOf(status.state().name());
-        boolean official = run.preset() != null && run.preset().isOfficial();
-        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(), run.preset(), run.requestedAt(),
-                state, status == null ? null : status.verdict(), official, official ? null : size(run.workloads()));
+        Preset.Category category = run.preset() == null ? null : run.preset().category();
+        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(), run.preset(), category,
+                run.requestedAt(), state, status == null ? null : status.verdict(),
+                category == Preset.Category.OFFICIAL, size(run.workloads()));
     }
 
-    /** "50 users, 20 per second for 15 s", from the planned workload. Null before the worker has planned it. */
-    private static String size(JsonNode workloads) {
+    /**
+     * The size of the run as the worker planned it, for example "50 users, 20 per second for 15 s, mix 70/20/10".
+     * Files written before Phase 4.2 have no mix: a race then was reservations only, and a constant load 70/20/10.
+     * Null before the worker has planned the run.
+     */
+    static String size(JsonNode workloads) {
         if (workloads == null || !workloads.isArray() || workloads.isEmpty()) {
             return null;
         }
-        JsonNode workload = workloads.get(0);
-        return workload.path("users").asInt() + " users, " + workload.path("ratePerSecond").asInt()
-                + " per second for " + workload.path("durationSeconds").asInt() + " s";
+        List<String> parts = new ArrayList<>();
+        String sustained = null;
+        int executions = 0;
+        for (JsonNode workload : workloads) {
+            if ("RACE".equals(workload.path("type").asString())) {
+                parts.add("race of " + workload.path("users").asInt() + " users");
+                continue;
+            }
+            JsonNode mix = workload.path("mix");
+            String text = workload.path("users").asInt() + " users, " + workload.path("ratePerSecond").asInt()
+                    + " per second for " + workload.path("durationSeconds").asInt() + " s, mix "
+                    + (mix.isObject() ? mix.path("reserve").asInt() + "/" + mix.path("spaces").asInt() + "/"
+                            + mix.path("deposit").asInt() : "70/20/10");
+            if (sustained != null && !sustained.equals(text)) {
+                parts.add(executions(executions, sustained));
+                executions = 0;
+            }
+            sustained = text;
+            executions++;
+        }
+        if (sustained != null) {
+            parts.add(executions(executions, sustained));
+        }
+        return String.join("; then ", parts);
+    }
+
+    private static String executions(int count, String size) {
+        return count == 1 ? size : count + " executions of " + size;
     }
 }

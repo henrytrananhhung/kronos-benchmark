@@ -17,7 +17,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 class OfficialPriceTest {
 
     @ParameterizedTest
-    @EnumSource(value = Preset.class, names = "TRIAL", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(value = Preset.class, names = {"RACE", "SUSTAINED", "FULL"})
     @DisplayName("every official preset accepts only USD 10")
     void official(Preset preset) {
         assertThatCode(() -> OfficialPrice.check(preset, 1_000)).doesNotThrowAnyException();
@@ -34,11 +34,13 @@ class OfficialPriceTest {
     }
 
     @Test
-    @DisplayName("a trial may use any price and currency")
+    @DisplayName("a trial and a custom benchmark may use any price and currency")
     void trial() {
-        assertThatCode(() -> {
-            OfficialPrice.check(Preset.TRIAL, 1);
-            OfficialPrice.check(Preset.TRIAL, new MoneySettings("TWD", 0, Unit.MAJOR));
-        }).doesNotThrowAnyException();
+        for (Preset preset : new Preset[] {Preset.TRIAL, Preset.CUSTOM}) {
+            assertThatCode(() -> {
+                OfficialPrice.check(preset, 1);
+                OfficialPrice.check(preset, new MoneySettings("TWD", 0, Unit.MAJOR));
+            }).doesNotThrowAnyException();
+        }
     }
 }

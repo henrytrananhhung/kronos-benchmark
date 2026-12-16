@@ -257,8 +257,10 @@ public class PreviewService {
         ObjectNode booking = JsonNodeFactory.instance.objectNode()
                 .put("open", sample.page().booking().open())
                 .put("date", sample.page().booking().date().toString())
-                .put("priceMinor", sample.page().booking().priceMinor())
-                .put("credentialsExpireAt", sample.page().credentialsExpireAt().toString());
+                .put("priceMinor", sample.page().booking().priceMinor());
+        if (sample.page().credentialsExpireAt() != null) {
+            booking.put("credentialsExpireAt", sample.page().credentialsExpireAt().toString());
+        }
         return new Normalized(pretty(user), pretty(space), pretty(booking), null);
     }
 

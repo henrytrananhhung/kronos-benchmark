@@ -1,7 +1,9 @@
 package com.kronos.benchmark.worker.verify;
 
+import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.Verdict;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Matching;
@@ -61,8 +63,14 @@ public final class Verifier {
                         + (record.errorCode() == K6_TIMEOUT ? " (timeout)" : ""), 1, Integer::sum);
             }
         }
-        return strange.entrySet().stream()
-                .map(entry -> entry.getKey() + " (" + entry.getValue() + " times)")
-                .toList();
+        List<String> notes = new ArrayList<>();
+        Workload workload = evidence.workload();
+        if (evidence.excludes(OperationType.SPACES) && workload.warmUpOperations() > 0) {
+            notes.add("Not measured: " + workload.warmUpOperations() + " reads of the parking spaces opened the "
+                    + "connections before the measurement, and the board was read once after the load to compare it "
+                    + "with the audit. Reading the spaces is not part of this workload and is not counted or tested");
+        }
+        strange.forEach((text, count) -> notes.add(text + " (" + count + " times)"));
+        return notes;
     }
 }

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.Examples;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -18,7 +19,7 @@ class ConfigurationValidatorTest {
     private final ConfigurationValidator validator = new ConfigurationValidator();
 
     @ParameterizedTest
-    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous"})
+    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous", "no-login"})
     void acceptsThePublishedExamples(String example) {
         assertThat(validator.validate(JsonMappers.standard().readTree(Examples.text(example)))).isEmpty();
     }
@@ -136,5 +137,37 @@ class ConfigurationValidatorTest {
         } else {
             ((ArrayNode) parent).set(Integer.parseInt(name), value);
         }
+    }
+
+    @Test
+    @DisplayName("without a login, no login header may be mapped, and none and no expiry are needed")
+    void applicationWithoutLogin() {
+        ObjectNode none = (ObjectNode) JsonMappers.standard().readTree(Examples.text("custom-seed"));
+        none.putObject("applicationAuth").put("type", "NONE");
+
+        assertThat(validator.validate(none)).singleElement().satisfies(issue -> {
+            assertThat(issue.location()).isEqualTo("/seed/response/users/headers");
+            assertThat(issue.message()).contains("need no login");
+        });
+
+        ObjectNode users = (ObjectNode) none.at("/seed/response/users");
+        users.remove("headers");
+        ((ObjectNode) none.at("/seed/response")).remove("credentialsExpireAt");
+        assertThat(validator.validate(none)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("with a login, which is the default, the login headers and their expiry are required")
+    void applicationWithLogin() {
+        ObjectNode login = (ObjectNode) JsonMappers.standard().readTree(Examples.text("custom-seed"));
+        ((ObjectNode) login.at("/seed/response/users")).remove("headers");
+        ((ObjectNode) login.at("/seed/response")).remove("credentialsExpireAt");
+
+        assertThat(validator.validate(login)).extracting(ValidationIssue::missing)
+                .containsExactlyInAnyOrder("/seed/response/users/headers", "/seed/response/credentialsExpireAt");
+        login.putObject("applicationAuth").put("type", "LOGIN_HEADERS");
+        assertThat(validator.validate(login)).hasSize(2);
+        login.putObject("applicationAuth").put("type", "SOMETIMES");
+        assertThat(validator.validate(login)).extracting(ValidationIssue::location).contains("/applicationAuth/type");
     }
 }

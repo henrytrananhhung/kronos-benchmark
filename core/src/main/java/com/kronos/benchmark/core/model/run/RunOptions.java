@@ -3,14 +3,19 @@ package com.kronos.benchmark.core.model.run;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import java.math.BigDecimal;
-import java.util.stream.Stream;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 /**
- * What the operator may choose for a run. Null means the default.
+ * What the operator may choose for a run. Null means the default of {@link Workloads}.
  *
- * @param preAllocatedVUs virtual users at the start
+ * @param users           test users. Custom only: in a race, one reservation each
+ * @param preAllocatedVUs virtual users at the start of a constant load
  * @param maxVUs          largest number of virtual users. Capacity of the generator, not a limit for the application
- * @param openingBalance  money of every test user, in whole units of the currency
+ * @param openingBalance  money of every test user, in whole units of the currency. Allowed for every preset
+ * @param shape           custom only: a race or a constant load
+ * @param executions      constant load only: how many executions run one after the other
+ * @param mix             constant load only: shares of the operations
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record RunOptions(
@@ -19,31 +24,92 @@ public record RunOptions(
         Integer durationSeconds,
         Integer preAllocatedVUs,
         Integer maxVUs,
-        BigDecimal openingBalance) {
+        BigDecimal openingBalance,
+        Workload.Type shape,
+        Integer executions,
+        OperationMix mix) {
 
-    public static final RunOptions DEFAULTS = new RunOptions(null, null, null, null, null, null);
+    public static final RunOptions DEFAULTS = new RunOptions(null, null, null, null, null, null, null, null, null);
 
-    /** Official presets are fixed, so only a trial may change the load. */
+    /**
+     * Refuses options that the preset does not allow, and values outside the official rules or the runner's limits.
+     * The defaults are checked again by {@link Workloads#of}, because only there are all numbers known.
+     */
     public void check(Preset preset) {
-        if (preset.isOfficial()
-                && Stream.of(users, ratePerSecond, durationSeconds, preAllocatedVUs).anyMatch(value -> value != null)) {
-            throw new InvalidOptionsException("Users, rate, duration and pre-allocated virtual users are only for the "
-                    + "trial preset. The official presets are fixed");
+        checkValues();
+        switch (preset) {
+            case TRIAL -> onlyBalance("The integration trial is fixed. Choose a custom benchmark to change the load");
+            case RACE -> onlyBalance("The official race is fixed: " + Workloads.OFFICIAL_RACE_USERS
+                    + " users, one virtual user and one reservation each");
+            case SUSTAINED, FULL -> checkOfficialSustained();
+            case CUSTOM -> checkCustom();
         }
-        if (preset == Preset.RACE && maxVUs != null) {
-            throw new InvalidOptionsException("The number of virtual users has no meaning for a race. "
-                    + "Every user has exactly one virtual user");
-        }
-        if (Stream.of(users, ratePerSecond, durationSeconds, preAllocatedVUs, maxVUs)
-                .anyMatch(value -> value != null && value < 1)) {
-            throw new InvalidOptionsException("Users, rate, duration and virtual users must be at least 1");
-        }
+    }
+
+    private void checkValues() {
+        Map<String, Integer> numbers = new LinkedHashMap<>();
+        numbers.put("users", users);
+        numbers.put("rate", ratePerSecond);
+        numbers.put("duration", durationSeconds);
+        numbers.put("pre-allocated virtual users", preAllocatedVUs);
+        numbers.put("largest number of virtual users", maxVUs);
+        numbers.put("executions", executions);
+        numbers.forEach((name, value) -> {
+            if (value != null && value < 1) {
+                throw new InvalidOptionsException("The " + name + " must be at least 1");
+            }
+        });
         if (preAllocatedVUs != null && maxVUs != null && preAllocatedVUs > maxVUs) {
             throw new InvalidOptionsException(
                     "There must not be more pre-allocated virtual users than the largest number of virtual users");
         }
         if (openingBalance != null && openingBalance.signum() <= 0) {
             throw new InvalidOptionsException("The opening balance must be positive");
+        }
+        if (mix != null) {
+            mix.check();
+        }
+        Workloads.LIMITS.check(this);
+    }
+
+    private void onlyBalance(String message) {
+        if (users != null || ratePerSecond != null || durationSeconds != null || preAllocatedVUs != null
+                || maxVUs != null || shape != null || executions != null || mix != null) {
+            throw new InvalidOptionsException(message);
+        }
+    }
+
+    private void checkOfficialSustained() {
+        if (users != null || ratePerSecond != null || durationSeconds != null || shape != null) {
+            throw new InvalidOptionsException("The official sustained benchmark always sends "
+                    + Workloads.OFFICIAL_RATE + " operations per second for " + Workloads.OFFICIAL_SECONDS
+                    + " s with " + Workloads.OFFICIAL_SUSTAINED_USERS
+                    + " test users. Choose a custom benchmark to change them");
+        }
+        int smallest = Workloads.OFFICIAL_MIN_PRE_ALLOCATED_VUS;
+        if (preAllocatedVUs != null && preAllocatedVUs < smallest) {
+            throw new InvalidOptionsException("An official sustained benchmark needs at least " + smallest
+                    + " pre-allocated virtual users");
+        }
+        if (maxVUs != null && maxVUs < smallest) {
+            throw new InvalidOptionsException("An official sustained benchmark needs at least " + smallest
+                    + " virtual users, and the largest number may not be smaller than the pre-allocated ones");
+        }
+        if (mix != null && mix.reserve() < Workloads.OFFICIAL_MIN_RESERVE_PERCENT) {
+            throw new InvalidOptionsException("An official sustained benchmark needs at least "
+                    + Workloads.OFFICIAL_MIN_RESERVE_PERCENT + "% reservations. Choose a custom benchmark for "
+                    + mix.reserve() + "%");
+        }
+    }
+
+    private void checkCustom() {
+        if (shape == null) {
+            throw new InvalidOptionsException("A custom benchmark needs a shape: a race or a constant load");
+        }
+        if (shape == Workload.Type.RACE && (ratePerSecond != null || durationSeconds != null || preAllocatedVUs != null
+                || maxVUs != null || executions != null || mix != null)) {
+            throw new InvalidOptionsException("A race has only a number of users. Every user has one virtual user and "
+                    + "sends one reservation, all at the same moment");
         }
     }
 }

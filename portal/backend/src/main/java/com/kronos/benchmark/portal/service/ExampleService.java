@@ -16,7 +16,8 @@ public class ExampleService {
     private final List<ExampleResponse> examples = List.of(
             example("standard-seed", "standard"),
             example("custom-seed", "custom"),
-            example("custom-api", "custom"));
+            example("custom-api", "custom"),
+            example("no-login", "no-login"));
 
     public List<ExampleResponse> findAll() {
         return examples;

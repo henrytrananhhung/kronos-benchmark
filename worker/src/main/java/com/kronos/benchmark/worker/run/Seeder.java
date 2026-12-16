@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.run;
 
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
@@ -10,7 +11,6 @@ import com.kronos.benchmark.worker.client.ManagementClient;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
-import com.kronos.benchmark.worker.model.Workload;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -56,7 +56,8 @@ final class Seeder {
             } else if (!page.booking().equals(first.booking())) {
                 throw new ParticipantException("The booking information differs between seed pages");
             }
-            if (page.credentialsExpireAt().isBefore(loginUntil)) {
+            // Without a login nothing expires: the mapper has already refused a missing time when users log in.
+            if (page.credentialsExpireAt() != null && page.credentialsExpireAt().isBefore(loginUntil)) {
                 throw new ParticipantException("The login data expires at " + page.credentialsExpireAt()
                         + ", but is needed until " + loginUntil);
             }
@@ -105,7 +106,7 @@ final class Seeder {
             if (!userIds.add(user.userId())) {
                 throw new ParticipantException("The seed contains user " + user.userId() + " twice");
             }
-            if (!logins.add(user.headers())) {
+            if (!user.headers().isEmpty() && !logins.add(user.headers())) {
                 throw new ParticipantException("User " + user.userId() + " has the same login data as another user");
             }
             if (user.initialBalanceMinor() < booking.priceMinor()) {

@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.lock.WorkerLock;
-import com.kronos.benchmark.worker.model.Workload;
 import java.nio.file.Path;
 import java.time.Instant;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +25,7 @@ class StateStoreTest {
     }
 
     private static OpenBatch batch(String id) {
-        return new OpenBatch(id, "run-a", "app", Workload.race(), Instant.EPOCH,
+        return new OpenBatch(id, "run-a", "app", Workload.race(1_000), Instant.EPOCH,
                 JsonMappers.standard().createObjectNode());
     }
 

@@ -6,9 +6,10 @@ import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
 import com.kronos.benchmark.worker.result.Check.Status;
-import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import java.util.ArrayList;
@@ -41,8 +42,6 @@ final class ReservationVerifier {
     private static final Rule EXPECTED_REJECTIONS = rule("expected-rejections",
             "Nobody is refused for a reason that should not occur",
             "No refusals because of money, opening time or other reasons", EvidenceSource.OBSERVED);
-    private static final Rule RACE_TOTAL = rule("race-total", "The race has exactly one winner per space",
-            "80 successes, 920 business refusals and 80 stored reservations", EvidenceSource.BOTH);
     private static final Rule BOARD = rule("board", "The parking board shows the stored reservations",
             "The same spaces are reserved on the board and in the audit", EvidenceSource.BOTH);
     private static final Rule ISOLATED = rule("isolated", "Nobody else used the spaces during the test",
@@ -62,6 +61,20 @@ final class ReservationVerifier {
 
     static List<Check> verify(Evidence evidence) {
         ReservationVerifier verifier = new ReservationVerifier(evidence);
+        if (verifier.untouched()) {
+            String actual = "Not part of this workload: no reservation was planned, and the audit has none";
+            return List.of(
+                    UNIQUE_SPACE.result(Status.NOT_APPLICABLE, actual),
+                    UNIQUE_USER.result(Status.NOT_APPLICABLE, actual),
+                    CONFIRMED_STORED.result(Status.NOT_APPLICABLE, actual),
+                    EXPLAINED.result(Status.NOT_APPLICABLE, actual),
+                    DETAILS.result(Status.NOT_APPLICABLE, actual),
+                    TRUE_REJECTIONS.result(Status.NOT_APPLICABLE, actual),
+                    verifier.expectedRejections(),
+                    verifier.withFacts(BOARD, verifier::board),
+                    verifier.withFacts(ISOLATED, verifier::isolated),
+                    ARRIVAL_ORDER.result(Status.NOT_APPLICABLE, actual));
+        }
         List<Check> checks = new ArrayList<>(List.of(
                 verifier.uniqueSpace(),
                 verifier.uniqueUser(),
@@ -71,13 +84,35 @@ final class ReservationVerifier {
                 verifier.withFacts(TRUE_REJECTIONS, verifier::trueRejections),
                 verifier.expectedRejections()));
         if (evidence.workload().isRace()) {
-            checks.add(verifier.withFacts(RACE_TOTAL, verifier::raceTotal));
+            checks.add(verifier.withFacts(raceTotal(evidence.workload()), verifier::raceTotal));
         }
         checks.add(verifier.withFacts(BOARD, verifier::board));
         checks.add(verifier.withFacts(ISOLATED, verifier::isolated));
         checks.add(ARRIVAL_ORDER.result(Status.NOT_VERIFIED,
                 "Cannot be seen from outside, because the network may change the order of requests"));
         return checks;
+    }
+
+    /**
+     * The race expectation follows from its users and the 80 spaces: every space gets one winner while there are
+     * enough users, and every other user a business refusal. 1,000 users give 80 and 920, 30 users give 30 and 0.
+     */
+    private static Rule raceTotal(Workload workload) {
+        int winners = winners(workload);
+        String description = winners == workload.spaces() ? "The race has exactly one winner per space"
+                : "Every user of the race gets a space";
+        return rule("race-total", description, winners + " successes, " + (workload.users() - winners)
+                + " business refusals and " + winners + " stored reservations", EvidenceSource.BOTH);
+    }
+
+    private static int winners(Workload workload) {
+        return Math.min(workload.users(), workload.spaces());
+    }
+
+    /** No reservation was planned, and the complete audit shows that none was made. */
+    private boolean untouched() {
+        return evidence.excludes(OperationType.RESERVE) && evidence.hasFacts() && stored.isEmpty()
+                && evidence.isComplete(AuditSection.RESERVATIONS);
     }
 
     private static Rule rule(String id, String description, String expected, EvidenceSource source) {
@@ -219,9 +254,9 @@ final class ReservationVerifier {
     private Check raceTotal(Rule rule) {
         long refused = evidence.of(OperationType.RESERVE).filter(item ->
                 item.outcome() == Outcome.REJECTED && item.reason().expected()).count();
-        int spaces = evidence.workload().spaces();
-        boolean rightAnswers = confirmed.size() == spaces && refused == evidence.workload().users() - spaces;
-        boolean right = rightAnswers && stored.size() == spaces;
+        int winners = winners(evidence.workload());
+        boolean rightAnswers = confirmed.size() == winners && refused == evidence.workload().users() - winners;
+        boolean right = rightAnswers && stored.size() == winners;
         String actual = confirmed.size() + " successes, " + refused + " business refusals, " + stored.size() + " stored";
         if (evidence.of(OperationType.RESERVE).filter(item -> item.record() != null).count()
                 < evidence.workload().users()) {
@@ -229,7 +264,7 @@ final class ReservationVerifier {
         }
         List<String> others = evidence.of(OperationType.RESERVE)
                 .filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
-        if (rightAnswers && stored.size() < spaces && !evidence.isComplete(AuditSection.RESERVATIONS)) {
+        if (rightAnswers && stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS)) {
             return rule.result(Status.INCOMPLETE, actual + ". Reservations are missing in the audit");
         }
         return rule.result(right ? Status.PASS : Status.FAIL, actual, others,

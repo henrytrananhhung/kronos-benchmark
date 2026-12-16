@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.OutcomeRule;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.configuration.SeedConfiguration;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
@@ -130,7 +131,22 @@ public final class ConfigurationValidator {
         if (configuration.seed() == null || configuration.seed().response() == null) {
             return;
         }
-        for (String name : configuration.seed().response().users().headers().keySet()) {
+        SeedConfiguration.Response response = configuration.seed().response();
+        if (configuration.needsLogin()) {
+            if (response.users().headers().isEmpty()) {
+                issues.add(ValidationIssue.missing("/seed/response/users", "\"headers\" is missing",
+                        "/seed/response/users/headers"));
+            }
+            if (response.credentialsExpireAt() == null) {
+                issues.add(ValidationIssue.missing("/seed/response", "\"credentialsExpireAt\" is missing",
+                        "/seed/response/credentialsExpireAt"));
+            }
+        } else if (!response.users().headers().isEmpty()) {
+            issues.add(ValidationIssue.error("/seed/response/users/headers",
+                    "Your business APIs need no login, so Kronos sends no login header",
+                    "Remove the login headers, or say that your test users log in"));
+        }
+        for (String name : response.users().headers().keySet()) {
             if (HeaderRules.isTechnical(name)) {
                 issues.add(ValidationIssue.error("/seed/response/users/headers/" + name,
                         "\"" + name + "\" is a protected header", "Map only the headers that log the user in"));

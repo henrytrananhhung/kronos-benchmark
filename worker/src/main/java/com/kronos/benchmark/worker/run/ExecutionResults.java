@@ -1,7 +1,8 @@
 package com.kronos.benchmark.worker.run;
 
+import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
-import com.kronos.benchmark.worker.model.Workload;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.CleanupResult;
@@ -27,7 +28,7 @@ final class ExecutionResults {
     /** @param findings null when the verification was not reached */
     static ExecutionResult beforeCleanup(Workload workload, String batchId, Verifier.Findings findings,
             Preparation preparation, GeneratorUsage generator, List<String> notes) {
-        ExecutionResult result = new ExecutionResult(workload, batchId, Verdict.INCOMPLETE,
+        ExecutionResult result = new ExecutionResult(workload, workload.planned(), batchId, Verdict.INCOMPLETE,
                 findings == null ? null : findings.metrics(), findings == null ? null : findings.matching(),
                 findings == null ? List.of() : findings.checks(), preparation, generator, OPEN, notes);
         return withCleanup(result, OPEN);
@@ -47,7 +48,10 @@ final class ExecutionResults {
                 result.checks().stream().filter(check -> !check.id().equals(CLEANED.id())), Stream.of(cleaned)).toList();
         // Without a verification, a successful cleanup alone must not look like a PASS.
         Verdict verdict = result.metrics() == null ? Verdict.INCOMPLETE : Verifier.verdict(checks);
-        return new ExecutionResult(result.workload(), result.batchId(), verdict, result.metrics(), result.matching(),
+        // A result saved by an older worker has no planned counts; the workload knows them.
+        OperationCounts planned = result.planned() == null ? result.workload().planned() : result.planned();
+        return new ExecutionResult(result.workload(), planned, result.batchId(), verdict, result.metrics(),
+                result.matching(),
                 checks, result.preparation(), result.generator(), cleanup, result.notes());
     }
 }

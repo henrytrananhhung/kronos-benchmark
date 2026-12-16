@@ -2,14 +2,16 @@ package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
+import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.model.AuditFacts;
+import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
 import com.kronos.benchmark.worker.result.Check.Status;
-import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import java.util.ArrayList;
@@ -30,13 +32,65 @@ final class ReconciliationVerifier {
     private static final Rule PENDING = rule("pending", "Every accepted operation has a final outcome",
             "The audit explains every operation that was answered with PENDING", EvidenceSource.BOTH);
 
+    private static final Rule EXCLUDED = rule("excluded-untouched", "Operations outside the workload left no trace",
+            "No reservation and no charge when no reservation was planned, no deposit when no deposit was planned",
+            EvidenceSource.PARTICIPANT_REPORTED);
+
     private ReconciliationVerifier() {
     }
 
     /** @param invalidIndexes records with a repeated or unknown index */
     static List<Check> verify(Evidence evidence, long invalidIndexes) {
-        return List.of(records(evidence, invalidIndexes), settled(evidence), auditComplete(evidence),
-                pending(evidence));
+        List<Check> checks = new ArrayList<>(List.of(records(evidence, invalidIndexes), settled(evidence),
+                auditComplete(evidence), pending(evidence)));
+        if (evidence.excludes(OperationType.RESERVE) || evidence.excludes(OperationType.DEPOSIT)) {
+            checks.add(excludedUntouched(evidence));
+        }
+        return checks;
+    }
+
+    /**
+     * An excluded operation is not tested, but the application must not do it on its own. Reads of the parking spaces
+     * cannot leave a trace, so only reservations, charges and deposits are looked at.
+     */
+    private static Check excludedUntouched(Evidence evidence) {
+        if (!evidence.hasFacts()) {
+            return EXCLUDED.result(Status.INCOMPLETE, evidence.missingFacts());
+        }
+        AuditFacts audit = evidence.audit();
+        List<String> offenders = new ArrayList<>();
+        List<String> unproven = new ArrayList<>();
+        List<String> parts = new ArrayList<>();
+        boolean balances = audit.status().evidence().balances() != BalanceEvidence.UNAVAILABLE;
+        if (evidence.excludes(OperationType.RESERVE)) {
+            parts.add(audit.reservations().size() + " reservations, " + audit.charges().size() + " charges");
+            audit.reservations().forEach(reservation -> offenders.add("reservation " + reservation.reservationId()
+                    + " of user " + reservation.userId() + ", although no reservation was planned"));
+            audit.charges().forEach(charge -> offenders.add("charge " + charge.chargeId() + " of user "
+                    + charge.userId() + ", although no reservation was planned"));
+            audit.accounts().stream().filter(account -> account.chargedMinor() != null && account.chargedMinor() > 0)
+                    .forEach(account -> offenders.add("user " + account.userId() + " was charged "
+                            + account.chargedMinor() + ", although no reservation was planned"));
+            if (!evidence.isComplete(AuditSection.RESERVATIONS)) {
+                unproven.add("the audit delivered fewer reservations than it announced");
+            }
+            if (audit.status().evidence().charges() == ChargeEvidence.UNAVAILABLE && !balances) {
+                unproven.add("the audit reports neither charges nor balances");
+            }
+        }
+        if (evidence.excludes(OperationType.DEPOSIT)) {
+            long deposits = audit.accounts().stream()
+                    .filter(account -> account.depositCount() != null).mapToLong(AuditAccount::depositCount).sum();
+            parts.add(deposits + " deposits");
+            audit.accounts().stream().filter(account -> account.depositCount() != null && account.depositCount() > 0)
+                    .forEach(account -> offenders.add("user " + account.userId() + " has " + account.depositCount()
+                            + " deposits, although no deposit was planned"));
+            if (!balances) {
+                unproven.add("the audit reports no balances, so deposits cannot be counted");
+            }
+        }
+        return EXCLUDED.judge(String.join(", ", parts), offenders, unproven,
+                "Only requests of Kronos may create reservations, charges and deposits during the test");
     }
 
     private static Rule rule(String id, String description, String expected, EvidenceSource source) {

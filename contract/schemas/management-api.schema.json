@@ -40,10 +40,13 @@
     "SeedResponse": {
       "description": "Standard seed response.",
       "type": "object",
-      "required": ["batchId", "credentialsExpireAt", "booking", "spaces", "users"],
+      "required": ["batchId", "booking", "spaces", "users"],
       "properties": {
         "batchId": { "$ref": "#/$defs/BatchId" },
-        "credentialsExpireAt": { "$ref": "#/$defs/Timestamp" },
+        "credentialsExpireAt": {
+          "$ref": "#/$defs/Timestamp",
+          "description": "Until when the login headers are valid. Required unless the configuration says that the business APIs need no login (applicationAuth NONE)."
+        },
         "booking": {
           "type": "object",
           "required": ["open", "date", "price"],
@@ -70,13 +73,12 @@
           "type": "array",
           "items": {
             "type": "object",
-            "required": ["userId", "headers", "data"],
+            "required": ["userId", "data"],
             "properties": {
               "userId": { "$ref": "#/$defs/FlexibleId" },
               "headers": {
                 "type": "object",
-                "description": "Complete login headers of this user. Kronos sends them unchanged.",
-                "minProperties": 1,
+                "description": "Complete login headers of this user. Kronos sends them unchanged. At least one is required unless the business APIs need no login (applicationAuth NONE); then Kronos sends none of them.",
                 "additionalProperties": { "type": "string", "minLength": 1 }
               },
               "data": {
