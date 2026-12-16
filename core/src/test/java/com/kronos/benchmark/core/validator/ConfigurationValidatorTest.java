@@ -1,0 +1,113 @@
+package com.kronos.benchmark.core.validator;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.kronos.benchmark.core.Examples;
+import com.kronos.benchmark.core.mapper.JsonMappers;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+class ConfigurationValidatorTest {
+
+    private final ConfigurationValidator validator = new ConfigurationValidator();
+
+    @ParameterizedTest
+    @ValueSource(strings = {"standard-seed", "custom-seed", "asynchronous"})
+    void acceptsThePublishedExamples(String example) {
+        assertThat(validator.validate(JsonMappers.standard().readTree(Examples.text(example)))).isEmpty();
+    }
+
+    /** Each row breaks one rule of the custom seed example. */
+    @ParameterizedTest(name = "{0} = {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /operations/reserve/body/vehicleId      | "{{user.data.plate}}"         | /operations/reserve/body                       | not mapped
+            /operations/reserve/body/vehicleId      | "{{user.headers.Authorization}}" | /operations/reserve/body                    | not a known variable
+            /operations/reserve/body/vehicleId      | "{{deposit.amount}}"          | /operations/reserve/body                       | not a known variable
+            /operations/reserve/body/vehicleId      | "{{user.id+1}}"               | /operations/reserve/body                       | not a valid placeholder
+            /operations/reserve/body/spaceId        | 12                            | /operations/reserve                            | which space
+            /operations/reserve/outcomes/0/status   | [503]                         | /operations/reserve/outcomes/0/status          | cannot mean SUCCESS
+            /operations/reserve/outcomes/1/status   | [429]                         | /operations/reserve/outcomes/1/status          | cannot mean REJECTED
+            /operations/reserve/outcomes/1/reason   | "OTHER"                       | /operations/reserve/outcomes                   | space taken
+            /operations/reserve/outcomes/0/as       | "CAPACITY_ERROR"              | /operations/reserve/outcomes                   | successful answer
+            /operations/reserve/headers             | {"Authorization":"x"}         | /operations/reserve/headers/Authorization      | protected
+            /operations/reserve/headers             | {"x-benchmark-key":"x"}       | /operations/reserve/headers/x-benchmark-key    | protected
+            /operations/reserve/headers             | {"Host":"other"}              | /operations/reserve/headers/Host               | protected
+            /operations/reserve/headers             | {"X-Forwarded-For":"1.1.1.1"} | /operations/reserve/headers/X-Forwarded-For    | protected
+            /operations/deposit/body/amount         | 25                            | /operations/deposit                            | amount
+            /operations/deposit/headers             | {"Key":"{{operation.id}}"}    | /operations/deposit/headers/Key                | not a known variable
+            /operations/deposit/correlation         | {"from":"request"}            | none                                           | none
+            /operations/spaces/body                 | {}                            | /operations/spaces/body                        | GET
+            /operations/spaces/outcomes/0           | {"as":"PENDING","status":[200]} | /operations/spaces/outcomes/0/as             | cannot be PENDING
+            /managementAuth/header                  | "Cookie"                      | /managementAuth/header                         | protected
+            /seed/request/body/batch                | "fixed"                       | /seed/request/body                             | batch.id
+            /seed/request/body/extra                | "{{user.userId}}"             | /seed/request/body                             | not a known variable
+            /seed/response/users/headers/Host       | {"path":"/id"}                | /seed/response/users/headers/Host              | protected
+            """)
+    void explainsEachMistakeAtItsPlace(String pointer, String value, String location, String message) {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("custom-seed"));
+        set(configuration, pointer, JsonMappers.standard().readTree(value));
+
+        List<ValidationIssue> issues = validator.validate(configuration);
+
+        if (location.equals("none")) {
+            assertThat(issues).isEmpty();
+        } else {
+            assertThat(issues).anySatisfy(issue -> {
+                assertThat(issue.isError()).isTrue();
+                assertThat(issue.location()).isEqualTo(location);
+                assertThat(issue.message()).contains(message);
+            });
+        }
+    }
+
+    @Test
+    void pendingWithoutCorrelationIsRefused() {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("asynchronous"));
+        ((ObjectNode) configuration.at("/operations/reserve")).remove("correlation");
+
+        assertThat(validator.validate(configuration))
+                .singleElement()
+                .satisfies(issue -> assertThat(issue.message()).contains("correlation"));
+    }
+
+    @Test
+    void missingRuleForSecondReservationIsOnlyAWarning() {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("standard-seed"));
+        ((ArrayNode) configuration.at("/operations/reserve/outcomes")).remove(2);
+
+        assertThat(validator.validate(configuration))
+                .singleElement()
+                .satisfies(issue -> assertThat(issue.isError()).isFalse());
+    }
+
+    @Test
+    void structuralMessagesNameTheField() {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("standard-seed"));
+        ((ObjectNode) configuration.at("/application")).remove("name");
+        ((ObjectNode) configuration.at("/application")).put("apiKey", "my-secret");
+        ((ObjectNode) configuration.at("/managementAuth")).put("header", "X-Key");
+
+        assertThat(validator.validate(configuration))
+                .extracting(issue -> issue.location() + ": " + issue.message())
+                .contains("/application: \"name\" is missing", "/application: \"apiKey\" is not a known field",
+                        "/managementAuth/header: This field is not allowed here")
+                .noneMatch(text -> text.contains("my-secret"));
+    }
+
+    private static void set(JsonNode root, String pointer, JsonNode value) {
+        int slash = pointer.lastIndexOf('/');
+        JsonNode parent = root.at(pointer.substring(0, slash));
+        String name = pointer.substring(slash + 1);
+        if (parent instanceof ObjectNode object) {
+            object.set(name, value);
+        } else {
+            ((ArrayNode) parent).set(Integer.parseInt(name), value);
+        }
+    }
+}

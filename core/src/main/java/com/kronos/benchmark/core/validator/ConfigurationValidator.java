@@ -1,0 +1,263 @@
+package com.kronos.benchmark.core.validator;
+
+import com.kronos.benchmark.core.exception.TemplateException;
+import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.configuration.Correlation;
+import com.kronos.benchmark.core.model.configuration.ManagementAuth;
+import com.kronos.benchmark.core.model.configuration.Operation;
+import com.kronos.benchmark.core.model.configuration.OutcomeRule;
+import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.resolver.TemplateResolver;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Supplier;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * Checks a participant configuration: first its structure, then its meaning. Each finding says where the problem is,
+ * what is wrong and how to fix it.
+ */
+public final class ConfigurationValidator {
+
+    private static final Set<String> COMMON_VARIABLES =
+            Set.of("user.userId", "booking.date", "operation.uuid", "batch.id", "batch.runId", "money.currency");
+    private static final Set<String> SPACE_VARIABLES = Set.of("space.spaceId", "space.number");
+    private static final Set<String> DEPOSIT_VARIABLES =
+            Set.of("deposit.amount", "deposit.amountMinor", "deposit.amountText");
+    private static final Set<String> SEED_VARIABLES = Set.of(
+            "batch.id", "batch.runId", "money.currency", "seed.offset", "seed.count", "seed.totalUsers",
+            "seed.requiredSpaces", "seed.initialBalance", "seed.initialBalanceMinor", "seed.credentialsValidUntil");
+
+    /** Returns all findings. Meaning is checked only when the structure is correct. */
+    public List<ValidationIssue> validate(JsonNode document) {
+        List<ValidationIssue> structure = ContractSchema.PARTICIPANT_CONFIGURATION.validate(document);
+        if (!structure.isEmpty()) {
+            return structure;
+        }
+        ParticipantConfiguration configuration =
+                JsonMappers.standard().treeToValue(document, ParticipantConfiguration.class);
+        List<ValidationIssue> issues = new ArrayList<>();
+        checkManagementHeader(configuration.managementAuth(), issues);
+        checkSeedRequest(configuration, issues);
+        checkSeedResponse(configuration, issues);
+        for (OperationType type : OperationType.values()) {
+            checkOperation(configuration, type, issues);
+        }
+        return issues;
+    }
+
+    private static void checkManagementHeader(ManagementAuth auth, List<ValidationIssue> issues) {
+        if (auth.type() == ManagementAuth.Type.API_KEY && HeaderRules.isTechnical(auth.header())) {
+            issues.add(ValidationIssue.error("/managementAuth/header", "\"" + auth.header() + "\" is a protected header",
+                    "Use your own header name, for example X-Api-Key"));
+        }
+    }
+
+    private static void checkSeedRequest(ParticipantConfiguration configuration, List<ValidationIssue> issues) {
+        if (configuration.seed() == null || configuration.seed().request() == null) {
+            return;
+        }
+        String location = "/seed/request/body";
+        JsonNode body = configuration.seed().request().body();
+        Set<String> used = variables(location, () -> TemplateResolver.variablesIn(body), issues);
+        for (String name : used) {
+            if (!SEED_VARIABLES.contains(name)) {
+                issues.add(unknownVariable(location, name, SEED_VARIABLES));
+            }
+        }
+        for (String needed : List.of("batch.id", "seed.offset", "seed.count")) {
+            if (!used.contains(needed)) {
+                issues.add(ValidationIssue.error(location, "{{" + needed + "}} is not used",
+                        "Without it, Kronos cannot ask for a certain page of a certain batch"));
+            }
+        }
+    }
+
+    private static void checkSeedResponse(ParticipantConfiguration configuration, List<ValidationIssue> issues) {
+        if (configuration.seed() == null || configuration.seed().response() == null) {
+            return;
+        }
+        for (String name : configuration.seed().response().users().headers().keySet()) {
+            if (HeaderRules.isTechnical(name)) {
+                issues.add(ValidationIssue.error("/seed/response/users/headers/" + name,
+                        "\"" + name + "\" is a protected header", "Map only the headers that log the user in"));
+            }
+        }
+    }
+
+    private static void checkOperation(
+            ParticipantConfiguration configuration, OperationType type, List<ValidationIssue> issues) {
+        Operation operation = configuration.operations().get(type);
+        String location = "/operations/" + type.configurationKey();
+        Set<String> used = checkTemplates(configuration, type, operation, location, issues);
+        checkHeaders(configuration, operation, location, issues);
+        checkOutcomes(type, operation, location, issues);
+
+        if (operation.method().equals("GET") && operation.body() != null) {
+            issues.add(ValidationIssue.error(
+                    location + "/body", "A GET request cannot have a body", "Use \"query\" instead"));
+        }
+        if (type == OperationType.RESERVE && used.stream().noneMatch(name -> name.startsWith("space."))) {
+            issues.add(ValidationIssue.error(location, "The request does not say which space to reserve",
+                    "Use {{space.spaceId}} in path, query or body"));
+        }
+        if (type == OperationType.DEPOSIT && used.stream().noneMatch(name -> name.startsWith("deposit."))) {
+            issues.add(ValidationIssue.error(location, "The request does not contain the amount",
+                    "Use {{deposit.amount}}, {{deposit.amountMinor}} or {{deposit.amountText}}"));
+        }
+        Correlation correlation = operation.correlation();
+        if (correlation != null
+                && correlation.from() == Correlation.Source.REQUEST
+                && !used.contains("operation.uuid")) {
+            issues.add(ValidationIssue.error(location + "/correlation",
+                    "The request should carry the correlation ID, but does not",
+                    "Use {{operation.uuid}} in a header or the body"));
+        }
+    }
+
+    private static Set<String> checkTemplates(ParticipantConfiguration configuration, OperationType type,
+            Operation operation, String location, List<ValidationIssue> issues) {
+        Set<String> all = new LinkedHashSet<>();
+        TemplateCheck check = (place, names) -> {
+            for (String name : variables(place, names, issues)) {
+                all.add(name);
+                checkVariable(configuration, type, place, name, issues);
+            }
+        };
+        check.accept(location + "/path", () -> TemplateResolver.variablesIn(operation.path()));
+        operation.query().forEach((name, value) ->
+                check.accept(location + "/query/" + name, () -> TemplateResolver.variablesIn(value)));
+        operation.headers().forEach((name, value) ->
+                check.accept(location + "/headers/" + name, () -> TemplateResolver.variablesIn(value)));
+        if (operation.body() != null) {
+            check.accept(location + "/body", () -> TemplateResolver.variablesIn(operation.body()));
+        }
+        return all;
+    }
+
+    @FunctionalInterface
+    private interface TemplateCheck {
+        void accept(String location, Supplier<Set<String>> variables);
+    }
+
+    private static void checkVariable(ParticipantConfiguration configuration, OperationType type, String location,
+            String name, List<ValidationIssue> issues) {
+        Set<String> known = new LinkedHashSet<>(COMMON_VARIABLES);
+        if (type == OperationType.RESERVE) {
+            known.addAll(SPACE_VARIABLES);
+        } else if (type == OperationType.DEPOSIT) {
+            known.addAll(DEPOSIT_VARIABLES);
+        }
+        if (known.contains(name)) {
+            return;
+        }
+        boolean userData = name.startsWith("user.data.");
+        boolean spaceData = name.startsWith("space.data.") && type == OperationType.RESERVE;
+        if (!userData && !spaceData) {
+            issues.add(unknownVariable(location, name, known));
+            return;
+        }
+        // With the standard seed format, the available fields are known only after seeding.
+        if (configuration.seed() == null || configuration.seed().response() == null) {
+            return;
+        }
+        Map<String, String> mapped = userData
+                ? configuration.seed().response().users().data()
+                : configuration.seed().response().spaces().data();
+        if (!mapped.containsKey(name.split("\\.")[2])) {
+            issues.add(ValidationIssue.error(location, "{{" + name + "}} is not mapped from the seed answer",
+                    "Add it under /seed/response/" + (userData ? "users" : "spaces") + "/data"));
+        }
+    }
+
+    private static void checkHeaders(ParticipantConfiguration configuration, Operation operation, String location,
+            List<ValidationIssue> issues) {
+        for (String name : operation.headers().keySet()) {
+            boolean login = HeaderRules.isLogin(name)
+                    || name.equalsIgnoreCase(configuration.managementAuth().headerName())
+                    || isMappedLoginHeader(configuration, name);
+            if (login || HeaderRules.isTechnical(name)) {
+                issues.add(ValidationIssue.error(location + "/headers/" + name,
+                        "\"" + name + "\" is a protected header",
+                        login ? "Kronos adds login headers from the seed answer itself" : "Remove it"));
+            }
+        }
+    }
+
+    private static boolean isMappedLoginHeader(ParticipantConfiguration configuration, String name) {
+        return configuration.seed() != null
+                && configuration.seed().response() != null
+                && configuration.seed().response().users().headers().keySet().stream().anyMatch(name::equalsIgnoreCase);
+    }
+
+    private static void checkOutcomes(
+            OperationType type, Operation operation, String location, List<ValidationIssue> issues) {
+        List<OutcomeRule> rules = operation.outcomes();
+        for (int i = 0; i < rules.size(); i++) {
+            checkOutcome(type, rules.get(i), location + "/outcomes/" + i, issues);
+        }
+        boolean pending = rules.stream().anyMatch(rule -> rule.as() == Outcome.PENDING);
+        if (pending && operation.correlation() == null) {
+            issues.add(ValidationIssue.error(location, "PENDING answers need \"correlation\"",
+                    "Say where the request ID is, so that the audit can be matched"));
+        }
+        if (!pending && rules.stream().noneMatch(rule -> rule.as() == Outcome.SUCCESS)) {
+            issues.add(ValidationIssue.error(location + "/outcomes", "No rule describes a successful answer",
+                    "Add a rule with \"as\": \"SUCCESS\""));
+        }
+        if (type == OperationType.RESERVE && !pending) {
+            checkRejectionRules(rules, location, issues);
+        }
+    }
+
+    private static void checkOutcome(
+            OperationType type, OutcomeRule rule, String location, List<ValidationIssue> issues) {
+        if (rule.as() == Outcome.CAPACITY_ERROR) {
+            return;
+        }
+        for (int status : rule.status()) {
+            if (status == 429 || status >= 500) {
+                issues.add(ValidationIssue.error(location + "/status", "Status " + status + " cannot mean " + rule.as(),
+                        "429 and 5xx can only be CAPACITY_ERROR"));
+            }
+        }
+        if (type == OperationType.SPACES && rule.as() != Outcome.SUCCESS) {
+            issues.add(ValidationIssue.error(location + "/as", "Reading spaces cannot be " + rule.as(),
+                    "Use SUCCESS or CAPACITY_ERROR"));
+        }
+    }
+
+    private static void checkRejectionRules(List<OutcomeRule> rules, String location, List<ValidationIssue> issues) {
+        if (rules.stream().noneMatch(rule -> rule.reason() == RejectionReason.SPACE_TAKEN)) {
+            issues.add(ValidationIssue.error(location + "/outcomes", "No rule describes \"space taken\"",
+                    "Add a REJECTED rule with reason SPACE_TAKEN"));
+        }
+        if (rules.stream().noneMatch(rule -> rule.reason() == RejectionReason.ALREADY_HAS_SPACE)) {
+            issues.add(ValidationIssue.warning(location + "/outcomes",
+                    "No rule describes \"user already has a space\"",
+                    "Users reserve repeatedly under load. Without this rule, such an answer counts as a technical error"));
+        }
+    }
+
+    private static Set<String> variables(
+            String location, Supplier<Set<String>> names, List<ValidationIssue> issues) {
+        try {
+            return names.get();
+        } catch (TemplateException e) {
+            issues.add(ValidationIssue.error(location, e.getMessage(), null));
+            return Set.of();
+        }
+    }
+
+    private static ValidationIssue unknownVariable(String location, String name, Set<String> known) {
+        return ValidationIssue.error(location, "{{" + name + "}} is not a known variable here",
+                "Available: " + String.join(", ", known.stream().sorted().toList())
+                        + (known.contains("user.userId") ? ", user.data.*" : ""));
+    }
+}
