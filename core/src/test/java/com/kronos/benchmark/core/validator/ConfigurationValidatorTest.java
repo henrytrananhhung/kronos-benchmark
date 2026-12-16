@@ -107,6 +107,26 @@ class ConfigurationValidatorTest {
                 .noneMatch(text -> text.contains("my-secret"));
     }
 
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            /application/baseUrl           | "mock:8080"    | Address of the application
+            /money/currency                | "usd"          | Three capital letters
+            /operations/reserve/path       | "/a?b=1"       | Path below the base URL
+            /managementPaths/seed          | "api/seed"     | Path without host
+            /managementAuth/header         | "X Key"        | Name of an HTTP header
+            /seed/response/users/userId    | "id"           | JSON Pointer
+            """)
+    void aWrongFormIsExplainedInWordsAndNotWithAPattern(String pointer, String value, String hint) {
+        JsonNode configuration = JsonMappers.standard().readTree(Examples.text("custom-seed"));
+        set(configuration, pointer, JsonMappers.standard().readTree(value));
+
+        assertThat(validator.validate(configuration)).singleElement().satisfies(issue -> {
+            assertThat(issue.location()).isEqualTo(pointer);
+            assertThat(issue.message()).isEqualTo("This value does not have the expected form");
+            assertThat(issue.hint()).startsWith(hint);
+        });
+    }
+
     private static void set(JsonNode root, String pointer, JsonNode value) {
         int slash = pointer.lastIndexOf('/');
         JsonNode parent = root.at(pointer.substring(0, slash));

@@ -17,7 +17,7 @@
         "id": {
           "type": "string",
           "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
-          "description": "Short stable ID, for example team-x."
+          "description": "Short stable ID of small letters, digits and hyphens, for example team-x."
         },
         "name": { "type": "string", "minLength": 1, "maxLength": 100 },
         "baseUrl": {
@@ -63,7 +63,11 @@
       "additionalProperties": false,
       "required": ["currency", "decimals", "unit"],
       "properties": {
-        "currency": { "type": "string", "pattern": "^[A-Z]{3}$" },
+        "currency": {
+          "type": "string",
+          "pattern": "^[A-Z]{3}$",
+          "description": "Three capital letters (ISO 4217), for example USD."
+        },
         "decimals": {
           "type": "integer",
           "minimum": 0,
@@ -100,7 +104,11 @@
       "maxLength": 1000,
       "description": "Path without host, query or placeholders, for example /internal/benchmark/seed."
     },
-    "headerName": { "type": "string", "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$" },
+    "headerName": {
+      "type": "string",
+      "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$",
+      "description": "Name of an HTTP header: letters, digits and hyphens, without spaces."
+    },
     "scalar": { "type": ["string", "number", "boolean", "null"] },
     "allowedValues": {
       "anyOf": [
@@ -174,7 +182,10 @@
     },
     "dataMapping": {
       "type": "object",
-      "propertyNames": { "pattern": "^[A-Za-z][A-Za-z0-9_-]*$" },
+      "propertyNames": {
+        "pattern": "^[A-Za-z][A-Za-z0-9_-]*$",
+        "description": "A name starts with a letter and has only letters, digits, _ and -."
+      },
       "additionalProperties": { "$ref": "#/$defs/jsonPointer" }
     },
     "headerSource": {
@@ -196,7 +207,12 @@
       "required": ["method", "path", "outcomes"],
       "properties": {
         "method": { "enum": ["GET", "POST", "PUT", "PATCH"] },
-        "path": { "type": "string", "pattern": "^/(?!/)[^?#\\s]*$", "maxLength": 1000 },
+        "path": {
+          "type": "string",
+          "pattern": "^/(?!/)[^?#\\s]*$",
+          "maxLength": 1000,
+          "description": "Path below the base URL. It starts with / and has no query and no spaces. Parameters belong in \"query\"."
+        },
         "query": { "type": "object", "additionalProperties": { "type": ["string", "number", "boolean"] } },
         "headers": {
           "type": "object",

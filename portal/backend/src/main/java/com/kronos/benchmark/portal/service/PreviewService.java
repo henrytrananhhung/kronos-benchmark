@@ -79,6 +79,9 @@ public class PreviewService {
     }
 
     private static Sample sample(ParticipantConfiguration configuration, String text) {
+        if (text.isBlank()) {
+            return new Sample(BATCH_ID, null, "There is no sample seed answer yet. Add one under Seed");
+        }
         try {
             JsonNode answer = JsonMappers.standard().readTree(text);
             // In the standard format, the answer names its batch. A sample may come from any batch.

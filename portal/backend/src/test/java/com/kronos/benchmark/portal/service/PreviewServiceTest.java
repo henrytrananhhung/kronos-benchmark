@@ -106,6 +106,8 @@ class PreviewServiceTest {
         ExampleResponse example = example("custom-seed");
 
         assertThat(service.preview(example.configuration(), "{").normalized().problem()).contains("not valid JSON");
+        assertThat(service.preview(example.configuration(), " ").operations().get("reserve").problem())
+                .contains("no sample seed answer yet");
         PreviewResponse preview = service.preview(
                 example.configuration(), example.seedResponse().replace("car_id", "vehicle"));
 
