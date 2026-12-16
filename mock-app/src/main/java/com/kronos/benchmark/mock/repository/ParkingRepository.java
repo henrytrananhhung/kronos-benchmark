@@ -1,0 +1,122 @@
+package com.kronos.benchmark.mock.repository;
+
+import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.Batch;
+import com.kronos.benchmark.mock.model.Reservation;
+import java.time.LocalDate;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
+import org.springframework.stereotype.Repository;
+
+/**
+ * All data of the mock, in memory. One lock stands in for database transactions: everything that happens inside
+ * {@link #inTransaction} is visible completely or not at all.
+ */
+@Repository
+public class ParkingRepository {
+
+    private final ReentrantLock lock = new ReentrantLock();
+    private final Map<String, Account> accountsByToken = new ConcurrentHashMap<>();
+    private final Map<String, Batch> batches = new HashMap<>();
+    private final Set<String> closedBatches = new HashSet<>();
+    private final Map<String, Reservation> reservations = new LinkedHashMap<>();
+    private final Map<DayKey, Reservation> bySpace = new HashMap<>();
+    private final Map<DayKey, Reservation> byVehicle = new HashMap<>();
+
+    private record DayKey(LocalDate date, long id) {
+    }
+
+    public <T> T inTransaction(Supplier<T> work) {
+        lock.lock();
+        try {
+            return work.get();
+        } finally {
+            lock.unlock();
+        }
+    }
+
+    /** Can be called outside a transaction. */
+    public Account findByToken(String token) {
+        return accountsByToken.get(token);
+    }
+
+    public void addAccount(Account account) {
+        requireTransaction();
+        accountsByToken.put(account.token(), account);
+    }
+
+    public Batch findBatch(String batchId) {
+        requireTransaction();
+        return batches.get(batchId);
+    }
+
+    public void addBatch(Batch batch) {
+        requireTransaction();
+        batches.put(batch.id(), batch);
+    }
+
+    public boolean isClosed(String batchId) {
+        requireTransaction();
+        return closedBatches.contains(batchId);
+    }
+
+    /** Whether the user may still change data. False for a batch that was cleaned while a request was running. */
+    public boolean isActive(Account account) {
+        requireTransaction();
+        return account.batch() == null || batches.get(account.batch().id()) == account.batch();
+    }
+
+    public Reservation findBySpace(LocalDate date, int spaceId) {
+        requireTransaction();
+        return bySpace.get(new DayKey(date, spaceId));
+    }
+
+    public Reservation findByVehicle(LocalDate date, long vehicleId) {
+        requireTransaction();
+        return byVehicle.get(new DayKey(date, vehicleId));
+    }
+
+    public void addReservation(Reservation reservation) {
+        requireTransaction();
+        reservations.put(reservation.reservationId(), reservation);
+        bySpace.put(new DayKey(reservation.date(), reservation.spaceId()), reservation);
+        byVehicle.put(new DayKey(reservation.date(), reservation.account().vehicleId()), reservation);
+    }
+
+    public Collection<Reservation> reservations() {
+        requireTransaction();
+        return reservations.values();
+    }
+
+    /** Removes a batch with everything that belongs to it, and refuses it from now on, even when it never existed. */
+    public int closeBatch(String batchId) {
+        requireTransaction();
+        closedBatches.add(batchId);
+        Batch batch = batches.remove(batchId);
+        if (batch == null) {
+            return 0;
+        }
+        List<Reservation> old = reservations.values().stream().filter(item -> item.belongsTo(batch)).toList();
+        for (Reservation reservation : old) {
+            reservations.remove(reservation.reservationId());
+            bySpace.remove(new DayKey(reservation.date(), reservation.spaceId()), reservation);
+            byVehicle.remove(new DayKey(reservation.date(), reservation.account().vehicleId()), reservation);
+        }
+        batch.accounts().values().forEach(account -> accountsByToken.remove(account.token()));
+        return old.size();
+    }
+
+    private void requireTransaction() {
+        if (!lock.isHeldByCurrentThread()) {
+            throw new IllegalStateException("This needs a transaction");
+        }
+    }
+}

@@ -1,0 +1,3 @@
+# Same application with another seed format and an API key header.
+mock:
+  management-header: X-Benchmark-Key

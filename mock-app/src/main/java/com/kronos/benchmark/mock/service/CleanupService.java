@@ -1,0 +1,27 @@
+package com.kronos.benchmark.mock.service;
+
+import com.kronos.benchmark.mock.model.Batch;
+import com.kronos.benchmark.mock.repository.ParkingRepository;
+import org.springframework.stereotype.Service;
+
+/** Removes a batch. Requests that are still running find their batch closed and change nothing. */
+@Service
+public class CleanupService {
+
+    private final ParkingRepository repository;
+
+    public CleanupService(ParkingRepository repository) {
+        this.repository = repository;
+    }
+
+    public record Deleted(int users, int reservations) {
+    }
+
+    public Deleted cleanUp(String batchId) {
+        return repository.inTransaction(() -> {
+            Batch batch = repository.findBatch(batchId);
+            int users = batch == null ? 0 : batch.accounts().size();
+            return new Deleted(users, repository.closeBatch(batchId));
+        });
+    }
+}

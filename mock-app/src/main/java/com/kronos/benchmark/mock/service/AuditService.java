@@ -1,0 +1,79 @@
+package com.kronos.benchmark.mock.service;
+
+import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.Batch;
+import com.kronos.benchmark.mock.model.Charge;
+import com.kronos.benchmark.mock.model.Deposit;
+import com.kronos.benchmark.mock.model.Reservation;
+import com.kronos.benchmark.mock.repository.ParkingRepository;
+import java.util.List;
+import java.util.function.Function;
+import org.springframework.stereotype.Service;
+
+/** Reads the stored facts of a batch. An unknown batch has no facts. */
+@Service
+public class AuditService {
+
+    private final ParkingRepository repository;
+
+    public AuditService(ParkingRepository repository) {
+        this.repository = repository;
+    }
+
+    /** @param batch null when the batch is unknown */
+    public record Summary(Batch batch, int outstanding, int reservations, int charges, int accounts,
+            int otherReservations) {
+    }
+
+    public record AccountFacts(Account account, int depositCount, long depositMinor, long chargedMinor,
+            long closingMinor) {
+    }
+
+    public record ChargeFacts(Account account, Charge charge) {
+    }
+
+    public Summary summary(String batchId) {
+        return read(batchId, new Summary(null, 0, 0, 0, 0, 0), batch -> {
+            int own = 0;
+            int others = 0;
+            for (Reservation reservation : repository.reservations()) {
+                if (reservation.belongsTo(batch)) {
+                    own++;
+                } else if (reservation.date().equals(batch.window().date())) {
+                    others++;
+                }
+            }
+            int charges = batch.accounts().values().stream().mapToInt(account -> account.charges().size()).sum();
+            return new Summary(batch, batch.runningRequests(), own, charges, batch.accounts().size(), others);
+        });
+    }
+
+    public List<Reservation> reservations(String batchId) {
+        return read(batchId, List.of(),
+                batch -> repository.reservations().stream().filter(item -> item.belongsTo(batch)).toList());
+    }
+
+    public List<ChargeFacts> charges(String batchId) {
+        return read(batchId, List.of(), batch -> batch.accounts().values().stream()
+                .flatMap(account -> account.charges().stream().map(charge -> new ChargeFacts(account, charge)))
+                .toList());
+    }
+
+    public List<AccountFacts> accounts(String batchId) {
+        return read(batchId, List.of(), batch -> batch.accounts().values().stream()
+                .map(account -> new AccountFacts(
+                        account,
+                        account.deposits().size(),
+                        account.deposits().values().stream().mapToLong(Deposit::amountMinor).sum(),
+                        account.charges().stream().mapToLong(Charge::amountMinor).sum(),
+                        account.balanceMinor()))
+                .toList());
+    }
+
+    private <T> T read(String batchId, T nothing, Function<Batch, T> reader) {
+        return repository.inTransaction(() -> {
+            Batch batch = repository.findBatch(batchId);
+            return batch == null ? nothing : reader.apply(batch);
+        });
+    }
+}
