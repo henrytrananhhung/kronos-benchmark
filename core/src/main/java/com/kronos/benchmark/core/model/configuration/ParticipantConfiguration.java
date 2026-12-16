@@ -1,6 +1,9 @@
 package com.kronos.benchmark.core.model.configuration;
 
-/** Everything Kronos needs to know about one application, without credentials. See the JSON Schema for the meaning. */
+/**
+ * Everything Kronos needs to know about one application, without credentials. See the JSON Schema for the meaning.
+ * Only an unfinished configuration has parts that are null, and it never reaches a benchmark.
+ */
 public record ParticipantConfiguration(
         String specVersion,
         Application application,
@@ -12,6 +15,7 @@ public record ParticipantConfiguration(
 
     public ParticipantConfiguration {
         managementPaths = managementPaths == null ? ManagementPaths.STANDARD : managementPaths;
+        operations = operations == null ? new Operations(null, null, null) : operations;
     }
 
     public record Application(String id, String name, String baseUrl) {

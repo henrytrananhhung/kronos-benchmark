@@ -20,6 +20,6 @@ public record Operation(
         // LinkedHashMap keeps the order of the configuration file.
         query = query == null ? Map.of() : new LinkedHashMap<>(query);
         headers = headers == null ? Map.of() : new LinkedHashMap<>(headers);
-        outcomes = List.copyOf(outcomes);
+        outcomes = outcomes == null ? List.of() : List.copyOf(outcomes);
     }
 }

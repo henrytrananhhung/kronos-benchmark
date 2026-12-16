@@ -47,8 +47,21 @@ public enum ContractSchema {
             case "pattern" -> "This value does not have the expected form";
             default -> error.getMessage().replaceFirst("^" + java.util.regex.Pattern.quote(location) + ":\\s*", "");
         };
+        String missing = missing(error, location);
+        if (missing != null) {
+            return ValidationIssue.missing(location, message, missing);
+        }
         return ValidationIssue.error(location, message,
                 error.getKeyword().equals("pattern") ? Registry.description(error.getSchemaLocation()) : null);
+    }
+
+    /** The place of a part that is not there yet, or null. An empty list that needs an entry is missing as a whole. */
+    private static String missing(Error error, String location) {
+        return switch (error.getKeyword()) {
+            case "required" -> location + "/" + error.getProperty().replace("~", "~0").replace("/", "~1");
+            case "minItems", "minProperties" -> location;
+            default -> null;
+        };
     }
 
     /** Loads the schemas on first use. */

@@ -2,7 +2,6 @@ package com.kronos.benchmark.core.validator;
 
 import com.kronos.benchmark.core.builder.KnownVariables;
 import com.kronos.benchmark.core.exception.TemplateException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Correlation;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
@@ -22,6 +21,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -34,27 +34,46 @@ public final class ConfigurationValidator {
             Pattern.compile("(/([A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})*)+");
     private static final Pattern DOT_SEGMENT = Pattern.compile("/(\\.|%2[Ee]){1,2}(/|$)");
 
-    /** Returns all findings. Meaning is checked only when the structure is correct. */
-    public List<ValidationIssue> validate(JsonNode document) {
-        List<ValidationIssue> structure = ContractSchema.PARTICIPANT_CONFIGURATION.validate(document);
-        if (!structure.isEmpty()) {
-            return structure;
+    /**
+     * All findings about a configuration.
+     *
+     * @param structure findings about its form. The meaning is checked only for the parts without such findings
+     * @param parts     the parts whose form is right
+     */
+    public record Findings(List<ValidationIssue> structure, FinishedParts parts, List<ValidationIssue> meaning) {
+
+        public List<ValidationIssue> all() {
+            return Stream.concat(structure.stream(), meaning.stream()).toList();
         }
-        ParticipantConfiguration configuration =
-                JsonMappers.standard().treeToValue(document, ParticipantConfiguration.class);
+    }
+
+    public Findings check(JsonNode document) {
+        List<ValidationIssue> structure = ContractSchema.PARTICIPANT_CONFIGURATION.validate(document);
+        FinishedParts parts = FinishedParts.of(document, structure);
+        return new Findings(structure, parts, meaning(parts));
+    }
+
+    public List<ValidationIssue> validate(JsonNode document) {
+        return check(document).all();
+    }
+
+    private static List<ValidationIssue> meaning(FinishedParts parts) {
+        ParticipantConfiguration configuration = parts.configuration();
         List<ValidationIssue> issues = new ArrayList<>();
         checkManagementHeader(configuration.managementAuth(), issues);
         checkManagementPaths(configuration.managementPaths(), issues);
         checkSeedRequest(configuration, issues);
         checkSeedResponse(configuration, issues);
         for (OperationType type : OperationType.values()) {
-            checkOperation(configuration, type, issues);
+            if (configuration.operations().get(type) != null) {
+                checkOperation(parts, type, issues);
+            }
         }
         return issues;
     }
 
     private static void checkManagementHeader(ManagementAuth auth, List<ValidationIssue> issues) {
-        if (auth.type() == ManagementAuth.Type.API_KEY && HeaderRules.isTechnical(auth.header())) {
+        if (auth != null && auth.type() == ManagementAuth.Type.API_KEY && HeaderRules.isTechnical(auth.header())) {
             issues.add(ValidationIssue.error("/managementAuth/header", "\"" + auth.header() + "\" is a protected header",
                     "Use your own header name, for example X-Api-Key"));
         }
@@ -120,12 +139,15 @@ public final class ConfigurationValidator {
     }
 
     private static void checkOperation(
-            ParticipantConfiguration configuration, OperationType type, List<ValidationIssue> issues) {
+            FinishedParts parts, OperationType type, List<ValidationIssue> issues) {
+        ParticipantConfiguration configuration = parts.configuration();
         Operation operation = configuration.operations().get(type);
-        String location = "/operations/" + type.configurationKey();
+        String location = FinishedParts.operation(type);
         Set<String> used = checkTemplates(configuration, type, operation, location, issues);
         checkHeaders(configuration, operation, location, issues);
-        checkOutcomes(type, operation, location, issues);
+        if (!parts.isUnfinished(location + "/outcomes") && !parts.isUnfinished(location + "/correlation")) {
+            checkOutcomes(type, operation, location, issues);
+        }
 
         if (operation.method().equals("GET") && operation.body() != null) {
             issues.add(ValidationIssue.error(
@@ -202,15 +224,21 @@ public final class ConfigurationValidator {
     private static void checkHeaders(ParticipantConfiguration configuration, Operation operation, String location,
             List<ValidationIssue> issues) {
         for (String name : operation.headers().keySet()) {
-            boolean login = HeaderRules.isLogin(name)
-                    || name.equalsIgnoreCase(configuration.managementAuth().headerName())
-                    || isMappedLoginHeader(configuration, name);
+            boolean login = isLoginHeader(configuration, name);
             if (login || HeaderRules.isTechnical(name)) {
                 issues.add(ValidationIssue.error(location + "/headers/" + name,
                         "\"" + name + "\" is a protected header",
                         login ? "Kronos adds login headers from the seed answer itself" : "Remove it"));
             }
         }
+    }
+
+    /** Whether a header carries the login of a user or the management key, so that its value is a secret. */
+    public static boolean isLoginHeader(ParticipantConfiguration configuration, String name) {
+        ManagementAuth auth = configuration.managementAuth();
+        return HeaderRules.isLogin(name)
+                || auth != null && name.equalsIgnoreCase(auth.headerName())
+                || isMappedLoginHeader(configuration, name);
     }
 
     private static boolean isMappedLoginHeader(ParticipantConfiguration configuration, String name) {

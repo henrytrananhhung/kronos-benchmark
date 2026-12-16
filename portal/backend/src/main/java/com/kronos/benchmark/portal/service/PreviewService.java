@@ -20,6 +20,7 @@ import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse.Normalized;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse.Request;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.Function;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
@@ -58,16 +60,27 @@ public class PreviewService {
 
     public PreviewResponse preview(String configurationText, String sampleText) {
         ConfigurationReader.Checked checked = reader.check(configurationText);
-        if (!checked.wellFormed()) {
-            return new PreviewResponse(checked.issues(), Map.of(), null, Map.of());
-        }
-        ParticipantConfiguration configuration = checked.configuration();
-        Sample sample = sample(configuration, sampleText);
+        FinishedParts parts = checked.parts();
+        Sample sample = sample(parts, sampleText);
         Map<String, Request> operations = new LinkedHashMap<>();
         for (OperationType type : OperationType.values()) {
-            operations.put(type.configurationKey(), business(configuration, type, sample));
+            operations.put(type.configurationKey(), business(parts, type, sample));
         }
-        return new PreviewResponse(checked.issues(), management(configuration), normalized(sample), operations);
+        return new PreviewResponse(checked.issues(), management(parts), normalized(sample), operations);
+    }
+
+    /** What a participant has to finish first, for each part that a preview can depend on. */
+    private static final Map<String, String> FIRST = Map.of(
+            "/application", "Enter the name and the address of your application first",
+            "/managementAuth", "Say first how Kronos sends the management key",
+            "/managementPaths", "Correct the paths of Seed, Audit and Cleanup first",
+            "/money", "Say first what an amount in your data means",
+            "/seed/request", "The request of your Seed API is not described completely yet",
+            "/seed/response", "The answer of your Seed API is not connected completely yet");
+
+    /** The first reason why these parts do not allow a preview, or null. */
+    private static String blocker(FinishedParts parts, String... needed) {
+        return Stream.of(needed).filter(parts::isUnfinished).map(FIRST::get).findFirst().orElse(null);
     }
 
     /** The mapped sample answer, or the reason why it cannot be mapped. */
@@ -78,10 +91,15 @@ public class PreviewService {
         }
     }
 
-    private static Sample sample(ParticipantConfiguration configuration, String text) {
-        if (text.isBlank()) {
-            return new Sample(BATCH_ID, null, "There is no sample seed answer yet. Add one under Seed");
+    private static Sample sample(FinishedParts parts, String text) {
+        String blocker = blocker(parts, "/seed/response", "/money");
+        if (blocker != null) {
+            return new Sample(BATCH_ID, null, blocker);
         }
+        if (text.isBlank()) {
+            return new Sample(BATCH_ID, null, "There is no example answer of your Seed API yet. Add one under Test data");
+        }
+        ParticipantConfiguration configuration = parts.configuration();
         try {
             JsonNode answer = JsonMappers.standard().readTree(text);
             // In the standard format, the answer names its batch. A sample may come from any batch.
@@ -89,32 +107,47 @@ public class PreviewService {
             String batchId = custom ? BATCH_ID : answer.path("batchId").asString(BATCH_ID);
             SeedPage page = new SeedResponseMapper(configuration).map(answer, batchId);
             return page.users().isEmpty() || page.spaces().isEmpty()
-                    ? new Sample(BATCH_ID, null, "The sample seed answer needs at least one user and one space")
+                    ? new Sample(BATCH_ID, null, "The example answer of your Seed API needs at least one user and one space")
                     : new Sample(batchId, page, null);
         } catch (JacksonException e) {
-            return new Sample(BATCH_ID, null, "The sample seed answer is not valid JSON");
+            return new Sample(BATCH_ID, null, "The example answer of your Seed API is not valid JSON");
         } catch (KronosException e) {
             return new Sample(BATCH_ID, null, e.getMessage());
         }
     }
 
-    private static Map<String, Request> management(ParticipantConfiguration configuration) {
+    private static Map<String, Request> management(FinishedParts parts) {
+        ParticipantConfiguration configuration = parts.configuration();
         ManagementPaths paths = configuration.managementPaths();
+        String blocker = blocker(parts, "/application", "/managementAuth", "/managementPaths");
         Map<String, Request> requests = new LinkedHashMap<>();
-        requests.put("seed", seed(configuration));
-        requests.put("audit", fixed(configuration, paths.audit(),
+        requests.put("seed", seed(parts));
+        requests.put("audit", blocker != null ? nothing(blocker) : fixed(configuration, paths.audit(),
                 ManagementRequests.audit(RUN_ID, BATCH_ID, "status", null)));
-        requests.put("cleanup", fixed(configuration, paths.cleanup(), ManagementRequests.cleanup(RUN_ID, BATCH_ID)));
+        requests.put("cleanup", blocker != null ? nothing(blocker)
+                : fixed(configuration, paths.cleanup(), ManagementRequests.cleanup(RUN_ID, BATCH_ID)));
         return requests;
     }
 
-    private static Request seed(ParticipantConfiguration configuration) {
+    private static Request nothing(String problem) {
+        return new Request("POST", null, Map.of(), null, List.of(), problem);
+    }
+
+    private static Request seed(FinishedParts parts) {
+        ParticipantConfiguration configuration = parts.configuration();
+        if (parts.isUnfinished("/money")) {
+            return nothing(FIRST.get("/money"));
+        }
         long balance = OPENING_BALANCE.movePointRight(configuration.money().decimals()).longValueExact();
         SeedPageRequest page = new SeedPageRequest(RUN_ID, BATCH_ID, 0, USERS, USERS, balance, SPACES,
                 Instant.parse("2026-12-16T11:15:00Z"));
         SeedRequestBuilder builder = new SeedRequestBuilder(configuration);
         List<Variable> variables =
                 variables(KnownVariables.ofSeedRequest(), name -> builder.value(page, name));
+        String blocker = blocker(parts, "/application", "/managementAuth", "/managementPaths", "/seed/request");
+        if (blocker != null) {
+            return new Request("POST", null, Map.of(), null, variables, blocker);
+        }
         String url = RequestUrl.of(configuration.application().baseUrl(), configuration.managementPaths().seed());
         try {
             return new Request("POST", url, managementHeaders(configuration), pretty(builder.build(page)), variables,
@@ -138,14 +171,20 @@ public class PreviewService {
         return headers;
     }
 
-    private static Request business(ParticipantConfiguration configuration, OperationType type, Sample sample) {
+    private static Request business(FinishedParts parts, OperationType type, Sample sample) {
+        ParticipantConfiguration configuration = parts.configuration();
         Operation operation = configuration.operations().get(type);
+        String method = operation == null ? null : operation.method();
         if (sample.page() == null) {
-            return new Request(operation.method(), null, Map.of(), null,
+            return new Request(method, null, Map.of(), null,
                     variables(KnownVariables.of(type), name -> null), sample.problem());
         }
         VariableContext context = context(configuration, type, sample);
         List<Variable> variables = variables(names(type, sample), context::value);
+        String blocker = operation == null ? "This API is not described yet" : blocker(parts, "/application");
+        if (blocker != null) {
+            return new Request(method, null, Map.of(), null, variables, blocker);
+        }
         try {
             BusinessRequestBuilder builder = new BusinessRequestBuilder(operation);
             builder.refuseLoginHeaders(sample.page().users());

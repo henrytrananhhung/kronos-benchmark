@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -155,7 +157,7 @@ class PortalApiTest {
 
         assertThat(saved.status()).isEqualTo(200);
         assertThat(saved.json().at("/summary/valid").asBoolean()).isFalse();
-        assertThat(saved.json().at("/issues/0/location").asString()).startsWith("/operations/reserve");
+        assertThat(saved.json().at("/summary/issues/0/location").asString()).startsWith("/operations/reserve");
         assertThat(Files.readString(data.application("mock-standard"))).isEqualTo(text);
         assertThat(get("/api/applications/mock-standard").json().path("configuration").asString()).isEqualTo(text);
         assertThat(get("/api/applications").json()).hasSize(1);
@@ -174,6 +176,154 @@ class PortalApiTest {
         assertThat(get("/api/applications/..%2Fkey").status()).isGreaterThanOrEqualTo(400);
         assertThat(get("/api/applications/unknown").status()).isEqualTo(404);
         assertThat(data.applications()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("an unfinished configuration can be saved and continued, but cannot start a run")
+    void saveDraft() throws IOException {
+        String draft = """
+                { "specVersion": "1", "application": { "id": "city", "name": "City", "baseUrl": "http://city:9000" },
+                  "managementAuth": { "type": "BEARER" }, "money": { "currency": "USD", "decimals": 2 },
+                  "seed": { "request": {}, "response": { "users": { "items": "/accounts" } } }, "operations": {} }""";
+
+        Answer saved = save("city", draft);
+
+        assertThat(saved.status()).as(saved.text()).isEqualTo(200);
+        assertThat(saved.json().at("/summary/valid").asBoolean()).isFalse();
+        assertThat(saved.json().at("/summary/issues")).extracting(issue -> issue.path("missing").asString())
+                .contains("/money/unit", "/seed/request/body", "/seed/response/users/userId", "/operations/reserve");
+        assertThat(Files.readString(data.application("city"))).isEqualTo(draft);
+        assertThat(send(HttpMethod.PUT, "/api/applications/city/management-key", Map.of("key", KEY)).status())
+                .isEqualTo(204);
+        assertThat(get("/api/applications").json().at("/0/keySaved").asBoolean()).isTrue();
+        JsonFiles.write(data.heartbeat(), new Heartbeat(Instant.now(), null));
+        Answer run = send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "city", "preset", "trial"));
+        assertThat(run.json().path("code").asString()).isEqualTo("INVALID_CONFIGURATION");
+        assertThat(data.requests()).doesNotExist();
+    }
+
+    /** Each row adds something to an unfinished configuration that must never reach the shared volume. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
+            "apiKey": "hunter2",                                                         | apiKey
+            "application": { "id": "city", "baseUrl": "http://user:hunter2@city" },      | expected form
+            "operations": { "reserve": { "headers": { "Authorization": "hunter2" } } },  | login header
+            "managementAuth": { "type": "API_KEY", "header": "X-Key" }, "operations": { "spaces": { "headers": { "x-key": "hunter2" } } }, | login header
+            "seed": "hunter2",                                                           | string found
+            """)
+    @DisplayName("an unfinished configuration with a possible secret is refused")
+    void refuseSecretsInDrafts(String part, String reason) {
+        String application = part.contains("\"application\"") ? "" : "\"application\": { \"id\": \"city\" },";
+
+        Answer answer = save("city", "{" + part + application + "\"specVersion\": \"1\" }");
+
+        assertThat(answer.status()).isEqualTo(422);
+        assertThat(answer.json().path("issues").toString()).contains(reason);
+        assertThat(answer.text()).doesNotContain("hunter2").doesNotContain("is missing");
+        assertThat(data.applications()).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("a key needs an address, because it is kept only for this address")
+    void keyWithoutAddress() {
+        save("city", "{ \"application\": { \"id\": \"city\" } }");
+
+        Answer answer = send(HttpMethod.PUT, "/api/applications/city/management-key", Map.of("key", KEY));
+
+        assertThat(answer.json().path("code").asString()).isEqualTo("NO_ADDRESS");
+        assertThat(directory.resolve("secrets/city.json")).doesNotExist();
+    }
+
+    private JsonNode lastRuns() {
+        return get("/api/applications/mock-standard").json().at("/summary/lastRuns");
+    }
+
+    @Test
+    @DisplayName("the last trial counts as outdated while the configuration differs, whatever its name is")
+    void outdatedConfiguration() throws IOException {
+        ready();
+        assertThat(lastRuns()).isEmpty();
+        String runId = start();
+        assertThat(lastRuns()).isEmpty();
+        finish(runId);
+
+        assertThat(lastRuns()).hasSize(1);
+        assertThat(lastRuns().at("/0/runId").asString()).isEqualTo(runId);
+        assertThat(lastRuns().at("/0/verdict").asString()).isEqualTo("PASS");
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
+
+        save("mock-standard", standard().replace("/reservations", "/bookings"));
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isTrue();
+
+        save("mock-standard", standard().replace("Kronos mock", "Other name"));
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
+
+        save("mock-standard", "{ \"application\": { \"id\": \"mock-standard\" } }");
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isTrue();
+        assertThat(get("/api/runs").json()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("the last trial counts as outdated after a change of the key, and not when the same key is entered")
+    void outdatedKey() throws IOException {
+        ready();
+        finish(start());
+        String path = "/api/applications/mock-standard/management-key";
+
+        send(HttpMethod.PUT, path, Map.of("key", KEY));
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
+
+        send(HttpMethod.PUT, path, Map.of("key", "another-key"));
+        assertThat(lastRuns().at("/0/outdated").asBoolean()).isTrue();
+        assertThat(lastRuns().toString()).doesNotContain("another-key");
+    }
+
+    private Answer delete() {
+        return send(HttpMethod.DELETE, "/api/applications/mock-standard", null);
+    }
+
+    @Test
+    @DisplayName("deleting an application removes its key and keeps its reports")
+    void deleteApplication() throws IOException {
+        ready();
+        String runId = start();
+        finish(runId);
+
+        assertThat(delete().status()).isEqualTo(204);
+
+        assertThat(data.application("mock-standard")).doesNotExist();
+        assertThat(directory.resolve("secrets/mock-standard.json")).doesNotExist();
+        assertThat(get("/api/applications").json()).isEmpty();
+        assertThat(get("/api/runs").json()).hasSize(1);
+        assertThat(get("/api/runs/" + runId + "/result").status()).isEqualTo(200);
+        assertThat(delete().status()).isEqualTo(404);
+    }
+
+    @Test
+    @DisplayName("an application is not deleted while a run waits, runs, has died or has left test data")
+    void refuseDeletion() throws IOException {
+        ready();
+        String runId = start();
+        assertThat(delete().json().path("code").asString()).as("waiting").isEqualTo("IN_USE");
+
+        JsonFiles.write(data.activeRun(), Map.of("runId", runId));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
+                RunStatus.Stage.EXECUTE, "trial", 1, 1, Instant.now(), null, null));
+        assertThat(delete().json().path("code").asString()).as("running").isEqualTo("IN_USE");
+
+        finish(runId);
+        assertThat(delete().json().path("code").asString()).as("still announced").isEqualTo("IN_USE");
+
+        Files.delete(data.activeRun());
+        JsonFiles.write(data.openBatches().resolve("a.json"),
+                Map.of("runId", runId, "applicationId", "mock-standard"));
+        assertThat(delete().json().path("code").asString()).as("test data").isEqualTo("TEST_DATA_LEFT");
+        assertThat(data.application("mock-standard")).exists();
+        assertThat(directory.resolve("secrets/mock-standard.json")).exists();
+
+        JsonFiles.write(data.openBatches().resolve("a.json"),
+                Map.of("runId", runId, "applicationId", "another"));
+        assertThat(delete().status()).isEqualTo(204);
     }
 
     @Test

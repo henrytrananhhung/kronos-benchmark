@@ -88,6 +88,27 @@ public class RunService {
         return find(runId);
     }
 
+    /**
+     * Deletes a saved application with its key. Reports and evidence stay. This is here because no run of the
+     * application may start at the same moment.
+     */
+    public synchronized void deleteApplication(String id) {
+        boolean unfinished = runs.findAll().stream().anyMatch(run -> id.equals(run.applicationId())
+                && (run.queued() || summary(run).state() == RunSummary.State.RUNNING
+                        || runs.activeRun().filter(run.runId()::equals).isPresent()));
+        if (unfinished) {
+            throw PortalException.conflict("IN_USE",
+                    "A benchmark of this application is waiting or running, or has ended without a result. "
+                            + "Wait for its end, or recover it first");
+        }
+        if (runs.hasOpenBatch(id)) {
+            throw PortalException.conflict("TEST_DATA_LEFT",
+                    "Test data of an earlier run is not removed yet, and Kronos needs the key to remove it. "
+                            + "Start the recovery first");
+        }
+        applications.delete(id);
+    }
+
     public RunProgress cancel(String runId) {
         if (!find(runId).cancellable()) {
             throw PortalException.conflict("NOT_CANCELLABLE",

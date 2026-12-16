@@ -3,13 +3,20 @@ package com.kronos.benchmark.portal.service;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.dto.response.ExampleResponse;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 class PreviewServiceTest {
 
@@ -107,7 +114,7 @@ class PreviewServiceTest {
 
         assertThat(service.preview(example.configuration(), "{").normalized().problem()).contains("not valid JSON");
         assertThat(service.preview(example.configuration(), " ").operations().get("reserve").problem())
-                .contains("no sample seed answer yet");
+                .contains("no example answer of your Seed API yet");
         PreviewResponse preview = service.preview(
                 example.configuration(), example.seedResponse().replace("car_id", "vehicle"));
 
@@ -117,12 +124,81 @@ class PreviewServiceTest {
         assertThat(preview.management().get("seed").problem()).isNull();
     }
 
-    @Test
-    @DisplayName("a configuration with a wrong structure has only findings")
-    void wrongStructure() {
-        PreviewResponse preview = service.preview("{}", "{}");
+    /** Removes or replaces one part of the custom API example. */
+    private PreviewResponse previewWithout(String pointer, String replacement) {
+        ExampleResponse example = example("custom-api");
+        JsonNode configuration = json(example.configuration());
+        int slash = pointer.lastIndexOf('/');
+        ObjectNode parent = (ObjectNode) configuration.at(pointer.substring(0, slash));
+        if (replacement == null) {
+            parent.remove(pointer.substring(slash + 1));
+        } else {
+            parent.set(pointer.substring(slash + 1), json(replacement));
+        }
+        return service.preview(configuration.toString(), example.seedResponse());
+    }
 
-        assertThat(preview.issues()).isNotEmpty();
-        assertThat(preview.management()).isEmpty();
+    /** The last column names the previews that cannot be built. All others must stay. */
+    @ParameterizedTest(name = "{0} = {1}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', nullValues = "missing", textBlock = """
+            /operations/deposit                | missing     | deposit
+            /operations/deposit/path           | missing     | deposit
+            /operations/deposit/path           | "no-slash"  | deposit
+            /operations/deposit/outcomes       | missing     |
+            /operations/deposit/outcomes       | []          |
+            /operations/spaces/board           | missing     |
+            /operations                        | missing     | reserve deposit spaces
+            /seed/response/users/userId        | missing     | reserve deposit spaces
+            /seed/request/body                 | missing     | seed
+            /money/unit                        | missing     | seed reserve deposit spaces
+            /application/baseUrl               | missing     | seed audit cleanup reserve deposit spaces
+            /managementAuth                    | missing     | seed audit cleanup
+            /managementPaths/audit             | "no-slash"  | seed audit cleanup
+            """)
+    @DisplayName("an unfinished part takes away only the previews that depend on it")
+    void unfinishedPart(String pointer, String replacement, String lost) {
+        PreviewResponse preview = previewWithout(pointer, replacement);
+
+        Map<String, PreviewResponse.Request> all = new HashMap<>(preview.management());
+        all.putAll(preview.operations());
+        Set<String> expected = lost == null ? Set.of() : Set.of(lost.split(" "));
+        assertThat(preview.issues()).anyMatch(ValidationIssue::isError);
+        assertThat(all).hasSize(6).allSatisfy((name, request) -> {
+            if (expected.contains(name)) {
+                assertThat(request.problem()).isNotBlank();
+                assertThat(request.url()).isNull();
+            } else {
+                assertThat(request.problem()).isNull();
+                assertThat(request.url()).startsWith("http://mock-custom");
+            }
+        });
+    }
+
+    @Test
+    @DisplayName("an unfinished own seed format is never replaced by the standard format")
+    void unfinishedSeedFormat() {
+        ExampleResponse standard = example("standard-seed");
+        ObjectNode configuration = (ObjectNode) json(standard.configuration());
+        configuration.set("seed", json("{\"request\":{},\"response\":{}}"));
+
+        PreviewResponse preview = service.preview(configuration.toString(), standard.seedResponse());
+
+        assertThat(preview.management().get("seed").body()).isNull();
+        assertThat(preview.management().get("seed").variables()).extracting(PreviewResponse.Variable::sample)
+                .doesNotContainNull();
+        assertThat(preview.normalized().problem()).contains("not connected completely");
+        assertThat(preview.normalized().user()).isNull();
+    }
+
+    @Test
+    @DisplayName("an empty configuration and broken text have findings and no previews")
+    void nothingYet() {
+        for (String text : List.of("{}", "{", "[]", "{\"operations\":5}")) {
+            PreviewResponse preview = service.preview(text, "{}");
+
+            assertThat(preview.issues()).isNotEmpty();
+            assertThat(preview.management().values()).allMatch(request -> request.url() == null);
+            assertThat(preview.operations().values()).allMatch(request -> request.url() == null);
+        }
     }
 }

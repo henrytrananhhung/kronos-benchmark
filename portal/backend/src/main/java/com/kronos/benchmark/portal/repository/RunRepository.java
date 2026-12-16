@@ -77,13 +77,14 @@ public class RunRepository {
         if (source.isEmpty() && status.isEmpty()) {
             return Optional.empty();
         }
-        JsonNode application = source.map(node -> node.at("/configuration/application")).orElse(null);
+        JsonNode configuration = source.map(node -> node.path("configuration")).orElse(null);
+        JsonNode application = configuration == null ? null : configuration.path("application");
         return Optional.of(new RunRecord(runId,
                 application == null ? null : application.path("id").asString(),
                 application == null ? null : application.path("name").asString(),
                 source.map(node -> Preset.of(node.path("preset").asString())).orElse(null),
                 source.map(RunRepository::time).orElseGet(() -> RunIds.time(runId)),
-                queued, status.orElse(null)));
+                queued, status.orElse(null), configuration));
     }
 
     private static Instant time(JsonNode source) {
@@ -112,14 +113,23 @@ public class RunRepository {
     /** Applications with test data that was not removed yet, except for the batch of the active run. */
     public List<String> blockedApplications() {
         String active = activeRun().orElse("");
-        return names(data.openBatches())
-                .filter(name -> name.endsWith(".json"))
-                .map(name -> read(data.openBatches().resolve(name), JsonNode.class))
-                .flatMap(Optional::stream)
+        return openBatches()
                 .filter(batch -> !batch.path("runId").asString().equals(active))
                 .map(batch -> batch.path("applicationId").asString())
                 .distinct()
                 .toList();
+    }
+
+    /** Whether test data of this application may still exist, also that of the active run. */
+    public boolean hasOpenBatch(String applicationId) {
+        return openBatches().anyMatch(batch -> batch.path("applicationId").asString().equals(applicationId));
+    }
+
+    private Stream<JsonNode> openBatches() {
+        return names(data.openBatches())
+                .filter(name -> name.endsWith(".json"))
+                .map(name -> read(data.openBatches().resolve(name), JsonNode.class))
+                .flatMap(Optional::stream);
     }
 
     /** The worker replaces and deletes files at any time, so a missing one is normal. */

@@ -1,9 +1,13 @@
 package com.kronos.benchmark.core.mapper;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.Examples;
+import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
+import com.kronos.benchmark.core.validator.ValidationIssue;
+import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,6 +45,34 @@ class ConfigurationReaderTest {
         assertThat(checked.wellFormed()).isFalse();
         assertThat(checked.issues()).isNotEmpty();
         assertThat(checked.document().path("application").path("id").asString("")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("missing parts make a configuration unfinished, and anything else wrong")
+    void unfinished() {
+        String standard = Examples.text("standard-seed");
+
+        assertThat(reader.check(standard).unfinished()).isFalse();
+        assertThat(reader.check("{}").unfinished()).isTrue();
+        assertThat(reader.check(standard.replace("\"unit\"", "\"$schema\"")).unfinished()).isFalse();
+        for (String other : List.of("{", "[]", "{\"token\":\"x\"}", "{\"application\":{\"baseUrl\":\"no address\"}}")) {
+            assertThat(reader.check(other).unfinished()).as(other).isFalse();
+        }
+        assertThatThrownBy(() -> reader.read("{}")).isInstanceOf(InvalidConfigurationException.class);
+    }
+
+    @Test
+    @DisplayName("finished parts are checked completely although others are missing")
+    void finishedParts() {
+        ConfigurationReader.Checked checked = reader.check(Examples.text("standard-seed")
+                .replaceFirst("\"currency\"\\s*:\\s*\"USD\"\\s*,", "")
+                .replace("{{space.spaceId}}", "{{space.nothing}}"));
+
+        assertThat(checked.unfinished()).isTrue();
+        assertThat(checked.parts().unfinished()).containsExactly("/money");
+        assertThat(checked.parts().configuration().operations().deposit()).isNotNull();
+        assertThat(checked.issues()).extracting(ValidationIssue::location)
+                .contains("/money", "/operations/reserve/body");
     }
 
     @Test

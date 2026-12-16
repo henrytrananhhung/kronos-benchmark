@@ -3,7 +3,7 @@ package com.kronos.benchmark.core.mapper;
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
-import com.kronos.benchmark.core.validator.ContractSchema;
+import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.util.List;
 import tools.jackson.core.JacksonException;
@@ -29,14 +29,12 @@ public final class ConfigurationReader {
      * The findings about a configuration that may be unfinished.
      *
      * @param document   the configuration, or an empty object when the text is not JSON
-     * @param wellFormed whether the structure is right. Only then the meaning was checked too
+     * @param wellFormed whether the structure is right
+     * @param unfinished whether required parts are missing, and nothing else is wrong with the structure
+     * @param parts      what can be used already
      */
-    public record Checked(JsonNode document, boolean wellFormed, List<ValidationIssue> issues) {
-
-        /** The configuration. Only for a right structure. */
-        public ParticipantConfiguration configuration() {
-            return JsonMappers.standard().treeToValue(document, ParticipantConfiguration.class);
-        }
+    public record Checked(JsonNode document, boolean wellFormed, boolean unfinished, FinishedParts parts,
+            List<ValidationIssue> issues) {
     }
 
     /** Checks a configuration without refusing it. */
@@ -45,12 +43,14 @@ public final class ConfigurationReader {
         try {
             document = parse(json);
         } catch (InvalidConfigurationException e) {
-            return new Checked(JsonNodeFactory.instance.objectNode(), false, e.issues());
+            JsonNode nothing = JsonNodeFactory.instance.objectNode();
+            return new Checked(nothing, false, false, validator.check(nothing).parts(), e.issues());
         }
-        List<ValidationIssue> structure = ContractSchema.PARTICIPANT_CONFIGURATION.validate(document);
-        return structure.isEmpty()
-                ? new Checked(document, true, validator.validate(document))
-                : new Checked(document, false, structure);
+        ConfigurationValidator.Findings findings = validator.check(document);
+        List<ValidationIssue> structure = findings.structure();
+        return new Checked(document, structure.isEmpty(),
+                !structure.isEmpty() && structure.stream().allMatch(issue -> issue.missing() != null),
+                findings.parts(), findings.all());
     }
 
     public Loaded read(String json) {

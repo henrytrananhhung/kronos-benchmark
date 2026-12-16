@@ -64,4 +64,15 @@ public class ApplicationRepository {
         }
         JsonFiles.writeText(data.application(id), configuration);
     }
+
+    public synchronized void delete(String id) {
+        if (!ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Not an application ID");
+        }
+        try {
+            Files.deleteIfExists(data.application(id));
+        } catch (IOException e) {
+            throw new KronosException("Cannot delete " + data.application(id), e);
+        }
+    }
 }
