@@ -40,6 +40,10 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 - **Pasted text becomes part of the configuration only when people confirm it.** Until then, it is in the browser tab.
 - **`GET /api/integration-examples`** returns the calls and correct answers for Seed, Audit and Cleanup. The worker's own
   classes build the requests, and a test checks the answers against the schemas, so the guide cannot become outdated.
+- **Workloads are planned in `core`.** `GET /api/workloads` and `POST /api/workloads/preview` return requirements, defaults,
+  limits and the exact plan from the same classes that the worker uses. Angular calculates no operation counts.
+- **`GET /api/runs/<id>/cases`** returns the response cases a run tested, only their meaning, so an older trial is never
+  explained with the setup of today.
 - **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
   code as the command line. Cancelling is a file too.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
@@ -95,7 +99,7 @@ runs/<run-id>/
 ├── run-spec.json     what was requested, without credentials
 ├── status.json       current step, replaced atomically
 ├── result.json       the authoritative result
-└── executions/<race | sustained-1 | sustained-2 | trial>/
+└── executions/<race | sustained-1, sustained-2, ... | trial>/
     ├── records.txt         one line per operation that k6 finished
     ├── summary.json        k6 totals
     ├── audit.json          facts reported by the application

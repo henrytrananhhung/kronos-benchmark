@@ -88,6 +88,13 @@ Content-Type: application/json
 - The same `batchId` and `offset` return the same users.
 - `headers` are complete: Kronos sends them unchanged with every request of that user. JWT, opaque tokens, Basic
   authentication, API keys and several headers together all work.
+- **Your business APIs need no login?** Set `"applicationAuth": { "type": "NONE" }` in the configuration. Then leave out
+  `headers` and `credentialsExpireAt`; Kronos sends no login header. If a request has to name its user, put
+  `{{user.userId}}` or `{{user.data.*}}` into a header or the body of that request, as in
+  [`no-login.json`](../contract/examples/no-login.json). Seed, Audit and Cleanup still need the management key: it is
+  never switched off. Without `applicationAuth`, or with `"type": "LOGIN_HEADERS"`, every user needs `headers` and the
+  answer needs `credentialsExpireAt`, as before. Example answer:
+  [`seed-responses/no-login.json`](../contract/examples/seed-responses/no-login.json).
 - `data` is yours. Add whatever your business requests need.
 - Every page lists the same 80 spaces. `spaceId` is your own ID, any text or number. `number` is the logical number:
   1 to 80, each exactly once.
@@ -204,7 +211,8 @@ login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/
 
 - A value that is only a placeholder keeps its type: `"{{space.spaceId}}"` becomes the number `12`. Inside longer text it
   becomes text. Values in `path` and `query` are encoded for you.
-- Kronos adds the user's login headers itself. Templates cannot set them.
+- Kronos adds the user's login headers itself. Templates cannot set them. With `applicationAuth` `NONE` there are no
+  login headers, and your own headers, such as `X-User-Id: {{user.userId}}`, are sent as written.
 
 **Response rules**
 
@@ -223,7 +231,7 @@ login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/
 ## Checklist
 
 - [ ] The same seed page returns the same users twice
-- [ ] Every user has a different login and vehicle
+- [ ] Every user has a different login (unless your business APIs need none) and vehicle
 - [ ] A wrong management key gets 401
 - [ ] The audit totals equal the number of records in the pages
 - [ ] Cleanup can be repeated, and the audit then shows only zeros
@@ -232,4 +240,4 @@ login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/
 ## Not supported yet
 
 Signed requests, login or token refresh during a run, cookies, mTLS, XML or form bodies, space lists that need several
-pages, and Cloud Run services protected by IAM.
+pages, and Cloud Run services protected by IAM (planned for the cloud phase: see `docs/cloud-requirements.md`).

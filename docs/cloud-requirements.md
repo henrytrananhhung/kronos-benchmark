@@ -37,12 +37,29 @@ again, so a name that changes in between could lead requests and credentials to 
 |---|---|
 | Who may start a run, and how many per participant and day | Load costs money on both sides |
 | One run at a time for each worker. Done through the global lock | Two runs would disturb each other's measurements |
-| Largest users, rate, duration and virtual users of a trial | Today a trial accepts any positive number |
+| Largest users, rate, duration, virtual users and executions. Done in `Workloads.LIMITS` for the local runner | The numbers were measured on a laptop and must be set again for the cloud worker |
 | Largest size of a configuration, an answer and an audit | A huge answer could exhaust the worker's memory |
 | CPU, memory and disk of the containers, and how long results are kept | One run must not harm the machine |
 | Longest time of a run. Done through `mustEndBy` | A hanging run must end |
 
-## 5. Already planned elsewhere
+## 5. Participants behind Google Cloud IAM
+
+Not built. Phase 5 at the earliest, and only with the owner's approval. A Cloud Run service that is not public refuses every
+request without a Google-signed ID token, before the application sees it.
+
+- **Two separate logins.** IAM decides whether Kronos may reach the service. The application's own login (`applicationAuth`)
+  and the management key decide what it may do there. Both must work in the same request. An IAM token never replaces
+  the management key, and `applicationAuth` `NONE` does not switch IAM off.
+- **An attached service account is not enough.** It authenticates no request by itself. The worker has to ask the metadata
+  server for an ID token whose audience is the URL of the service, and send it with every request of Java and k6.
+- **Permission:** the participant gives the worker's service account the role Cloud Run Invoker on that one service.
+- **Two logins in one header:** when the application itself uses `Authorization`, the IAM token has to travel in
+  `X-Serverless-Authorization`. This needs a test with both.
+- **Renewal:** an ID token lives for about one hour. A run must get a new one in time without Java calls during the load.
+- **No JSON key files.** Kronos never asks participants for service account keys and never stores any.
+- The metadata server stays blocked as a target. Only the worker's own code for tokens may call it.
+
+## 6. Already planned elsewhere
 
 Keys in Secret Manager instead of a volume, a virtual machine for each worker, and a check that every business API really
 requires the login (Phase 5).

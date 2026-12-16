@@ -1,7 +1,56 @@
 # Status
 
-**Current phase:** 4.1 (a simpler My App). Parts 1 to 6 are finished and wait for the owner's review. Phase 5 is not
-approved yet. The plan is in [`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+**Current phase:** 4.2 (flexible benchmarks, applications without login). Finished, and waits for the owner's review. Phase 4.1
+is approved, except that **its usability test with a person who does not know Kronos is still open**. Phase 5 is not
+approved yet.
+
+## Phase 4.2: verified on 2026-12-16
+
+Decisions 51 to 57. What each preset requires, recommends and allows: [`workloads.md`](workloads.md). Desktop screenshots
+of the rebuilt portal at 1440 pixels: [`evidence/phase4.2/`](evidence/phase4.2).
+
+- **Three categories:** a fixed integration trial, official benchmarks with requirements and changeable recommended settings,
+  and custom benchmarks that are never official.
+- **Any mix**, including a single operation, with exact counts. Checks of excluded operations are not applicable, and a trace
+  of an excluded operation is a violation. The k6 scripts did not change.
+- **Business APIs without login** (`applicationAuth` `NONE`). The management key stays required.
+- **Trial findings** use the cases that the trial tested, also for older trials.
+- **Changed behaviour:** `sustained` and `full` now run one constant load by default, not two. `trial` no longer accepts
+  its own numbers; use `custom`.
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 417 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 268 tests in 45 files |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+| Plans with 70/20/10, compared with fingerprints of the planner before this phase | Identical for the same seed |
+
+**Real runs** on the mocks. Every PASS is provisional:
+
+| Run | Result |
+|---|---|
+| Official race, command line | PASS: 1,000 sent, 80 successes, 920 refusals, launch spread 23 ms |
+| Custom race with 30, 100 and 200 users | PASS: 30/0, 80/20 and 80/120 |
+| Constant load, 200 operations: only reservations, only space reads, only deposits | PASS. 3, 12 and 11 checks not applicable |
+| Custom 50/30/20, two executions | PASS, two separate results of 250 operations |
+| Custom 33/33/34 on `mock-custom` | PASS, planned 66/66/68 |
+| Without login on `mock-no-login`: two trials, race, 50/30/20 | PASS |
+| Trials of `mock-standard`, `mock-custom` and `mock-custom-api`, which have logins | PASS |
+| Race of 100 with the fault `DOUBLE_BOOKING` | FAIL: 84 reservations for 80 spaces |
+| Only deposits with the fault `LOST_DEPOSIT` | FAIL: deposits not counted once |
+| Five settings that a preset does not allow | Exit code 2, nothing sent |
+
+**In the browser** (Chrome, 1440 pixels, script not part of the repository): 19 of 19 checks passed. The only console message
+is the 422 answer for a load above the runner's limit, which the check causes on purpose.
+
+**Preservation and secrets:** none of the files of the 102 earlier runs and none of the saved configurations changed. The
+management key is in none of the 832 files of `kronos-data`, no log of the four services and no file of the repository.
+
+**Defects found and fixed:** an older trial was never shown as outdated and was explained with the current setup · a custom
+run appeared as "undefined" in the official statement · the help of `--mix` printed a format warning.
+
+**Not tested:** the official `sustained` and `full` presets with real load, in any setting. Custom loads near the runner's
+limits. Real participant applications. Google Cloud IAM, which is only [described](cloud-requirements.md).
 
 ## Phase 4.1, Parts 4 to 6: verified on 2026-12-16
 
@@ -272,8 +321,8 @@ the logs of worker and mock, and the key in the repository: no match. k6 gets no
 
 - A pasted business request decides a connected Seed field by its own name (`user.data.car_id`). The name cannot be chosen
   in the pages; the JSON editor can change it.
-- The run options are not kept after the worker takes a request, so Reports shows a trial's size, not whether its numbers
-  were chosen by hand.
+- The limits of the runner come from one laptop. They do not say what another computer can deliver.
+- Without a login, Kronos cannot tell whether a business API should have one.
 - The portal container holds the mock's key in a variable while the demo is switched on, like the mock itself.
   `docker inspect` shows it to anyone who controls Docker on this computer.
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
