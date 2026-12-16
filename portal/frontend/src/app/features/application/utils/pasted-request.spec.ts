@@ -1,0 +1,56 @@
+import { JsonObject } from './json-document';
+import { applyDecisions, keepDecisions, readRequest, valuesIn } from './pasted-request';
+
+const BODY: JsonObject = {
+  batch: 'demo-1',
+  page: { from: 0, 'a/b': 1.5 },
+  tags: ['x', true, null],
+  empty: {},
+};
+
+describe('pasted-request', () => {
+  it('explains why a text cannot be used', () => {
+    expect(readRequest('  ')).toEqual({ body: null, problem: null });
+    expect(readRequest('{"a":').problem).toContain('not valid JSON');
+    expect(readRequest('[1]').problem).toContain('has to be an object');
+    expect(readRequest('{"a":1}')).toEqual({ body: { a: 1 }, problem: null });
+  });
+
+  it('refuses a number that the browser would change', () => {
+    expect(readRequest('{"id":12345678901234567890}')).toMatchObject({ body: null });
+    expect(readRequest('{"id":12345678901234567890}').problem).toContain('round');
+    expect(readRequest('{"id":"12345678901234567890"}').problem).toBeNull();
+  });
+
+  it('asks about every value, also inside groups and lists', () => {
+    expect(valuesIn(BODY).map(({ pointer }) => pointer)).toEqual([
+      '/batch',
+      '/page/from',
+      '/page/a~1b',
+      '/tags/0',
+      '/tags/1',
+      '/tags/2',
+    ]);
+  });
+
+  it('changes only decided values and keeps types, order and empty groups', () => {
+    const body = applyDecisions(BODY, { '/page/from': '{{seed.offset}}', '/tags/1': true });
+
+    expect(JSON.stringify(body)).toBe(
+      '{"batch":"demo-1","page":{"from":"{{seed.offset}}","a/b":1.5},"tags":["x",true,null],"empty":{}}',
+    );
+  });
+
+  it('ignores decisions about values that are no longer there', () => {
+    expect(applyDecisions({ a: 1 }, { '/b': 2 })).toEqual({ a: 1 });
+  });
+
+  it('keeps connected values after the text has changed, but no fixed value that is different now', () => {
+    const decisions = { '/a': '{{batch.id}}', '/b': 'old', '/c': 3, '/gone': '{{batch.id}}' };
+
+    expect(keepDecisions({ a: 'other', b: 'new', c: 3 }, decisions)).toEqual({
+      '/a': '{{batch.id}}',
+      '/c': 3,
+    });
+  });
+});

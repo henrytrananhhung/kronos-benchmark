@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -448,6 +449,36 @@ class PortalApiTest {
 
         assertThat(worker.path("activeRunId").asString()).isEqualTo("20261216-100000-aaaaaa");
         assertThat(worker.path("blockedApplications").toString()).isEqualTo("[\"left-behind\"]");
+    }
+
+    @Test
+    @DisplayName("the integration examples follow the contract, so participants can copy them")
+    void integrationExamples() {
+        JsonNode examples = get("/api/integration-examples").json();
+
+        assertThat(examples).extracting(example -> example.path("call").asString() + " "
+                + example.path("section").asString("")).containsExactly("seed ", "audit status",
+                "audit reservations", "audit charges", "audit accounts", "cleanup ");
+        for (JsonNode example : examples) {
+            JsonNode request = JsonMappers.standard().readTree(example.path("request").asString());
+            JsonNode answer = JsonMappers.standard().readTree(example.path("answer").asString());
+            ContractSchema schema = switch (example.path("call").asString()) {
+                case "seed" -> ContractSchema.SEED_RESPONSE;
+                case "cleanup" -> ContractSchema.CLEANUP_RESPONSE;
+                default -> example.path("section").asString().equals("status")
+                        ? ContractSchema.AUDIT_STATUS : ContractSchema.AUDIT_PAGE;
+            };
+            assertThat(schema.validate(answer)).isEmpty();
+            assertThat(answer.path("batchId")).isEqualTo(request.path("batchId"));
+            assertThat(answer.path("section")).isEqualTo(request.path("section"));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/my-app", "/my-app/new", "/my-app/setup/test-data?app=team-x&part=request", "/run", "/reports/r1"})
+    @DisplayName("every page of the portal can be opened by its address, for example after a reload")
+    void pages(String address) {
+        assertThat(portal.get().uri(address).exchange()).hasStatusOk().hasForwardedUrl("/index.html");
     }
 
     @Test

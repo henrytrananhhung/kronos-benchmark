@@ -6,6 +6,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { PreviewVariable } from '../../models/preview.model';
+import { fieldName, fieldsIn, firstItem } from '../../utils/answer-fields';
 import { freeName, isContainer, isObject, JsonPath, JsonValue } from '../../utils/json-document';
 import {
   Origin,
@@ -15,6 +16,7 @@ import {
   valueLabel,
   variableOf,
 } from '../../utils/kronos-values';
+import { looksSecret } from '../../utils/suggestions';
 import { OriginChipComponent } from '../origin-chip/origin-chip.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
 
@@ -46,6 +48,8 @@ const ALLOWED: Record<'json' | 'query' | 'header', FixedKind[]> = {
   header: ['text'],
 };
 const VARIABLE = 'variable:';
+/** A field of the pasted seed answer that is not connected yet. */
+const FIELD = 'field:';
 
 /** Connects the fields of a request with Kronos values. Groups and lists show their own fields below. */
 @Component({
@@ -96,14 +100,52 @@ export class FieldMappingComponent {
     KINDS.filter(({ kind }) => ALLOWED[this.kinds()].includes(kind)),
   );
 
+  /** Choosing one of them connects the field and uses it, so nobody has to go back to the test data first. */
+  protected readonly otherFields = computed(() => {
+    if (!this.store.customAnswer() || this.store.illustrative()) {
+      return [];
+    }
+    const { users, spaces } = this.store.mapping();
+    const lists = [
+      {
+        list: 'users',
+        items: users.items,
+        used: [
+          ...Object.values(users.data),
+          users.userId,
+          ...Object.values(users.headers).map(({ path }) => path),
+        ],
+        offered: this.isOffered('user.userId'),
+      },
+      {
+        list: 'spaces',
+        items: spaces.items,
+        used: [...Object.values(spaces.data), spaces.spaceId, spaces.number],
+        offered: this.isOffered('space.spaceId'),
+      },
+    ];
+    return lists
+      .filter(({ offered }) => offered)
+      .flatMap(({ list, items, used }) =>
+        fieldsIn(firstItem(this.store.seedAnswer(), items))
+          .filter(({ pointer }) => !used.includes(pointer) && !looksSecret(pointer))
+          .map(({ pointer }) => ({
+            source: `${FIELD}${list}:${pointer}`,
+            label: `${fieldName(items)}[].${fieldName(pointer)}`,
+          })),
+      );
+  });
+
   protected issueAt(path: JsonPath): string | null {
     return this.store.issueAt(path);
   }
 
   protected changeSource(row: Row, source: string): void {
-    const value: JsonValue = source.startsWith(VARIABLE)
-      ? placeholder(source.slice(VARIABLE.length))
-      : KINDS.find(({ kind }) => kind === source)!.start;
+    const value: JsonValue = source.startsWith(FIELD)
+      ? placeholder(this.connect(source.slice(FIELD.length)))
+      : source.startsWith(VARIABLE)
+        ? placeholder(source.slice(VARIABLE.length))
+        : KINDS.find(({ kind }) => kind === source)!.start;
     if (!isContainer(row.value) || Object.keys(row.value).length === 0) {
       this.store.set(row.path, value);
       return;
@@ -119,6 +161,11 @@ export class FieldMappingComponent {
         // Writing the same value again puts the old choice back on the screen.
         this.store.set(row.path, confirmed ? value : row.value);
       });
+  }
+
+  private connect(field: string): string {
+    const [list, pointer] = field.split(/:(.*)/s);
+    return this.store.connectSeedField(list as 'users' | 'spaces', pointer);
   }
 
   protected changeValue(row: Row, value: JsonValue): void {
@@ -188,7 +235,7 @@ export class FieldMappingComponent {
     if (originOf(variable) === 'kronos') {
       return 'Created by Kronos';
     }
-    return seedField(variable, this.store.mapping()) ?? 'Not connected in Seed';
+    return seedField(variable, this.store.mapping()) ?? 'Not connected in the test data';
   }
 
   /** Keeps a value selectable that is not offered, so that it is shown and not lost. */

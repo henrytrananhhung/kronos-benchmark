@@ -21,7 +21,13 @@ import {
 } from '@codemirror/language';
 import { linter, lintGutter } from '@codemirror/lint';
 import { EditorState } from '@codemirror/state';
-import { EditorView, highlightActiveLine, keymap, lineNumbers } from '@codemirror/view';
+import {
+  EditorView,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  placeholder,
+} from '@codemirror/view';
 
 /** JSON text with line numbers, colours and marked syntax mistakes. */
 @Component({
@@ -35,6 +41,8 @@ export class JsonEditorComponent {
   readonly value = model.required<string>();
   readonly label = input.required<string>();
   readonly height = input('24rem');
+  /** Shown in grey while the editor is empty. It is never part of the text. */
+  readonly placeholder = input('');
 
   private readonly host = viewChild.required<ElementRef<HTMLElement>>('host');
   private view: EditorView | null = null;
@@ -53,12 +61,14 @@ export class JsonEditorComponent {
         extensions: [
           lineNumbers(),
           highlightActiveLine(),
+          placeholder(untracked(this.placeholder)),
           history(),
           indentOnInput(),
           bracketMatching(),
           syntaxHighlighting(defaultHighlightStyle),
           json(),
-          linter(jsonParseLinter()),
+          // An empty editor waits for a text. That is not a mistake.
+          linter((view) => (view.state.doc.length === 0 ? [] : jsonParseLinter()(view))),
           lintGutter(),
           // Tab is left alone, so that people who use the keyboard can leave the editor.
           keymap.of([...defaultKeymap, ...historyKeymap]),

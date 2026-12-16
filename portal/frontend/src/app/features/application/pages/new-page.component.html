@@ -1,0 +1,67 @@
+<div class="flex max-w-4xl flex-col gap-4">
+  <div>
+    <h1>Before you begin</h1>
+    <p class="opacity-75">
+      Kronos sends the same requests as your users and then checks what your application has stored.
+      For that, it needs four things.
+    </p>
+  </div>
+
+  <mat-card appearance="outlined">
+    <mat-card-content class="flex flex-col gap-1">
+      <h2>1. Your parking application, running</h2>
+      <p>
+        In an environment only for tests, at an address that Kronos can reach. An application on
+        this computer works too.
+      </p>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-content class="flex flex-col gap-1">
+      <h2>2. Three APIs that your users already use</h2>
+      <p>Reserve a parking space, view the parking spaces, and deposit money.</p>
+      <p class="opacity-75">
+        They stay as they are. Paths, field names and answers can be different in every application.
+      </p>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-content class="flex flex-col gap-2">
+      <h2>3. Three APIs only for tests</h2>
+      <p>Your team adds them to your application, in your own language:</p>
+      <ul class="m-0 flex flex-col gap-1 pl-5">
+        <li><strong>Seed</strong> creates test users and 80 free parking spaces.</li>
+        <li><strong>Audit</strong> reports which reservations, charges and balances are stored.</li>
+        <li><strong>Cleanup</strong> removes the test data.</li>
+      </ul>
+      <p class="opacity-75">
+        A management key that you choose protects them. You can describe your application now and
+        write them later.
+      </p>
+      <a routerLink="/my-app/guide" target="_blank">
+        What to build, with examples to copy (opens in a new tab)
+      </a>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    <mat-card-content class="flex flex-col gap-1">
+      <h2>4. One example request and answer of each API</h2>
+      <p>
+        From your API documentation, Postman or the developer tools of your browser. You paste them,
+        and Kronos finds the fields.
+      </p>
+      <p class="opacity-75">Replace real logins and personal data before you paste.</p>
+    </mat-card-content>
+  </mat-card>
+
+  <div class="flex flex-wrap items-center gap-3">
+    <button mat-flat-button type="button" (click)="flow.startNew()">Start the setup</button>
+    <a mat-button routerLink="/my-app">Back to My App</a>
+    <span class="opacity-75"
+      >Something is missing? Start anyway. You can save unfinished work.</span
+    >
+  </div>
+</div>

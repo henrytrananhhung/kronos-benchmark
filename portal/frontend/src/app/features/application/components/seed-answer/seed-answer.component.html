@@ -1,0 +1,23 @@
+<p class="mb-2 opacity-75">
+  One user and one space are enough. The text stays in this browser tab and is never saved. Replace
+  real logins with any other text.
+</p>
+<kronos-json-editor
+  label="Answer of your Seed API"
+  height="14rem"
+  [placeholder]="EXAMPLE"
+  [value]="pasted()"
+  (valueChange)="store.setSample('seed', $event)"
+/>
+<div class="mt-1 flex flex-wrap items-center gap-3">
+  @if (store.illustrative()) {
+    <button mat-button type="button" (click)="insertExample()">Insert an example</button>
+    <span class="opacity-75">if you only want to see how it works</span>
+  } @else if (wrong()) {
+    <span class="field-problem">
+      This is not valid JSON yet. Paste the whole answer, from the first bracket to the last.
+    </span>
+  } @else {
+    <span role="status">{{ found() }}</span>
+  }
+</div>

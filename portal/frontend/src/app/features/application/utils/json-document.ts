@@ -24,6 +24,16 @@ export function getAt(root: JsonValue | undefined, path: JsonPath): JsonValue | 
   return value;
 }
 
+/** Every single value of a document with its place. Empty groups and lists have no value. */
+export function leavesIn(
+  root: JsonValue,
+  path: string[] = [],
+): { path: string[]; value: JsonValue }[] {
+  return isContainer(root)
+    ? Object.entries(root).flatMap(([key, child]) => leavesIn(child as JsonValue, [...path, key]))
+    : [{ path, value: root }];
+}
+
 /** A copy with one changed value. Everything else stays as it is, also fields that nobody knows. */
 export function setAt(root: JsonValue | undefined, path: JsonPath, value: JsonValue): JsonValue {
   if (path.length === 0) {
@@ -112,12 +122,16 @@ export function parseForDisplay(text: string): JsonValue | undefined {
 }
 
 function isInexact(token: string): boolean {
-  if (token.startsWith('"')) {
-    return false;
-  }
-  const digits = token
-    .replace(/[eE].*$/, '')
-    .replace(/[-.]/g, '')
-    .replace(/^0+/, '');
-  return digits.length > 15 && !Number.isSafeInteger(Number(token));
+  return !token.startsWith('"') && exactValue(token) !== exactValue(String(Number(token)));
+}
+
+/** The same text for the same number, whatever way it is written: 10.00, 1e1 and 10 are equal. */
+function exactValue(number: string): string {
+  const [mantissa, exponent = '0'] = number.toLowerCase().replace('-', '').split('e');
+  const [whole, fraction = ''] = mantissa.split('.');
+  const digits = (whole + fraction).replace(/^0+/, '');
+  const significant = digits.replace(/0+$/, '');
+  return significant === ''
+    ? '0'
+    : `${significant}e${Number(exponent) - fraction.length + digits.length - significant.length}`;
 }

@@ -1,0 +1,22 @@
+<nav aria-label="Steps of the setup">
+  <ol>
+    @for (step of steps(); track step.id) {
+      <li>
+        <a
+          [routerLink]="['/my-app/setup', step.id]"
+          [queryParams]="query()"
+          [class.current]="step.id === current()"
+          [attr.aria-current]="step.id === current() ? 'step' : null"
+        >
+          <span class="title">{{ step.number }}. {{ step.label }}</span>
+          <span class="state" [attr.data-kind]="step.state.kind">
+            @if (step.state.kind === 'done') {
+              <span aria-hidden="true">✓</span>
+            }
+            {{ step.state.label }}
+          </span>
+        </a>
+      </li>
+    }
+  </ol>
+</nav>

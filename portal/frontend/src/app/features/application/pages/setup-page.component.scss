@@ -1,0 +1,32 @@
+.setup {
+  display: grid;
+  grid-template-columns: 12rem minmax(0, 1fr);
+  gap: 2rem;
+  align-items: start;
+}
+
+kronos-setup-steps {
+  position: sticky;
+  top: 1rem;
+  min-width: 0;
+}
+
+@media (max-width: 64rem) {
+  .setup {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
+
+  kronos-setup-steps {
+    position: static;
+  }
+}
+
+.content {
+  min-width: 0;
+
+  // It gets the focus only from the program, when another step appears.
+  &:focus {
+    outline: none;
+  }
+}

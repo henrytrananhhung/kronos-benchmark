@@ -6,9 +6,26 @@ export const routes: Routes = [
     path: 'my-app',
     title: 'My App · Kronos Benchmark',
     loadComponent: () =>
-      import('./features/application/pages/application-page.component').then(
-        (m) => m.ApplicationPageComponent,
-      ),
+      import('./features/application/pages/start-page.component').then((m) => m.StartPageComponent),
+  },
+  {
+    path: 'my-app/new',
+    title: 'Before you begin · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/application/pages/new-page.component').then((m) => m.NewPageComponent),
+  },
+  {
+    path: 'my-app/guide',
+    title: 'Integration guide · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/application/pages/guide-page.component').then((m) => m.GuidePageComponent),
+  },
+  { path: 'my-app/setup', pathMatch: 'full', redirectTo: 'my-app/setup/connection' },
+  {
+    path: 'my-app/setup/:step',
+    title: 'Setup · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/application/pages/setup-page.component').then((m) => m.SetupPageComponent),
   },
   {
     path: 'run',

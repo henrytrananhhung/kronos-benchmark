@@ -25,9 +25,9 @@ export interface Usage {
 }
 
 export const OPERATIONS: { name: OperationName; label: string }[] = [
-  { name: 'reserve', label: 'Reservation' },
-  { name: 'spaces', label: 'Parking spaces' },
-  { name: 'deposit', label: 'Deposit' },
+  { name: 'reserve', label: 'Reserve a space' },
+  { name: 'spaces', label: 'View the spaces' },
+  { name: 'deposit', label: 'Deposit money' },
 ];
 
 const LABELS: Record<string, string> = {
@@ -150,27 +150,6 @@ export function readMapping(response: JsonValue): SeedMapping {
         ]),
       ),
       data: data('users'),
-    },
-  };
-}
-
-/** A mapping as it is written in a configuration. */
-export function toResponse(mapping: SeedMapping): JsonValue {
-  const { data, ...spaces } = mapping.spaces;
-  return {
-    credentialsExpireAt: mapping.credentialsExpireAt,
-    booking: { ...mapping.booking },
-    spaces: Object.keys(data).length > 0 ? { ...spaces, data } : spaces,
-    users: {
-      ...mapping.users,
-      headers: Object.fromEntries(
-        Object.entries(mapping.users.headers).map(
-          ([name, { path, prefix }]): [string, JsonValue] => [
-            name,
-            prefix ? { path, prefix } : { path },
-          ],
-        ),
-      ),
     },
   };
 }

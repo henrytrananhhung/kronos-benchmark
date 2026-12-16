@@ -1,0 +1,83 @@
+<div class="row">
+  <div class="min-w-0">
+    @if (code()) {
+      <code class="name">{{ name() }}</code>
+    } @else {
+      <span class="name">{{ name() }}</span>
+    }
+    @if (detail()) {
+      <div class="note">{{ detail() }}</div>
+    }
+  </div>
+  <div class="min-w-0">
+    @switch (state()) {
+      @case ('waiting') {
+        <span class="note">{{ waitsFor() }}</span>
+      }
+      @case ('decided') {
+        <strong>{{ decided() }}</strong>
+        @if (decidedNote()) {
+          <span class="note"> · {{ decidedNote() }}</span>
+        }
+      }
+      @case ('suggested') {
+        <span class="note">Suggested:&ngsp;</span><strong>{{ suggestion() }}</strong>
+        <div class="note">{{ reason() }}</div>
+      }
+      @case ('choosing') {
+        @if (question()) {
+          <div class="mb-1">{{ question() }}</div>
+        }
+        <ng-content />
+      }
+    }
+    @if (problem()) {
+      <div class="field-problem">{{ problem() }}</div>
+    }
+  </div>
+  <div class="actions">
+    @switch (state()) {
+      @case ('decided') {
+        <span class="confirmed"><span aria-hidden="true">✓</span> Confirmed</span>
+        <button
+          mat-button
+          type="button"
+          [attr.aria-label]="'Change ' + name()"
+          (click)="choosing.set(true)"
+        >
+          Change
+        </button>
+      }
+      @case ('suggested') {
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-label]="'Use ' + suggestion() + ' for ' + name()"
+          (click)="used.emit()"
+        >
+          Use
+        </button>
+        <button
+          mat-button
+          type="button"
+          [attr.aria-label]="'Choose something else for ' + name()"
+          (click)="choosing.set(true)"
+        >
+          Other…
+        </button>
+      }
+      @case ('choosing') {
+        @if (choosing()) {
+          <button
+            mat-button
+            type="button"
+            [attr.aria-label]="'Do not change ' + name()"
+            (click)="choosing.set(false)"
+          >
+            Back
+          </button>
+        }
+      }
+    }
+  </div>
+</div>

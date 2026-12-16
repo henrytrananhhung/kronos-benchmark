@@ -1,163 +1,135 @@
-<table class="data-table stacked">
-  <thead>
-    <tr>
-      <th scope="col">Field in your seed answer</th>
-      <th scope="col">Value found</th>
-      <th scope="col">What it is for Kronos</th>
-      <th scope="col">Where it is used</th>
-      <th scope="col"><span class="cdk-visually-hidden">Remove</span></th>
-    </tr>
-  </thead>
-  @for (group of groups(); track group.title) {
-    <tbody>
-      <tr>
-        <th colspan="5" scope="colgroup" class="group">
-          <h3>{{ group.title }}</h3>
-          <span class="opacity-75">{{ group.explanation }}</span>
-        </th>
-      </tr>
-      @for (row of group.rows; track row.path.join('/')) {
-        <tr>
-          <td class="field">
-            @if (editable()) {
-              <kronos-pointer-field
-                [pointer]="row.pointer"
-                [fields]="row.fields"
-                [label]="'Field for ' + row.label"
-                [problem]="issueAt(row.path)"
-                (pointerChange)="connect(row.path, $event)"
-              />
-            } @else {
-              <code>{{ fieldName(row.pointer) }}</code>
-            }
-          </td>
-          <td class="found">
-            @if (row.missing) {
-              <span class="field-problem">not in the sample answer</span>
-            } @else {
-              <code>{{ row.found }}</code>
-            }
-          </td>
-          <td>
-            @if (editable() && row.key !== null) {
-              <mat-form-field>
-                <input
-                  matInput
-                  #name
-                  [value]="row.key"
-                  [attr.aria-label]="'Name of the value ' + row.key"
-                  (change)="rename(row.path, name)"
-                />
-              </mat-form-field>
-            } @else {
-              → {{ row.label }}
-            }
-          </td>
-          <td>
-            @for (use of row.usedFor; track $index) {
-              <div>{{ use }}</div>
-            } @empty {
-              <span class="opacity-60">–</span>
-            }
-          </td>
-          <td>
-            @if (editable() && row.key !== null) {
+<ng-template #values let-rows>
+  @for (row of rows; track row.name) {
+    <kronos-decision-row
+      [name]="row.name"
+      [detail]="row.detail"
+      [decided]="row.decided"
+      [decidedNote]="row.note"
+      [suggestion]="row.suggestion && fieldName(row.suggestion.value)"
+      [reason]="row.suggestion?.reason ?? ''"
+      [question]="row.question"
+      [problem]="row.problem"
+      [waitsFor]="row.waitsFor"
+      (used)="connect(row, row.suggestion!.value)"
+    >
+      <kronos-pointer-field
+        class="max-w-72"
+        example="Choose or type a field"
+        [pointer]="row.pointer"
+        [fields]="row.fields"
+        [label]="'Field for ' + row.name"
+        (pointerChange)="connect(row, $event)"
+      />
+    </kronos-decision-row>
+  }
+</ng-template>
+
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>Test users</h3></mat-card-header>
+  <mat-card-content class="pt-2">
+    <div role="list" aria-label="Test users">
+      <ng-container
+        [ngTemplateOutlet]="values"
+        [ngTemplateOutletContext]="{ $implicit: userRows() }"
+      />
+      @for (login of logins(); track $index) {
+        <kronos-decision-row
+          [name]="$first ? 'Login of the user' : 'Another login header'"
+          detail="sent with every request of this user"
+          question="How do your users log in?"
+          [decided]="login.decided"
+          [problem]="login.problem"
+        >
+          <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(login.name, $event)" />
+        </kronos-decision-row>
+      } @empty {
+        <kronos-decision-row
+          name="Login of the user"
+          detail="sent with every request of this user"
+          question="How do your users log in?"
+          [decided]="null"
+          [waitsFor]="loginWaitsFor()"
+        >
+          <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(null, $event)" />
+        </kronos-decision-row>
+      }
+      <kronos-decision-row
+        name="For your own APIs"
+        detail="such as a vehicle ID"
+        [decided]="null"
+        [waitsFor]="
+          extraUserFields().join(', ') ||
+          'Nothing to do here. A field is added when you choose it in a request of your APIs.'
+        "
+      />
+    </div>
+    <mat-expansion-panel class="mat-elevation-z0">
+      <mat-expansion-panel-header>
+        <mat-panel-title>More</mat-panel-title>
+        <mat-panel-description
+          >Optional: further fields of a user and login headers</mat-panel-description
+        >
+      </mat-expansion-panel-header>
+      <ng-template matExpansionPanelContent>
+        <h4 class="mb-3">Fields of a user for your own APIs</h4>
+        <kronos-extra-fields list="users" [fields]="shownUserFields()" />
+        @if (logins().length > 0) {
+          <h4 class="mt-4 mb-3">Another login header</h4>
+          @if (logins().length > 1) {
+            @for (login of logins(); track login.name) {
               <button
                 mat-button
                 type="button"
-                [attr.aria-label]="'Remove the value ' + row.key"
-                (click)="remove(row.path)"
+                [attr.aria-label]="'Remove the login header ' + login.name"
+                (click)="removeLogin(login.name)"
               >
-                Remove
+                Remove {{ login.name }}
               </button>
             }
-          </td>
-        </tr>
-      }
-      @if (editable() && group.data) {
-        <tr>
-          <td colspan="5">
-            <button mat-button type="button" [matMenuTriggerFor]="more">
-              + Add a value that your requests need
-            </button>
-            <mat-menu #more>
-              @for (field of group.addable; track field.pointer) {
-                <button mat-menu-item type="button" (click)="add(group.data, field)">
-                  {{ fieldName(field.pointer) }}
-                  <span class="opacity-60">· {{ shortText(field.value) }}</span>
-                </button>
-              }
-              <button mat-menu-item type="button" (click)="add(group.data, null)">
-                Another field …
-              </button>
-            </mat-menu>
-          </td>
-        </tr>
-      }
-    </tbody>
-  }
-</table>
+          }
+          <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(null, $event)" />
+        }
+      </ng-template>
+    </mat-expansion-panel>
+  </mat-card-content>
+</mat-card>
 
-<h3 class="mt-6">Login of a test user</h3>
-<p class="mb-3 opacity-75">
-  Kronos adds these headers to every request of the user. You do not need them in your business
-  APIs.
-</p>
-@for (login of logins(); track $index) {
-  <div class="mb-2 flex flex-wrap items-center gap-2">
-    @if (editable()) {
-      <span>Header</span>
-      <mat-form-field class="w-48">
-        <input
-          matInput
-          #header
-          [value]="login.name"
-          aria-label="Name of the login header"
-          (change)="rename(login.path, header)"
-        />
-      </mat-form-field>
-      <span>=</span>
-      <mat-form-field class="w-40">
-        <input
-          matInput
-          #prefix
-          [value]="login.prefix"
-          placeholder="nothing"
-          aria-label="Text in front of the login"
-          (change)="changePrefix(login.path, prefix.value)"
-        />
-        <mat-hint>Text in front, e.g. Bearer</mat-hint>
-      </mat-form-field>
-      <span>+</span>
-      <kronos-pointer-field
-        class="w-56"
-        label="Field with the login"
-        example="accessToken"
-        [pointer]="login.pointer"
-        [fields]="userFields()"
-        [problem]="login.found === false ? 'Not in the sample answer' : null"
-        (pointerChange)="connect([...login.path, 'path'], $event)"
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>Parking spaces</h3></mat-card-header>
+  <mat-card-content class="pt-2">
+    <div role="list" aria-label="Parking spaces">
+      <ng-container
+        [ngTemplateOutlet]="values"
+        [ngTemplateOutletContext]="{ $implicit: spaceRows() }"
       />
-      <button
-        mat-button
-        type="button"
-        [disabled]="logins().length === 1"
-        [attr.aria-label]="'Remove the login header ' + login.name"
-        (click)="remove(login.path)"
-      >
-        Remove
-      </button>
-    } @else {
-      <code>{{ login.name }}</code>
-      <span
-        >= <code>users[].{{ fieldName(login.pointer) }}</code></span
-      >
-    }
-    @if (issueAt(login.path); as issue) {
-      <span class="field-problem">{{ issue }}</span>
-    }
-  </div>
-}
-@if (editable()) {
-  <button mat-button type="button" (click)="addLogin()">+ Add login header</button>
-}
+      @if (extraSpaceFields().length > 0) {
+        <kronos-decision-row
+          name="For your own APIs"
+          [decided]="null"
+          [waitsFor]="extraSpaceFields().join(', ')"
+        />
+      }
+    </div>
+    <mat-expansion-panel class="mat-elevation-z0">
+      <mat-expansion-panel-header>
+        <mat-panel-title>More</mat-panel-title>
+        <mat-panel-description>Optional: further fields of a space</mat-panel-description>
+      </mat-expansion-panel-header>
+      <ng-template matExpansionPanelContent>
+        <kronos-extra-fields list="spaces" [fields]="spaceFields()" />
+      </ng-template>
+    </mat-expansion-panel>
+  </mat-card-content>
+</mat-card>
+
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>Booking and money</h3></mat-card-header>
+  <mat-card-content class="pt-2">
+    <div role="list" aria-label="Booking and money">
+      <ng-container
+        [ngTemplateOutlet]="values"
+        [ngTemplateOutletContext]="{ $implicit: bookingRows() }"
+      />
+    </div>
+  </mat-card-content>
+</mat-card>

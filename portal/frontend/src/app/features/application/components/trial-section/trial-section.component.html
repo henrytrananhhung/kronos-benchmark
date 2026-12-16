@@ -1,0 +1,49 @@
+<div>
+  <h2>Try it with your application</h2>
+  <p class="opacity-75">
+    So far, Kronos only knows your description. In a trial, it calls your application.
+  </p>
+</div>
+
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>What happens in a trial</h3></mat-card-header>
+  <mat-card-content class="flex flex-col gap-3 pt-2">
+    <ol class="m-0 flex flex-col gap-1 pl-5">
+      <li>Seed creates a few test users and 80 parking spaces.</li>
+      <li>The users reserve spaces, look at the spaces and deposit money for some seconds.</li>
+      <li>Audit reports what is stored, and Kronos compares it with the answers.</li>
+      <li>Cleanup removes the test data.</li>
+    </ol>
+    <p>
+      Address: <code class="break-all">{{ store.textAt(['application', 'baseUrl']) }}</code>
+    </p>
+    <p class="opacity-75">
+      A trial shows whether your application behaves as you described it. It says nothing about its
+      performance.
+    </p>
+  </mat-card-content>
+</mat-card>
+
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>Last trial</h3></mat-card-header>
+  <mat-card-content class="flex flex-wrap items-center gap-4 pt-2">
+    <kronos-status-indicator [status]="trial().status" [label]="trial().label" />
+    @if (trial().run; as run) {
+      <span class="opacity-75">{{ run.requestedAt | date: 'd MMM y, HH:mm' }}</span>
+      <a [routerLink]="['/reports', run.runId]">Open the report</a>
+    }
+  </mat-card-content>
+</mat-card>
+
+@if (obstacle(); as reason) {
+  <kronos-message kind="warning">{{ reason }}</kronos-message>
+} @else {
+  <a
+    mat-flat-button
+    class="self-start"
+    routerLink="/run"
+    [queryParams]="{ application: store.summary()?.id }"
+    >Choose the trial on “Run Benchmark”</a
+  >
+}
+<kronos-step-bar [label]="null" (back)="flow.go('review')" />

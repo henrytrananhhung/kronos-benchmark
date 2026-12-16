@@ -18,6 +18,7 @@ const APPEARANCES: Record<string, Appearance> = {
   QUEUED: { symbol: '…', tone: 'neutral', label: 'Waiting' },
   RUNNING: { symbol: '▸', tone: 'neutral', label: 'Running' },
   NOT_STARTED: { symbol: '–', tone: 'neutral', label: 'Not started' },
+  OUTDATED: { symbol: '↻', tone: 'warning', label: 'Outdated' },
   OK: { symbol: '✓', tone: 'good', label: 'OK' },
   PROBLEM: { symbol: '!', tone: 'serious', label: 'Problem' },
 };

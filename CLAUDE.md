@@ -5,7 +5,8 @@
 Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
 to each one, then checks the outcome against facts the application reports, and produces one consistent result.
 
-Current scope: a local Docker prototype. **Phases 0 to 4 are approved. Do not start Phase 5 without the owner's approval.**
+Current scope: a local Docker prototype. **Phases 0 to 4 and Phase 4.1 Parts 1 to 3 are approved.
+Do not start Phase 4.1 Parts 4 to 6 or Phase 5 without the owner's approval.**
 Live progress, real test results and open issues are in `docs/status.md`.
 
 ## Where to read more

@@ -1,0 +1,64 @@
+@use '@angular/cdk' as cdk;
+
+@include cdk.a11y-visually-hidden();
+
+// Titles of cards are smaller than the title of the step above them.
+h3.mat-mdc-card-title {
+  font: var(--mat-sys-title-medium);
+}
+
+// Panels look like the outlined cards beside them, with the text size of the page.
+.mat-expansion-panel {
+  &:not(.mat-elevation-z0):not([class*='mat-elevation-z']) {
+    border: 1px solid var(--mat-sys-outline-variant);
+    box-shadow: none;
+  }
+
+  .mat-expansion-panel-header,
+  .mat-expansion-panel-content {
+    font: var(--mat-sys-body-medium);
+    letter-spacing: normal;
+  }
+
+  // A title that needs two lines makes the header higher instead of being cut off.
+  .mat-expansion-panel-header {
+    height: auto;
+    box-sizing: border-box;
+    min-height: 3rem;
+    padding-block: 0.75rem;
+  }
+
+  .mat-expansion-panel-header-title {
+    font-weight: 500;
+  }
+}
+
+// On phones, the description of a panel is below its title.
+@media (max-width: 40rem) {
+  .mat-expansion-panel-header .mat-content {
+    flex-direction: column;
+  }
+}
+
+.mat-elevation-z0 > .mat-expansion-panel-header {
+  padding-inline: 0.5rem;
+}
+
+.mat-elevation-z0 > .mat-expansion-panel-content > .mat-expansion-panel-body,
+.mat-elevation-z0
+  > .mat-expansion-panel-content-wrapper
+  > .mat-expansion-panel-content
+  > .mat-expansion-panel-body {
+  padding-inline: 0.5rem;
+}
+
+// An action inside a sentence.
+.plain-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mat-sys-primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

@@ -13,7 +13,7 @@ class WebConfiguration implements WebMvcConfigurer {
     /** Angular decides what to show for its own addresses, also after a reload. */
     @Override
     public void addViewControllers(ViewControllerRegistry registry) {
-        for (String page : new String[] {"/", "/my-app", "/run", "/reports", "/reports/{runId}"}) {
+        for (String page : new String[] {"/", "/my-app/**", "/run", "/reports/**"}) {
             registry.addViewController(page).setViewName("forward:/index.html");
         }
     }

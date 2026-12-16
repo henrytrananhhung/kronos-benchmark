@@ -1,0 +1,53 @@
+<div class="flex w-full flex-wrap items-start gap-2">
+  <mat-form-field class="w-60">
+    <mat-label>The login is sent as</mat-label>
+    <mat-select [value]="kind()" (valueChange)="kind.set($event)">
+      <mat-option value="BEARER">Authorization: Bearer …</mat-option>
+      <mat-option value="OWN">Own header</mat-option>
+      <mat-option value="OTHER">Authorization with another text</mat-option>
+    </mat-select>
+  </mat-form-field>
+  @if (kind() === 'OWN') {
+    <mat-form-field class="w-48">
+      <mat-label>Name of the header</mat-label>
+      <input
+        matInput
+        #name
+        placeholder="X-Session-Token"
+        [value]="header()"
+        (input)="header.set(name.value)"
+      />
+    </mat-form-field>
+  }
+  @if (kind() === 'OTHER') {
+    <mat-form-field class="w-48">
+      <mat-label>Text in front</mat-label>
+      <input
+        matInput
+        #text
+        placeholder="Basic"
+        [value]="prefix()"
+        (input)="prefix.set(text.value)"
+      />
+    </mat-form-field>
+  }
+  <kronos-pointer-field
+    class="w-56"
+    label="Field with the login"
+    caption="Field with the login"
+    [pointer]="pointer()"
+    [fields]="shownFields()"
+    (pointerChange)="pointer.set($event)"
+  />
+</div>
+@if (kind() === 'BEARER' && complete()) {
+  <span class="opacity-75">This field already starts with “Bearer”, so Kronos adds nothing.</span>
+}
+<button
+  mat-stroked-button
+  type="button"
+  [disabled]="login() === null"
+  (click)="chosen.emit(login()!)"
+>
+  Use this login
+</button>

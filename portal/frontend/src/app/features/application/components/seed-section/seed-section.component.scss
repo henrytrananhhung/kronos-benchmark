@@ -1,0 +1,62 @@
+.parts {
+  display: flex;
+  gap: 1.5rem;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  a {
+    flex: none;
+    padding: 0.5rem 0;
+    color: var(--mat-sys-on-surface-variant);
+    text-decoration: none;
+
+    &.current {
+      color: var(--mat-sys-primary);
+      font-weight: 500;
+      box-shadow: inset 0 -2px var(--mat-sys-primary);
+    }
+  }
+
+  .open {
+    font-size: 0.8125rem;
+    color: var(--state-warning-text);
+  }
+}
+
+.choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1rem;
+}
+
+.choice {
+  padding: 0.5rem 1rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.75rem;
+
+  &.chosen {
+    border-color: var(--mat-sys-primary);
+    background: color-mix(in srgb, var(--mat-sys-primary) 6%, transparent);
+  }
+
+  p {
+    padding-left: 0.5rem;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+dt {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

@@ -1,0 +1,94 @@
+@if (loadError(); as problem) {
+  <kronos-message kind="error">
+    {{ problem.message }} <a routerLink="/my-app">Back to My App</a>
+  </kronos-message>
+} @else if (store.opened()) {
+  <header class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+    <h1 class="mr-auto min-w-0">
+      <a routerLink="/my-app">My App</a><span class="opacity-60">&nbsp;/&nbsp;</span>{{ name() }}
+    </h1>
+    <span role="status" class="opacity-75">
+      {{ state() }}
+      @if (!store.dirty() && store.summary(); as summary) {
+        {{ summary.updatedAt | date: 'HH:mm' }}
+      }
+    </span>
+    <a routerLink="/my-app/guide" target="_blank">Integration guide</a>
+    <button mat-button type="button" [matMenuTriggerFor]="more">More</button>
+    <mat-menu #more>
+      <button mat-menu-item type="button" (click)="jsonMode.set(!jsonMode())">
+        {{ jsonMode() ? 'Back to the steps' : 'Edit as JSON' }}
+      </button>
+      <button mat-menu-item type="button" (click)="flow.exportOpen()">Export</button>
+    </mat-menu>
+  </header>
+
+  @if (flow.error() ?? store.previewError(); as problem) {
+    <kronos-message class="mb-4" kind="error">
+      {{ problem.message }}
+      @if (problem.issues.length > 0) {
+        <kronos-issue-list class="mt-2 block" [issues]="problem.issues" />
+      }
+    </kronos-message>
+  }
+
+  @if (jsonMode()) {
+    <div class="grid items-start gap-4 xl:grid-cols-3">
+      <kronos-json-editor
+        class="min-w-0 xl:col-span-2"
+        label="Configuration"
+        height="65vh"
+        [(value)]="store.text"
+      />
+      <section aria-label="Findings">
+        <h2 class="mb-3">Findings</h2>
+        @if (store.issues().length > 0) {
+          <kronos-issue-list [issues]="store.issues()" />
+        } @else if (store.preview()) {
+          <p>Nothing is missing or wrong.</p>
+        }
+      </section>
+    </div>
+    <div class="mt-4 flex gap-3">
+      <button mat-stroked-button type="button" (click)="jsonMode.set(false)">
+        Back to the steps
+      </button>
+      <button
+        mat-flat-button
+        type="button"
+        [disabled]="flow.busy() || !store.dirty()"
+        (click)="flow.save().subscribe()"
+      >
+        Save
+      </button>
+    </div>
+  } @else if (store.visualProblem()) {
+    <kronos-message kind="warning">
+      {{ store.visualProblem() }}
+      <button mat-button type="button" (click)="jsonMode.set(true)">Edit as JSON</button>
+    </kronos-message>
+  } @else {
+    <div class="setup">
+      <kronos-setup-steps [current]="step()" />
+      <div #content class="content" tabindex="-1">
+        @switch (step()) {
+          @case ('connection') {
+            <kronos-connection-section />
+          }
+          @case ('test-data') {
+            <kronos-seed-section [part]="part()" />
+          }
+          @case ('apis') {
+            <kronos-apis-section [api]="api()" />
+          }
+          @case ('review') {
+            <kronos-review-section />
+          }
+          @case ('trial') {
+            <kronos-trial-section />
+          }
+        }
+      </div>
+    </div>
+  }
+}

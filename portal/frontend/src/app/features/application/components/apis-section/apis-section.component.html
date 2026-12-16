@@ -1,0 +1,51 @@
+@if (opened(); as api) {
+  <div>
+    <h2>{{ api.label }}</h2>
+  </div>
+  @if (points().length > 0) {
+    <mat-card appearance="outlined">
+      <mat-card-header><h3 mat-card-title>Still open</h3></mat-card-header>
+      <mat-card-content class="pt-2">
+        <kronos-open-points [points]="points()" [linked]="false" />
+      </mat-card-content>
+    </mat-card>
+  }
+  <kronos-operation-section [operation]="api.name" />
+  <kronos-step-bar (back)="flow.go('apis')" (next)="flow.saveAndGo('apis')" />
+} @else {
+  <div>
+    <h2>How do your users work with your application?</h2>
+    <p class="opacity-75">
+      These are your existing APIs. Kronos calls them in the same way as your users.
+    </p>
+  </div>
+  @for (card of cards(); track card.name) {
+    <mat-card appearance="outlined">
+      <mat-card-content class="flex flex-wrap items-center gap-4">
+        <div class="min-w-0 grow">
+          <h3>{{ card.label }}</h3>
+          <p class="opacity-75">{{ card.share }}</p>
+          @if (card.address) {
+            <code class="break-all">{{ card.address }}</code>
+          }
+        </div>
+        <span [style.color]="card.done ? 'var(--state-good-text)' : 'var(--state-warning-text)'">
+          {{ card.done ? '✓ ' : '' }}{{ card.state }}
+        </span>
+        <button
+          mat-stroked-button
+          type="button"
+          [attr.aria-label]="(card.described ? 'Change: ' : 'Describe: ') + card.label"
+          (click)="flow.go('apis', { api: card.name })"
+        >
+          {{ card.described ? 'Change' : 'Describe' }}
+        </button>
+      </mat-card-content>
+    </mat-card>
+  }
+  <kronos-step-bar
+    [note]="note()"
+    (back)="flow.go('test-data')"
+    (next)="flow.saveAndGo('review')"
+  />
+}

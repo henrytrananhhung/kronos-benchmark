@@ -43,8 +43,9 @@ Only Windows on amd64 has been tested.
 
 ## Run a benchmark in the browser
 
-1. **My App:** choose *New* and an example, change the name, ID and address, and connect your fields. Save it, then enter
-   the management key. For the mock, take the example "Kronos mock, standard seed" and the key from your `.env`.
+1. **My App:** choose *Connect an application*. Enter the address, then paste a request and an answer of your Seed API and
+   confirm what the fields mean. You can stop and continue later. *Explore a working demo* shows a finished setup with the
+   mock. Its management key is the one in your `.env`.
 2. **Run Benchmark:** choose a workload and start. The page shows each step, and you can cancel.
 3. **Reports:** read, print or download the result.
 

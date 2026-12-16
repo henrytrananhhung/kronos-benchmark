@@ -28,7 +28,7 @@ public class ExampleService {
         return new ExampleResponse(id, name, configuration, resource("seed-responses/" + seedResponse));
     }
 
-    private static String resource(String name) {
+    static String resource(String name) {
         try (InputStream stream = ExampleService.class.getResourceAsStream("/kronos/examples/" + name + ".json")) {
             return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
         } catch (IOException e) {

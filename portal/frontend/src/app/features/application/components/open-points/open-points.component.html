@@ -1,0 +1,23 @@
+<ul>
+  @for (point of rows(); track $index) {
+    <li [attr.data-kind]="point.kind">
+      <span class="symbol" aria-hidden="true">{{ point.kind === 'missing' ? '○' : '!' }}</span>
+      <div class="min-w-0">
+        <div>
+          {{ point.text }}
+          @if (point.kind === 'hint') {
+            <span class="note">(recommended)</span>
+          }
+        </div>
+        @if (point.hint) {
+          <div class="note">{{ point.hint }}</div>
+        }
+        @if (linked()) {
+          <a [routerLink]="['/my-app/setup', point.step]" [queryParams]="point.query"
+            >Open “{{ point.stepLabel }}”</a
+          >
+        }
+      </div>
+    </li>
+  }
+</ul>

@@ -16,6 +16,8 @@ export class PointerFieldComponent {
   readonly pointer = input.required<string>();
   readonly fields = input<AnswerField[]>([]);
   readonly label = input.required<string>();
+  /** A visible label, where no text beside the field explains it. */
+  readonly caption = input('');
   readonly example = input('');
   readonly problem = input<string | null>(null);
   readonly pointerChange = output<string>();

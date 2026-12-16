@@ -1,8 +1,8 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatInputModule } from '@angular/material/input';
-import { MatMenuModule } from '@angular/material/menu';
+import { MatCardModule } from '@angular/material/card';
+import { MatExpansionModule } from '@angular/material/expansion';
 import { ConfigurationStore } from '../../services/configuration.store';
 import {
   AnswerField,
@@ -12,242 +12,229 @@ import {
   listsIn,
   shortText,
 } from '../../utils/answer-fields';
-import { freeName, JsonPath, JsonValue, pathOf } from '../../utils/json-document';
-import { mappedValue, OPERATIONS } from '../../utils/kronos-values';
+import { JsonPath, JsonValue } from '../../utils/json-document';
+import { mappedValue } from '../../utils/kronos-values';
+import { SeedValue, suggestField, Suggestion, withoutSecrets } from '../../utils/suggestions';
+import { DecisionRowComponent } from '../decision-row/decision-row.component';
+import { ExtraFieldsComponent } from '../extra-fields/extra-fields.component';
+import { LoginChoiceComponent, LoginHeader } from '../login-choice/login-choice.component';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 
 interface Row {
-  label: string;
+  name: string;
+  detail: string;
   path: JsonPath;
   pointer: string;
+  decided: string | null;
+  note: string;
   fields: AnswerField[];
-  found: string;
-  missing: boolean;
-  usedFor: string[];
-  /** Name of a value that the participant added. It can be renamed and removed. */
-  key: string | null;
+  suggestion: Suggestion | null;
+  question: string;
+  problem: string | null;
+  waitsFor: string | null;
 }
 
-interface Group {
-  title: string;
-  explanation: string;
-  rows: Row[];
-  /** Where more values can be added. */
-  data: JsonPath | null;
-  addable: AnswerField[];
+/** Where the values of a group are searched in the pasted answer. */
+interface Source {
+  /** Undefined when nothing is pasted, or when the list is not chosen yet. */
+  value: JsonValue | undefined;
+  fields: AnswerField[];
+  waitsFor: string | null;
 }
 
 const RESPONSE = ['seed', 'response'];
+const HEADERS = [...RESPONSE, 'users', 'headers'];
 
-/** Connects the fields of the seed answer with the values that Kronos works with. */
+/** Asks what the fields of the seed answer mean. A suggestion is only a button: nothing is used without a click. */
 @Component({
   selector: 'kronos-seed-mapping',
   imports: [
+    DecisionRowComponent,
+    ExtraFieldsComponent,
+    LoginChoiceComponent,
     MatButtonModule,
-    MatFormFieldModule,
-    MatInputModule,
-    MatMenuModule,
+    MatCardModule,
+    MatExpansionModule,
+    NgTemplateOutlet,
     PointerFieldComponent,
   ],
   templateUrl: './seed-mapping.component.html',
-  styleUrl: './seed-mapping.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block' },
+  host: { class: 'flex flex-col gap-4' },
 })
 export class SeedMappingComponent {
   private readonly store = inject(ConfigurationStore);
 
-  /** The standard format is fixed, so it is only shown. */
-  protected readonly editable = this.store.customAnswer;
-
-  private readonly answer = this.store.seedAnswer;
+  /** Invented values never lead to a suggestion. */
+  private readonly answer = computed(() =>
+    this.store.illustrative() ? undefined : this.store.seedAnswer(),
+  );
   private readonly user = computed(() =>
     firstItem(this.answer(), this.store.mapping().users.items),
   );
   private readonly space = computed(() =>
     firstItem(this.answer(), this.store.mapping().spaces.items),
   );
-
-  protected readonly groups = computed<Group[]>(() => {
-    const { booking, spaces, users, credentialsExpireAt } = this.store.mapping();
-    const answer = this.answer();
-    const values = fieldsIn(answer).filter((field) => !/\/0(\/|$)/.test(field.pointer));
-    const lists = listsIn(answer);
-    const whole = (label: string, path: string[], pointer: string, usedFor: string[]) =>
-      this.row(label, path, pointer, answer, values, usedFor);
-    const inUser = (label: string, path: string[], pointer: string, usedFor: string[]) =>
-      this.row(label, ['users', ...path], pointer, this.user(), fieldsIn(this.user()), usedFor);
-    const inSpace = (label: string, path: string[], pointer: string, usedFor: string[]) =>
-      this.row(label, ['spaces', ...path], pointer, this.space(), fieldsIn(this.space()), usedFor);
-
-    return [
-      {
-        title: 'Test users',
-        explanation: 'First choose the list of users. The other fields are inside one user.',
-        rows: [
-          this.row('List of users', ['users', 'items'], users.items, answer, lists, []),
-          inUser('User ID', ['userId'], users.userId, [
-            'Audit comparison',
-            ...this.uses('user.userId'),
-          ]),
-          inUser(
-            'Opening balance',
-            ['data', 'initialBalance'],
-            users.data['initialBalance'] ?? '',
-            ['Balance check', ...this.uses('user.data.initialBalance')],
-          ),
-          ...Object.entries(users.data)
-            .filter(([key]) => key !== 'initialBalance')
-            .map(([key, pointer]) => ({
-              ...inUser(key, ['data', key], pointer, this.uses(`user.data.${key}`)),
-              key,
-            })),
-        ],
-        data: ['users', 'data'],
-        addable: unused(fieldsIn(this.user()), [
-          users.userId,
-          ...Object.values(users.data),
-          ...Object.values(users.headers).map((header) => header.path),
-        ]),
-      },
-      {
-        title: 'Parking spaces',
-        explanation: 'First choose the list of spaces. The other fields are inside one space.',
-        rows: [
-          this.row('List of spaces', ['spaces', 'items'], spaces.items, answer, lists, []),
-          inSpace('Space ID', ['spaceId'], spaces.spaceId, [
-            'Audit comparison',
-            ...this.uses('space.spaceId'),
-          ]),
-          inSpace('Space number (1 to 80)', ['number'], spaces.number, this.uses('space.number')),
-          ...Object.entries(spaces.data).map(([key, pointer]) => ({
-            ...inSpace(key, ['data', key], pointer, this.uses(`space.data.${key}`)),
-            key,
-          })),
-        ],
-        data: ['spaces', 'data'],
-        addable: unused(fieldsIn(this.space()), [
-          spaces.spaceId,
-          spaces.number,
-          ...Object.values(spaces.data),
-        ]),
-      },
-      {
-        title: 'Booking',
-        explanation: 'Facts about the test day that Kronos needs before it starts.',
-        rows: [
-          whole('Booking is open (true or false)', ['booking', 'open'], booking.open, [
-            'Must be true before the start',
-          ]),
-          whole('Booking date', ['booking', 'date'], booking.date, this.uses('booking.date')),
-          whole('Price of one reservation', ['booking', 'price'], booking.price, ['Charge check']),
-          whole('Logins are valid until', ['credentialsExpireAt'], credentialsExpireAt, [
-            'Must be later than the end of the test',
-          ]),
-        ],
-        data: null,
-        addable: [],
-      },
-    ];
-  });
+  protected readonly userFields = computed(() => fieldsIn(this.user()));
+  protected readonly shownUserFields = computed(() =>
+    withoutSecrets(
+      this.userFields(),
+      this.logins().map(({ path }) => path),
+    ),
+  );
+  protected readonly spaceFields = computed(() => fieldsIn(this.space()));
 
   protected readonly logins = computed(() =>
     Object.entries(this.store.mapping().users.headers).map(([name, { path, prefix }]) => ({
       name,
-      prefix,
-      pointer: path,
-      path: [...RESPONSE, 'users', 'headers', name],
-      // The value is a login, so it is not repeated on the screen.
-      found: this.answer() === undefined ? null : mappedValue(this.user(), path) !== undefined,
+      path,
+      decided: `${name}${prefix ? `: ${prefix.trim()} +` : ' ='} ${fieldName(path)}`,
+      problem:
+        this.store.issueAt([...HEADERS, name]) ??
+        this.store.issueAt([...HEADERS, name, 'path']) ??
+        this.notFound(this.user(), path),
     })),
   );
-  protected readonly userFields = computed(() => fieldsIn(this.user()));
+  protected readonly loginWaitsFor = computed(() => this.usersSource().waitsFor);
 
-  protected issueAt(path: JsonPath): string | null {
-    return this.store.issueAt(path);
+  private readonly usersSource = computed<Source>(() => ({
+    value: this.user(),
+    fields: this.shownUserFields(),
+    waitsFor: this.isDecided(['users', 'items']) ? null : 'First choose the list of users',
+  }));
+
+  protected readonly userRows = computed(() => {
+    const lists = this.lists('spaces');
+    const source = this.usersSource();
+    return [
+      this.row('users', 'List of users', 'one entry for each user', ['users', 'items'], lists),
+      this.row('userId', 'User ID', 'the same as in your audit', ['users', 'userId'], source),
+      this.row(
+        'initialBalance',
+        'Opening balance',
+        'money of the user before the test',
+        ['users', 'data', 'initialBalance'],
+        source,
+      ),
+    ];
+  });
+
+  protected readonly spaceRows = computed(() => {
+    const source: Source = {
+      value: this.space(),
+      fields: this.spaceFields(),
+      waitsFor: this.isDecided(['spaces', 'items']) ? null : 'First choose the list of spaces',
+    };
+    const lists = this.lists('users');
+    return [
+      this.row('spaces', 'List of spaces', 'one entry for each space', ['spaces', 'items'], lists),
+      this.row('spaceId', 'Space ID', 'what your APIs expect', ['spaces', 'spaceId'], source),
+      this.row('number', 'Space number', '1 to 80, each once', ['spaces', 'number'], source),
+    ];
+  });
+
+  protected readonly bookingRows = computed(() => {
+    const source: Source = {
+      value: this.answer(),
+      // Fields inside a list belong to a user or a space.
+      fields: fieldsIn(this.answer()).filter((field) => !/\/0(\/|$)/.test(field.pointer)),
+      waitsFor: null,
+    };
+    return [
+      this.row('open', 'Booking is open', 'true or false', ['booking', 'open'], source),
+      this.row('date', 'Booking date', 'the day that is reserved', ['booking', 'date'], source),
+      this.row('price', 'Price of a reservation', '', ['booking', 'price'], source),
+      this.row(
+        'credentialsExpireAt',
+        'Logins are valid until',
+        'later than the end of the test',
+        ['credentialsExpireAt'],
+        source,
+      ),
+    ];
+  });
+
+  protected readonly extraUserFields = computed(() =>
+    Object.entries(this.store.mapping().users.data)
+      .filter(([name]) => name !== 'initialBalance')
+      .map(([name, pointer]) => `${name} = ${fieldName(pointer)}`),
+  );
+  protected readonly extraSpaceFields = computed(() =>
+    Object.entries(this.store.mapping().spaces.data).map(
+      ([name, pointer]) => `${name} = ${fieldName(pointer)}`,
+    ),
+  );
+
+  protected connect(row: Row, pointer: string): void {
+    this.store.setText(row.path, pointer);
   }
 
-  protected connect(path: JsonPath, pointer: string): void {
-    this.store.set(path, pointer);
+  /** @param old name of the header that is replaced, or null for another one */
+  protected useLogin(old: string | null, { name, path, prefix }: LoginHeader): void {
+    const entry: [string, JsonValue] = [name, prefix ? { path, prefix } : { path }];
+    const others = Object.entries(this.store.mapping().users.headers)
+      .filter(([other]) => other !== name && other !== old)
+      .map(([other, source]): [string, JsonValue] => [
+        other,
+        source.prefix ? { ...source } : { path: source.path },
+      ]);
+    this.store.set(HEADERS, Object.fromEntries([...others, entry]));
   }
 
-  protected add(data: JsonPath, field: AnswerField | null): void {
-    const path = [...RESPONSE, ...data];
-    const taken = Object.keys(this.store.valueAt(path) ?? {});
-    const last = field ? (pathOf(field.pointer).at(-1) ?? '') : '';
-    const base = last.replace(/[^A-Za-z0-9_-]/g, '').replace(/^[^A-Za-z]+/, '') || 'value';
-    const name = freeName(base, taken);
-    this.store.set([...path, name], field?.pointer ?? '/' + name);
+  protected removeLogin(name: string): void {
+    this.store.remove([...HEADERS, name]);
   }
 
-  protected rename(path: JsonPath, field: HTMLInputElement): void {
-    const old = path[path.length - 1];
-    const name = field.value.trim();
-    const exists = this.store.valueAt([...path.slice(0, -1), name]) !== undefined;
-    if (name === '' || exists) {
-      field.value = old;
-    } else {
-      this.store.rename(path, name);
-    }
-  }
-
-  protected remove(path: JsonPath): void {
-    this.store.remove(path);
-  }
-
-  protected changePrefix(path: JsonPath, text: string): void {
-    // Without the space, "Bearer" and the token would be one word.
-    const prefix = /^(Bearer|Basic|Token)$/i.test(text.trim()) ? text.trim() + ' ' : text;
-    if (prefix === '') {
-      this.store.remove([...path, 'prefix']);
-    } else {
-      this.store.set([...path, 'prefix'], prefix);
-    }
-  }
-
-  protected addLogin(): void {
-    const used = this.logins().map((login) => login.name);
-    const name = used.includes('Authorization')
-      ? freeName('X-Session-Token', used)
-      : 'Authorization';
-    this.store.set([...RESPONSE, 'users', 'headers', name], { path: '/token' });
-  }
-
-  private row(
-    label: string,
-    path: string[],
-    pointer: string,
-    sample: JsonValue | undefined,
-    fields: AnswerField[],
-    usedFor: string[],
-  ): Row {
-    const value = mappedValue(sample, pointer);
+  /** The lists of the answer without the one that is already used for something else. */
+  private lists(other: 'users' | 'spaces'): Source {
+    const used = this.store.mapping()[other].items;
     return {
-      label,
-      path: [...RESPONSE, ...path],
-      pointer,
-      fields,
-      found: shortText(value),
-      missing: sample !== undefined && value === undefined,
-      usedFor,
-      key: null,
+      value: this.answer(),
+      fields: listsIn(this.answer()).filter((list) => used === '' || list.pointer !== used),
+      waitsFor: null,
     };
   }
 
-  private uses(variable: string): string[] {
-    return this.store
-      .usages()
-      .filter((usage) => usage.variable === variable)
-      .map(
-        (usage) =>
-          `${OPERATIONS.find(({ name }) => name === usage.operation)!.label} (${usage.place})`,
-      );
+  private isDecided(path: string[]): boolean {
+    return this.store.valueAt([...RESPONSE, ...path]) !== undefined;
+  }
+
+  private row(value: SeedValue, name: string, detail: string, path: string[], source: Source): Row {
+    const pointer = this.store.textAt([...RESPONSE, ...path]);
+    const decided = this.isDecided(path);
+    return {
+      name,
+      detail,
+      path: [...RESPONSE, ...path],
+      pointer,
+      decided: decided ? fieldName(pointer) || 'The whole answer' : null,
+      note: decided ? shortText(mappedValue(source.value, pointer)) : '',
+      fields: source.fields,
+      suggestion: suggestField(value, source.fields),
+      question: this.question(value, source),
+      problem:
+        this.store.issueAt([...RESPONSE, ...path]) ??
+        (decided ? this.notFound(source.value, pointer) : null),
+      waitsFor: source.waitsFor,
+    };
+  }
+
+  private question(value: SeedValue, { fields }: Source): string {
+    if (this.answer() === undefined) {
+      return 'Paste an answer above and choose from its fields, or type the name of the field.';
+    }
+    const numbers = fields.filter((field) => typeof field.value === 'number');
+    const same = numbers.filter((field) => field.value === numbers[0].value);
+    return (value === 'spaceId' || value === 'number') && same.length > 1
+      ? `${same.map((field) => `“${fieldName(field.pointer)}”`).join(' and ')} are both ${numbers[0].value}. Only you know which one this is.`
+      : 'Which field is it?';
+  }
+
+  private notFound(value: JsonValue | undefined, pointer: string): string | null {
+    return this.answer() !== undefined && mappedValue(value, pointer) === undefined
+      ? 'This field is not in the answer that you pasted.'
+      : null;
   }
 
   protected readonly fieldName = fieldName;
-  protected readonly shortText = shortText;
-}
-
-function unused(fields: AnswerField[], used: string[]): AnswerField[] {
-  return fields.filter((field) => !used.includes(field.pointer));
 }

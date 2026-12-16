@@ -1,103 +1,222 @@
-<div class="flex flex-col gap-4">
-  <kronos-message>
-    Before every test, Kronos asks your seed endpoint for test users and parking spaces. The values
-    in your answer, such as the vehicle ID of a user, are what your business APIs get later.
-  </kronos-message>
-
-  <mat-card appearance="outlined">
-    <mat-card-header>
-      <h2 mat-card-title>1. What Kronos asks for</h2>
-    </mat-card-header>
-    <mat-card-content class="pt-4">
-      <mat-button-toggle-group
-        class="mb-4"
-        aria-label="Format of the seed request"
-        hideSingleSelectionIndicator
-        [value]="customRequest()"
-        (change)="changeRequest($event.value)"
+@if (own()) {
+  <nav class="parts" aria-label="Parts of the test data">
+    @for (entry of parts(); track entry.id) {
+      <a
+        [routerLink]="[]"
+        [queryParams]="{ part: entry.id === 'format' ? null : entry.id }"
+        queryParamsHandling="merge"
+        [class.current]="entry.id === shown()"
+        [attr.aria-current]="entry.id === shown() ? 'true' : null"
       >
-        <mat-button-toggle [value]="false">Standard request</mat-button-toggle>
-        <mat-button-toggle [value]="true">My own request</mat-button-toggle>
-      </mat-button-toggle-group>
-      <div class="grid gap-6 lg:grid-cols-5">
-        <div class="lg:col-span-3">
-          @if (customRequest()) {
-            <kronos-field-mapping [path]="BODY" [variables]="store.variables('seed')" />
-            @if (store.issueAt(BODY); as issue) {
-              <p class="field-problem">{{ issue }}</p>
-            }
-          } @else {
-            <p>
-              Your endpoint reads the standard request on the right. Choose "My own request" if it
-              needs other field names.
-            </p>
-          }
-        </div>
-        <kronos-request-preview
-          class="lg:col-span-2"
-          title="Request that Kronos sends"
-          [request]="store.preview()?.management?.seed"
-          [upToDate]="store.upToDate()"
-        />
-      </div>
-    </mat-card-content>
-  </mat-card>
+        {{ entry.label }}
+        @if (entry.open > 0) {
+          <span class="open">{{ entry.open }} open</span>
+        }
+      </a>
+    }
+  </nav>
+}
 
-  <mat-card appearance="outlined">
-    <mat-card-header>
-      <h2 mat-card-title>2. What your endpoint answers</h2>
-    </mat-card-header>
-    <mat-card-content class="flex flex-col gap-3 pt-4">
-      <p>
-        Paste an answer of your seed endpoint with one user and one space. You then choose fields
-        from a list instead of typing them. It stays in this browser tab and is not saved. Replace
-        real logins with any text.
+@switch (shown()) {
+  @case ('format') {
+    <div>
+      <h2>What does your Seed API look like?</h2>
+      <p class="opacity-75">
+        Before each test, Kronos asks your Seed API for test users and 80 parking spaces.
       </p>
-      <kronos-json-editor
-        label="Sample answer of your seed endpoint"
-        height="16rem"
-        [value]="store.samples().seed"
-        (valueChange)="store.setSample('seed', $event)"
-      />
-    </mat-card-content>
-  </mat-card>
+    </div>
+    <mat-radio-group
+      class="choices"
+      aria-label="Format of your Seed API"
+      [value]="format()"
+      (change)="changeFormat($event.value)"
+    >
+      <div class="choice" [class.chosen]="format() === 'own'">
+        <mat-radio-button value="own">My own format</mat-radio-button>
+        <p>
+          Your Seed API has its own field names. You paste one request and one answer, and say what
+          the values mean.
+        </p>
+      </div>
+      <div class="choice" [class.chosen]="format() === 'standard'">
+        <mat-radio-button value="standard">Kronos standard format</mat-radio-button>
+        <p>
+          Your Seed API follows the integration guide, or you still have to write it. There is
+          nothing to connect.
+        </p>
+      </div>
+    </mat-radio-group>
 
-  <mat-card appearance="outlined">
-    <mat-card-header>
-      <h2 mat-card-title>3. Connect your answer with Kronos</h2>
-    </mat-card-header>
-    <mat-card-content class="flex flex-col gap-4 pt-4">
-      <mat-button-toggle-group
-        class="self-start"
-        aria-label="Format of the seed answer"
-        hideSingleSelectionIndicator
-        [value]="store.customAnswer()"
-        (change)="changeAnswer($event.value)"
-      >
-        <mat-button-toggle [value]="false">Standard answer</mat-button-toggle>
-        <mat-button-toggle [value]="true">My own answer</mat-button-toggle>
-      </mat-button-toggle-group>
-      <kronos-seed-mapping />
-      @if (store.samples().seed.trim() === '') {
-        <kronos-message kind="warning">
-          Without a sample answer, Kronos cannot show the values or check the connections.
-        </kronos-message>
-      } @else if (sampleProblem()) {
-        <kronos-message kind="error">
-          Kronos cannot read the sample answer: {{ sampleProblem() }}
-        </kronos-message>
-      }
-      @if (normalized().length > 0) {
-        <h3>What Kronos understood</h3>
-        <div class="grid gap-4 md:grid-cols-3">
-          @for (part of normalized(); track part.title) {
+    @if (format()) {
+      <kronos-money-question />
+    }
+    @if (format() === 'standard') {
+      <mat-accordion>
+        <mat-expansion-panel>
+          <mat-expansion-panel-header>
+            <mat-panel-title>The standard format</mat-panel-title>
+            <mat-panel-description>Request and answer to copy</mat-panel-description>
+          </mat-expansion-panel-header>
+          <ng-template matExpansionPanelContent>
+            <kronos-endpoint-instructions call="seed" />
+          </ng-template>
+        </mat-expansion-panel>
+        <mat-expansion-panel>
+          <mat-expansion-panel-header>
+            <mat-panel-title>Check an answer of your Seed API</mat-panel-title>
+            <mat-panel-description>Optional</mat-panel-description>
+          </mat-expansion-panel-header>
+          <ng-template matExpansionPanelContent>
+            <kronos-seed-answer />
+            <ng-container [ngTemplateOutlet]="result" />
+          </ng-template>
+        </mat-expansion-panel>
+      </mat-accordion>
+    }
+    <kronos-step-bar
+      [disabled]="format() === null"
+      [note]="format() === null ? 'Choose a format first' : ''"
+      (back)="flow.go('connection')"
+      (next)="continueFromFormat()"
+    />
+  }
+
+  @case ('request') {
+    <div>
+      <h2>What does Kronos send to your Seed API?</h2>
+      <p class="opacity-75">
+        Kronos calls it several times, each time for the next group of users.
+      </p>
+    </div>
+    @if (!ownRequest()) {
+      <kronos-message>
+        Your Seed API reads the standard request of Kronos. There is nothing to do here.
+      </kronos-message>
+      <kronos-request-preview
+        title="Request that Kronos will send"
+        [request]="store.preview()?.management?.seed"
+        [upToDate]="store.upToDate()"
+      />
+      <button mat-button type="button" class="self-start" (click)="describeRequest()">
+        My Seed API needs another request
+      </button>
+    } @else if (showPasting()) {
+      <mat-card appearance="outlined">
+        <mat-card-content><kronos-paste-request /></mat-card-content>
+      </mat-card>
+      <div>
+        @if (store.valueAt(BODY) !== undefined) {
+          <button mat-button type="button" (click)="keepRequest()">
+            Keep the request that I described before
+          </button>
+        } @else if (!hasPasted()) {
+          <button mat-button type="button" (click)="useStandardRequest()">
+            My Seed API reads the standard request
+          </button>
+        }
+      </div>
+    } @else {
+      <mat-card appearance="outlined">
+        <mat-card-content>
+          <div class="flex flex-col gap-6">
             <div class="min-w-0">
-              <div class="mb-1 opacity-75">{{ part.title }}</div>
-              <pre class="json-view">{{ part.json }}</pre>
+              <kronos-field-mapping [path]="BODY" [variables]="store.variables('seed')" />
+              @if (store.issueAt(BODY); as issue) {
+                <p class="field-problem">{{ issue }}</p>
+              }
             </div>
-          }
-        </div>
-      }
-    </mat-card-content>
-  </mat-card>
-</div>
+            <kronos-request-preview
+              class="min-w-0"
+              title="Request that Kronos will send"
+              [request]="store.preview()?.management?.seed"
+              [upToDate]="store.upToDate()"
+            />
+          </div>
+        </mat-card-content>
+      </mat-card>
+      <div>
+        <button mat-button type="button" (click)="replaceRequest()">Paste another request</button>
+        <button mat-button type="button" (click)="useStandardRequest()">
+          My Seed API reads the standard request
+        </button>
+      </div>
+    }
+    <kronos-step-bar
+      [label]="hasPasted() && showPasting() ? 'Use this request and continue' : 'Save and continue'"
+      [disabled]="hasPasted() && showPasting() && !pasteReady()"
+      [note]="showPasting() ? pasteNote() : ''"
+      (back)="flow.go('test-data')"
+      (next)="continueFromRequest()"
+    />
+  }
+
+  @case ('answer') {
+    <div>
+      <h2>What do the fields of the answer mean?</h2>
+      <p class="opacity-75">
+        Kronos suggests a field only when exactly one fits. Nothing is used until you confirm it.
+      </p>
+    </div>
+    <mat-expansion-panel [expanded]="pasteOpen()">
+      <mat-expansion-panel-header>
+        <mat-panel-title>Paste an answer of your Seed API</mat-panel-title>
+        <mat-panel-description>{{
+          pasteOpen() ? '' : 'Optional. All fields are connected'
+        }}</mat-panel-description>
+      </mat-expansion-panel-header>
+      <ng-template matExpansionPanelContent><kronos-seed-answer /></ng-template>
+    </mat-expansion-panel>
+    @if (store.customAnswer() && !showMapping()) {
+      <p class="opacity-75">
+        After that, you connect the fields with a few clicks. No answer at hand?
+        <button mat-button type="button" (click)="typing.set(true)">Type the field names</button>
+      </p>
+    } @else if (store.customAnswer()) {
+      <kronos-seed-mapping />
+      <ng-container [ngTemplateOutlet]="result" />
+    } @else {
+      <kronos-message>
+        Your Seed API returns the standard answer of Kronos. There is nothing to connect.
+      </kronos-message>
+      <ng-container [ngTemplateOutlet]="result" />
+      <button mat-button type="button" class="self-start" (click)="describeAnswer()">
+        My Seed API returns other fields
+      </button>
+    }
+    @if (store.customAnswer()) {
+      <button mat-button type="button" class="self-start" (click)="useStandardAnswer()">
+        My Seed API returns the standard answer
+      </button>
+    }
+    <kronos-step-bar
+      [note]="answersOpen()"
+      (back)="flow.go('test-data', { part: 'request' })"
+      (next)="flow.saveAndGo('apis')"
+    />
+  }
+}
+
+<ng-template #result>
+  @if (understood().length > 0) {
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <h3 mat-card-title>What Kronos understood</h3>
+      </mat-card-header>
+      <mat-card-content class="grid gap-4 pt-2 md:grid-cols-3">
+        @for (part of understood(); track part.title) {
+          <div class="min-w-0">
+            <h4 class="mb-1">{{ part.title }}</h4>
+            <dl>
+              @for (fact of part.facts; track fact.name) {
+                <dt>{{ fact.name }}</dt>
+                <dd>{{ fact.value }}</dd>
+              }
+            </dl>
+          </div>
+        }
+      </mat-card-content>
+    </mat-card>
+  } @else if (sampleProblem() && answersOpen() === '') {
+    <kronos-message kind="warning">{{ sampleProblem() }}</kronos-message>
+  }
+</ng-template>

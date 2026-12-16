@@ -28,7 +28,6 @@ describe('FieldMappingComponent', () => {
           },
         },
       }),
-      [],
     );
     fixture = TestBed.createComponent(FieldMappingComponent);
     fixture.componentRef.setInput('path', BODY);

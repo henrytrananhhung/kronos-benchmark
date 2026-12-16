@@ -1,4 +1,7 @@
 <mat-form-field class="w-full">
+  @if (caption()) {
+    <mat-label>{{ caption() }}</mat-label>
+  }
   <input
     matInput
     #field

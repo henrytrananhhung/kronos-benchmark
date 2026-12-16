@@ -1,40 +1,54 @@
-<div class="flex flex-col gap-4">
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Findings</h2></mat-card-header>
-    <mat-card-content class="pt-4">
-      @if (store.issues().length > 0) {
-        <kronos-issue-list
-          [issues]="store.issues()"
-          [selectable]="true"
-          (selected)="issueSelected.emit($event)"
-        />
-      } @else if (store.preview()) {
+<div>
+  <h2>Check everything once</h2>
+  <p class="opacity-75">
+    The setup never calls your application. Only a trial or a benchmark does.
+  </p>
+</div>
+
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>What is still open</h3></mat-card-header>
+  <mat-card-content class="flex flex-col gap-3 pt-2">
+    @if (!store.preview()) {
+      <p>Checking …</p>
+    } @else {
+      @if (open() === 0) {
         <kronos-message kind="success">
-          The configuration is complete. A benchmark will show whether your application behaves as
-          described.
+          Everything that Kronos needs is described. Only an integration trial shows whether your
+          application really behaves this way.
         </kronos-message>
-      } @else {
-        <p>Checking …</p>
       }
-    </mat-card-content>
-  </mat-card>
+      @if (points().length > 0) {
+        <kronos-open-points [points]="points()" />
+      }
+    }
+  </mat-card-content>
+</mat-card>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>How your data is connected</h2></mat-card-header>
-    <mat-card-content class="overflow-x-auto pt-4"><kronos-data-flow /></mat-card-content>
-  </mat-card>
+<mat-card appearance="outlined">
+  <mat-card-header><h3 mat-card-title>How your data is connected</h3></mat-card-header>
+  <mat-card-content class="overflow-x-auto pt-2"><kronos-data-flow /></mat-card-content>
+</mat-card>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>All requests</h2></mat-card-header>
-    <mat-card-content class="grid gap-6 pt-4 md:grid-cols-2">
-      @for (entry of requests(); track entry.title) {
+<section aria-label="Requests">
+  <h3 class="mb-2">{{ built() }} of {{ requests().length }} requests can be built</h3>
+  <mat-accordion multi>
+    @for (entry of requests(); track entry.title) {
+      <mat-expansion-panel>
+        <mat-expansion-panel-header>
+          <mat-panel-title>{{ entry.title }}</mat-panel-title>
+          <mat-panel-description>{{
+            entry.request?.problem ?? (entry.request ? 'Can be built' : 'Not available yet')
+          }}</mat-panel-description>
+        </mat-expansion-panel-header>
         <kronos-request-preview
-          class="min-w-0"
-          [title]="entry.title"
+          title="Request that Kronos will send"
           [request]="entry.request"
           [upToDate]="store.upToDate()"
+          [illustrative]="entry.illustrative"
         />
-      }
-    </mat-card-content>
-  </mat-card>
-</div>
+      </mat-expansion-panel>
+    }
+  </mat-accordion>
+</section>
+
+<kronos-step-bar (back)="flow.go('apis')" (next)="flow.saveAndGo('trial')" />

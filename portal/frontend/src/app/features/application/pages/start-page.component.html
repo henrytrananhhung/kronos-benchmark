@@ -1,0 +1,154 @@
+<div class="flex flex-col gap-6">
+  <div>
+    <h1>My App</h1>
+    <p class="opacity-75">
+      Connect your parking application once. Then benchmark it as often as you like.
+    </p>
+  </div>
+
+  @if (flow.error(); as problem) {
+    <kronos-message kind="error">
+      {{ problem.message }}
+      @if (problem.issues.length > 0) {
+        <kronos-issue-list class="mt-2 block" [issues]="problem.issues" />
+      }
+    </kronos-message>
+  }
+  @if (unsaved()) {
+    <kronos-message kind="warning">
+      There are changes in {{ unsavedName() }} that are not saved.
+      <button mat-button type="button" (click)="flow.go('connection')">Go back to them</button>
+    </kronos-message>
+  }
+
+  <div class="ways">
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <h2>Connect a new application</h2>
+        <p>
+          Five steps. You paste requests and answers of your APIs. You can stop and continue later.
+        </p>
+        <a mat-flat-button routerLink="/my-app/new">Connect an application</a>
+      </mat-card-content>
+    </mat-card>
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <h2>Explore a working demo</h2>
+        <p>A finished example with a small parking application that runs on this computer.</p>
+        <button mat-stroked-button type="button" (click)="openDemo()">Open the demo</button>
+      </mat-card-content>
+    </mat-card>
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <h2>Import a configuration</h2>
+        <p>Open a JSON file that was exported from Kronos. Nothing is saved before you say so.</p>
+        <button mat-stroked-button type="button" (click)="file.click()">Choose a file</button>
+        <input
+          #file
+          hidden
+          type="file"
+          accept=".json,application/json"
+          aria-label="Configuration file"
+          (change)="importFile(file)"
+        />
+      </mat-card-content>
+    </mat-card>
+  </div>
+
+  @if (flow.saved(); as saved) {
+    @if (saved.length > 0) {
+      <section aria-labelledby="saved">
+        <h2 id="saved" class="mb-2">Your applications</h2>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Application</th>
+              <th scope="col">Setup</th>
+              <th scope="col">Integration trial</th>
+              <th scope="col">Official benchmark</th>
+              <th scope="col"><span class="cdk-visually-hidden">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of rows(); track row.application.id) {
+              <tr>
+                <th scope="row">
+                  <strong>{{ row.application.name || row.application.id }}</strong>
+                  <div class="note">{{ row.application.baseUrl || 'No address yet' }}</div>
+                </th>
+                <td data-label="Setup">
+                  <kronos-status-indicator [status]="row.setup.status" [label]="row.setup.label" />
+                </td>
+                <td data-label="Integration trial">
+                  <kronos-status-indicator [status]="row.trial.status" [label]="row.trial.label" />
+                  @if (row.trial.run; as run) {
+                    <div class="note">{{ run.requestedAt | date: 'd MMM, HH:mm' }}</div>
+                  }
+                </td>
+                <td data-label="Official benchmark">
+                  @for (result of row.official; track $index) {
+                    <div>
+                      <kronos-status-indicator [status]="result.status" [label]="result.label" />
+                    </div>
+                  } @empty {
+                    <span class="note">Not run</span>
+                  }
+                </td>
+                <td class="actions">
+                  @if (row.open) {
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [attr.aria-label]="'Continue with ' + row.application.name"
+                      (click)="continueWith(row.application)"
+                    >
+                      Continue
+                    </button>
+                  } @else {
+                    <a
+                      mat-stroked-button
+                      routerLink="/run"
+                      [queryParams]="{ application: row.application.id }"
+                      [attr.aria-label]="
+                        (row.trial.current ? 'Run a benchmark with ' : 'Run a trial with ') +
+                        row.application.name
+                      "
+                      >{{ row.trial.current ? 'Run benchmark' : 'Run a trial' }}</a
+                    >
+                    <button
+                      mat-button
+                      type="button"
+                      [attr.aria-label]="'Open ' + row.application.name"
+                      (click)="continueWith(row.application)"
+                    >
+                      Open
+                    </button>
+                  }
+                  <button
+                    mat-button
+                    type="button"
+                    [matMenuTriggerFor]="more"
+                    [attr.aria-label]="'More for ' + row.application.name"
+                  >
+                    More
+                  </button>
+                  <mat-menu #more>
+                    <button mat-menu-item type="button" (click)="flow.duplicate(row.application)">
+                      Duplicate
+                    </button>
+                    <button mat-menu-item type="button" (click)="flow.export(row.application)">
+                      Export
+                    </button>
+                    <button mat-menu-item type="button" (click)="flow.delete(row.application)">
+                      Delete …
+                    </button>
+                  </mat-menu>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </section>
+    }
+  }
+</div>

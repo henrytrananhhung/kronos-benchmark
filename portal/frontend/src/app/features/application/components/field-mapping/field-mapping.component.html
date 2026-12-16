@@ -40,6 +40,13 @@
                 }
               </mat-optgroup>
             }
+            @if (otherFields().length > 0) {
+              <mat-optgroup label="More fields of your seed answer">
+                @for (option of otherFields(); track option.source) {
+                  <mat-option [value]="option.source">{{ option.label }}</mat-option>
+                }
+              </mat-optgroup>
+            }
             @if (kronosValues().length > 0) {
               <mat-optgroup label="Created by Kronos">
                 @for (option of kronosValues(); track option.source) {

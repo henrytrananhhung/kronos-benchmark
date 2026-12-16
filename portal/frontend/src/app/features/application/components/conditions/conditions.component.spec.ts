@@ -10,7 +10,7 @@ describe('ConditionsComponent', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     const store = TestBed.inject(ConfigurationStore);
-    store.start(JSON.stringify({ where }), []);
+    store.start(JSON.stringify({ where }));
     const fixture = TestBed.createComponent(ConditionsComponent);
     fixture.componentRef.setInput('path', ['where']);
     fixture.componentRef.setInput('before', 'and');

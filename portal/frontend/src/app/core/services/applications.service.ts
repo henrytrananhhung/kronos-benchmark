@@ -4,6 +4,7 @@ import { Observable } from 'rxjs';
 import {
   ApplicationSummary,
   ExampleConfiguration,
+  IntegrationExample,
   SavedApplication,
 } from '../../shared/models/application.model';
 
@@ -25,6 +26,14 @@ export class ApplicationsService {
 
   saveKey(id: string, key: string): Observable<void> {
     return this.http.put<void>(`${this.url(id)}/management-key`, { key });
+  }
+
+  delete(id: string): Observable<void> {
+    return this.http.delete<void>(this.url(id));
+  }
+
+  integrationExamples(): Observable<IntegrationExample[]> {
+    return this.http.get<IntegrationExample[]>('/api/integration-examples');
   }
 
   examples(): Observable<ExampleConfiguration[]> {

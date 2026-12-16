@@ -5,4 +5,8 @@
   --state-serious: #f18a59;
   --state-critical: #dc3c3d;
   --state-neutral: #8a8f98;
+
+  // For text. The colours above are too light to be read on white.
+  --state-good-text: #0a6b1a;
+  --state-warning-text: #7a5000;
 }

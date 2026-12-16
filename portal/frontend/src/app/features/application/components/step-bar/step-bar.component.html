@@ -1,0 +1,16 @@
+@if (backShown()) {
+  <button mat-stroked-button type="button" (click)="back.emit()">Back</button>
+}
+@if (label()) {
+  <button
+    mat-flat-button
+    type="button"
+    [disabled]="disabled() || flow.busy()"
+    (click)="next.emit()"
+  >
+    {{ label() }}
+  </button>
+}
+@if (note()) {
+  <span class="note">{{ note() }}</span>
+}

@@ -1,0 +1,52 @@
+@for (row of rows(); track row.path.join('/')) {
+  <div class="row">
+    <mat-form-field>
+      <mat-label>Name in Kronos</mat-label>
+      <input
+        matInput
+        #name
+        [value]="row.name"
+        [attr.aria-label]="'Name of the value ' + row.name"
+        (change)="rename(row.path, name)"
+      />
+      @if (row.uses.length > 0) {
+        <mat-hint>Used in {{ row.uses.join(', ') }}</mat-hint>
+      }
+    </mat-form-field>
+    <kronos-pointer-field
+      caption="Field in your answer"
+      [label]="'Field for ' + row.name"
+      [pointer]="row.pointer"
+      [fields]="fields()"
+      [problem]="row.problem"
+      (pointerChange)="connect(row.path, $event)"
+    />
+    <button
+      mat-button
+      type="button"
+      [attr.aria-label]="'Remove the value ' + row.name"
+      (click)="remove(row.path)"
+    >
+      Remove
+    </button>
+  </div>
+}
+@if (addable().length > 0) {
+  <button mat-button type="button" [matMenuTriggerFor]="more">+ Add a field</button>
+  <mat-menu #more>
+    @for (field of addable(); track field.pointer) {
+      <button mat-menu-item type="button" (click)="add(field.pointer)">
+        {{ fieldName(field.pointer) }}
+        <span class="opacity-60">· {{ shortText(field.value) }}</span>
+      </button>
+    }
+  </mat-menu>
+} @else if (fields().length === 0) {
+  <div class="flex flex-wrap items-center gap-2">
+    <mat-form-field class="w-56">
+      <mat-label>Name of another field</mat-label>
+      <input matInput #other (keydown.enter)="addByName(other)" />
+    </mat-form-field>
+    <button mat-button type="button" (click)="addByName(other)">+ Add</button>
+  </div>
+}

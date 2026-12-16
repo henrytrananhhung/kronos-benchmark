@@ -3,7 +3,7 @@
     <kronos-message>{{ explanation() }}</kronos-message>
 
     <mat-card appearance="outlined">
-      <mat-card-header><h2 mat-card-title>Request</h2></mat-card-header>
+      <mat-card-header><h3 mat-card-title>Request</h3></mat-card-header>
       <mat-card-content class="flex flex-col gap-5 pt-4">
         <div class="flex flex-wrap items-start gap-2">
           <mat-form-field class="w-28">
@@ -24,12 +24,12 @@
             [value]="store.textAt(at('path'))"
             [variables]="variables()"
             [problem]="store.issueAt(at('path'))"
-            (valueChange)="store.set(at('path'), $event)"
+            (valueChange)="store.setText(at('path'), $event)"
           />
         </div>
 
         <section>
-          <h3 class="mb-2">Body</h3>
+          <h4 class="mb-2">Body</h4>
           @if (method() === 'GET' && !hasBody()) {
             <p class="opacity-75">A GET request has no body. Use URL parameters.</p>
           } @else {
@@ -46,7 +46,7 @@
         </section>
 
         <section>
-          <h3 class="mb-2">URL parameters</h3>
+          <h4 class="mb-2">URL parameters</h4>
           <kronos-field-mapping
             kinds="query"
             noun="parameter"
@@ -56,7 +56,7 @@
         </section>
 
         <section>
-          <h3 class="mb-2">Headers</h3>
+          <h4 class="mb-2">Headers</h4>
           <p class="mb-2 opacity-75">
             The login of the user and the content type are added by Kronos. Add only headers of your
             own.
@@ -72,7 +72,7 @@
     </mat-card>
 
     <mat-card appearance="outlined">
-      <mat-card-header><h2 mat-card-title>What the answers mean</h2></mat-card-header>
+      <mat-card-header><h3 mat-card-title>What the answers mean</h3></mat-card-header>
       <mat-card-content class="flex flex-col gap-4 pt-4">
         <mat-expansion-panel class="mat-elevation-z0">
           <mat-expansion-panel-header>
@@ -96,7 +96,7 @@
 
     @if (operation() === 'spaces') {
       <mat-card appearance="outlined">
-        <mat-card-header><h2 mat-card-title>Reading the spaces</h2></mat-card-header>
+        <mat-card-header><h3 mat-card-title>Reading the spaces</h3></mat-card-header>
         <mat-card-content class="flex flex-col gap-3 pt-4">
           <p>After the test, Kronos compares this answer with the stored reservations.</p>
           <div class="pair">
@@ -129,7 +129,7 @@
       </mat-card>
     } @else {
       <mat-card appearance="outlined">
-        <mat-card-header><h2 mat-card-title>Finding the request again</h2></mat-card-header>
+        <mat-card-header><h3 mat-card-title>Finding the request again</h3></mat-card-header>
         <mat-card-content class="flex flex-col gap-3 pt-4">
           <p>
             With an ID, Kronos can match each request exactly with the facts in your audit. Without
@@ -187,21 +187,13 @@
 
   <mat-card appearance="outlined" class="preview min-w-0">
     <mat-card-content class="flex flex-col gap-4">
-      @if (store.samples().seed.trim() === '') {
-        <kronos-message kind="warning">
-          Paste a sample answer under "Seed" first. Then you see the request here, and you can
-          choose fields of your seed answer.
-        </kronos-message>
-      } @else {
-        <kronos-request-preview
-          title="Request that Kronos sends"
-          [request]="store.preview()?.operations?.[operation()]"
-          [upToDate]="store.upToDate()"
-        />
-        <p class="opacity-75">
-          Made with your sample answer by the same code as in the benchmark. Nothing is sent.
-        </p>
-      }
+      <kronos-request-preview
+        title="Request that Kronos will send"
+        [request]="store.preview()?.operations?.[operation()]"
+        [upToDate]="store.upToDate()"
+        [illustrative]="store.illustrative()"
+      />
+      <p class="opacity-75">Built by the same code as in the benchmark. Nothing is sent.</p>
       <mat-expansion-panel class="mat-elevation-z0">
         <mat-expansion-panel-header>
           <mat-panel-title>Configuration as JSON</mat-panel-title>

@@ -1,6 +1,49 @@
 # Status
 
-**Current phase:** 4 (portal) is finished and waits for the owner's review. Phase 5 is not approved yet.
+**Current phase:** 4.1 (a simpler My App). Parts 1 to 3 are finished and wait for the owner's manual review. Parts 4 to 6
+and Phase 5 are not approved yet. The plan is in [`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+
+## Phase 4.1, Parts 1 to 3: verified on 2026-12-16
+
+Part 1: backend for drafts, partial previews, earlier runs and deletion. Part 2: start page and setup in five steps.
+Part 3: Connection and Test data by pasting. Screenshots of the running portal: [`evidence/phase4.1/`](evidence/phase4.1).
+
+| What | Result |
+|---|---|
+| `gradlew build` | 361 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 170 tests in 33 files |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+| 12 faults put into the new frontend code on purpose | Each one made at least one test fail |
+
+**In the browser.** Scripts used Chrome and the rebuilt portal on port 8090. They are not part of the repository.
+
+| What | Result |
+|---|---|
+| Invented application "CityPark" from an empty start to the end of Test data, only by typing, pasting and confirming | Connection and Test data complete. The saved format, paths and login equal those of `custom-api.json` |
+| Suggestions on the way | 7 for the request, 8 for the answer. None for the amount, and none for space ID and number, which had the same value |
+| Standard format from an empty start | Complete without any mapping |
+| Untouched application | No step is complete. Review lists 7 open points |
+| Import, look at the steps, export: the four examples | Same text |
+| Reload in the middle of the decisions; continue in another browser | Decisions are still there; the saved part is there |
+| Secret in a pasted request, wrong JSON, 20-digit number, changed address, duplicate, delete, demo | As described in the decisions |
+| Management key and logins | Not in the saved text, the export or the portal log |
+| 390, 820 and 1440 pixels wide, 12 pages each | Nothing wider than the screen, no message in the console |
+| The four applications that existed before | Unchanged, with their keys and earlier results |
+
+The browser sent requests only to the portal, and the portal has no code that calls another server. No benchmark was
+started in this phase: worker, k6 scripts and verification did not change.
+
+**Defects found in the browser and fixed:** inner pages gave 404 after a reload, because the backend knew only the old
+addresses · titles of panels were cut off on phones, and steps 4 and 5 were hidden · a refused secret still looked chosen ·
+a message stayed visible in the next step · before anything was pasted, the page showed eleven questions.
+
+**Limitations until Parts 4 and 5**
+
+- The Business APIs still use the editor of Phase 4 inside the new step. Pasting comes with Part 4.
+- The trial starts on the page Run Benchmark. The demo needs the key from `.env`, unless it is saved already. Part 5.
+- An undecided seed request is kept only in its browser tab. Closing the tab loses it, confirmed work stays.
+- A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
+- No person without knowledge of Kronos has tried it yet. That is the real test of this phase.
 
 ## Phase 4: verified on 2026-12-16
 

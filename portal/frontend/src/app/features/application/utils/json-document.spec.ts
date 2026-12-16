@@ -1,6 +1,7 @@
 import {
   getAt,
   hasInexactNumber,
+  leavesIn,
   parseForDisplay,
   pathOf,
   removeAt,
@@ -41,6 +42,14 @@ describe('json-document', () => {
     expect(JSON.stringify(renameAt({ a: 1, b: 2, c: 3 }, ['b'], 'd'))).toBe('{"a":1,"d":2,"c":3}');
   });
 
+  it('finds every single value, also in lists, and no empty groups', () => {
+    expect(leavesIn({ a: [1, { b: null }], c: {}, d: 'x' })).toEqual([
+      { path: ['a', '0'], value: 1 },
+      { path: ['a', '1', 'b'], value: null },
+      { path: ['d'], value: 'x' },
+    ]);
+  });
+
   it('writes and reads pointers with special characters', () => {
     expect(toPointer(['a/b', '~c', '0'])).toBe('/a~1b/~0c/0');
     expect(pathOf('/a~1b/~0c/0')).toEqual(['a/b', '~c', '0']);
@@ -50,6 +59,8 @@ describe('json-document', () => {
   it('finds numbers that a browser would round, but not in texts', () => {
     expect(hasInexactNumber('{"id":9007199254740993}')).toBe(true);
     expect(hasInexactNumber('{"id":"9007199254740993","n":10.00,"m":-12}')).toBe(false);
+    expect(hasInexactNumber('{"n":0.12345678901234567890}')).toBe(true);
+    expect(hasInexactNumber('{"n":1e2,"m":0.10}')).toBe(false);
     expect(parseForDisplay('{"id":9007199254740993,"n":1}')).toEqual({
       id: '9007199254740993',
       n: 1,

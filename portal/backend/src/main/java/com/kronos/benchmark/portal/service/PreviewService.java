@@ -48,8 +48,8 @@ import tools.jackson.databind.node.ObjectNode;
 public class PreviewService {
 
     private static final String HIDDEN = "[REDACTED]";
-    private static final String RUN_ID = "20261216-101500-a1b2c3";
-    private static final String BATCH_ID = RUN_ID + "-trial";
+    static final String RUN_ID = "20261216-101500-a1b2c3";
+    static final String BATCH_ID = RUN_ID + "-trial";
     private static final UUID OPERATION_ID = UUID.fromString("0b9f8a52-6c1e-4d8f-9f43-2a7d5e1c0b11");
     /** The defaults of a trial. */
     private static final int USERS = 50;
@@ -74,7 +74,7 @@ public class PreviewService {
             "/application", "Enter the name and the address of your application first",
             "/managementAuth", "Say first how Kronos sends the management key",
             "/managementPaths", "Correct the paths of Seed, Audit and Cleanup first",
-            "/money", "Say first what an amount in your data means",
+            "/money", "Say first how your Seed API writes amounts",
             "/seed/request", "The request of your Seed API is not described completely yet",
             "/seed/response", "The answer of your Seed API is not connected completely yet");
 
@@ -136,7 +136,8 @@ public class PreviewService {
     private static Request seed(FinishedParts parts) {
         ParticipantConfiguration configuration = parts.configuration();
         if (parts.isUnfinished("/money")) {
-            return nothing(FIRST.get("/money"));
+            return new Request("POST", null, Map.of(), null,
+                    variables(KnownVariables.ofSeedRequest(), name -> null), FIRST.get("/money"));
         }
         long balance = OPENING_BALANCE.movePointRight(configuration.money().decimals()).longValueExact();
         SeedPageRequest page = new SeedPageRequest(RUN_ID, BATCH_ID, 0, USERS, USERS, balance, SPACES,
@@ -266,7 +267,7 @@ public class PreviewService {
         return value.matches("(?i)(Bearer|Basic|Token) .+") ? value.substring(0, value.indexOf(' ') + 1) + HIDDEN : HIDDEN;
     }
 
-    private static String pretty(JsonNode node) {
+    static String pretty(JsonNode node) {
         return JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(node);
     }
 }

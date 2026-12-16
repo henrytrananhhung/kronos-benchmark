@@ -1,16 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { summaryOf } from '../../../shared/testing/application-summary';
 import { ConfigurationStore } from './configuration.store';
 
-const SUMMARY = {
-  id: 'team-x',
-  name: 'Team X',
-  baseUrl: 'http://x',
-  updatedAt: '2026-12-16T10:00:00Z',
-  valid: true,
-  keySaved: false,
-};
+const NOTHING_FOUND = { issues: [], management: {}, normalized: null, operations: {} };
 
 describe('ConfigurationStore', () => {
   let store: ConfigurationStore;
@@ -33,8 +27,15 @@ describe('ConfigurationStore', () => {
     vi.advanceTimersByTime(300);
   }
 
+  function saveTeamX(): void {
+    store.save().subscribe();
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf({ keySaved: false }), configuration: store.text() });
+  }
+
   it('changes one field and keeps fields that it does not know', () => {
-    store.start('{"application":{"id":"a","extra":1},"future":[1]}', []);
+    store.start('{"application":{"id":"a","extra":1},"future":[1]}');
 
     store.set(['application', 'id'], 'b');
 
@@ -45,12 +46,29 @@ describe('ConfigurationStore', () => {
     expect(store.dirty()).toBe(true);
   });
 
+  it('starts a new application without any value that only its team knows', () => {
+    store.startNew();
+
+    expect(store.valueAt(['application'])).toEqual({});
+    expect(store.valueAt(['operations'])).toEqual({});
+    expect(store.valueAt(['money', 'unit'])).toBeUndefined();
+    expect(store.valueAt(['seed'])).toBeUndefined();
+    expect(store.text()).not.toContain('mock');
+  });
+
+  it('removes a value when its field is emptied, so that it counts as missing', () => {
+    store.start('{"application":{"name":"A","baseUrl":"http://a"}}');
+
+    store.setText(['application', 'baseUrl'], '');
+
+    expect(store.valueAt(['application'])).toEqual({ name: 'A' });
+  });
+
   it('asks the backend once after several quick changes, and shows its findings', () => {
-    store.start('{"application":{"id":"a"}}', [], '{"batchId":"b"}');
+    store.start('{"application":{"id":"a"}}');
+    store.setSample('seed', '{"batchId":"b"}');
     settle();
-    http
-      .expectOne('/api/previews')
-      .flush({ issues: [], management: {}, normalized: null, operations: {} });
+    http.expectOne('/api/previews').flush(NOTHING_FOUND);
     store.set(['application', 'id'], 'b');
     TestBed.tick();
     vi.advanceTimersByTime(100);
@@ -65,7 +83,13 @@ describe('ConfigurationStore', () => {
     });
     request.flush({
       issues: [
-        { severity: 'ERROR', location: '/application/id', message: 'Too short', hint: 'Use two' },
+        {
+          severity: 'ERROR',
+          location: '/application/id',
+          message: 'Too short',
+          hint: 'Use two',
+          missing: null,
+        },
       ],
       management: {},
       normalized: null,
@@ -74,47 +98,118 @@ describe('ConfigurationStore', () => {
 
     expect(store.upToDate()).toBe(true);
     expect(store.issueAt(['application', 'id'])).toBe('Too short. Use two');
-    expect(store.errorCount()).toBe(1);
+    expect(store.openPoints()).toMatchObject([{ kind: 'wrong', step: 'connection' }]);
     expect(store.variables('reserve')).toHaveLength(1);
   });
 
   it('does not allow visual editing when it would change something unseen', () => {
-    store.start('{"a":', []);
+    store.start('{"a":');
     expect(store.visualProblem()).toContain('not a JSON object');
 
-    store.start('{"a":12345678901234567890}', []);
+    store.start('{"a":12345678901234567890}');
     expect(store.visualProblem()).toContain('round');
 
-    store.start('{"a":1}', []);
+    store.start('{"a":1}');
     expect(store.visualProblem()).toBeNull();
   });
 
   it('saves under the ID of the configuration and keeps samples only in this tab', () => {
-    store.start('{"application":{"id":"team-x"}}', []);
+    store.start('{"application":{"id":"team-x"}}');
     store.setSample('seed', '{"token":"secret-sample"}');
+    store.setPastedSeedRequest({ text: '{"apiToken":"secret-request"}', decisions: {} });
 
     store.save().subscribe();
     const request = http.expectOne('/api/applications/team-x');
-    expect(JSON.stringify(request.request.body)).not.toContain('secret-sample');
-    request.flush({ summary: SUMMARY, configuration: store.text(), issues: [] });
+    expect(JSON.stringify(request.request.body)).not.toContain('secret-');
+    request.flush({ summary: summaryOf(), configuration: store.text() });
 
     expect(store.dirty()).toBe(false);
     expect(store.summary()?.id).toBe('team-x');
-    expect(sessionStorage.getItem('kronos.samples.team-x')).toContain('secret-sample');
+    expect(sessionStorage.getItem('kronos.tab.team-x')).toContain('secret-sample');
+    expect(Object.keys(localStorage)).toEqual([]);
   });
 
-  it('offers the published sample answer when the format is the same', () => {
-    const example = {
-      id: 'e',
-      name: 'E',
-      configuration: '{"money":1}',
-      seedResponse: '{"users":[]}',
+  it('brings back unfinished decisions when the application is opened again in this tab', () => {
+    const pasted = { text: '{"batch":"b"}', decisions: { '/batch': '{{batch.id}}' } };
+    store.start('{"application":{"id":"team-x"}}');
+    saveTeamX();
+    store.setPastedSeedRequest(pasted);
+    store.close();
+    expect(store.pastedSeedRequest().text).toBe('');
+
+    store.open('team-x').subscribe();
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: '{"application":{"id":"team-x"}}' });
+
+    expect(store.pastedSeedRequest()).toEqual(pasted);
+    expect(store.dirty()).toBe(false);
+  });
+
+  it('keeps the typed key out of the configuration and forgets it when it is stored', () => {
+    store.start('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
+    saveTeamX();
+    store.pendingKey.set('my-secret-key');
+    expect(store.dirty()).toBe(true);
+    expect(store.text()).not.toContain('my-secret-key');
+
+    store.saveKey().subscribe();
+    const request = http.expectOne('/api/applications/team-x/management-key');
+    expect(request.request.body).toEqual({ key: 'my-secret-key' });
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: store.text() });
+
+    expect(store.pendingKey()).toBe('');
+    expect(store.keySaved()).toBe(true);
+  });
+
+  it('does not count a key that was saved for another address', () => {
+    store.start('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
+    store.summary.set(summaryOf());
+    expect(store.keySaved()).toBe(true);
+
+    store.set(['application', 'baseUrl'], 'http://other');
+
+    expect(store.keySaved()).toBe(false);
+  });
+
+  it('marks invented values until somebody has pasted an answer', () => {
+    store.start('{"money":{"unit":"MINOR"}}');
+    expect(store.illustrative()).toBe(true);
+    expect(store.valueAt(['seed'])).toBeUndefined();
+    expect(store.seedText()).toContain('"price":1000');
+
+    store.setSample('seed', '{"users":[]}');
+
+    expect(store.illustrative()).toBe(false);
+    expect(store.seedText()).toBe('{"users":[]}');
+  });
+
+  it('names a connected seed field after the field, and uses an existing connection', () => {
+    store.start('{"seed":{"response":{"users":{"data":{"vehicleId":"/car_id"}}}}}');
+
+    expect(store.connectSeedField('users', '/car_id')).toBe('user.data.vehicleId');
+    expect(store.connectSeedField('users', '/plate')).toBe('user.data.plate');
+    expect(store.connectSeedField('users', '/old/plate')).toBe('user.data.plate2');
+    expect(store.valueAt(['seed', 'response', 'users', 'data'])).toEqual({
+      vehicleId: '/car_id',
+      plate: '/plate',
+      plate2: '/old/plate',
+    });
+  });
+
+  it('previews an undecided change without changing the configuration', () => {
+    store.start('{"seed":{"request":{}}}');
+    const before = store.text();
+
+    store.previewWith(['seed', 'request', 'body'], { a: 1 }).subscribe();
+
+    const { configuration } = http.expectOne('/api/previews').request.body as {
+      configuration: string;
     };
-
-    store.start('{"application":{}}', [example]);
-    expect(store.samples().seed).toBe('{"users":[]}');
-
-    store.start('{"seed":{"response":{"booking":{}}}}', [example]);
-    expect(store.samples().seed).toBe('');
+    expect(JSON.parse(configuration)).toEqual({ seed: { request: { body: { a: 1 } } } });
+    expect(store.text()).toBe(before);
   });
 });

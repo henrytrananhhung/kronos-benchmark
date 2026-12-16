@@ -1,0 +1,61 @@
+<mat-card appearance="outlined">
+  <mat-card-header>
+    <h3 mat-card-title id="money-question">
+      How does your Seed API write an amount of {{ currency() }} 10?
+    </h3>
+  </mat-card-header>
+  <mat-card-content class="flex flex-col gap-2 pt-2">
+    <p class="opacity-75">
+      Look at the price or the balance in one of your answers. Kronos never guesses this.
+    </p>
+    <mat-radio-group
+      class="flex flex-col"
+      aria-labelledby="money-question"
+      [value]="store.textAt(UNIT)"
+      (change)="store.set(UNIT, $event.value)"
+    >
+      <mat-radio-button value="MAJOR"><code>10</code> or <code>10.00</code></mat-radio-button>
+      <mat-radio-button value="MINOR">
+        <code>{{ smallest() }}</code>, in the smallest unit such as cents
+      </mat-radio-button>
+    </mat-radio-group>
+    <mat-expansion-panel class="mat-elevation-z0" [expanded]="otherCurrency()">
+      <mat-expansion-panel-header>
+        <mat-panel-title>Currency</mat-panel-title>
+        <mat-panel-description
+          >{{ currency() }}. Official benchmarks need USD</mat-panel-description
+        >
+      </mat-expansion-panel-header>
+      <div class="grid gap-4 pt-1 md:grid-cols-2">
+        <mat-form-field>
+          <mat-label>Currency</mat-label>
+          <input
+            matInput
+            #code
+            maxlength="3"
+            [value]="store.textAt(CURRENCY)"
+            (input)="store.setText(CURRENCY, code.value.toUpperCase())"
+          />
+          <mat-hint [class.field-problem]="store.issueAt(CURRENCY)">{{
+            store.issueAt(CURRENCY) ?? 'Three letters'
+          }}</mat-hint>
+        </mat-form-field>
+        <mat-form-field>
+          <mat-label>Digits after the decimal point</mat-label>
+          <input
+            matInput
+            #digits
+            type="number"
+            min="0"
+            max="4"
+            [value]="decimals() ?? ''"
+            (change)="changeDecimals(digits)"
+          />
+          <mat-hint [class.field-problem]="store.issueAt(DECIMALS)">{{
+            store.issueAt(DECIMALS) ?? '2 for USD, 0 for VND'
+          }}</mat-hint>
+        </mat-form-field>
+      </div>
+    </mat-expansion-panel>
+  </mat-card-content>
+</mat-card>

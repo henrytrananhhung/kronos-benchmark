@@ -1,53 +1,93 @@
-<div class="grid gap-4 lg:grid-cols-2">
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Your application</h2></mat-card-header>
-    <mat-card-content class="flex flex-col gap-4 pt-4">
-      <mat-form-field>
-        <mat-label>Name</mat-label>
-        <input matInput #name [value]="store.textAt(NAME)" (input)="store.set(NAME, name.value)" />
-        <mat-hint class="field-problem">{{ store.issueAt(NAME) }}</mat-hint>
-      </mat-form-field>
+<div>
+  <h2>Where is your application?</h2>
+  <p class="opacity-75">Nothing is called while you set it up. Kronos only saves what you enter.</p>
+</div>
+
+<mat-card appearance="outlined">
+  <mat-card-content class="flex flex-col gap-4 pt-4">
+    <mat-form-field>
+      <mat-label>Name</mat-label>
+      <input
+        matInput
+        #name
+        required
+        maxlength="100"
+        placeholder="CityPark"
+        [value]="store.textAt(NAME)"
+        (input)="changeName(name.value)"
+      />
+      <mat-hint class="flex flex-wrap gap-1">
+        @if (store.textAt(ID)) {
+          Saved under the ID {{ store.textAt(ID) }}
+          @if (!store.summary() && !changingId()) {
+            ·
+            <button type="button" class="plain-link" (click)="changingId.set(true)">
+              Change the ID
+            </button>
+          }
+        } @else {
+          Shown in your reports
+        }
+      </mat-hint>
+    </mat-form-field>
+    @if (changingId() || store.issueAt(ID)) {
       <mat-form-field>
         <mat-label>Short ID</mat-label>
-        <input matInput #id [value]="store.textAt(ID)" (input)="store.set(ID, id.value)" />
-        <mat-hint [class.field-problem]="store.issueAt(ID)">{{
-          store.issueAt(ID) ?? 'Small letters, digits and hyphens, for example team-x'
-        }}</mat-hint>
-      </mat-form-field>
-      <mat-form-field>
-        <mat-label>Address (base URL)</mat-label>
         <input
           matInput
-          #baseUrl
-          type="url"
-          [value]="store.textAt(BASE_URL)"
-          (input)="store.set(BASE_URL, baseUrl.value.trim())"
+          #id
+          [value]="store.textAt(ID)"
+          (change)="store.setText(ID, id.value.trim())"
         />
-        <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
-          store.issueAt(BASE_URL) ?? 'The part that all your endpoints have in common'
+        <mat-hint [class.field-problem]="store.issueAt(ID)">{{
+          store.issueAt(ID) ?? 'Small letters, digits and hyphens'
         }}</mat-hint>
       </mat-form-field>
-      @if (localhost()) {
-        <kronos-message kind="warning">
-          Kronos runs in a container, where "localhost" is the container itself. For an application
-          on this computer, use <code>host.docker.internal</code> with the same port.
-        </kronos-message>
-      }
-    </mat-card-content>
-  </mat-card>
+    }
+    <mat-form-field>
+      <mat-label>Address (base URL)</mat-label>
+      <input
+        matInput
+        #baseUrl
+        type="url"
+        required
+        placeholder="http://host.docker.internal:9000"
+        [value]="store.textAt(BASE_URL)"
+        (input)="store.setText(BASE_URL, baseUrl.value.trim())"
+      />
+      <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
+        store.issueAt(BASE_URL)
+          ? 'Enter the whole address, such as https://parking.example.com. It must not contain a login or parameters'
+          : 'The part that all your endpoints have in common'
+      }}</mat-hint>
+    </mat-form-field>
+    @if (localhost()) {
+      <kronos-message kind="warning">
+        Kronos runs in a container, where “localhost” is the container itself. For an application on
+        this computer, the address is <code>host.docker.internal</code>.
+        <button mat-button type="button" (click)="useHostAddress()">
+          Use host.docker.internal
+        </button>
+      </kronos-message>
+    }
+  </mat-card-content>
+</mat-card>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Login for Kronos</h2></mat-card-header>
-    <mat-card-content class="flex flex-col gap-4 pt-4">
-      <p>
-        Kronos proves with a management key that it may create, read and remove test data. Choose
-        how your application expects the key.
-      </p>
+<mat-card appearance="outlined">
+  <mat-card-header>
+    <h3 mat-card-title>How does Kronos log in to your test endpoints?</h3>
+  </mat-card-header>
+  <mat-card-content class="flex flex-col gap-4 pt-2">
+    <p class="opacity-75">
+      Your application has three endpoints only for testing: Seed, Audit and Cleanup. They accept a
+      management key that your team has chosen. The logins of your users come in the next step.
+    </p>
+    <div class="grid items-start gap-4 md:grid-cols-2">
       <mat-form-field>
-        <mat-label>How the key is sent</mat-label>
+        <mat-label>The key is sent as</mat-label>
         <mat-select [value]="authType()" (valueChange)="changeAuthType($event)">
           <mat-option value="BEARER">Authorization: Bearer …</mat-option>
-          <mat-option value="API_KEY">In its own header</mat-option>
+          <mat-option value="API_KEY">Own header</mat-option>
         </mat-select>
       </mat-form-field>
       @if (authType() === 'API_KEY') {
@@ -55,69 +95,58 @@
           <mat-label>Name of the header</mat-label>
           <input
             matInput
-            #keyHeader
+            #keyHeaderName
+            required
+            placeholder="X-Benchmark-Key"
             [value]="store.textAt(KEY_HEADER)"
-            (input)="store.set(KEY_HEADER, keyHeader.value.trim())"
+            (input)="store.setText(KEY_HEADER, keyHeaderName.value.trim())"
           />
           <mat-hint class="field-problem">{{ store.issueAt(KEY_HEADER) }}</mat-hint>
         </mat-form-field>
       }
-      <form
-        class="flex flex-wrap items-start gap-2"
-        (submit)="$event.preventDefault(); saveKey(key)"
-      >
-        <mat-form-field class="grow">
-          <mat-label>Management key</mat-label>
-          <input
-            matInput
-            #key
-            type="password"
-            autocomplete="off"
-            required
-            [disabled]="keyNeedsSaving()"
-          />
-          <mat-hint>{{
-            keyNeedsSaving()
-              ? 'Save the configuration first. A key belongs to a saved ID and address'
-              : 'Stored apart from the configuration. It is never shown again or exported'
-          }}</mat-hint>
-        </mat-form-field>
-        <button mat-stroked-button class="mt-1" [disabled]="keyNeedsSaving() || savingKey()">
-          Save key
-        </button>
-      </form>
-      @if (!keyNeedsSaving()) {
-        <kronos-status-indicator
-          [status]="store.summary()?.keySaved ? 'OK' : 'INCOMPLETE'"
-          [label]="
-            store.summary()?.keySaved ? 'A key is saved' : 'No key saved for this address yet'
-          "
-        />
-      }
-      @if (keyProblem()) {
-        <kronos-message kind="error">{{ keyProblem() }}</kronos-message>
-      }
-      <mat-form-field>
-        <mat-label>Protection in front of your application</mat-label>
-        <mat-select value="NONE">
-          <mat-option value="NONE">None</mat-option>
-          <mat-option value="CLOUD_RUN" disabled>Google Cloud Run IAM (later version)</mat-option>
-        </mat-select>
-      </mat-form-field>
-    </mat-card-content>
-  </mat-card>
+    </div>
+    <mat-form-field>
+      <mat-label>{{
+        store.keySaved() ? 'New management key (optional)' : 'Management key'
+      }}</mat-label>
+      <input
+        matInput
+        #key
+        type="password"
+        autocomplete="off"
+        [required]="!store.keySaved()"
+        [value]="store.pendingKey()"
+        (input)="store.pendingKey.set(key.value)"
+      />
+      <mat-hint>{{
+        store.keySaved()
+          ? 'A key is saved for this address. It is never shown again or exported'
+          : 'Stored apart from your setup. It is never shown again or exported'
+      }}</mat-hint>
+    </mat-form-field>
+    @if (keyOutdated()) {
+      <kronos-message kind="warning">
+        Enter the key again. It was saved for another address and is never sent to a new one.
+      </kronos-message>
+    }
+  </mat-card-content>
+</mat-card>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Endpoints for Kronos</h2></mat-card-header>
-    <mat-card-content class="flex flex-col gap-4 pt-4">
-      <p>
-        Your application has three endpoints for the benchmark. Kronos always calls them with POST.
-        Change the paths if yours are different.
+<mat-accordion>
+  <mat-expansion-panel [expanded]="ownPaths() || pathProblem()">
+    <mat-expansion-panel-header>
+      <mat-panel-title>Paths of Seed, Audit and Cleanup</mat-panel-title>
+      <mat-panel-description>{{
+        ownPaths() ? 'Your own paths' : 'Optional. Standard: /api/seed, /api/audit, /api/cleanup'
+      }}</mat-panel-description>
+    </mat-expansion-panel-header>
+    <div class="flex flex-col gap-4 pt-1">
+      <p class="opacity-75">
+        Kronos calls all three with POST, and only after you start a trial or a benchmark.
       </p>
       @for (endpoint of endpoints; track endpoint.name) {
         <mat-form-field>
           <mat-label>{{ endpoint.label }}</mat-label>
-          <span matTextPrefix>POST&nbsp;</span>
           <input
             matInput
             #path
@@ -126,53 +155,24 @@
             (change)="changePath(endpoint.name, path.value)"
           />
           <mat-hint [class.field-problem]="store.issueAt(pathOf(endpoint.name))">{{
-            store.issueAt(pathOf(endpoint.name)) ??
-              endpoint.label + ' ' + endpoint.purpose + '. Empty means /api/' + endpoint.name
+            store.issueAt(pathOf(endpoint.name)) ?? 'Empty means /api/' + endpoint.name
           }}</mat-hint>
         </mat-form-field>
       }
-    </mat-card-content>
-  </mat-card>
+    </div>
+  </mat-expansion-panel>
+  <mat-expansion-panel>
+    <mat-expansion-panel-header>
+      <mat-panel-title>What Audit and Cleanup must answer</mat-panel-title>
+      <mat-panel-description>Examples to copy for your developers</mat-panel-description>
+    </mat-expansion-panel-header>
+    <ng-template matExpansionPanelContent>
+      <h3 class="mt-2 mb-1">Audit</h3>
+      <kronos-endpoint-instructions call="audit" />
+      <h3 class="mt-6 mb-1">Cleanup</h3>
+      <kronos-endpoint-instructions call="cleanup" />
+    </ng-template>
+  </mat-expansion-panel>
+</mat-accordion>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Money</h2></mat-card-header>
-    <mat-card-content class="flex flex-col gap-4 pt-4">
-      <p>How your seed answer and your deposit API write amounts.</p>
-      <mat-form-field>
-        <mat-label>Currency</mat-label>
-        <input
-          matInput
-          #currency
-          maxlength="3"
-          [value]="store.textAt(CURRENCY)"
-          (input)="store.set(CURRENCY, currency.value.toUpperCase())"
-        />
-        <mat-hint [class.field-problem]="store.issueAt(CURRENCY)">{{
-          store.issueAt(CURRENCY) ?? 'Three letters. The official presets need USD'
-        }}</mat-hint>
-      </mat-form-field>
-      <mat-form-field>
-        <mat-label>Digits after the decimal point</mat-label>
-        <input
-          matInput
-          #digits
-          type="number"
-          min="0"
-          max="4"
-          [value]="decimals() ?? ''"
-          (change)="changeDecimals(digits)"
-        />
-        <mat-hint [class.field-problem]="store.issueAt(DECIMALS)">{{
-          store.issueAt(DECIMALS) ?? '2 for USD, 0 for VND'
-        }}</mat-hint>
-      </mat-form-field>
-      <mat-form-field>
-        <mat-label>10 dollars are written as</mat-label>
-        <mat-select [value]="store.textAt(UNIT)" (valueChange)="store.set(UNIT, $event)">
-          <mat-option value="MAJOR">10 (dollars)</mat-option>
-          <mat-option value="MINOR">1000 (cents, the smallest unit)</mat-option>
-        </mat-select>
-      </mat-form-field>
-    </mat-card-content>
-  </mat-card>
-</div>
+<kronos-step-bar [backShown]="false" (next)="flow.saveAndGo('test-data')" />

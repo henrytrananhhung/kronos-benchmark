@@ -5,4 +5,6 @@ export interface ValidationIssue {
   location: string;
   message: string;
   hint: string | null;
+  /** JSON Pointer to a required part that is not there yet, or null when something is there but wrong. */
+  missing: string | null;
 }

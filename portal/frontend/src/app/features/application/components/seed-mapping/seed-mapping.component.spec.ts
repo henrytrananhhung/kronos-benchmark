@@ -1,6 +1,9 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { HarnessLoader } from '@angular/cdk/testing';
+import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
+import { MatSelectHarness } from '@angular/material/select/testing';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SeedMappingComponent } from './seed-mapping.component';
 
@@ -10,80 +13,118 @@ const ANSWER = {
   slots: [{ ref: 12, label: 12 }],
   accounts: [{ id: 1001, car_id: 2001, accessToken: 'secret-login', balance: 100 }],
 };
-const USERS = ['seed', 'response', 'users'];
+const RESPONSE = ['seed', 'response'];
+const USERS = [...RESPONSE, 'users'];
+const CUSTOM = {
+  users: {
+    items: '/accounts',
+    userId: '/wrong',
+    headers: { Authorization: { path: '/accessToken', prefix: 'Bearer ' } },
+    data: { vehicleId: '/car_id', initialBalance: '/balance' },
+  },
+};
 
 describe('SeedMappingComponent', () => {
-  function create(seed: object | undefined, answer: object) {
+  function create(response: object, answer: object | null = ANSWER) {
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     const store = TestBed.inject(ConfigurationStore);
-    const reserve = { body: { vehicle: '{{user.data.vehicleId}}' } };
-    store.start(JSON.stringify({ seed, operations: { reserve } }), [], JSON.stringify(answer));
+    store.start(JSON.stringify({ seed: { response } }));
+    if (answer) {
+      store.setSample('seed', JSON.stringify(answer));
+    }
     const fixture = TestBed.createComponent(SeedMappingComponent);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    const control = <T extends HTMLElement>(label: string) =>
-      element.querySelector<T>(`[aria-label="${label}"]`)!;
-    const change = (label: string, value: string) => {
-      const field = control<HTMLInputElement>(label);
-      field.value = value;
-      field.dispatchEvent(new Event('change'));
+    const loader: HarnessLoader = TestbedHarnessEnvironment.loader(fixture);
+    const row = (name: string) =>
+      [...element.querySelectorAll('[role="listitem"]')].find(
+        (item) => item.querySelector('.name')?.textContent === name,
+      )!;
+    const click = (label: string) => {
+      element.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click();
       fixture.detectChanges();
     };
-    return { store, element, control, change };
+    return { store, element, loader, row, click, fixture };
   }
 
-  function custom() {
-    return create(
-      {
-        response: {
-          users: {
-            items: '/accounts',
-            userId: '/id',
-            headers: { Authorization: { path: '/accessToken' } },
-            data: { vehicleId: '/wrong', initialBalance: '/balance' },
-          },
-        },
-      },
-      ANSWER,
-    );
-  }
+  it('writes nothing before a suggestion is confirmed', () => {
+    const { store, row, click } = create({});
+    expect(row('List of users').textContent).toContain('accounts');
+    expect(store.valueAt(RESPONSE)).toEqual({});
 
-  it('shows what is missing and where a value is used', () => {
-    const { element } = custom();
+    click('Use accounts for List of users');
 
-    const row = [...element.querySelectorAll('tr')].find((line) =>
-      line.querySelector('[aria-label="Field for vehicleId"]'),
-    );
-    expect(row?.textContent).toContain('not in the sample answer');
-    expect(row?.textContent).toContain('Reservation (body: vehicle)');
+    expect(store.valueAt(RESPONSE)).toEqual({ users: { items: '/accounts' } });
+    expect(row('List of users').textContent).toContain('Confirmed');
+    expect(row('User ID').textContent).not.toContain('Confirmed');
   });
 
-  it('connects a field and shows its value', () => {
-    const { store, element, change } = custom();
+  it('has no button that accepts everything', () => {
+    const { element } = create({});
 
-    change('Field for vehicleId', 'car_id');
-
-    expect(store.valueAt([...USERS, 'data', 'vehicleId'])).toBe('/car_id');
-    expect(element.textContent).toContain('2001');
+    expect(element.textContent).not.toMatch(/accept all|use all/i);
   });
 
-  it('adds the space after Bearer, and never shows the login', () => {
-    const { store, element, change } = custom();
+  it('asks for the list before the fields inside it', () => {
+    const { row } = create({});
 
-    change('Text in front of the login', 'Bearer');
-
-    expect(store.valueAt([...USERS, 'headers', 'Authorization', 'prefix'])).toBe('Bearer ');
-    expect(element.textContent).not.toContain('secret-login');
+    expect(row('User ID').textContent).toContain('First choose the list of users');
   });
 
-  it('only shows the standard format', () => {
-    const { element } = create(undefined, {
-      users: [{ userId: '1', headers: {}, data: { vehicleId: 5, initialBalance: 1 } }],
+  it('asks instead of guessing when two fields look the same', () => {
+    const { row } = create({ spaces: { items: '/slots' } });
+
+    expect(row('Space number').textContent).toContain('“ref” and “label” are both 12');
+    expect(row('Space number').textContent).not.toContain('Suggested');
+  });
+
+  it('suggests nothing from invented values', () => {
+    const { element, row } = create({}, null);
+
+    expect(element.textContent).not.toContain('Suggested');
+    expect(row('Booking date').textContent).toContain('Paste an answer above');
+  });
+
+  it('shows connected fields with their values and says what is not in the answer', () => {
+    const { row } = create(CUSTOM);
+
+    expect(row('Opening balance').textContent).toContain('100');
+    expect(row('User ID').textContent).toContain('not in the answer that you pasted');
+    expect(row('For your own APIs').textContent).toContain('vehicleId = car_id');
+  });
+
+  it('changes a confirmed field, and keeps it when somebody goes back', () => {
+    const { store, element, click, fixture } = create(CUSTOM);
+
+    click('Change User ID');
+    click('Do not change User ID');
+    expect(store.valueAt([...USERS, 'userId'])).toBe('/wrong');
+
+    click('Change User ID');
+    const field = element.querySelector<HTMLInputElement>('[aria-label="Field for User ID"]')!;
+    field.value = 'id';
+    field.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(store.valueAt([...USERS, 'userId'])).toBe('/id');
+  });
+
+  it('describes the login in the words of HTTP and never shows it', async () => {
+    const { store, element, loader, click } = create(CUSTOM);
+    expect(element.textContent).toContain('Authorization: Bearer + accessToken');
+
+    click('Change Login of the user');
+    const select = await loader.getHarness(MatSelectHarness);
+    await select.clickOptions({ text: 'Authorization: Bearer …' });
+    [...element.querySelectorAll('button')]
+      .find((button) => button.textContent.trim() === 'Use this login')!
+      .click();
+
+    expect(store.valueAt([...USERS, 'headers'])).toEqual({
+      Authorization: { path: '/accessToken', prefix: 'Bearer ' },
     });
-
-    expect(element.querySelector('input')).toBeNull();
-    expect(element.textContent).toContain('data.vehicleId');
+    expect(document.body.textContent).not.toContain('secret-login');
   });
 });

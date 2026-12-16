@@ -3,7 +3,6 @@ import {
   readMapping,
   seedField,
   standardMapping,
-  toResponse,
   usagesIn,
   valueLabel,
   variableOf,
@@ -39,8 +38,14 @@ describe('kronos-values', () => {
     expect(seedField('user.data.unknown', mapping)).toBeNull();
   });
 
-  it('keeps a mapping when it is read and written', () => {
-    expect(toResponse(readMapping(CUSTOM))).toEqual(CUSTOM);
+  it('reads an unfinished mapping, where missing parts are empty', () => {
+    const mapping = readMapping({ users: { items: '/accounts', headers: { 'X-Token': {} } } });
+
+    expect(mapping.users.items).toBe('/accounts');
+    expect(mapping.users.userId).toBe('');
+    expect(mapping.users.headers).toEqual({ 'X-Token': { path: '', prefix: '' } });
+    expect(mapping.booking).toEqual({ open: '', date: '', price: '' });
+    expect(mapping.spaces.data).toEqual({});
   });
 
   it('knows the standard format and what the answer adds', () => {

@@ -35,6 +35,11 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
   field without a place in the forms is kept.
 - **Previews come from the backend**, built by the same classes as in the worker. Angular never fills in a template, and
   nothing is sent to the participant.
+- **The setup has five steps, and each has an address** (`/my-app/setup/<step>?app=<id>`), so a page can be reloaded. What
+  is complete comes from the findings of the backend, never from a rule in Angular.
+- **Pasted text becomes part of the configuration only when people confirm it.** Until then, it is in the browser tab.
+- **`GET /api/integration-examples`** returns the calls and correct answers for Seed, Audit and Cleanup. The worker's own
+  classes build the requests, and a test checks the answers against the schemas, so the guide cannot become outdated.
 - **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
   code as the command line. Cancelling is a file too.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the

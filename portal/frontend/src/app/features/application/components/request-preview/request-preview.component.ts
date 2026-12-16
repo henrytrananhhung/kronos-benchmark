@@ -14,6 +14,8 @@ export class RequestPreviewComponent {
   readonly request = input<RequestPreview>();
   /** Whether the request belongs to what is on the screen. */
   readonly upToDate = input(true);
+  /** Whether the values are invented, because no answer of the Seed API was pasted. */
+  readonly illustrative = input(false);
 
   protected readonly headers = computed(() => Object.entries(this.request()?.headers ?? {}));
 }

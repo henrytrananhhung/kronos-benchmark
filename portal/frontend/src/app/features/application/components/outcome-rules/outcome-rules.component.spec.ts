@@ -28,7 +28,6 @@ describe('OutcomeRulesComponent', () => {
           },
         },
       }),
-      [],
     );
     fixture = TestBed.createComponent(OutcomeRulesComponent);
     fixture.componentRef.setInput('operation', 'reserve');

@@ -1,70 +1,115 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter, Router } from '@angular/router';
+import { summaryOf } from '../../../../shared/testing/application-summary';
 import { ConfigurationStore } from '../../services/configuration.store';
+import { SetupFlow } from '../../services/setup-flow.service';
 import { ConnectionSectionComponent } from './connection-section.component';
 
 describe('ConnectionSectionComponent', () => {
   let store: ConfigurationStore;
   let fixture: ComponentFixture<ConnectionSectionComponent>;
+  let element: HTMLElement;
 
-  beforeEach(() => {
-    TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
-    });
-    store = TestBed.inject(ConfigurationStore);
-    store.start(
-      '{"application":{"id":"x1","baseUrl":"http://localhost:3000"},"managementAuth":{"type":"BEARER"}}',
-      [],
-    );
+  function show(configuration: string): void {
+    store.start(configuration);
     fixture = TestBed.createComponent(ConnectionSectionComponent);
-    fixture.detectChanges();
-  });
-
-  function type(selector: string, value: string): void {
-    const field = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(selector)!;
-    field.value = value;
-    field.dispatchEvent(new Event('change'));
+    element = fixture.nativeElement as HTMLElement;
     fixture.detectChanges();
   }
 
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    store = TestBed.inject(ConfigurationStore);
+  });
+
+  function type(selector: string, value: string, event = 'input'): void {
+    const field = element.querySelector<HTMLInputElement>(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event(event));
+    fixture.detectChanges();
+  }
+
+  function click(name: string): void {
+    const buttons = [...element.querySelectorAll('button')];
+    buttons.find((button) => button.textContent.trim() === name)!.click();
+    fixture.detectChanges();
+  }
+
+  it('makes the ID from the name and avoids the ID of another application', () => {
+    TestBed.inject(SetupFlow).saved.set([summaryOf({ id: 'citypark' })]);
+    show('{"application":{}}');
+
+    type('[placeholder="CityPark"]', 'City');
+    expect(store.textAt(['application', 'id'])).toBe('city');
+    type('[placeholder="CityPark"]', 'CityPark');
+    expect(store.textAt(['application', 'id'])).toBe('citypark2');
+  });
+
+  it('keeps the ID of a saved application when its name changes', () => {
+    show('{"application":{"id":"team-x","name":"Team X"}}');
+    store.summary.set(summaryOf());
+
+    type('[placeholder="CityPark"]', 'Another name');
+
+    expect(store.valueAt(['application'])).toEqual({ id: 'team-x', name: 'Another name' });
+  });
+
   it('writes only paths that differ from the standard', () => {
-    type('[placeholder="/api/seed"]', 'internal/seed');
+    show('{"application":{}}');
+
+    type('[placeholder="/api/seed"]', 'internal/seed', 'change');
     expect(store.valueAt(['managementPaths'])).toEqual({ seed: '/internal/seed' });
 
-    type('[placeholder="/api/seed"]', '');
+    type('[placeholder="/api/seed"]', '', 'change');
     expect(store.valueAt(['managementPaths'])).toBeUndefined();
   });
 
-  it('explains localhost, which is a common mistake', () => {
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('host.docker.internal');
+  it('explains localhost, which is a common mistake, and corrects it on request', () => {
+    show('{"application":{"baseUrl":"http://localhost:3000/v1"}}');
+
+    click('Use host.docker.internal');
+
+    expect(store.textAt(['application', 'baseUrl'])).toBe('http://host.docker.internal:3000/v1');
   });
 
-  it('sends the key on its own, empties the field and never writes it into the configuration', () => {
-    const key = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>(
-      'input[type="password"]',
-    )!;
-    expect(key.disabled).toBe(true);
-    store.summary.set({
-      id: 'x1',
-      name: 'X',
-      baseUrl: 'http://localhost:3000',
-      updatedAt: '',
-      valid: true,
-      keySaved: false,
-    });
-    fixture.detectChanges();
+  it('sends the key on its own and never writes it into the configuration', () => {
+    const http = TestBed.inject(HttpTestingController);
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    show('{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"}}');
+    type('input[type="password"]', 'my-secret-key');
 
-    key.value = 'my-secret-key';
-    key.form!.dispatchEvent(new Event('submit'));
+    click('Save and continue');
 
-    const request = TestBed.inject(HttpTestingController).expectOne(
-      '/api/applications/x1/management-key',
-    );
+    const saving = http.expectOne('/api/applications/team-x');
+    expect(JSON.stringify(saving.request.body)).not.toContain('my-secret-key');
+    saving.flush({ summary: summaryOf({ keySaved: false }), configuration: store.text() });
+    const request = http.expectOne('/api/applications/team-x/management-key');
     expect(request.request.body).toEqual({ key: 'my-secret-key' });
     request.flush(null, { status: 204, statusText: 'No Content' });
-    expect(key.value).toBe('');
-    expect(store.text()).not.toContain('my-secret-key');
-    expect(store.summary()?.keySaved).toBe(true);
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: store.text() });
+    fixture.detectChanges();
+
+    expect(element.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe('');
+    expect(element.textContent).toContain('A key is saved for this address');
+    expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'test-data'], {
+      queryParams: { app: 'team-x' },
+    });
+  });
+
+  it('asks for the key again when the address changes', () => {
+    show('{"application":{"id":"team-x","baseUrl":"http://team-x"}}');
+    store.summary.set(summaryOf());
+    fixture.detectChanges();
+    expect(element.textContent).not.toContain('Enter the key again');
+
+    type('input[type="url"]', 'http://other');
+
+    expect(element.textContent).toContain('Enter the key again');
   });
 });

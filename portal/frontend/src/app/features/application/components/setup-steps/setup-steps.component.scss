@@ -1,0 +1,59 @@
+ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+a {
+  display: block;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.5rem;
+  color: inherit;
+  text-decoration: none;
+
+  &:hover {
+    background: var(--mat-sys-surface-container);
+  }
+
+  &.current {
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+}
+
+.title {
+  display: block;
+  font-weight: 500;
+}
+
+.state {
+  font-size: 0.8125rem;
+  color: var(--mat-sys-on-surface-variant);
+
+  &[data-kind='done'] {
+    color: var(--state-good-text);
+  }
+
+  &[data-kind='open'] {
+    color: var(--state-warning-text);
+  }
+
+  &[data-kind='wrong'] {
+    color: var(--mat-sys-error);
+  }
+}
+
+// On small screens, the steps are at the top, and all of them stay visible.
+@media (max-width: 64rem) {
+  ol {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+
+  li {
+    flex: none;
+  }
+}

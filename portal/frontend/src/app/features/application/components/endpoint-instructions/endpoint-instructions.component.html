@@ -1,0 +1,28 @@
+<p>{{ instructions().purpose }}</p>
+<ul class="my-3 flex flex-col gap-1 pl-5">
+  @for (rule of instructions().rules; track rule) {
+    <li>{{ rule }}</li>
+  }
+</ul>
+@if (problem()) {
+  <kronos-message kind="error">{{ problem() }}</kronos-message>
+}
+@if (sections().length > 0) {
+  <mat-button-toggle-group
+    class="mb-3"
+    aria-label="Part of the audit"
+    hideSingleSelectionIndicator
+    [value]="section()"
+    (change)="section.set($event.value)"
+  >
+    @for (part of sections(); track part.id) {
+      <mat-button-toggle [value]="part.id">{{ part.label }}</mat-button-toggle>
+    }
+  </mat-button-toggle-group>
+}
+@if (example(); as example) {
+  <div class="grid gap-4 lg:grid-cols-2">
+    <kronos-copy-block title="Your API receives" [text]="request()" />
+    <kronos-copy-block title="Your API answers" [text]="example.answer" />
+  </div>
+}

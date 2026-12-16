@@ -31,9 +31,17 @@ and choices made while building. Newest last.
 | 24 | Recovery uses the paths with which the batch was created. If they fail, a new run tries the paths and key header of its own configuration, at the same address only | Otherwise one typing error in the cleanup path would block an application forever |
 | 25 | A management key that was entered in the portal counts only for the address it was entered for | Changing the address must not send the key somewhere else |
 | 26 | The worker service holds no lock between runs | The command line stays usable while the portal is running |
-| 27 | The portal saves a configuration with mistakes in its meaning, but not with a wrong structure | Unfinished work can be kept, and unknown fields could hold credentials |
-| 28 | Sample answers stay in the browser tab. They are not saved or exported | They can contain real logins of test users |
+| 27 | The portal saves a configuration with missing parts or mistakes in its meaning, but not with unknown fields, wrong types or login headers in a request | Unfinished work can be kept (Phase 4.1). Unknown fields and login headers could hold credentials |
+| 28 | Pasted answers, and a pasted seed request until it is used, stay in the browser tab. They are not saved or exported | They can contain real logins of test users |
 | 29 | The editor shows `window.day` and names such as "Vehicle ID" instead of JSON Pointers and placeholders | Participants should not have to learn the syntax of Kronos |
+| 30 | A new application starts empty. Only Bearer, USD and two digits are set, and no format is preselected | An untouched application must never look complete |
+| 31 | Setup, previews, integration trial and official benchmark are four separate statements. There is no "ready" | Saved is not valid, valid is not working, and a passed trial says nothing about performance |
+| 32 | An earlier run counts as outdated when the configuration or the management key has changed since | A result belongs to the setup that was tested |
+| 33 | Kronos suggests a field only when exactly one fits by type or usual name, and uses it only after a click. There is no "accept all" | Two possible fields are a question for people. A wrong guess would be found only in the benchmark |
+| 34 | The unit of amounts and the meaning of answers are never suggested. The portal asks "How does your Seed API write an amount of USD 10?" before the mapping | 100 can be one dollar or one hundred. The answer decides which amounts Kronos sends |
+| 35 | Requests can be previewed while other parts are missing, with invented values until an answer is pasted. The page says so | People see early whether a request looks right, and never take an invented value for a real one |
+| 36 | A fixed value whose name looks like a secret is saved only after a second question | Fixed values are part of the saved setup and of every export |
+| 37 | An application can be deleted with its key, but not during a run or while test data may be left. Reports stay | Cleanup needs the address and the key. Results are evidence |
 
 ## Waiting for the mentor
 
