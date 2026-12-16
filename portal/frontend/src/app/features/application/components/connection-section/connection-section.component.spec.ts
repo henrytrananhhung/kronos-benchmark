@@ -39,6 +39,28 @@ describe('ConnectionSectionComponent', () => {
     fixture.detectChanges();
   }
 
+  function open(heading: string): void {
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>('h3 button')];
+    buttons.find((button) => button.textContent.trim().startsWith(heading))!.click();
+    fixture.detectChanges();
+  }
+
+  it('opens the first section with something left to do, and shows the others as summaries', () => {
+    show('{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"}}');
+
+    const expanded = [...element.querySelectorAll('h3 button[aria-expanded="true"]')];
+    expect(expanded.map((button) => button.textContent)).toEqual([
+      expect.stringContaining('Authentication'),
+    ]);
+    expect(element.textContent).toContain('Team X · http://team-x');
+    expect(element.textContent).toContain('Key missing');
+    expect(element.querySelector('[placeholder="/api/seed"]')).toBeNull();
+
+    open('Application');
+    expect(element.querySelector('input[type="password"]')).toBeNull();
+    expect(element.querySelector('input[type="url"]')).not.toBeNull();
+  });
+
   it('makes the ID from the name and avoids the ID of another application', () => {
     TestBed.inject(SetupFlow).saved.set([summaryOf({ id: 'citypark' })]);
     show('{"application":{}}');
@@ -60,6 +82,7 @@ describe('ConnectionSectionComponent', () => {
 
   it('writes only paths that differ from the standard', () => {
     show('{"application":{}}');
+    open('Endpoints');
 
     type('[placeholder="/api/seed"]', 'internal/seed', 'change');
     expect(store.valueAt(['managementPaths'])).toEqual({ seed: '/internal/seed' });
@@ -82,7 +105,7 @@ describe('ConnectionSectionComponent', () => {
     show('{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"}}');
     type('input[type="password"]', 'my-secret-key');
 
-    click('Save and continue');
+    click('Continue');
 
     const saving = http.expectOne('/api/applications/team-x');
     expect(JSON.stringify(saving.request.body)).not.toContain('my-secret-key');
@@ -96,7 +119,7 @@ describe('ConnectionSectionComponent', () => {
     fixture.detectChanges();
 
     expect(element.querySelector<HTMLInputElement>('input[type="password"]')!.value).toBe('');
-    expect(element.textContent).toContain('A key is saved for this address');
+    expect(element.textContent).toContain('A key is saved for this base URL');
     expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'test-data'], {
       queryParams: { app: 'team-x' },
     });
@@ -111,5 +134,6 @@ describe('ConnectionSectionComponent', () => {
     type('input[type="url"]', 'http://other');
 
     expect(element.textContent).toContain('Enter the key again');
+    expect(element.textContent).toContain('enter the key again for the new base URL');
   });
 });

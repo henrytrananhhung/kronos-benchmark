@@ -24,6 +24,8 @@ export interface OpenPoint {
   /** Part of the step, for a direct link. */
   link: { api?: OperationName; part?: 'request' | 'answer' };
   kind: 'missing' | 'wrong' | 'hint';
+  /** The place in the configuration, as a JSON Pointer. The management key has its own name, because it is stored apart. */
+  place: string;
   text: string;
   hint: string | null;
 }
@@ -74,6 +76,7 @@ export function openPoints(issues: ValidationIssue[]): OpenPoint[] {
         : partsOf(issue.missing).map((place) => ({
             ...linkOf(place),
             kind: 'missing' as const,
+            place,
             text: isApi(place)
               ? `${nameOf(place)} is not described yet`
               : `${nameOf(place)} is missing`,
@@ -83,12 +86,16 @@ export function openPoints(issues: ValidationIssue[]): OpenPoint[] {
   );
 }
 
+/** The place of the management key among the open points. It is not part of the configuration. */
+export const KEY = '/managementKey';
+
 /** The points with the management key, which is not part of the configuration, after those of the connection. */
 export function withKey(points: OpenPoint[], keySaved: boolean): OpenPoint[] {
   const key: OpenPoint = {
     step: 'connection',
     link: {},
     kind: 'missing',
+    place: KEY,
     text: 'Management key is missing',
     hint: null,
   };
@@ -110,6 +117,7 @@ function found(issue: ValidationIssue): OpenPoint {
   return {
     ...linkOf(issue.location),
     kind: issue.severity === 'ERROR' ? 'wrong' : 'hint',
+    place: issue.location,
     text: `${nameOf(issue.location)}: ${inWords(issue.message)}`,
     hint: issue.hint && inWords(issue.hint),
   };
@@ -171,7 +179,19 @@ export interface StepState {
 
 /** What is left in one step. The findings come from the backend, so "complete" is decided there. */
 export function stepState(step: EntryStep, points: OpenPoint[], keySaved: boolean): StepState {
-  const own = withKey(points, keySaved).filter((point) => point.step === step);
+  return stateOf(withKey(points, keySaved).filter((point) => point.step === step));
+}
+
+/** What is left in one part of a page, which holds the given places and everything inside them. */
+export function sectionState(points: OpenPoint[], places: string[]): StepState {
+  return stateOf(
+    points.filter(({ place }) =>
+      places.some((inside) => place === inside || place.startsWith(inside + '/')),
+    ),
+  );
+}
+
+function stateOf(own: OpenPoint[]): StepState {
   const wrong = own.filter((point) => point.kind === 'wrong').length;
   const missing = own.filter((point) => point.kind === 'missing').length;
   if (wrong > 0) {

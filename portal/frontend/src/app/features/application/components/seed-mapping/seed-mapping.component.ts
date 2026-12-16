@@ -1,7 +1,6 @@
 import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { ConfigurationStore } from '../../services/configuration.store';
 import {
@@ -14,7 +13,14 @@ import {
 } from '../../utils/answer-fields';
 import { JsonPath, JsonValue } from '../../utils/json-document';
 import { mappedValue } from '../../utils/kronos-values';
-import { SeedValue, suggestField, Suggestion, withoutSecrets } from '../../utils/suggestions';
+import {
+  hidesValue,
+  SeedValue,
+  suggestField,
+  Suggestion,
+  withoutSecrets,
+} from '../../utils/suggestions';
+import { DecisionListComponent } from '../decision-list/decision-list.component';
 import { DecisionRowComponent } from '../decision-row/decision-row.component';
 import { ExtraFieldsComponent } from '../extra-fields/extra-fields.component';
 import { LoginChoiceComponent, LoginHeader } from '../login-choice/login-choice.component';
@@ -26,7 +32,8 @@ interface Row {
   path: JsonPath;
   pointer: string;
   decided: string | null;
-  note: string;
+  /** The value of the chosen or suggested field in the pasted response. */
+  example: string;
   fields: AnswerField[];
   suggestion: Suggestion | null;
   question: string;
@@ -45,22 +52,25 @@ interface Source {
 const RESPONSE = ['seed', 'response'];
 const HEADERS = [...RESPONSE, 'users', 'headers'];
 
-/** Asks what the fields of the seed answer mean. A suggestion is only a button: nothing is used without a click. */
+/**
+ * Asks which field of the seed response holds each required value. A suggestion is only a button: nothing is used
+ * without a click.
+ */
 @Component({
   selector: 'kronos-seed-mapping',
   imports: [
+    DecisionListComponent,
     DecisionRowComponent,
     ExtraFieldsComponent,
     LoginChoiceComponent,
     MatButtonModule,
-    MatCardModule,
     MatExpansionModule,
     NgTemplateOutlet,
     PointerFieldComponent,
   ],
   templateUrl: './seed-mapping.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-col gap-4' },
+  host: { class: 'flex flex-col gap-5' },
 })
 export class SeedMappingComponent {
   private readonly store = inject(ConfigurationStore);
@@ -202,15 +212,22 @@ export class SeedMappingComponent {
   private row(value: SeedValue, name: string, detail: string, path: string[], source: Source): Row {
     const pointer = this.store.textAt([...RESPONSE, ...path]);
     const decided = this.isDecided(path);
+    const suggestion = suggestField(value, source.fields);
+    const shown = decided ? pointer : suggestion?.value;
     return {
       name,
       detail,
       path: [...RESPONSE, ...path],
       pointer,
       decided: decided ? fieldName(pointer) || 'The whole answer' : null,
-      note: decided ? shortText(mappedValue(source.value, pointer)) : '',
+      example:
+        shown === undefined || source.waitsFor !== null
+          ? ''
+          : hidesValue(shown)
+            ? '•••'
+            : shortText(mappedValue(source.value, shown)),
       fields: source.fields,
-      suggestion: suggestField(value, source.fields),
+      suggestion,
       question: this.question(value, source),
       problem:
         this.store.issueAt([...RESPONSE, ...path]) ??
@@ -221,7 +238,7 @@ export class SeedMappingComponent {
 
   private question(value: SeedValue, { fields }: Source): string {
     if (this.answer() === undefined) {
-      return 'Paste an answer above and choose from its fields, or type the name of the field.';
+      return 'Paste a response body above and choose from its fields, or type the name of the field.';
     }
     const numbers = fields.filter((field) => typeof field.value === 'number');
     const same = numbers.filter((field) => field.value === numbers[0].value);
@@ -232,9 +249,15 @@ export class SeedMappingComponent {
 
   private notFound(value: JsonValue | undefined, pointer: string): string | null {
     return this.answer() !== undefined && mappedValue(value, pointer) === undefined
-      ? 'This field is not in the answer that you pasted.'
+      ? 'This field is not in the response body that you pasted.'
       : null;
   }
 
   protected readonly fieldName = fieldName;
+  protected readonly columns: [string, string, string, string] = [
+    'Required information',
+    'Response field',
+    'Example value',
+    'Status',
+  ];
 }

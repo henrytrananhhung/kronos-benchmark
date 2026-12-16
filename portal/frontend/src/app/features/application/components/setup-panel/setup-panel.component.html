@@ -1,0 +1,30 @@
+<h3 class="header">
+  <button
+    type="button"
+    class="toggle"
+    [attr.aria-expanded]="expanded()"
+    [attr.aria-controls]="id"
+    (click)="toggled.emit()"
+  >
+    <span class="text">
+      <span class="heading">{{ heading() }}</span>
+      @if (!expanded() && summary()) {
+        <span class="summary">{{ summary() }}</span>
+      }
+    </span>
+    @if (badge()) {
+      <span class="badge" [attr.data-state]="state()">
+        @if (state() === 'done') {
+          <span aria-hidden="true">✓&nbsp;</span>
+        }
+        {{ badge() }}
+      </span>
+    }
+    <span class="action">{{ action() }}</span>
+  </button>
+</h3>
+<div class="body" role="region" [id]="id" [attr.aria-label]="heading()" [hidden]="!expanded()">
+  @if (expanded()) {
+    <ng-content />
+  }
+</div>

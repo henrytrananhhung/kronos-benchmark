@@ -8,12 +8,15 @@
           [class.current]="step.id === current()"
           [attr.aria-current]="step.id === current() ? 'step' : null"
         >
-          <span class="title">{{ step.number }}. {{ step.label }}</span>
-          <span class="state" [attr.data-kind]="step.state.kind">
-            @if (step.state.kind === 'done') {
-              <span aria-hidden="true">✓</span>
+          <span class="marker" aria-hidden="true" [attr.data-kind]="step.state.kind">{{
+            step.state.kind === 'done' ? '✓' : step.number
+          }}</span>
+          <span class="text">
+            <span class="title">{{ step.label }}</span>
+            @if (step.detail) {
+              <span class="state" [attr.data-kind]="step.state.kind">{{ step.detail }}</span>
             }
-            {{ step.state.label }}
+            <span class="cdk-visually-hidden">{{ step.spoken }}</span>
           </span>
         </a>
       </li>

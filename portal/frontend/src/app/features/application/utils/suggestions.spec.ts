@@ -1,6 +1,13 @@
 import { fieldsIn, listsIn } from './answer-fields';
 import { JsonValue } from './json-document';
-import { looksSecret, suggestField, suggestForSeedRequest, withoutSecrets } from './suggestions';
+import {
+  hidesValue,
+  looksSecret,
+  maskedJson,
+  suggestField,
+  suggestForSeedRequest,
+  withoutSecrets,
+} from './suggestions';
 
 describe('suggestions', () => {
   const request = (body: JsonValue) =>
@@ -71,5 +78,23 @@ describe('suggestions', () => {
         { pointer: '/code', value: '•••' },
       ],
     );
+  });
+
+  it('hides secrets and logins, but not ordinary fields', () => {
+    expect(hidesValue('/apiToken')).toBe(true);
+    expect(hidesValue('/users/0/sessionId')).toBe(true);
+    expect(hidesValue('/password')).toBe(true);
+    expect(hidesValue('/batch')).toBe(false);
+    expect(hidesValue('/page/size')).toBe(false);
+  });
+
+  it('masks the values of secret fields and keeps every other character of the text', () => {
+    const text =
+      '{ "batch": "b", "apiToken": "abc\\"def", "big": 12345678901234567890, "n": {"jwt": 5} }';
+
+    expect(maskedJson(text)).toBe(
+      '{ "batch": "b", "apiToken": "•••", "big": 12345678901234567890, "n": {"jwt": "•••"} }',
+    );
+    expect(maskedJson('not json "token": x')).toBe('not json "token": x');
   });
 });

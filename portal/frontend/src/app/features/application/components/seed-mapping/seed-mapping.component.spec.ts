@@ -54,11 +54,33 @@ describe('SeedMappingComponent', () => {
     expect(row('List of users').textContent).toContain('accounts');
     expect(store.valueAt(RESPONSE)).toEqual({});
 
-    click('Use accounts for List of users');
+    click('Accept accounts for List of users');
 
     expect(store.valueAt(RESPONSE)).toEqual({ users: { items: '/accounts' } });
     expect(row('List of users').textContent).toContain('Confirmed');
     expect(row('User ID').textContent).not.toContain('Confirmed');
+  });
+
+  it('highlights only the fields that still need a choice, and explains a suggestion on request', () => {
+    const { element, row, click } = create({ spaces: { items: '/slots' } });
+
+    expect(row('Space number').classList).toContain('open');
+    expect(row('List of users').classList).not.toContain('open');
+    expect(row('List of users').textContent).not.toContain('Suggested because');
+
+    click('Why accounts?');
+
+    expect(row('List of users').textContent).toMatch(/Suggested \w/);
+    expect(element.querySelectorAll('.open').length).toBeGreaterThan(0);
+  });
+
+  it('names the columns of every row for small screens', () => {
+    const { row } = create(CUSTOM);
+
+    const labels = [...row('List of users').querySelectorAll('.cell-label')].map(
+      (label) => label.textContent,
+    );
+    expect(labels).toEqual(['Response field', 'Example value']);
   });
 
   it('has no button that accepts everything', () => {
@@ -84,15 +106,15 @@ describe('SeedMappingComponent', () => {
     const { element, row } = create({}, null);
 
     expect(element.textContent).not.toContain('Suggested');
-    expect(row('Booking date').textContent).toContain('Paste an answer above');
+    expect(row('Booking date').textContent).toContain('Paste a response body above');
   });
 
   it('shows connected fields with their values and says what is not in the answer', () => {
-    const { row } = create(CUSTOM);
+    const { element, row } = create(CUSTOM);
 
     expect(row('Opening balance').textContent).toContain('100');
-    expect(row('User ID').textContent).toContain('not in the answer that you pasted');
-    expect(row('For your own APIs').textContent).toContain('vehicleId = car_id');
+    expect(row('User ID').textContent).toContain('not in the response body that you pasted');
+    expect(element.textContent).toContain('Added so far: vehicleId = car_id');
   });
 
   it('changes a confirmed field, and keeps it when somebody goes back', () => {
@@ -103,7 +125,9 @@ describe('SeedMappingComponent', () => {
     expect(store.valueAt([...USERS, 'userId'])).toBe('/wrong');
 
     click('Change User ID');
-    const field = element.querySelector<HTMLInputElement>('[aria-label="Field for User ID"]')!;
+    const field = element.querySelector<HTMLInputElement>(
+      '[aria-label="Response field for User ID"]',
+    )!;
     field.value = 'id';
     field.dispatchEvent(new Event('change'));
     fixture.detectChanges();

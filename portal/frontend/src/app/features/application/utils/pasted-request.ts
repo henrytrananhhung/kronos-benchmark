@@ -8,8 +8,10 @@ import {
   setAt,
   toPointer,
 } from './json-document';
-import { AnswerField } from './answer-fields';
-import { variablesIn } from './kronos-values';
+import { AnswerField, shortText } from './answer-fields';
+import { valueLabel, variableOf, variablesIn } from './kronos-values';
+import { inWords } from './setup';
+import { hidesValue } from './suggestions';
 
 /** A pasted request and what people have decided about its values. Undecided values are not in "decisions". */
 export interface PastedRequest {
@@ -88,4 +90,60 @@ export function keepDecisions(
 
 function hasVariables(decision: JsonValue): boolean {
   return typeof decision === 'string' && variablesIn(decision).length > 0;
+}
+
+/** Stands for a pasted value that was not kept, because it looked like a secret or a login. */
+export const NOT_KEPT = '••• not kept';
+
+/**
+ * The part of a pasted request that may outlive the browser tab. Values that look like secrets or logins are replaced,
+ * and so are decisions that would keep such a value. A text that is no JSON cannot be checked, so nothing of it is kept.
+ */
+export function safeToKeep(pasted: PastedRequest): PastedRequest | null {
+  const { body } = readRequest(pasted.text);
+  if (body === null) {
+    return null;
+  }
+  const hidden = valuesIn(body).filter(({ pointer }) => hidesValue(pointer));
+  const masked = hidden.reduce<JsonValue>(
+    (root, { pointer }) => setAt(root, pathOf(pointer), NOT_KEPT),
+    body,
+  );
+  const decisions = Object.fromEntries(
+    Object.entries(pasted.decisions).filter(
+      ([pointer, decision]) => !hidesValue(pointer) || hasVariables(decision),
+    ),
+  );
+  return { text: JSON.stringify(masked, null, 2), decisions };
+}
+
+/** What Kronos writes into one field of a request, in words, and an example of it. */
+export interface DescribedValue {
+  label: string;
+  example: string;
+  kind: 'kronos' | 'fixed' | 'text';
+}
+
+/**
+ * Describes a decided value of a request: a Kronos value, a fixed value or a text with values. Fixed values of secrets
+ * and logins are not repeated.
+ */
+export function describeValue(
+  pointer: string,
+  value: JsonValue,
+  variables: { name: string; sample: string | null }[],
+): DescribedValue {
+  const variable = variableOf(value);
+  if (variable !== null) {
+    const sample = variables.find(({ name }) => name === variable)?.sample;
+    return { label: valueLabel(variable), example: sample ?? '', kind: 'kronos' };
+  }
+  if (typeof value === 'string' && variablesIn(value).length > 0) {
+    return { label: inWords(value), example: '', kind: 'text' };
+  }
+  return {
+    label: 'Always the same',
+    example: hidesValue(pointer) ? '•••' : shortText(value),
+    kind: 'fixed',
+  };
 }

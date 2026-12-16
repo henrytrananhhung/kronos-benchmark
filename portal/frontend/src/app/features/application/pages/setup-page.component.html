@@ -23,7 +23,7 @@
     </mat-menu>
   </header>
 
-  @if (flow.error() ?? store.previewError(); as problem) {
+  @if (problem(); as problem) {
     <kronos-message class="mb-4" kind="error">
       {{ problem.message }}
       @if (problem.issues.length > 0) {

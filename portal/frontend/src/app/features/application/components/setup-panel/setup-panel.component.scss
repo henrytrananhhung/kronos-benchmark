@@ -1,0 +1,119 @@
+:host {
+  display: block;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.75rem;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+:host(.expanded) {
+  border-color: var(--mat-sys-outline);
+}
+
+:host([data-state='info']:not(.expanded)) {
+  background: transparent;
+}
+
+.header {
+  margin: 0;
+  font: inherit;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  min-height: 3.5rem;
+  padding: 0.75rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+.text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.heading {
+  font: var(--mat-sys-title-medium);
+}
+
+.summary {
+  color: var(--mat-sys-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.badge {
+  flex: none;
+  padding: 0.125rem 0.625rem;
+  border-radius: 1rem;
+  font: var(--mat-sys-label-medium);
+  white-space: nowrap;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface-variant);
+
+  &[data-state='done'] {
+    background: color-mix(in srgb, var(--state-good) 14%, white);
+    color: var(--state-good-text);
+  }
+
+  &[data-state='open'] {
+    background: color-mix(in srgb, var(--state-warning) 22%, white);
+    color: var(--state-warning-text);
+  }
+
+  &[data-state='wrong'] {
+    background: color-mix(in srgb, var(--state-critical) 14%, white);
+    color: var(--mat-sys-error);
+  }
+}
+
+.action {
+  flex: none;
+  min-width: 3rem;
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+  text-align: right;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.25rem 1rem 1rem;
+}
+
+@media (max-width: 40rem) {
+  .toggle {
+    flex-wrap: wrap;
+  }
+
+  .text {
+    flex-basis: 100%;
+  }
+
+  .action {
+    margin-left: auto;
+  }
+}
+
+.body[hidden] {
+  display: none;
+}

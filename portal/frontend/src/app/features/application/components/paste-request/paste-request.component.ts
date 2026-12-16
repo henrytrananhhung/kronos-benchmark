@@ -1,4 +1,12 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -7,13 +15,32 @@ import { catchError, debounceTime, filter, map, of, switchMap } from 'rxjs';
 import { toApiError } from '../../../../core/services/api-error';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
+import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { fieldName, shortText } from '../../utils/answer-fields';
 import { JsonValue, toPointer } from '../../utils/json-document';
-import { placeholder, valueLabel, variableOf, variablesIn } from '../../utils/kronos-values';
-import { applyDecisions, keepDecisions, readRequest, valuesIn } from '../../utils/pasted-request';
+import {
+  groupValues,
+  placeholder,
+  valueLabel,
+  variableOf,
+  variablesIn,
+} from '../../utils/kronos-values';
+import {
+  applyDecisions,
+  keepDecisions,
+  NOT_KEPT,
+  readRequest,
+  valuesIn,
+} from '../../utils/pasted-request';
 import { inWords } from '../../utils/setup';
-import { looksSecret, suggestForSeedRequest } from '../../utils/suggestions';
+import {
+  hidesValue,
+  looksSecret,
+  maskedJson,
+  suggestForSeedRequest,
+} from '../../utils/suggestions';
+import { DecisionListComponent } from '../decision-list/decision-list.component';
 import { DecisionRowComponent } from '../decision-row/decision-row.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
@@ -35,9 +62,11 @@ const EXAMPLE = `For example:
 @Component({
   selector: 'kronos-paste-request',
   imports: [
+    DecisionListComponent,
     DecisionRowComponent,
     JsonEditorComponent,
     MatButtonModule,
+    MessageComponent,
     MatFormFieldModule,
     MatSelectModule,
     RequestPreviewComponent,
@@ -88,9 +117,25 @@ export class PasteRequestComponent {
   protected readonly variables = computed(
     () => this.preview()?.variables ?? this.store.variables('seed'),
   );
-  protected readonly options = computed(() =>
-    this.variables().map(({ name, sample }) => ({ name, label: valueLabel(name), sample })),
+  /** Values of Kronos in groups, such as the test run or each test user. */
+  protected readonly optionGroups = computed(() =>
+    groupValues(
+      this.variables().map(({ name, sample }) => ({ name, label: valueLabel(name), sample })),
+    ),
   );
+
+  /** Whether the editor is shown. After a paste, the text gets small and its secrets are hidden. */
+  private readonly editing = signal(false);
+  protected readonly showEditor = computed(
+    () => this.editing() || this.pasted().text.trim() === '' || this.read().problem !== null,
+  );
+  protected readonly masked = computed(() => maskedJson(this.pasted().text));
+  protected readonly previewOpen = signal(false);
+  /** Values that were replaced when the tab was closed, because they looked like secrets. */
+  protected readonly notKept = computed(() =>
+    this.values().some(({ value }) => value === NOT_KEPT),
+  );
+  private readonly compactView = viewChild<ElementRef<HTMLElement>>('compact');
   private readonly problems = computed(() =>
     (this.candidate()?.preview?.issues ?? []).filter(
       (issue) => issue.severity === 'ERROR' && issue.location.startsWith(toPointer(BODY)),
@@ -112,14 +157,15 @@ export class PasteRequestComponent {
     this.values().map(({ pointer, value }) => {
       const decision = this.pasted().decisions[pointer] as JsonValue | undefined;
       const suggestion = this.suggestions().get(pointer);
-      const secret = looksSecret(pointer);
+      const secret = hidesValue(pointer);
       const draft = this.drafts()[pointer] ?? null;
       const issue = this.problems().find(({ location }) => location === toPointer(BODY) + pointer);
       return {
         pointer,
         value,
         name: fieldName(pointer),
-        pastedValue: secret ? '•••' : shortText(value),
+        pastedValue: value === NOT_KEPT ? 'not kept' : secret ? '•••' : shortText(value),
+        keepable: value !== NOT_KEPT,
         ...this.describe(decision, value, secret),
         draft,
         draftReady: draft !== null && variablesIn(draft).length > 0,
@@ -145,7 +191,7 @@ export class PasteRequestComponent {
       return '';
     }
     const open = this.open();
-    return open > 0 ? `${open} of ${this.rows().length} values are not decided yet` : '';
+    return open > 0 ? `${open} of ${this.rows().length} fields are not mapped yet` : '';
   });
 
   /** Writes the request into the configuration. Asks before it replaces another one. */
@@ -173,9 +219,22 @@ export class PasteRequestComponent {
       .subscribe((confirmed) => confirmed && write());
   }
 
+  protected edit(): void {
+    this.editing.set(true);
+  }
+
+  protected doneEditing(): void {
+    this.editing.set(false);
+    setTimeout(() => this.compactView()?.nativeElement.focus());
+  }
+
   protected paste(text: string): void {
     const { body } = readRequest(text);
-    const { decisions } = this.pasted();
+    const { decisions, text: before } = this.pasted();
+    // A whole request at once is a paste. Somebody who types starts with an incomplete text.
+    if (before.trim() === '' && body !== null) {
+      this.doneEditing();
+    }
     this.store.setPastedSeedRequest({
       text,
       // While somebody types, the JSON is often wrong for a moment. Then nothing is forgotten.
@@ -220,6 +279,10 @@ export class PasteRequestComponent {
     { pointer, value }: { pointer: string; value: JsonValue },
     select: MatSelect,
   ): void {
+    if (value === NOT_KEPT) {
+      select.value = null;
+      return;
+    }
     if (!looksSecret(pointer)) {
       this.decide(pointer, value);
       return;

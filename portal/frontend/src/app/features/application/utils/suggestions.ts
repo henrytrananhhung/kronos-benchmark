@@ -115,13 +115,35 @@ export function looksSecret(pointer: string): boolean {
   return /password|passwd|secret|token|apikey|credential|authorization/.test(plainName(pointer));
 }
 
+/** Whether the value of a field is hidden on the screen and never kept beyond the tab: secrets and logins. */
+export function hidesValue(pointer: string): boolean {
+  return looksSecret(pointer) || RULES.login.name.test(plainName(pointer));
+}
+
 /** The same fields for a list on the screen. Values that look like logins are not repeated. */
 export function withoutSecrets(fields: AnswerField[], logins: string[] = []): AnswerField[] {
   return fields.map((field) =>
-    logins.includes(field.pointer) ||
-    looksSecret(field.pointer) ||
-    RULES.login.name.test(plainName(field.pointer))
+    logins.includes(field.pointer) || hidesValue(field.pointer)
       ? { ...field, value: '•••' }
       : field,
   );
+}
+
+/** A field name in quotes, the colon, and a single value: text, number, true, false or null. */
+const MEMBER = /("(?:[^"\\]|\\.)*")(\s*:\s*)("(?:[^"\\]|\\.)*"|-?\d[\d.eE+-]*|true|false|null)/g;
+
+/**
+ * A JSON text for the screen, with the values of secrets and logins replaced. Everything else stays exactly as it is,
+ * so no number is rounded and the layout of the text is kept.
+ */
+export function maskedJson(text: string): string {
+  return text.replace(MEMBER, (member: string, key: string, colon: string) => {
+    let name: string;
+    try {
+      name = JSON.parse(key) as string;
+    } catch {
+      return member;
+    }
+    return hidesValue('/' + name) ? `${key}${colon}"•••"` : member;
+  });
 }

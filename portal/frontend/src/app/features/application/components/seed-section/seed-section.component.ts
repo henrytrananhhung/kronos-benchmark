@@ -11,15 +11,15 @@ import {
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatExpansionModule } from '@angular/material/expansion';
 import { MatRadioModule } from '@angular/material/radio';
-import { RouterLink } from '@angular/router';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
+import { fieldName } from '../../utils/answer-fields';
 import { isObject, JsonValue } from '../../utils/json-document';
+import { describeValue, readRequest, valuesIn } from '../../utils/pasted-request';
+import { sectionState, StepState } from '../../utils/setup';
 import { understood } from '../../utils/understood';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
@@ -28,38 +28,40 @@ import { PasteRequestComponent } from '../paste-request/paste-request.component'
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
 import { SeedAnswerComponent } from '../seed-answer/seed-answer.component';
 import { SeedMappingComponent } from '../seed-mapping/seed-mapping.component';
+import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 type Format = 'standard' | 'own';
-type Part = 'format' | 'request' | 'answer';
+type Section = 'format' | 'amounts' | 'request' | 'response' | 'standard';
 
 const REQUEST = ['seed', 'request'];
 const RESPONSE = ['seed', 'response'];
 
-/** Step 2: what the Seed API receives and answers. An own format is shown by pasting, then explained value by value. */
+/**
+ * Step 2: what the Seed API receives and returns. A custom format is shown by pasting, then mapped field by field. The
+ * step is one page with sections, and one section is open at a time.
+ */
 @Component({
   selector: 'kronos-seed-section',
   imports: [
     EndpointInstructionsComponent,
     FieldMappingComponent,
     MatButtonModule,
-    MatCardModule,
-    MatExpansionModule,
     MatRadioModule,
     MessageComponent,
     MoneyQuestionComponent,
     NgTemplateOutlet,
     PasteRequestComponent,
     RequestPreviewComponent,
-    RouterLink,
     SeedAnswerComponent,
     SeedMappingComponent,
+    SetupPanelComponent,
     StepBarComponent,
   ],
   templateUrl: './seed-section.component.html',
   styleUrl: './seed-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-col gap-4' },
+  host: { class: 'flex flex-col gap-3' },
 })
 export class SeedSectionComponent {
   protected readonly store = inject(ConfigurationStore);
@@ -79,21 +81,131 @@ export class SeedSectionComponent {
   protected readonly format = linkedSignal<Format | null>(() =>
     this.own() ? 'own' : this.store.textAt(['money', 'unit']) === '' ? null : 'standard',
   );
-  protected readonly shown = computed<Part>(() =>
-    this.own() && (this.part() === 'request' || this.part() === 'answer')
-      ? (this.part() as Part)
-      : 'format',
-  );
-  protected readonly parts = computed(() => {
-    const open = (part: string) =>
-      this.store.openPoints().filter((point) => point.link.part === part && point.kind !== 'hint')
-        .length;
-    return [
-      { id: 'format', label: '1. Format', open: 0 },
-      { id: 'request', label: '2. Request', open: open('request') },
-      { id: 'answer', label: '3. Answer', open: open('answer') },
-    ];
+  private readonly points = computed(() => this.store.openPoints());
+  private readonly openIn = (place: string) => sectionState(this.points(), [place]);
+
+  /** The pasted request that is not used yet: its fields, and how many are not mapped. */
+  private readonly draft = computed(() => {
+    const { text, decisions } = this.store.pastedSeedRequest();
+    const body = readRequest(text).body;
+    const fields = body ? valuesIn(body) : [];
+    return {
+      fields: fields.length,
+      open: fields.filter(({ pointer }) => !(pointer in decisions)).length,
+    };
   });
+
+  protected readonly formatState = computed<StepState>(() =>
+    this.format() === null
+      ? { kind: 'open', label: '1 to do' }
+      : { kind: 'done', label: 'Complete' },
+  );
+  protected readonly amountsState = computed<StepState>(() => {
+    const state = this.openIn('/money');
+    return state.kind === 'done' && this.store.textAt(['money', 'unit']) === ''
+      ? { kind: 'open', label: '1 to do' }
+      : state;
+  });
+  protected readonly requestState = computed<StepState>(() => {
+    if (this.hasPasted() && this.showPasting()) {
+      const { open } = this.draft();
+      return { kind: 'open', label: open > 0 ? `${open} to map` : 'Not used yet' };
+    }
+    // Before the first findings arrive, a missing body still counts.
+    return this.ownRequest() && this.store.valueAt(this.BODY) === undefined
+      ? { kind: 'open', label: '1 to do' }
+      : this.openIn('/seed/request');
+  });
+  protected readonly responseState = computed(() => this.openIn('/seed/response'));
+
+  protected readonly formatSummary = computed(() => {
+    switch (this.format()) {
+      case 'standard':
+        return 'Kronos standard format';
+      case 'own':
+        return 'Custom format: you map the fields of your request and response';
+      default:
+        return 'Standard or custom';
+    }
+  });
+  protected readonly amountsSummary = computed(() => {
+    const currency = this.store.textAt(['money', 'currency']) || 'USD';
+    switch (this.store.textAt(['money', 'unit'])) {
+      case 'MAJOR':
+        return `10 or 10.00 means ${currency} 10`;
+      case 'MINOR':
+        return `Amounts in the smallest unit, such as cents`;
+      default:
+        return 'How your Seed API writes an amount';
+    }
+  });
+  protected readonly requestSummary = computed(() => {
+    if (!this.ownRequest()) {
+      return 'Kronos sends its standard request body';
+    }
+    if (this.hasPasted() && this.showPasting()) {
+      const { fields, open } = this.draft();
+      return `Pasted, ${fields - open} of ${fields} fields mapped. Not used yet`;
+    }
+    const fields = this.savedFields().length;
+    return fields > 0
+      ? `${fields} ${fields === 1 ? 'field' : 'fields'} mapped`
+      : 'Paste a request body';
+  });
+  protected readonly responseSummary = computed(() => {
+    const state = this.responseState();
+    if (!this.store.customAnswer()) {
+      return 'Your Seed API returns the standard response body';
+    }
+    return state.kind === 'done'
+      ? 'All required values are mapped'
+      : 'Paste one response body and map its fields';
+  });
+
+  /** One section is open at a time: the one in the address, or the first with something left to do. */
+  protected readonly expanded = linkedSignal<
+    { session: number; part: string | undefined },
+    Section | null
+  >({
+    source: () => ({ session: this.store.session(), part: this.part() }),
+    computation: ({ part }) =>
+      untracked(() => {
+        if (part === 'request' && this.own()) {
+          return 'request';
+        }
+        if (part === 'answer' && this.own()) {
+          return 'response';
+        }
+        if (this.formatState().kind !== 'done') {
+          return 'format';
+        }
+        if (this.amountsState().kind !== 'done') {
+          return 'amounts';
+        }
+        if (this.own()) {
+          return this.requestState().kind !== 'done'
+            ? 'request'
+            : this.responseState().kind !== 'done'
+              ? 'response'
+              : null;
+        }
+        return null;
+      }),
+  });
+
+  /** The saved request in words, field by field. */
+  protected readonly savedFields = computed(() => {
+    const body = this.store.valueAt(this.BODY);
+    return isObject(body)
+      ? valuesIn(body).map(({ pointer, value }) => ({
+          pointer,
+          name: fieldName(pointer),
+          ...describeValue(pointer, value, this.store.variables('seed')),
+        }))
+      : [];
+  });
+  protected readonly editingFields = signal(false);
+  protected readonly previewOpen = signal(false);
 
   protected readonly showPasting = computed(
     () =>
@@ -105,15 +217,17 @@ export class SeedSectionComponent {
   protected readonly pasteReady = computed(() => this.pasting()?.ready() ?? false);
   protected readonly pasteNote = computed(() => this.pasting()?.note() ?? '');
   protected readonly answersOpen = computed(() => {
-    const open = this.parts()[2].open;
+    const open = this.points().filter(
+      (point) => point.link.part === 'answer' && point.kind !== 'hint',
+    ).length;
     return open === 0
       ? ''
-      : `${open} ${open === 1 ? 'value is' : 'values are'} open. You can finish later.`;
+      : `${open} ${open === 1 ? 'value of the response is' : 'values of the response are'} not mapped yet. You can finish later.`;
   });
 
   /** A finished setup needs no new answer. Decided once for each application, so that typing never closes it. */
   protected readonly pasteOpen = linkedSignal({
-    source: () => this.store.summary()?.id,
+    source: this.store.session,
     computation: () =>
       untracked(
         () => !this.store.illustrative() || !this.store.customAnswer() || this.answersOpen() !== '',
@@ -140,6 +254,14 @@ export class SeedSectionComponent {
           typeof decimals === 'number' ? decimals : 2,
         );
   });
+
+  protected toggle(section: Section): void {
+    this.expanded.update((open) => (open === section ? null : section));
+  }
+
+  protected panelState(state: StepState): PanelState {
+    return state.kind;
+  }
 
   protected changeFormat(format: Format): void {
     if (format === 'own') {
@@ -185,25 +307,19 @@ export class SeedSectionComponent {
     this.store.setPastedSeedRequest({ text: '', decisions: {} });
   }
 
-  protected continueFromFormat(): void {
-    if (this.own()) {
-      this.flow.saveAndGo('test-data', { part: 'request' });
-    } else {
-      this.flow.saveAndGo('apis');
-    }
+  /** Writes the pasted request into the setup, saves it and goes on with the response. */
+  protected useRequest(): void {
+    this.pasting()?.use(() => {
+      this.pasteAgain.set(false);
+      this.flow.save().subscribe((saved) => saved && this.expanded.set('response'));
+    });
   }
 
-  protected continueFromRequest(): void {
-    const next = () => this.flow.saveAndGo('test-data', { part: 'answer' });
-    if (this.hasPasted()) {
-      this.pasting()?.use(() => {
-        this.pasteAgain.set(false);
-        next();
-      });
-    } else {
-      next();
-    }
-  }
+  protected readonly stepNote = computed(() =>
+    this.own() && this.hasPasted() && this.showPasting()
+      ? 'The pasted request is not used yet. It is kept as a draft in this browser.'
+      : this.answersOpen(),
+  );
 
   private askBefore(paths: string[][], title: string, action: () => void): void {
     const described = paths.some((path) => hasContent(this.store.valueAt(path)));

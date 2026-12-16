@@ -1,23 +1,41 @@
-import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
 
-/** The way back and the one main action of a step. */
+/** Back, Save draft and Continue, always in the same place at the bottom of the window. */
 @Component({
   selector: 'kronos-step-bar',
   imports: [MatButtonModule],
   templateUrl: './step-bar.component.html',
   styleUrl: './step-bar.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { role: 'group', 'aria-label': 'Actions of this step' },
 })
 export class StepBarComponent {
   protected readonly flow = inject(SetupFlow);
+  protected readonly store = inject(ConfigurationStore);
 
   /** Text of the main action, or null when the step has its main action elsewhere. */
-  readonly label = input<string | null>('Save and continue');
+  readonly label = input<string | null>('Continue');
   readonly disabled = input(false);
   readonly note = input('');
   readonly backShown = input(true);
   readonly back = output();
   readonly next = output();
+
+  /** A problem of saving in a few words. A list of reasons is shown at the top of the page. */
+  protected readonly problem = computed(() => {
+    const error = this.flow.error();
+    if (!error) {
+      return null;
+    }
+    return error.issues.length > 0
+      ? 'Not saved. The reasons are listed at the top of the page.'
+      : error.message;
+  });
+
+  protected saveDraft(): void {
+    this.flow.save().subscribe();
+  }
 }

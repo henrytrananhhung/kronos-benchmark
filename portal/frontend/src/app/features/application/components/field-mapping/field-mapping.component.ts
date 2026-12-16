@@ -233,9 +233,9 @@ export class FieldMappingComponent {
 
   private from(variable: string): string {
     if (originOf(variable) === 'kronos') {
-      return 'Created by Kronos';
+      return 'Kronos creates it';
     }
-    return seedField(variable, this.store.mapping()) ?? 'Not connected in the test data';
+    return seedField(variable, this.store.mapping()) ?? 'Not mapped in the Seed response';
   }
 
   /** Keeps a value selectable that is not offered, so that it is shown and not lost. */

@@ -1,5 +1,4 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { MatCardModule } from '@angular/material/card';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -9,7 +8,7 @@ import { ConfigurationStore } from '../../services/configuration.store';
 /** What an amount means. Never guessed, because a wrong answer changes every financial result. */
 @Component({
   selector: 'kronos-money-question',
-  imports: [MatCardModule, MatExpansionModule, MatFormFieldModule, MatInputModule, MatRadioModule],
+  imports: [MatExpansionModule, MatFormFieldModule, MatInputModule, MatRadioModule],
   templateUrl: './money-question.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },

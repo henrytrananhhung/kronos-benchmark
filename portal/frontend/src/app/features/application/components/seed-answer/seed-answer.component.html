@@ -1,23 +1,40 @@
-<p class="mb-2 opacity-75">
-  One user and one space are enough. The text stays in this browser tab and is never saved. Replace
-  real logins with any other text.
-</p>
-<kronos-json-editor
-  label="Answer of your Seed API"
-  height="14rem"
-  [placeholder]="EXAMPLE"
-  [value]="pasted()"
-  (valueChange)="store.setSample('seed', $event)"
-/>
-<div class="mt-1 flex flex-wrap items-center gap-3">
-  @if (store.illustrative()) {
-    <button mat-button type="button" (click)="insertExample()">Insert an example</button>
-    <span class="opacity-75">if you only want to see how it works</span>
-  } @else if (wrong()) {
-    <span class="field-problem">
-      This is not valid JSON yet. Paste the whole answer, from the first bracket to the last.
-    </span>
-  } @else {
-    <span role="status">{{ found() }}</span>
-  }
-</div>
+@if (editing() || wrong()) {
+  <p class="muted mb-2">
+    Paste the JSON body of one response of your Seed API. One user and one parking space are enough.
+    The response stays in this browser tab only and is never saved.
+  </p>
+  <kronos-json-editor
+    label="Response body of your Seed API"
+    [height]="pasted().trim() === '' ? '9rem' : '16rem'"
+    [placeholder]="EXAMPLE"
+    [value]="pasted()"
+    (valueChange)="paste($event)"
+  />
+  <div class="mt-1 flex flex-wrap items-center gap-3">
+    @if (store.illustrative()) {
+      <button mat-button type="button" (click)="insertExample()">Insert an example</button>
+      <span class="muted">to see how it works</span>
+    } @else if (wrong()) {
+      <span class="field-problem">
+        This is not valid JSON yet. Paste the whole response body, from the first bracket to the
+        last.
+      </span>
+    } @else {
+      <span role="status">{{ found() }}</span>
+      <button mat-button type="button" (click)="doneEditing()">Done editing</button>
+    }
+  </div>
+} @else {
+  <div class="pasted">
+    <div class="pasted-head">
+      <span role="status">Response body · {{ found() }}</span>
+      <button mat-button type="button" (click)="editing.set(true)">Edit JSON</button>
+    </div>
+    <pre
+      #compact
+      class="compact-json"
+      tabindex="0"
+      aria-label="Pasted response body, with secrets hidden"
+      >{{ masked() }}</pre>
+  </div>
+}

@@ -32,7 +32,7 @@ and choices made while building. Newest last.
 | 25 | A management key that was entered in the portal counts only for the address it was entered for | Changing the address must not send the key somewhere else |
 | 26 | The worker service holds no lock between runs | The command line stays usable while the portal is running |
 | 27 | The portal saves a configuration with missing parts or mistakes in its meaning, but not with unknown fields, wrong types or login headers in a request | Unfinished work can be kept (Phase 4.1). Unknown fields and login headers could hold credentials |
-| 28 | Pasted answers, and a pasted seed request until it is used, stay in the browser tab. They are not saved or exported | They can contain real logins of test users |
+| 28 | Pasted answers, and a pasted seed request until it is used, stay in the browser tab. They are not saved or exported. Changed by 38 for the seed request | They can contain real logins of test users |
 | 29 | The editor shows `window.day` and names such as "Vehicle ID" instead of JSON Pointers and placeholders | Participants should not have to learn the syntax of Kronos |
 | 30 | A new application starts empty. Only Bearer, USD and two digits are set, and no format is preselected | An untouched application must never look complete |
 | 31 | Setup, previews, integration trial and official benchmark are four separate statements. There is no "ready" | Saved is not valid, valid is not working, and a passed trial says nothing about performance |
@@ -42,6 +42,12 @@ and choices made while building. Newest last.
 | 35 | Requests can be previewed while other parts are missing, with invented values until an answer is pasted. The page says so | People see early whether a request looks right, and never take an invented value for a real one |
 | 36 | A fixed value whose name looks like a secret is saved only after a second question | Fixed values are part of the saved setup and of every export |
 | 37 | An application can be deleted with its key, but not during a run or while test data may be left. Reports stay | Cleanup needs the address and the key. Results are evidence |
+| 38 | An unused pasted seed request is also kept as a draft in this browser (`localStorage`). Values of fields whose names look like secrets or logins are replaced by "••• not kept", and fixed-value decisions for them are dropped. Pasted response bodies stay in the tab only | Closing the tab lost unfinished work. Browser storage outlives the tab, so it must never hold a secret |
+| 39 | Pasted bodies, when not being edited, and request previews show the values of such fields as •••. The text is masked as it is, so no number is rounded. Kronos still sends the real value | Screens are shared and photographed. The backend already redacts protected headers |
+| 40 | Each step is divided into sections that can be opened and closed. One is open at a time: at first the first one with something left to do. Closed sections show a summary and their state | Long forms hid what was left to do |
+| 41 | Only fields that need a choice are highlighted. A suggestion shows its reason only behind "Why?", and is used only after "Accept" | Highlighting every suggestion hid the open questions |
+| 42 | The standard Seed format is listed first and marked "Recommended" for teams whose Seed API does not exist yet. The custom format keeps every capability | Building the standard format needs no mapping at all |
+| 43 | A short save error is shown once, in the action bar beside the button. An error with a list of reasons, and every error in the JSON editor, is shown at the top of the page | The same message appeared twice |
 
 ## Waiting for the mentor
 

@@ -1,5 +1,14 @@
 import { ValidationIssue } from '../../../shared/models/validation-issue.model';
-import { firstOpenStep, idFrom, inWords, nameOf, openPoints, stepState, withKey } from './setup';
+import {
+  firstOpenStep,
+  idFrom,
+  inWords,
+  nameOf,
+  openPoints,
+  sectionState,
+  stepState,
+  withKey,
+} from './setup';
 
 function missing(place: string): ValidationIssue {
   return { severity: 'ERROR', location: '', message: 'Missing', hint: null, missing: place };
@@ -64,6 +73,26 @@ describe('setup', () => {
 
     expect(points[0].kind).toBe('hint');
     expect(stepState('apis', points, true).kind).toBe('done');
+  });
+
+  it('counts what is left in one part of a page, and nothing of its neighbours', () => {
+    const points = withKey(
+      openPoints([
+        missing('/seed/response/booking'),
+        found('/seed/request/body/batch', 'Unknown value'),
+        missing('/application/baseUrl'),
+      ]),
+      false,
+    );
+
+    expect(sectionState(points, ['/seed/response'])).toEqual({ kind: 'open', label: '3 to do' });
+    expect(sectionState(points, ['/seed/request'])).toEqual({
+      kind: 'wrong',
+      label: '1 to correct',
+    });
+    expect(sectionState(points, ['/seed/res'])).toEqual({ kind: 'done', label: 'Complete' });
+    expect(sectionState(points, ['/managementKey']).label).toBe('1 to do');
+    expect(sectionState(points, ['/application', '/managementKey']).label).toBe('2 to do');
   });
 
   it('finds the first open step', () => {

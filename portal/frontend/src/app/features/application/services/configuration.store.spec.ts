@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { summaryOf } from '../../../shared/testing/application-summary';
-import { ConfigurationStore } from './configuration.store';
+import { ConfigurationStore, forgetInTab } from './configuration.store';
 
 const NOTHING_FOUND = { issues: [], management: {}, normalized: null, operations: {} };
 
@@ -13,6 +13,7 @@ describe('ConfigurationStore', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     sessionStorage.clear();
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
@@ -126,7 +127,55 @@ describe('ConfigurationStore', () => {
     expect(store.dirty()).toBe(false);
     expect(store.summary()?.id).toBe('team-x');
     expect(sessionStorage.getItem('kronos.tab.team-x')).toContain('secret-sample');
-    expect(Object.keys(localStorage)).toEqual([]);
+    expect(Object.keys(localStorage)).toEqual(['kronos.draft.team-x']);
+    expect(localStorage.getItem('kronos.draft.team-x')).not.toContain('secret-');
+  });
+
+  it('brings back a safe draft of the request after the tab was closed, without secrets', () => {
+    const pasted = {
+      text: '{"batch":"b","apiToken":"secret-request","count":5}',
+      decisions: { '/batch': '{{batch.id}}', '/apiToken': 'secret-request' },
+    };
+    store.start('{"application":{"id":"team-x"}}');
+    saveTeamX();
+    store.setPastedSeedRequest(pasted);
+    store.close();
+    sessionStorage.clear();
+
+    store.open('team-x').subscribe();
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: '{"application":{"id":"team-x"}}' });
+
+    const kept = store.pastedSeedRequest();
+    expect(JSON.stringify(kept)).not.toContain('secret-');
+    expect(kept.decisions).toEqual({ '/batch': '{{batch.id}}' });
+    expect(JSON.parse(kept.text)).toEqual({ batch: 'b', apiToken: '••• not kept', count: 5 });
+    expect(store.dirty()).toBe(false);
+  });
+
+  it('keeps the last safe draft while the pasted text is no JSON, and removes it with an empty text', () => {
+    store.start('{"application":{"id":"team-x"}}');
+    saveTeamX();
+    store.setPastedSeedRequest({ text: '{"batch":"b"}', decisions: {} });
+    store.setPastedSeedRequest({ text: '{"batch":"b", "token": "secret-half', decisions: {} });
+
+    expect(localStorage.getItem('kronos.draft.team-x')).toContain('"batch');
+    expect(localStorage.getItem('kronos.draft.team-x')).not.toContain('secret-');
+
+    store.setPastedSeedRequest({ text: '', decisions: {} });
+    expect(localStorage.getItem('kronos.draft.team-x')).toBeNull();
+  });
+
+  it('forgets the draft in the browser together with the data of the tab', () => {
+    store.start('{"application":{"id":"team-x"}}');
+    saveTeamX();
+    store.setPastedSeedRequest({ text: '{"batch":"b"}', decisions: {} });
+
+    forgetInTab('team-x');
+
+    expect(localStorage.getItem('kronos.draft.team-x')).toBeNull();
+    expect(sessionStorage.getItem('kronos.tab.team-x')).toBeNull();
   });
 
   it('brings back unfinished decisions when the application is opened again in this tab', () => {

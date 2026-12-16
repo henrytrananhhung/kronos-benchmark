@@ -1,11 +1,11 @@
 <table class="data-table min-w-xl">
   <thead>
     <tr>
-      <th scope="col">Your seed answer</th>
+      <th scope="col">Seed response field</th>
       <th scope="col"><span class="cdk-visually-hidden">becomes</span></th>
-      <th scope="col">Value in Kronos</th>
+      <th scope="col">Kronos value</th>
       <th scope="col"><span class="cdk-visually-hidden">is sent as</span></th>
-      <th scope="col">Your business requests</th>
+      <th scope="col">Used in your business requests</th>
     </tr>
   </thead>
   <tbody>
@@ -14,11 +14,11 @@
         <td>
           <kronos-origin-chip [origin]="flow.origin">
             @if (flow.origin === 'kronos') {
-              Created by Kronos
+              Kronos creates it
             } @else if (flow.field) {
               <code>{{ flow.field }}</code>
             } @else {
-              <span class="field-problem">Not connected in the test data</span>
+              <span class="field-problem">Not mapped in the Seed response</span>
             }
           </kronos-origin-chip>
         </td>
@@ -26,7 +26,7 @@
         <td>
           {{ flow.label }}
           @if (flow.sample) {
-            <div class="opacity-70">e.g. {{ flow.sample }}</div>
+            <div class="muted">e.g. {{ flow.sample }}</div>
           }
         </td>
         <td aria-hidden="true">→</td>

@@ -41,12 +41,27 @@ describe('SeedSectionComponent', () => {
     fixture.detectChanges();
   }
 
+  function open(heading: string): void {
+    const buttons = [...element.querySelectorAll<HTMLButtonElement>('h3 button')];
+    buttons.find((button) => button.textContent.trim().startsWith(heading))!.click();
+    fixture.detectChanges();
+  }
+
+  function expandedHeadings(): string[] {
+    return [...element.querySelectorAll('h3 button[aria-expanded="true"]')].map(
+      (button) =>
+        button.querySelector('.heading')?.textContent?.trim() ?? button.textContent.trim(),
+    );
+  }
+
   it('chooses no format for a new application', () => {
     store.startNew();
     show();
 
     expect(element.querySelector('.mat-mdc-radio-checked')).toBeNull();
-    expect(element.textContent).toContain('Choose a format first');
+    expect(expandedHeadings()).toEqual([expect.stringContaining('Seed API format')]);
+    expect(element.textContent).toContain('Recommended');
+    expect(element.querySelector<HTMLButtonElement>('.choices + div button')!.disabled).toBe(true);
     expect(store.valueAt(['seed'])).toBeUndefined();
   });
 
@@ -54,10 +69,11 @@ describe('SeedSectionComponent', () => {
     store.startNew();
     show();
 
-    choose('My own format');
+    choose('Custom format');
 
     expect(store.valueAt(['seed'])).toEqual({ request: {}, response: {} });
-    expect(element.textContent).toContain('2. Request');
+    expect(element.textContent).toContain('Request: what Kronos sends to your Seed API');
+    expect(element.textContent).toContain('Response: what your Seed API returns');
   });
 
   it.each([
@@ -67,6 +83,8 @@ describe('SeedSectionComponent', () => {
     confirmed = answer;
     store.start('{"money":{"unit":"MAJOR"},"seed":{"request":{"body":{"a":1}}}}');
     show();
+    expect(expandedHeadings()).not.toContain(expect.stringContaining('Seed API format'));
+    open('Seed API format');
 
     choose('Kronos standard format');
 

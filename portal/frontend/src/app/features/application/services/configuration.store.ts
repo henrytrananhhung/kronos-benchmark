@@ -21,7 +21,7 @@ import {
   toPointer,
 } from '../utils/json-document';
 import { readMapping, standardMapping, usagesIn } from '../utils/kronos-values';
-import { NOTHING_PASTED, PastedRequest } from '../utils/pasted-request';
+import { NOTHING_PASTED, PastedRequest, safeToKeep } from '../utils/pasted-request';
 import { openPoints } from '../utils/setup';
 import { PreviewsService } from './previews.service';
 
@@ -31,7 +31,10 @@ type Samples = Record<SampleName, string>;
 
 const NO_SAMPLES: Samples = { seed: '', reserve: '', deposit: '', spaces: '' };
 
-/** What stays in this browser tab: it can contain logins of test users, so it is never saved or exported. */
+/**
+ * What stays in this browser tab: it can contain logins of test users, so it is never saved or exported. A safe copy
+ * of the pasted seed request outlives the tab, see safeToKeep.
+ */
 interface TabData {
   samples: Samples;
   pastedSeedRequest: PastedRequest;
@@ -67,6 +70,8 @@ export class ConfigurationStore {
   /** What the backend knows about the saved configuration. Null for a new one. */
   readonly summary = signal<ApplicationSummary | null>(null);
   readonly previewError = signal<ApiError | null>(null);
+  /** Changes when another application is opened or started, but not when it is saved. */
+  readonly session = signal(0);
 
   private readonly savedText = signal('');
   private readonly answer = signal<{ text: string; preview: ConfigurationPreview } | null>(null);
@@ -210,7 +215,7 @@ export class ConfigurationStore {
   open(id: string): Observable<SavedApplication> {
     return this.applications.find(id).pipe(
       tap((saved) => {
-        this.show(saved.configuration, keptInTab(id));
+        this.show(saved.configuration, keptInTab(id) ?? keptInBrowser(id));
         this.savedText.set(saved.configuration);
         this.summary.set(saved.summary);
       }),
@@ -268,6 +273,7 @@ export class ConfigurationStore {
   }
 
   private show(text: string, kept: TabData | null): void {
+    this.session.update((session) => session + 1);
     this.answer.set(null);
     this.knownVariables.set({});
     this.pendingKey.set('');
@@ -316,7 +322,41 @@ export class ConfigurationStore {
         pastedSeedRequest: this.pastedSeedRequest(),
       };
       sessionStorage.setItem(storageKey(id), JSON.stringify(data));
+      keepInBrowser(id, this.pastedSeedRequest());
     }
+  }
+}
+
+/**
+ * Keeps unfinished work on the seed request in this browser, without values that look like secrets or logins. While
+ * the text is no JSON, it cannot be checked, so the last safe copy stays.
+ */
+function keepInBrowser(id: string, pasted: PastedRequest): void {
+  if (pasted.text.trim() === '') {
+    localStorage.removeItem(draftKey(id));
+    return;
+  }
+  const safe = safeToKeep(pasted);
+  if (safe !== null) {
+    localStorage.setItem(draftKey(id), JSON.stringify(safe));
+  }
+}
+
+function keptInBrowser(id: string): TabData | null {
+  const text = localStorage.getItem(draftKey(id));
+  if (text === null) {
+    return null;
+  }
+  try {
+    const draft = JSON.parse(text) as Partial<PastedRequest>;
+    return typeof draft.text === 'string' && typeof draft.decisions === 'object'
+      ? {
+          samples: NO_SAMPLES,
+          pastedSeedRequest: { text: draft.text, decisions: draft.decisions ?? {} },
+        }
+      : null;
+  } catch {
+    return null;
   }
 }
 
@@ -334,6 +374,11 @@ function keptInTab(id: string): TabData | null {
 /** Removes what this tab knows about an application that no longer exists. */
 export function forgetInTab(id: string): void {
   sessionStorage.removeItem(storageKey(id));
+  localStorage.removeItem(draftKey(id));
+}
+
+function draftKey(id: string): string {
+  return `kronos.draft.${id}`;
 }
 
 function storageKey(id: string): string {

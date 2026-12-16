@@ -1,178 +1,211 @@
-<div>
-  <h2>Where is your application?</h2>
-  <p class="opacity-75">Nothing is called while you set it up. Kronos only saves what you enter.</p>
+<div class="step-intro">
+  <h2>Connection</h2>
+  <p class="muted">
+    Where your application runs and how Kronos authenticates at its management API. Nothing is
+    called while you set it up.
+  </p>
 </div>
 
-<mat-card appearance="outlined">
-  <mat-card-content class="flex flex-col gap-4 pt-4">
+<kronos-setup-panel
+  heading="Application"
+  [summary]="applicationSummary()"
+  [state]="panelState(applicationState())"
+  [stateLabel]="applicationState().kind === 'done' ? '' : applicationState().label"
+  [expanded]="expanded() === 'application'"
+  (toggled)="toggle('application')"
+>
+  <mat-form-field>
+    <mat-label>Application name</mat-label>
+    <input
+      matInput
+      #name
+      required
+      maxlength="100"
+      placeholder="CityPark"
+      [value]="store.textAt(NAME)"
+      (input)="changeName(name.value)"
+    />
+    <mat-hint class="flex flex-wrap gap-1">
+      @if (store.textAt(ID)) {
+        Saved under the ID {{ store.textAt(ID) }}
+        @if (!store.summary() && !changingId()) {
+          ·
+          <button type="button" class="plain-link" (click)="changingId.set(true)">
+            Change the ID
+          </button>
+        }
+      } @else {
+        Shown in your reports
+      }
+    </mat-hint>
+  </mat-form-field>
+  @if (changingId() || store.issueAt(ID)) {
     <mat-form-field>
-      <mat-label>Name</mat-label>
+      <mat-label>Application ID</mat-label>
       <input
         matInput
-        #name
-        required
-        maxlength="100"
-        placeholder="CityPark"
-        [value]="store.textAt(NAME)"
-        (input)="changeName(name.value)"
+        #id
+        [value]="store.textAt(ID)"
+        (change)="store.setText(ID, id.value.trim())"
       />
-      <mat-hint class="flex flex-wrap gap-1">
-        @if (store.textAt(ID)) {
-          Saved under the ID {{ store.textAt(ID) }}
-          @if (!store.summary() && !changingId()) {
-            ·
-            <button type="button" class="plain-link" (click)="changingId.set(true)">
-              Change the ID
-            </button>
-          }
-        } @else {
-          Shown in your reports
-        }
-      </mat-hint>
+      <mat-hint [class.field-problem]="store.issueAt(ID)">{{
+        store.issueAt(ID) ?? 'Lowercase letters, digits and hyphens'
+      }}</mat-hint>
     </mat-form-field>
-    @if (changingId() || store.issueAt(ID)) {
+  }
+  <mat-form-field>
+    <mat-label>Base URL</mat-label>
+    <input
+      matInput
+      #baseUrl
+      type="url"
+      required
+      placeholder="http://host.docker.internal:9000"
+      [value]="store.textAt(BASE_URL)"
+      (input)="store.setText(BASE_URL, baseUrl.value.trim())"
+    />
+    <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
+      store.issueAt(BASE_URL)
+        ? 'Enter the whole URL, such as https://parking.example.com, without credentials or query parameters'
+        : 'The common start of all your endpoint URLs'
+    }}</mat-hint>
+  </mat-form-field>
+  @if (localhost()) {
+    <kronos-message kind="warning">
+      Kronos runs in a container, where “localhost” is the container itself. For an application on
+      this computer, the host is <code>host.docker.internal</code>.
+      <button mat-button type="button" (click)="useHostAddress()">Use host.docker.internal</button>
+    </kronos-message>
+  }
+  @if (keyOutdated()) {
+    <kronos-message kind="warning">
+      The saved management key belongs to the previous base URL. Enter the key again under
+      Authentication; Kronos never sends it to a new address.
+      <button mat-button type="button" (click)="expanded.set('authentication')">
+        Enter the key
+      </button>
+    </kronos-message>
+  }
+  <div>
+    <button mat-stroked-button type="button" (click)="expanded.set('authentication')">
+      Next: Authentication
+    </button>
+  </div>
+</kronos-setup-panel>
+
+<kronos-setup-panel
+  heading="Authentication"
+  [summary]="authenticationSummary()"
+  [state]="panelState(authenticationState())"
+  [stateLabel]="authenticationState().kind === 'done' ? '' : authenticationState().label"
+  [expanded]="expanded() === 'authentication'"
+  (toggled)="toggle('authentication')"
+>
+  <p class="muted">
+    Seed, Audit and Cleanup are management endpoints only for testing. They accept a management key
+    that your team chooses. How your test users log in comes in the step “Test data”.
+  </p>
+  <div class="grid items-start gap-4 md:grid-cols-2">
+    <mat-form-field>
+      <mat-label>Key is sent in</mat-label>
+      <mat-select [value]="authType()" (valueChange)="changeAuthType($event)">
+        <mat-option value="BEARER">Authorization header: Bearer &lt;key&gt;</mat-option>
+        <mat-option value="API_KEY">A custom header</mat-option>
+      </mat-select>
+    </mat-form-field>
+    @if (authType() === 'API_KEY') {
       <mat-form-field>
-        <mat-label>Short ID</mat-label>
+        <mat-label>Header name</mat-label>
         <input
           matInput
-          #id
-          [value]="store.textAt(ID)"
-          (change)="store.setText(ID, id.value.trim())"
+          #keyHeaderName
+          required
+          placeholder="X-Benchmark-Key"
+          [value]="store.textAt(KEY_HEADER)"
+          (input)="store.setText(KEY_HEADER, keyHeaderName.value.trim())"
         />
-        <mat-hint [class.field-problem]="store.issueAt(ID)">{{
-          store.issueAt(ID) ?? 'Small letters, digits and hyphens'
-        }}</mat-hint>
+        <mat-hint class="field-problem">{{ store.issueAt(KEY_HEADER) }}</mat-hint>
       </mat-form-field>
     }
+  </div>
+  <mat-form-field>
+    <mat-label>{{
+      store.keySaved() ? 'New management key (optional)' : 'Management key'
+    }}</mat-label>
+    <input
+      matInput
+      #key
+      type="password"
+      autocomplete="off"
+      [required]="!store.keySaved()"
+      [value]="store.pendingKey()"
+      (input)="store.pendingKey.set(key.value)"
+    />
+    <mat-hint>{{
+      store.keySaved()
+        ? 'A key is saved for this base URL. It is never shown again or exported'
+        : 'Stored apart from your setup. It is never shown again or exported'
+    }}</mat-hint>
+  </mat-form-field>
+  @if (keyOutdated()) {
+    <kronos-message kind="warning">
+      Enter the key again. It was saved for another base URL and is never sent to a new one.
+    </kronos-message>
+  }
+  <div>
+    <button mat-stroked-button type="button" (click)="expanded.set('endpoints')">
+      Next: Endpoints
+    </button>
+  </div>
+</kronos-setup-panel>
+
+<kronos-setup-panel
+  heading="Endpoints of Seed, Audit and Cleanup"
+  [summary]="endpointsSummary()"
+  [state]="panelState(endpointsState())"
+  [stateLabel]="
+    endpointsState().kind === 'done'
+      ? ownPaths()
+        ? 'Custom paths'
+        : 'Standard paths'
+      : endpointsState().label
+  "
+  [expanded]="expanded() === 'endpoints' || pathProblem()"
+  (toggled)="toggle('endpoints')"
+>
+  <p class="muted">
+    Kronos sends <code>POST</code> requests to these paths, and only during a trial or a benchmark.
+    Leave a field empty to use the standard path.
+  </p>
+  @for (endpoint of endpoints; track endpoint.name) {
     <mat-form-field>
-      <mat-label>Address (base URL)</mat-label>
+      <mat-label>{{ endpoint.label }}</mat-label>
+      <span matTextPrefix class="muted">POST&nbsp;</span>
       <input
         matInput
-        #baseUrl
-        type="url"
-        required
-        placeholder="http://host.docker.internal:9000"
-        [value]="store.textAt(BASE_URL)"
-        (input)="store.setText(BASE_URL, baseUrl.value.trim())"
+        #path
+        [value]="store.textAt(pathOf(endpoint.name))"
+        [placeholder]="'/api/' + endpoint.name"
+        (change)="changePath(endpoint.name, path.value)"
       />
-      <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
-        store.issueAt(BASE_URL)
-          ? 'Enter the whole address, such as https://parking.example.com. It must not contain a login or parameters'
-          : 'The part that all your endpoints have in common'
+      <mat-hint [class.field-problem]="store.issueAt(pathOf(endpoint.name))">{{
+        store.issueAt(pathOf(endpoint.name)) ?? 'Standard: /api/' + endpoint.name
       }}</mat-hint>
     </mat-form-field>
-    @if (localhost()) {
-      <kronos-message kind="warning">
-        Kronos runs in a container, where “localhost” is the container itself. For an application on
-        this computer, the address is <code>host.docker.internal</code>.
-        <button mat-button type="button" (click)="useHostAddress()">
-          Use host.docker.internal
-        </button>
-      </kronos-message>
-    }
-  </mat-card-content>
-</mat-card>
+  }
+</kronos-setup-panel>
 
-<mat-card appearance="outlined">
-  <mat-card-header>
-    <h3 mat-card-title>How does Kronos log in to your test endpoints?</h3>
-  </mat-card-header>
-  <mat-card-content class="flex flex-col gap-4 pt-2">
-    <p class="opacity-75">
-      Your application has three endpoints only for testing: Seed, Audit and Cleanup. They accept a
-      management key that your team has chosen. The logins of your users come in the next step.
-    </p>
-    <div class="grid items-start gap-4 md:grid-cols-2">
-      <mat-form-field>
-        <mat-label>The key is sent as</mat-label>
-        <mat-select [value]="authType()" (valueChange)="changeAuthType($event)">
-          <mat-option value="BEARER">Authorization: Bearer …</mat-option>
-          <mat-option value="API_KEY">Own header</mat-option>
-        </mat-select>
-      </mat-form-field>
-      @if (authType() === 'API_KEY') {
-        <mat-form-field>
-          <mat-label>Name of the header</mat-label>
-          <input
-            matInput
-            #keyHeaderName
-            required
-            placeholder="X-Benchmark-Key"
-            [value]="store.textAt(KEY_HEADER)"
-            (input)="store.setText(KEY_HEADER, keyHeaderName.value.trim())"
-          />
-          <mat-hint class="field-problem">{{ store.issueAt(KEY_HEADER) }}</mat-hint>
-        </mat-form-field>
-      }
-    </div>
-    <mat-form-field>
-      <mat-label>{{
-        store.keySaved() ? 'New management key (optional)' : 'Management key'
-      }}</mat-label>
-      <input
-        matInput
-        #key
-        type="password"
-        autocomplete="off"
-        [required]="!store.keySaved()"
-        [value]="store.pendingKey()"
-        (input)="store.pendingKey.set(key.value)"
-      />
-      <mat-hint>{{
-        store.keySaved()
-          ? 'A key is saved for this address. It is never shown again or exported'
-          : 'Stored apart from your setup. It is never shown again or exported'
-      }}</mat-hint>
-    </mat-form-field>
-    @if (keyOutdated()) {
-      <kronos-message kind="warning">
-        Enter the key again. It was saved for another address and is never sent to a new one.
-      </kronos-message>
-    }
-  </mat-card-content>
-</mat-card>
-
-<mat-accordion>
-  <mat-expansion-panel [expanded]="ownPaths() || pathProblem()">
-    <mat-expansion-panel-header>
-      <mat-panel-title>Paths of Seed, Audit and Cleanup</mat-panel-title>
-      <mat-panel-description>{{
-        ownPaths() ? 'Your own paths' : 'Optional. Standard: /api/seed, /api/audit, /api/cleanup'
-      }}</mat-panel-description>
-    </mat-expansion-panel-header>
-    <div class="flex flex-col gap-4 pt-1">
-      <p class="opacity-75">
-        Kronos calls all three with POST, and only after you start a trial or a benchmark.
-      </p>
-      @for (endpoint of endpoints; track endpoint.name) {
-        <mat-form-field>
-          <mat-label>{{ endpoint.label }}</mat-label>
-          <input
-            matInput
-            #path
-            [value]="store.textAt(pathOf(endpoint.name))"
-            [placeholder]="'/api/' + endpoint.name"
-            (change)="changePath(endpoint.name, path.value)"
-          />
-          <mat-hint [class.field-problem]="store.issueAt(pathOf(endpoint.name))">{{
-            store.issueAt(pathOf(endpoint.name)) ?? 'Empty means /api/' + endpoint.name
-          }}</mat-hint>
-        </mat-form-field>
-      }
-    </div>
-  </mat-expansion-panel>
-  <mat-expansion-panel>
-    <mat-expansion-panel-header>
-      <mat-panel-title>What Audit and Cleanup must answer</mat-panel-title>
-      <mat-panel-description>Examples to copy for your developers</mat-panel-description>
-    </mat-expansion-panel-header>
-    <ng-template matExpansionPanelContent>
-      <h3 class="mt-2 mb-1">Audit</h3>
-      <kronos-endpoint-instructions call="audit" />
-      <h3 class="mt-6 mb-1">Cleanup</h3>
-      <kronos-endpoint-instructions call="cleanup" />
-    </ng-template>
-  </mat-expansion-panel>
-</mat-accordion>
+<kronos-setup-panel
+  heading="Help for your developers"
+  summary="Request and response format of Audit and Cleanup, to copy"
+  state="info"
+  [expanded]="expanded() === 'help'"
+  (toggled)="toggle('help')"
+>
+  <h4>Audit</h4>
+  <kronos-endpoint-instructions call="audit" />
+  <h4 class="mt-4">Cleanup</h4>
+  <kronos-endpoint-instructions call="cleanup" />
+</kronos-setup-panel>
 
 <kronos-step-bar [backShown]="false" (next)="flow.saveAndGo('test-data')" />

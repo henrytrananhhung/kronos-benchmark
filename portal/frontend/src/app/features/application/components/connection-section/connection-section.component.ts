@@ -1,7 +1,13 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  inject,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatCardModule } from '@angular/material/card';
-import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
@@ -10,8 +16,12 @@ import { ManagementCall } from '../../models/preview.model';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
 import { JsonPath } from '../../utils/json-document';
+import { sectionState, StepState } from '../../utils/setup';
+import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
+
+type Section = 'application' | 'authentication' | 'endpoints' | 'help';
 
 const LOCALHOST = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i;
 
@@ -21,17 +31,16 @@ const LOCALHOST = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i;
   imports: [
     EndpointInstructionsComponent,
     MatButtonModule,
-    MatCardModule,
-    MatExpansionModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
     MessageComponent,
+    SetupPanelComponent,
     StepBarComponent,
   ],
   templateUrl: './connection-section.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'flex flex-col gap-4' },
+  host: { class: 'flex flex-col gap-3' },
 })
 export class ConnectionSectionComponent {
   protected readonly store = inject(ConfigurationStore);
@@ -43,12 +52,88 @@ export class ConnectionSectionComponent {
   protected readonly KEY_HEADER = ['managementAuth', 'header'];
 
   protected readonly endpoints: { name: ManagementCall; label: string }[] = [
-    { name: 'seed', label: 'Seed: creates the test data' },
-    { name: 'audit', label: 'Audit: reports what is stored' },
-    { name: 'cleanup', label: 'Cleanup: removes the test data' },
+    { name: 'seed', label: 'Seed: creates test data' },
+    { name: 'audit', label: 'Audit: reports stored facts' },
+    { name: 'cleanup', label: 'Cleanup: removes test data' },
   ];
 
   protected readonly changingId = signal(false);
+
+  /** What each section still needs. The findings come from the backend; the key is checked here, because it is stored apart. */
+  private readonly points = computed(() => this.store.openPoints());
+  protected readonly applicationState = computed(() =>
+    this.withEmpty(sectionState(this.points(), ['/application']), [
+      this.store.textAt(this.NAME),
+      this.store.textAt(this.BASE_URL),
+    ]),
+  );
+  protected readonly authenticationState = computed(() => {
+    const state = sectionState(this.points(), ['/managementAuth']);
+    const keyMissing = !this.store.keySaved() && this.store.pendingKey() === '';
+    if (state.kind === 'done' && keyMissing) {
+      return { kind: 'open', label: 'Key missing' } satisfies StepState;
+    }
+    return state;
+  });
+  protected readonly endpointsState = computed<StepState>(() => {
+    const state = sectionState(this.points(), ['/managementPaths']);
+    return state.kind === 'done' ? { kind: 'done', label: 'Optional' } : state;
+  });
+
+  /** One section is open at a time. At first, it is the first one with something left to do. */
+  protected readonly expanded = linkedSignal<number, Section | null>({
+    source: this.store.session,
+    computation: () =>
+      untracked(() =>
+        this.applicationState().kind !== 'done'
+          ? 'application'
+          : this.authenticationState().kind !== 'done'
+            ? 'authentication'
+            : null,
+      ),
+  });
+
+  protected readonly applicationSummary = computed(
+    () =>
+      [this.store.textAt(this.NAME), this.store.textAt(this.BASE_URL)]
+        .filter(Boolean)
+        .join(' · ') || 'Name and base URL',
+  );
+  protected readonly authenticationSummary = computed(() => {
+    const sent =
+      this.authType() === 'API_KEY'
+        ? `Header ${this.store.textAt(this.KEY_HEADER) || '…'}`
+        : 'Authorization: Bearer';
+    const key = this.store.keySaved()
+      ? 'key saved'
+      : this.keyOutdated() && this.store.pendingKey() === ''
+        ? 'enter the key again for the new base URL'
+        : this.store.pendingKey() !== ''
+          ? 'key entered, saved with the draft'
+          : 'no key yet';
+    return `${sent} · ${key}`;
+  });
+  protected readonly endpointsSummary = computed(
+    () =>
+      'POST ' +
+      this.endpoints
+        .map(({ name }) => this.store.textAt(this.pathOf(name)) || `/api/${name}`)
+        .join(', '),
+  );
+
+  protected toggle(section: Section): void {
+    this.expanded.update((open) => (open === section ? null : section));
+  }
+
+  protected panelState(state: StepState): PanelState {
+    return state.kind === 'done' && state.label === 'Optional' ? 'optional' : state.kind;
+  }
+
+  /** Before the first findings arrive, an empty field still counts. */
+  private withEmpty(state: StepState, required: string[]): StepState {
+    const empty = required.filter((text) => text === '').length;
+    return state.kind === 'done' && empty > 0 ? { kind: 'open', label: `${empty} to do` } : state;
+  }
   protected readonly authType = computed(() => this.store.textAt(['managementAuth', 'type']));
   protected readonly localhost = computed(() => LOCALHOST.test(this.store.textAt(this.BASE_URL)));
   /** A key that was entered for another address is worthless. */

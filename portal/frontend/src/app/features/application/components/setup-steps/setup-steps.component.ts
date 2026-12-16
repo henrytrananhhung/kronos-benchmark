@@ -4,7 +4,7 @@ import { ConfigurationStore } from '../../services/configuration.store';
 import { ENTRY_STEPS, EntryStep, STEPS, stepState } from '../../utils/setup';
 import { trialStatement } from '../../utils/statements';
 
-/** The five steps with what is left in each. They can be opened in any order. */
+/** The five steps with a tick for finished ones and what is left in the others. They can be opened in any order. */
 @Component({
   selector: 'kronos-setup-steps',
   imports: [RouterLink],
@@ -31,8 +31,16 @@ export class SetupStepsComponent {
           ? entry
           : step.id === 'trial'
             ? { kind: trial.current ? 'done' : 'later', label: trial.label }
-            : { kind: 'later', label: step.id === 'review' ? 'Check everything once' : '…' };
-      return { ...step, number: index + 1, state };
+            : { kind: 'later', label: '' };
+      // Only what needs attention is written. A finished step has its tick.
+      const detail =
+        state.kind === 'open' ||
+        state.kind === 'wrong' ||
+        (step.id === 'trial' && trial.run !== null)
+          ? state.label
+          : '';
+      const spoken = state.kind === 'done' && detail === '' ? `, ${state.label}` : '';
+      return { ...step, number: index + 1, state, detail, spoken };
     });
   });
 }

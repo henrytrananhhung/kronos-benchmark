@@ -1,5 +1,13 @@
 import { JsonObject } from './json-document';
-import { applyDecisions, keepDecisions, readRequest, valuesIn } from './pasted-request';
+import {
+  applyDecisions,
+  describeValue,
+  keepDecisions,
+  NOT_KEPT,
+  readRequest,
+  safeToKeep,
+  valuesIn,
+} from './pasted-request';
 
 const BODY: JsonObject = {
   batch: 'demo-1',
@@ -52,5 +60,50 @@ describe('pasted-request', () => {
       '/a': '{{batch.id}}',
       '/c': 3,
     });
+  });
+
+  it('keeps a draft without the values of secrets, and only decisions that hold no secret', () => {
+    const kept = safeToKeep({
+      text: '{"batch":"demo","auth":{"apiToken":"t-1"},"count":5}',
+      decisions: {
+        '/batch': '{{batch.id}}',
+        '/auth/apiToken': 't-1',
+        '/count': '{{seed.count}}',
+      },
+    });
+
+    expect(JSON.parse(kept!.text)).toEqual({
+      batch: 'demo',
+      auth: { apiToken: NOT_KEPT },
+      count: 5,
+    });
+    expect(kept!.decisions).toEqual({ '/batch': '{{batch.id}}', '/count': '{{seed.count}}' });
+    expect(safeToKeep({ text: '{"a":', decisions: {} })).toBeNull();
+  });
+
+  it('keeps a decision for a secret field when it names a Kronos value', () => {
+    const kept = safeToKeep({
+      text: '{"apiToken":"t-1"}',
+      decisions: { '/apiToken': '{{batch.id}}' },
+    });
+
+    expect(kept!.decisions).toEqual({ '/apiToken': '{{batch.id}}' });
+  });
+
+  it('describes a decided value in words, without repeating a fixed secret', () => {
+    const variables = [{ name: 'batch.id', sample: '"run-1"' }];
+
+    expect(describeValue('/batch', '{{batch.id}}', variables)).toEqual({
+      label: 'Test batch ID',
+      example: '"run-1"',
+      kind: 'kronos',
+    });
+    expect(describeValue('/apiToken', 'fixed-secret', variables)).toEqual({
+      label: 'Always the same',
+      example: '•••',
+      kind: 'fixed',
+    });
+    expect(describeValue('/currency', 'USD', variables).example).toContain('USD');
+    expect(describeValue('/note', 'run {{batch.id}}', variables).kind).toBe('text');
   });
 });

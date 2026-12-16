@@ -92,9 +92,9 @@ describe('PasteRequestComponent', () => {
     const before = store.text();
     await paste({ batch: 'demo-1', dry: false });
     const component = fixture.componentInstance;
-    expect(component.note()).toBe('2 of 2 values are not decided yet');
+    expect(component.note()).toBe('2 of 2 fields are not mapped yet');
 
-    element.querySelector<HTMLElement>('[aria-label="Use Test batch ID for batch"]')!.click();
+    element.querySelector<HTMLElement>('[aria-label="Accept Test batch ID for batch"]')!.click();
     await settle();
     component.use(() => undefined);
     expect(component.ready()).toBe(false);
@@ -108,6 +108,28 @@ describe('PasteRequestComponent', () => {
     expect(store.valueAt(BODY)).toEqual({ batch: '{{batch.id}}', dry: false });
     expect(done).toHaveBeenCalledOnce();
     expect(store.pastedSeedRequest().text).toBe('');
+  });
+
+  it('shows the pasted request compactly and hides the values of secrets', async () => {
+    await paste({ batch: 'demo-1', apiToken: 'super-secret' });
+
+    const compact = element.querySelector('.compact-json');
+    expect(compact).not.toBeNull();
+    expect(compact!.textContent).toBe('{"batch":"demo-1","apiToken":"•••"}');
+    expect(element.textContent).not.toContain('super-secret');
+  });
+
+  it('offers no fixed value for a secret that was not kept in the browser', async () => {
+    await paste({ apiToken: '••• not kept' });
+
+    const select = await loader.getHarness(
+      MatSelectHarness.with({ selector: '[aria-label="Value for apiToken"]' }),
+    );
+    await select.open();
+    const [always] = await select.getOptions({ text: /Always the same/ });
+
+    expect(await always.isDisabled()).toBe(true);
+    expect(element.textContent).toContain('were not kept');
   });
 
   it('hides a secret and saves it only after a second look', async () => {
@@ -125,7 +147,7 @@ describe('PasteRequestComponent', () => {
 
   it('counts a text only when it contains a value and was confirmed', async () => {
     await paste({ label: 'demo' });
-    await choose('label', /text that contains/);
+    await choose('label', /Text that contains/);
     const use = () =>
       [...element.querySelectorAll('button')].find(
         (button) => button.textContent.trim() === 'Use this text',

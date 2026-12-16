@@ -1,9 +1,11 @@
 import {
+  groupValues,
   originOf,
   readMapping,
   seedField,
   standardMapping,
   usagesIn,
+  valueGroup,
   valueLabel,
   variableOf,
 } from './kronos-values';
@@ -21,6 +23,30 @@ const CUSTOM = {
 };
 
 describe('kronos-values', () => {
+  it('sorts values into groups that a reader recognises, in a fixed order', () => {
+    expect(valueGroup('batch.id')).toBe('Test run');
+    expect(valueGroup('seed.count')).toBe('Users in this call');
+    expect(valueGroup('seed.initialBalanceMinor')).toBe('Each test user');
+    expect(valueGroup('seed.requiredSpaces')).toBe('Parking spaces');
+    expect(valueGroup('user.data.vehicleId')).toBe('Test user');
+    expect(valueGroup('operation.uuid')).toBe('This request');
+    expect(valueGroup('something.new')).toBe('Other values');
+
+    const groups = groupValues(
+      ['something.new', 'operation.uuid', 'user.userId', 'batch.id', 'seed.offset'].map((name) => ({
+        name,
+      })),
+    );
+    expect(groups.map(({ label }) => label)).toEqual([
+      'Test run',
+      'Users in this call',
+      'Test user',
+      'This request',
+      'Other values',
+    ]);
+    expect(groups.flatMap(({ values }) => values).length).toBe(5);
+  });
+
   it('names values and their origin', () => {
     expect(valueLabel('user.data.vehicleId')).toBe('Vehicle ID');
     expect(valueLabel('user.data.licensePlate')).toBe('licensePlate');

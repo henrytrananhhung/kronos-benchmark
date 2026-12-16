@@ -1,5 +1,5 @@
 <div class="row">
-  <div class="min-w-0">
+  <div class="cell">
     @if (code()) {
       <code class="name">{{ name() }}</code>
     } @else {
@@ -9,7 +9,13 @@
       <div class="note">{{ detail() }}</div>
     }
   </div>
-  <div class="min-w-0">
+  @if (sampleFirst()) {
+    <ng-container *ngTemplateOutlet="sampleCell" />
+  }
+  <div class="cell">
+    @if (labels().value) {
+      <span class="cell-label">{{ labels().value }}</span>
+    }
     @switch (state()) {
       @case ('waiting') {
         <span class="note">{{ waitsFor() }}</span>
@@ -17,12 +23,25 @@
       @case ('decided') {
         <strong>{{ decided() }}</strong>
         @if (decidedNote()) {
-          <span class="note"> · {{ decidedNote() }}</span>
+          <div class="note">{{ decidedNote() }}</div>
         }
       }
       @case ('suggested') {
-        <span class="note">Suggested:&ngsp;</span><strong>{{ suggestion() }}</strong>
-        <div class="note">{{ reason() }}</div>
+        <strong>{{ suggestion() }}</strong>
+        @if (reason()) {
+          <button
+            type="button"
+            class="why plain-link"
+            [attr.aria-expanded]="why()"
+            [attr.aria-label]="'Why ' + suggestion() + '?'"
+            (click)="why.set(!why())"
+          >
+            Why?
+          </button>
+          @if (why()) {
+            <div class="note">Suggested {{ reason() }}.</div>
+          }
+        }
       }
       @case ('choosing') {
         @if (question()) {
@@ -35,10 +54,13 @@
       <div class="field-problem">{{ problem() }}</div>
     }
   </div>
-  <div class="actions">
+  @if (!sampleFirst()) {
+    <ng-container *ngTemplateOutlet="sampleCell" />
+  }
+  <div class="cell status">
     @switch (state()) {
       @case ('decided') {
-        <span class="confirmed"><span aria-hidden="true">✓</span> Confirmed</span>
+        <span class="pill" data-kind="done"><span aria-hidden="true">✓</span> Confirmed</span>
         <button
           mat-button
           type="button"
@@ -49,24 +71,30 @@
         </button>
       }
       @case ('suggested') {
-        <button
-          mat-stroked-button
-          type="button"
-          [attr.aria-label]="'Use ' + suggestion() + ' for ' + name()"
-          (click)="used.emit()"
-        >
-          Use
-        </button>
-        <button
-          mat-button
-          type="button"
-          [attr.aria-label]="'Choose something else for ' + name()"
-          (click)="choosing.set(true)"
-        >
-          Other…
-        </button>
+        <span class="pill" data-kind="suggested">Suggested</span>
+        <span class="actions">
+          <button
+            mat-stroked-button
+            type="button"
+            [attr.aria-label]="'Accept ' + suggestion() + ' for ' + name()"
+            (click)="used.emit()"
+          >
+            Accept
+          </button>
+          <button
+            mat-button
+            type="button"
+            [attr.aria-label]="'Choose something else for ' + name()"
+            (click)="choosing.set(true)"
+          >
+            Other…
+          </button>
+        </span>
       }
       @case ('choosing') {
+        @if (decided() === null) {
+          <span class="pill" data-kind="open">Needs your choice</span>
+        }
         @if (choosing()) {
           <button
             mat-button
@@ -74,10 +102,19 @@
             [attr.aria-label]="'Do not change ' + name()"
             (click)="choosing.set(false)"
           >
-            Back
+            Cancel
           </button>
         }
       }
     }
   </div>
 </div>
+
+<ng-template #sampleCell>
+  <div class="cell">
+    @if (labels().sample && sample()) {
+      <span class="cell-label">{{ labels().sample }}</span>
+    }
+    <span class="sample">{{ sample() }}</span>
+  </div>
+</ng-template>

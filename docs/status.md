@@ -1,7 +1,49 @@
 # Status
 
-**Current phase:** 4.1 (a simpler My App). Parts 1 to 3 are finished and wait for the owner's manual review. Parts 4 to 6
-and Phase 5 are not approved yet. The plan is in [`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+**Current phase:** 4.1 (a simpler My App). Parts 1 to 3, with the refinement of their layout below, are finished and wait
+for the owner's manual review. Parts 4 to 6 and Phase 5 are not approved yet. The plan is in
+[`proposals/phase-4.1/`](proposals/phase-4.1/ux-proposal.md).
+
+## Phase 4.1, refinement of Parts 1 to 3: verified on 2026-12-16
+
+The owner asked for clearer organisation of Connection and Test data, safe drafts and no visible credentials. The backend
+and the configuration format did not change. Decisions 38 to 43. Screenshots of the rebuilt portal at 1440, 820 and 390
+pixels: [`evidence/phase4.1/refined/`](evidence/phase4.1/refined).
+
+- Connection has four sections (Application, Authentication, Endpoints, Help) and Test data has four or five (format,
+  amounts, request, response, or the standard format). One is open at a time; closed ones show a summary and a state.
+- Request mapping: API field, sample value, value to fill, status. Response mapping: required information, response field,
+  example value, status. Kronos values are grouped (test run, users in this call, each test user, parking spaces …).
+- Only open choices are highlighted. Suggestions show their reason behind "Why?" and are used after "Accept".
+- A pasted body collapses into a short masked view with "Edit JSON". The request that Kronos will send opens on demand.
+- Back, Save draft and Continue stay at the bottom of the window. Step markers show ✓ or a number, and text only for open steps.
+- The standard Seed format is first and marked "Recommended".
+- Credentials: values of fields that look like secrets or logins are shown as ••• in collapsed bodies and previews. A draft
+  of the pasted seed request survives a closed tab in `localStorage`, without such values.
+
+| What | Result |
+|---|---|
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 196 tests in 36 files (new: sections, value groups, masking, safe draft, decision rows, action bar) |
+| `gradlew build` | Successful, up to date: no Java code changed |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+
+**In the browser**, scripts with Chrome against the rebuilt portal on port 8090 (not part of the repository):
+
+| What | Result |
+|---|---|
+| Invented application "CityPark" from an empty start to the end of Test data, at 1440, 820 and 390 pixels | Complete. 7 request and 8 response suggestions accepted one by one; the saved seed section is correct |
+| Tab closed with an unused pasted request, page opened again | Draft back with 2 decisions; no secret in browser storage; the fixed value is not offered for the field that was not kept |
+| Saved text after entering the key and a secret-looking sample | Key saved apart; no secret in the saved text |
+| Untouched application, standard format, changed base URL, unsaved work, invalid JSON, 20-digit number, secret confirmation, reload, second browser, duplicate, delete, demo | 32 checks, all as expected |
+| Import, look at every step, export: the four examples | Same text |
+| Console messages; requests other than previews, saves and deletes | None |
+
+**Not tested:** screen readers; a person who does not know Kronos; browsers other than Chrome. The JSON editor shows the
+pasted text unmasked while it is being edited, because people have to see what they change.
+
+**Defects found in the browser and fixed:** the first save of a new application closed the open section · the base URL
+warning about the key was hidden in a closed section · the "Enter a name" error appeared twice · on phones, response rows
+had no column names · a few texts still said "answer" instead of "response".
 
 ## Phase 4.1, Parts 1 to 3: verified on 2026-12-16
 
@@ -41,7 +83,7 @@ a message stayed visible in the next step · before anything was pasted, the pag
 
 - The Business APIs still use the editor of Phase 4 inside the new step. Pasting comes with Part 4.
 - The trial starts on the page Run Benchmark. The demo needs the key from `.env`, unless it is saved already. Part 5.
-- An undecided seed request is kept only in its browser tab. Closing the tab loses it, confirmed work stays.
+- ~~An undecided seed request is kept only in its browser tab.~~ Since the refinement, a draft without secrets survives a closed tab.
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
 - No person without knowledge of Kronos has tried it yet. That is the real test of this phase.
 

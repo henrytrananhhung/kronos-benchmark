@@ -1,6 +1,10 @@
 @if (backShown()) {
   <button mat-stroked-button type="button" (click)="back.emit()">Back</button>
 }
+<span class="note" role="status" [class.field-problem]="problem()">{{ problem() ?? note() }}</span>
+<button mat-button type="button" [disabled]="flow.busy() || !store.dirty()" (click)="saveDraft()">
+  {{ store.dirty() ? 'Save draft' : 'Draft saved' }}
+</button>
 @if (label()) {
   <button
     mat-flat-button
@@ -10,7 +14,4 @@
   >
     {{ label() }}
   </button>
-}
-@if (note()) {
-  <span class="note">{{ note() }}</span>
 }

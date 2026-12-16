@@ -1,0 +1,24 @@
+:host {
+  --decision-columns: minmax(7.5rem, 1fr) minmax(6rem, 0.9fr) minmax(9rem, 1.4fr) 11.5rem;
+
+  display: block;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.head {
+  display: grid;
+  grid-template-columns: var(--decision-columns);
+  gap: 1rem;
+  padding: 0.5rem 0.75rem;
+  background: var(--mat-sys-surface-container);
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+@media (max-width: 48rem) {
+  .head {
+    display: none;
+  }
+}

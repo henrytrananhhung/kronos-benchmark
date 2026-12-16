@@ -1,8 +1,8 @@
 @if (!nested() && rows().length > 0) {
   <div class="columns titles" aria-hidden="true">
-    <span>{{ noun() === 'field' ? 'Field in your request' : 'Name' }}</span>
-    <span>Value to send</span>
-    <span>Where it comes from</span>
+    <span>{{ noun() === 'field' ? 'API field' : 'Name' }}</span>
+    <span>Value to fill</span>
+    <span>Source and example</span>
   </div>
 }
 <ul class="m-0 list-none p-0">
@@ -34,27 +34,27 @@
               <mat-option [value]="row.source">{{ valueLabel(row.variable) }}</mat-option>
             }
             @if (seedValues().length > 0) {
-              <mat-optgroup label="From your seed answer">
+              <mat-optgroup label="From your Seed response">
                 @for (option of seedValues(); track option.source) {
                   <mat-option [value]="option.source">{{ option.label }}</mat-option>
                 }
               </mat-optgroup>
             }
             @if (otherFields().length > 0) {
-              <mat-optgroup label="More fields of your seed answer">
+              <mat-optgroup label="More fields of your Seed response">
                 @for (option of otherFields(); track option.source) {
                   <mat-option [value]="option.source">{{ option.label }}</mat-option>
                 }
               </mat-optgroup>
             }
             @if (kronosValues().length > 0) {
-              <mat-optgroup label="Created by Kronos">
+              <mat-optgroup label="Kronos values">
                 @for (option of kronosValues(); track option.source) {
                   <mat-option [value]="option.source">{{ option.label }}</mat-option>
                 }
               </mat-optgroup>
             }
-            <mat-optgroup label="Something else">
+            <mat-optgroup label="Your own value">
               @for (option of fixedKinds(); track option.kind) {
                 <mat-option [value]="option.kind">{{ option.label }}</mat-option>
               }

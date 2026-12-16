@@ -64,6 +64,15 @@ export class SetupPageComponent {
 
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
   protected readonly jsonMode = signal(false);
+  /**
+   * A short problem of saving is shown in the action bar, beside the button that was pressed. Problems with a list of
+   * reasons, and every problem in the JSON editor, which has no action bar, are shown here.
+   */
+  protected readonly problem = computed(() => {
+    const error = this.flow.error();
+    const own = error && (this.jsonMode() || error.issues.length > 0) ? error : null;
+    return own ?? this.store.previewError();
+  });
   protected readonly loadError = signal<ApiError | null>(null);
 
   protected readonly name = computed(

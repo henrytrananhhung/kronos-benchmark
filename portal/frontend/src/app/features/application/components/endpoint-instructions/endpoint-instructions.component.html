@@ -22,7 +22,10 @@
 }
 @if (example(); as example) {
   <div class="grid gap-4 lg:grid-cols-2">
-    <kronos-copy-block title="Your API receives" [text]="request()" />
-    <kronos-copy-block title="Your API answers" [text]="example.answer" />
+    <kronos-copy-block title="Request that your API receives" [text]="request()" />
+    <kronos-copy-block
+      title="Response body that your API returns (example)"
+      [text]="example.answer"
+    />
   </div>
 }

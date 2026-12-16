@@ -1,7 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RequestPreview } from '../../models/preview.model';
+import { maskedJson } from '../../utils/suggestions';
 
-/** A request as the benchmark would send it. Built by the backend, and never sent from here. */
+/**
+ * A request as the benchmark would send it. Built by the backend, and never sent from here. Values that look like secrets
+ * or logins are hidden, as the backend hides the values of protected headers.
+ */
 @Component({
   selector: 'kronos-request-preview',
   templateUrl: './request-preview.component.html',
@@ -18,4 +22,13 @@ export class RequestPreviewComponent {
   readonly illustrative = input(false);
 
   protected readonly headers = computed(() => Object.entries(this.request()?.headers ?? {}));
+  protected readonly body = computed(() => {
+    const body = this.request()?.body;
+    return body ? maskedJson(body) : null;
+  });
+  /** Whether a value of the body is hidden, so the reader knows the dots are not what is sent. */
+  protected readonly hidden = computed(() => {
+    const body = this.request()?.body;
+    return !!body && maskedJson(body) !== body;
+  });
 }

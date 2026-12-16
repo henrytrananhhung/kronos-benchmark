@@ -1,111 +1,155 @@
-<div class="grid items-start gap-6 xl:grid-cols-5">
-  <div class="flex min-w-0 flex-col gap-4 xl:col-span-3">
+<div class="flex flex-col gap-4">
+  @if (showEditor()) {
     <div>
-      <h3>1. Paste a request that your Seed API accepts</h3>
-      <p class="mb-2 opacity-75">
-        Only the JSON body. It stays in this browser tab until you use it.
+      <p class="muted mb-2">
+        Paste the JSON body of one request that your Seed API accepts, for example from your API
+        documentation or Postman. Values that look like secrets are hidden and are not kept after
+        this browser tab is closed.
       </p>
       <kronos-json-editor
-        label="Request of your Seed API"
-        height="12rem"
+        label="Request body of your Seed API"
+        [height]="pasted().text.trim() === '' ? '9rem' : '16rem'"
         [placeholder]="EXAMPLE"
         [value]="pasted().text"
         (valueChange)="paste($event)"
       />
       @if (read().problem) {
         <p class="field-problem mt-1">{{ read().problem }}</p>
+      } @else if (pasted().text.trim() !== '') {
+        <button mat-button type="button" class="mt-1" (click)="doneEditing()">Done editing</button>
       }
     </div>
-    @if (rows().length > 0) {
-      <div>
-        <h3>2. Say what each value is</h3>
-        <p class="mb-2 opacity-75">
-          Kronos sends other values in each test. Choose what belongs into each field.
-        </p>
-        <div role="list" aria-label="Values of the request">
-          @for (row of rows(); track row.pointer) {
-            <kronos-decision-row
-              [name]="row.name"
-              [code]="true"
-              [detail]="'You pasted ' + row.pastedValue"
-              [decided]="row.decided"
-              [decidedNote]="row.decidedNote"
-              [suggestion]="row.suggestionLabel"
-              [reason]="row.suggestion?.reason ?? ''"
-              [problem]="row.problem"
-              (used)="useText(row.pointer, suggested(row.suggestion!.value))"
-            >
-              <mat-form-field class="w-full max-w-80">
-                <mat-select
-                  #select
-                  placeholder="Choose …"
-                  panelWidth=""
-                  [value]="row.draft === null ? null : TEXT"
-                  [aria-label]="'Value for ' + row.name"
-                  (valueChange)="choose(row, $event, select)"
-                >
-                  <mat-optgroup label="Kronos fills in">
-                    @for (option of options(); track option.name) {
+  } @else {
+    <div class="pasted">
+      <div class="pasted-head">
+        <span
+          >Request body · {{ rows().length }} {{ rows().length === 1 ? 'field' : 'fields' }}</span
+        >
+        <button mat-button type="button" (click)="edit()">Edit JSON</button>
+      </div>
+      <pre
+        #compact
+        class="compact-json"
+        tabindex="0"
+        aria-label="Pasted request body, with secrets hidden"
+        >{{ masked() }}</pre>
+    </div>
+  }
+
+  @if (notKept()) {
+    <kronos-message>
+      Values that looked like secrets were not kept after the browser tab was closed. Map them to a
+      Kronos value, or paste the request again to keep one as a fixed value.
+    </kronos-message>
+  }
+
+  @if (rows().length > 0) {
+    <div class="flex flex-col gap-2">
+      <h4>Map the fields of the request</h4>
+      <p class="muted">
+        Kronos sends different values in each call. For each field, choose what Kronos fills in.
+      </p>
+      <kronos-decision-list
+        label="Fields of the request"
+        [columns]="['API field', 'Sample value', 'Value to fill', 'Status']"
+      >
+        @for (row of rows(); track row.pointer) {
+          <kronos-decision-row
+            [name]="row.name"
+            [code]="true"
+            [sample]="row.pastedValue"
+            [decided]="row.decided"
+            [decidedNote]="row.decidedNote"
+            [suggestion]="row.suggestionLabel"
+            [reason]="row.suggestion?.reason ?? ''"
+            [problem]="row.problem"
+            (used)="useText(row.pointer, suggested(row.suggestion!.value))"
+          >
+            <mat-form-field class="w-full">
+              <mat-select
+                #select
+                placeholder="Choose a value"
+                panelWidth=""
+                [value]="row.draft === null ? null : TEXT"
+                [aria-label]="'Value for ' + row.name"
+                (valueChange)="choose(row, $event, select)"
+              >
+                @for (group of optionGroups(); track group.label) {
+                  <mat-optgroup [label]="'Kronos value · ' + group.label">
+                    @for (option of group.values; track option.name) {
                       <mat-option [value]="option.name">
                         {{ option.label }}
                         @if (option.sample) {
-                          <span class="opacity-60">· {{ option.sample }}</span>
+                          <span class="muted">· e.g. {{ option.sample }}</span>
                         }
                       </mat-option>
                     }
                   </mat-optgroup>
-                  <mat-optgroup label="Something else">
-                    <mat-option [value]="ALWAYS">Always the same: {{ row.pastedValue }}</mat-option>
-                    <mat-option [value]="TEXT">A text that contains a value …</mat-option>
-                  </mat-optgroup>
-                </mat-select>
-              </mat-form-field>
-              @if (row.draft !== null) {
-                <kronos-template-text
-                  class="mt-2"
-                  [label]="'Text for ' + row.name"
-                  [value]="row.draft"
-                  [variables]="variables()"
-                  (valueChange)="writeText(row.pointer, $event)"
-                />
-                <button
-                  mat-stroked-button
-                  type="button"
-                  class="mt-1"
-                  [disabled]="!row.draftReady"
-                  (click)="useText(row.pointer, row.draft)"
-                >
-                  Use this text
-                </button>
-              }
-            </kronos-decision-row>
-          }
-        </div>
-        @for (problem of generalProblems(); track $index) {
-          <p class="field-problem">{{ problem }}</p>
+                }
+                <mat-optgroup label="Your own value">
+                  <mat-option [value]="ALWAYS" [disabled]="!row.keepable"
+                    >Always the same: {{ row.pastedValue }}</mat-option
+                  >
+                  <mat-option [value]="TEXT">Text that contains a Kronos value …</mat-option>
+                </mat-optgroup>
+              </mat-select>
+            </mat-form-field>
+            @if (row.draft !== null) {
+              <kronos-template-text
+                class="mt-2"
+                [label]="'Text for ' + row.name"
+                [value]="row.draft"
+                [variables]="variables()"
+                (valueChange)="writeText(row.pointer, $event)"
+              />
+              <button
+                mat-stroked-button
+                type="button"
+                class="mt-1"
+                [disabled]="!row.draftReady"
+                (click)="useText(row.pointer, row.draft)"
+              >
+                Use this text
+              </button>
+            }
+          </kronos-decision-row>
         }
-      </div>
-    }
-  </div>
-  @if (rows().length > 0) {
-    <div class="min-w-0 xl:col-span-2">
-      <kronos-request-preview
-        title="Request that Kronos will send"
-        [request]="preview()"
-        [upToDate]="upToDate()"
-      />
+      </kronos-decision-list>
+      @for (problem of generalProblems(); track $index) {
+        <p class="field-problem">{{ problem }}</p>
+      }
       @if (error()) {
-        <p class="field-problem mt-2">{{ error() }}</p>
+        <p class="field-problem">{{ error() }}</p>
       }
-      @if (open() > 0) {
-        <p class="mt-2">
-          {{ open() === 1 ? '1 value is' : open() + ' values are' }} shown as you pasted
-          {{ open() === 1 ? 'it, because it is' : 'them, because they are' }} not decided yet.
-        </p>
+    </div>
+
+    <div>
+      <button
+        mat-button
+        type="button"
+        [attr.aria-expanded]="previewOpen()"
+        (click)="previewOpen.set(!previewOpen())"
+      >
+        {{ previewOpen() ? 'Hide' : 'Show' }} the request that Kronos will send
+      </button>
+      @if (previewOpen()) {
+        <div class="mt-2 flex flex-col gap-2">
+          <kronos-request-preview
+            title="Request that Kronos will send"
+            [request]="preview()"
+            [upToDate]="upToDate()"
+          />
+          @if (open() > 0) {
+            <p>
+              {{ open() === 1 ? '1 field is' : open() + ' fields are' }} shown as pasted, because
+              {{ open() === 1 ? 'it is' : 'they are' }} not mapped yet.
+            </p>
+          }
+          <p class="muted">
+            Built by the same code as in the benchmark, with example values. Nothing is sent.
+          </p>
+        </div>
       }
-      <p class="mt-2 opacity-75">
-        Built by the same code as in the benchmark, with example values. Nothing is sent.
-      </p>
     </div>
   }
 </div>

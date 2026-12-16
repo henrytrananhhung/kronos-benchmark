@@ -1,0 +1,6 @@
+<div class="head" aria-hidden="true">
+  @for (column of columns(); track column) {
+    <span>{{ column }}</span>
+  }
+</div>
+<div role="list" [attr.aria-label]="label()"><ng-content /></div>

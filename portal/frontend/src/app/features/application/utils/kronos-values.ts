@@ -53,6 +53,41 @@ const LABELS: Record<string, string> = {
   'seed.credentialsValidUntil': 'Logins valid until',
 };
 
+/** Groups of values in the order in which a list shows them. */
+const GROUPS: [RegExp, string][] = [
+  [/^batch\./, 'Test run'],
+  [/^seed\.(offset|count|totalUsers)$/, 'Users in this call'],
+  [/^seed\./, 'Each test user'],
+  [/^user\./, 'Test user'],
+  [/^space\./, 'Parking space'],
+  [/^booking\./, 'Booking'],
+  [/^(money|deposit)\./, 'Money'],
+  [/^operation\./, 'This request'],
+];
+
+/** The group of a value in lists, so that people find related values together. */
+export function valueGroup(variable: string): string {
+  if (variable === 'seed.requiredSpaces') {
+    return 'Parking spaces';
+  }
+  return GROUPS.find(([pattern]) => pattern.test(variable))?.[1] ?? 'Other values';
+}
+
+/** Values in groups, in a fixed order of the groups and in the given order inside each group. */
+export function groupValues<T extends { name: string }>(
+  values: T[],
+): { label: string; values: T[] }[] {
+  const order = [...GROUPS.map(([, label]) => label), 'Parking spaces', 'Other values'];
+  const groups = new Map<string, T[]>();
+  for (const value of values) {
+    const label = valueGroup(value.name);
+    groups.set(label, [...(groups.get(label) ?? []), value]);
+  }
+  return [...groups.entries()]
+    .sort(([a], [b]) => order.indexOf(a) - order.indexOf(b))
+    .map(([label, members]) => ({ label, values: members }));
+}
+
 /** The name of a value for people. Values that participants add themselves keep their own name. */
 export function valueLabel(variable: string): string {
   return LABELS[variable] ?? variable.replace(/^(user|space)\.data\./, '');
