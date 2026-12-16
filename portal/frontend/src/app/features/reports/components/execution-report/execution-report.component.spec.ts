@@ -113,6 +113,67 @@ describe('ExecutionReportComponent', () => {
     expect(show({ ...RESULT, workload }).querySelectorAll('kronos-time-chart')).toHaveLength(3);
   });
 
+  it('labels the mix of an older result as not recorded, and shows planned against sent', () => {
+    const element = show(RESULT);
+    const text = element.textContent.replace(/\s+/g, ' ');
+
+    expect(text).toContain('100% reservations, 0% space reads, 0% deposits');
+    expect(element.querySelector('.historical-mix')!.textContent).toContain('not recorded');
+    const rows = [...element.querySelectorAll('.delivery tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+    );
+    expect(rows).toEqual([
+      'Reservations not recorded 1,006',
+      'Reading spaces Not part of this workload',
+      'Deposits Not part of this workload',
+    ]);
+  });
+
+  it('separates operations that were planned but not sent from operations outside the workload', () => {
+    const workload = {
+      ...RESULT.workload,
+      id: 'sustained-1',
+      type: 'SUSTAINED' as const,
+      ratePerSecond: 10,
+      durationSeconds: 10,
+      mix: { reserve: 0, spaces: 50, deposit: 50 },
+    };
+    const spaces = { ...RESERVE, submitted: 40 };
+    const element = show({
+      ...RESULT,
+      workload,
+      planned: { reserve: 0, spaces: 50, deposit: 50 },
+      metrics: { ...RESULT.metrics!, byOperation: { spaces } },
+    });
+
+    expect(element.querySelector('.historical-mix')).toBeNull();
+    const rows = [...element.querySelectorAll('.delivery tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+    );
+    expect(rows).toEqual([
+      'Reservations Not part of this workload',
+      'Reading spaces 50 40',
+      'Deposits 50 0',
+    ]);
+  });
+
+  it('never counts a check that does not apply as passed', () => {
+    const check = RESULT.checks[0];
+    const element = show({
+      ...RESULT,
+      checks: [
+        { ...check, id: 'a', status: 'PASS' },
+        { ...check, id: 'b', status: 'NOT_APPLICABLE' },
+        { ...check, id: 'c', status: 'NOT_APPLICABLE' },
+      ],
+    });
+    const counts = element.querySelector('.check-counts')!.textContent!.replace(/\s+/g, ' ');
+
+    expect(counts).toContain('1 passed');
+    expect(counts).toContain('2 not applicable: not part of this workload, so not tested');
+    expect(element.textContent).toContain('Not applicable');
+  });
+
   it('does not invent numbers for a test that was not finished', () => {
     const element = show({ ...RESULT, metrics: null, checks: [], cleanup: null });
 

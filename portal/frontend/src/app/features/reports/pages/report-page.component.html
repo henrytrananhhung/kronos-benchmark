@@ -14,9 +14,14 @@
       <h1>{{ report.application.name }}</h1>
       <p>
         @if (report.preset === 'trial') {
-          <strong>Trial</strong>: not an official benchmark, and says nothing about performance.
+          <strong>Integration trial</strong>: not an official benchmark, and not proof of
+          performance.
+        } @else if (report.preset === 'custom') {
+          <strong>Custom benchmark</strong>: never official, even when its settings match an
+          official one. Do not rank it together with other runs.
         } @else {
-          <strong>Official benchmark</strong>
+          <strong>Official benchmark</strong>. Runs with different settings, such as another mix or
+          number of executions, are not ranked together.
         }
       </p>
       <p class="opacity-75">
@@ -82,13 +87,15 @@
     <section class="print-together mb-6 overflow-x-auto">
       <h2 class="mb-1">Workloads</h2>
       <p class="opacity-75">
-        Each workload is judged on its own. The worst one decides the result.
+        Each workload is judged on its own, with its own result; nothing is averaged. The worst one
+        decides the overall result.
       </p>
       <table class="data-table">
         <thead>
           <tr>
             <th scope="col">Result</th>
             <th scope="col">Workload</th>
+            <th scope="col">Mix (R/S/D)</th>
             <th scope="col" class="number">Sent</th>
             <th scope="col" class="number">Planned</th>
             <th scope="col" class="number">95% (ms)</th>
@@ -100,6 +107,13 @@
             <tr>
               <td><kronos-status-indicator [status]="execution.verdict" /></td>
               <td>{{ execution.workload.id }}</td>
+              <td>
+                @if (execution.workload.mix; as mix) {
+                  {{ mix.reserve }}/{{ mix.spaces }}/{{ mix.deposit }}
+                } @else {
+                  not recorded
+                }
+              </td>
               <td class="number">{{ (execution.metrics?.submitted | number) ?? '–' }}</td>
               <td class="number">{{ (execution.metrics?.scheduled | number) ?? '–' }}</td>
               <td class="number">

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { SETTINGS } from '../testing/workload-settings';
 import { BenchmarkPageComponent } from './benchmark-page.component';
 
 const APPLICATION = {
@@ -71,6 +72,17 @@ describe('BenchmarkPageComponent', () => {
     http
       .expectOne('/api/worker')
       .flush({ available: true, activeRunId: null, blockedApplications: [] });
+    fixture.detectChanges();
+    http.expectOne('/api/workloads').flush(SETTINGS);
+    pass(300);
+    http.expectOne('/api/workloads/preview').flush({
+      preset: 'trial',
+      category: 'TRIAL',
+      official: false,
+      executions: [SETTINGS.trial],
+      scheduledOperations: 300,
+      planned: SETTINGS.trial.planned,
+    });
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
 

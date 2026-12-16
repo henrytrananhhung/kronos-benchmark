@@ -83,4 +83,11 @@ describe('the four statements', () => {
       at: '2026-12-16T11:00:00Z',
     });
   });
+
+  it('never counts a custom benchmark as official, even when it passed', () => {
+    const runs = [run({ preset: 'custom' }), run({ preset: 'race', verdict: 'FAIL' })];
+
+    expect(officialStatements([run({ preset: 'custom' })])).toEqual([]);
+    expect(officialSummary(runs)).toMatchObject({ status: 'FAIL', label: 'Race: Not passed' });
+  });
 });

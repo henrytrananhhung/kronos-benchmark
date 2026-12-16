@@ -154,8 +154,15 @@
     </button>
     @if (headersOpen()) {
       <p class="muted mb-2">
-        Kronos adds the login of the test user and the content type itself. Add only headers that
-        your API needs besides, such as an API version. They stay when you paste another request.
+        @if (store.needsLogin()) {
+          Kronos adds the login of the test user and the content type itself. Add only headers that
+          your API needs besides, such as an API version.
+        } @else {
+          Your business APIs need no login, so Kronos sends no login header, only the content type.
+          If your API names its user in a header, add it here, for example with the value
+          <code>{{ '{{user.userId}}' }}</code>.
+        }
+        They stay when you paste another request.
       </p>
       <kronos-field-mapping
         kinds="header"

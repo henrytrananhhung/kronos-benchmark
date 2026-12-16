@@ -18,6 +18,18 @@ const CONFIGURATION = JSON.stringify({
     },
   },
 });
+/** What the trial tested, from the backend. The editor text is not used for findings. */
+const CASES = {
+  runId: 't1',
+  outdated: false,
+  operations: {
+    reserve: [
+      { as: 'SUCCESS', reason: null },
+      { as: 'REJECTED', reason: 'SPACE_TAKEN' },
+      { as: 'CAPACITY_ERROR', reason: null },
+    ],
+  },
+};
 const WORKER = { available: true, activeRunId: null, blockedApplications: [] };
 const OUTCOMES = {
   SUCCESS: 0,
@@ -53,6 +65,18 @@ describe('TrialSectionComponent', () => {
       .expectOne('/api/applications/team-x')
       .flush({ summary: summaryOf({ lastRuns }), configuration: CONFIGURATION });
     http.match('/api/previews').forEach((request) => request.flush({}));
+  }
+
+  /** Answers every open request for the tested cases, as the page asks again after each save. */
+  function answerCases(cases: object): void {
+    fixture.detectChanges();
+    const runId = (cases as { runId: string }).runId;
+    http.match(`/api/runs/${runId}/cases`).forEach((request) => {
+      if (!request.cancelled) {
+        request.flush(cases);
+      }
+    });
+    fixture.detectChanges();
   }
 
   function show(run?: string): void {
@@ -143,7 +167,7 @@ describe('TrialSectionComponent', () => {
       }),
       configuration: CONFIGURATION,
     });
-    fixture.detectChanges();
+    answerCases(CASES);
 
     const reserve = element.querySelector('tbody tr')!.textContent!;
     expect(reserve).toContain('✓ Reserved: 20');
@@ -188,11 +212,92 @@ describe('TrialSectionComponent', () => {
       summary: summaryOf({ lastRuns }),
       configuration: CONFIGURATION,
     });
-    fixture.detectChanges();
+    answerCases({ ...CASES, outdated: true });
 
     expect(element.textContent).toContain('Passed, before the last change');
     expect(element.textContent).toContain('16 Dec 2026');
     expect(element.textContent).toContain('has changed since this trial');
     expect(element.textContent).not.toContain('Choose an official benchmark');
+  });
+
+  it('judges an older trial by the cases it tested, and marks it outdated although it is not the last one', () => {
+    open();
+    show('t0');
+    http.expectOne('/api/runs/t0').flush({
+      run: { runId: 't0', state: 'FINISHED', verdict: 'PASS', preset: 'trial' },
+      stage: 'PUBLISH',
+      workerResponds: true,
+      cancellable: false,
+      executionCount: 1,
+    });
+    http.expectOne('/api/runs/t0/result').flush({
+      runId: 't0',
+      verdict: 'PASS',
+      startedAt: '2026-12-15T09:00:00Z',
+      problems: [],
+      executions: [
+        {
+          checks: [],
+          metrics: {
+            byOperation: {
+              reserve: {
+                submitted: 5,
+                outcomes: { ...OUTCOMES, SUCCESS: 4, REJECTED: 1 },
+                rejectionReasons: { ALREADY_HAS_SPACE: 1 },
+              },
+            },
+          },
+        },
+      ],
+    });
+    http.expectOne('/api/applications/team-x').flush({
+      summary: summaryOf(),
+      configuration: CONFIGURATION,
+    });
+    answerCases({
+      runId: 't0',
+      outdated: true,
+      operations: {
+        reserve: [
+          { as: 'SUCCESS', reason: null },
+          { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE' },
+        ],
+      },
+    });
+
+    const reserve = element.querySelector('tbody tr')!.textContent!;
+    expect(reserve).toContain('✓ User or vehicle already has a reservation: 1');
+    expect(reserve).not.toContain('Space already taken');
+    expect(element.textContent).toContain('Passed, before the last change');
+    expect(element.textContent).toContain('has changed since this trial');
+  });
+
+  it('says that unsaved changes are not part of the trial', () => {
+    open();
+    show('t1');
+    http.expectOne('/api/runs/t1').flush({
+      run: { runId: 't1', state: 'FINISHED', verdict: 'PASS', preset: 'trial' },
+      stage: 'PUBLISH',
+      workerResponds: true,
+      cancellable: false,
+      executionCount: 1,
+    });
+    http.expectOne('/api/runs/t1/result').flush({
+      runId: 't1',
+      verdict: 'PASS',
+      startedAt: '2026-12-16T10:00:00Z',
+      problems: [],
+      executions: [{ checks: [], metrics: { byOperation: {} } }],
+    });
+    http.expectOne('/api/applications/team-x').flush({
+      summary: summaryOf(),
+      configuration: CONFIGURATION,
+    });
+    answerCases(CASES);
+    store.text.set(CONFIGURATION.replace('SPACE_TAKEN', 'ALREADY_HAS_SPACE'));
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('You have changes that are not saved');
+    expect(element.querySelector('tbody tr')!.textContent).toContain('Space already taken');
   });
 });

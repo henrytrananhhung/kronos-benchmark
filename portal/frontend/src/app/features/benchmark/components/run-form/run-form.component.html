@@ -1,58 +1,179 @@
-<form class="flex flex-col gap-4" [formGroup]="form" (ngSubmit)="start()">
+<form class="flex flex-col gap-4" (submit)="$event.preventDefault(); start()">
   <mat-card appearance="outlined">
     <mat-card-header><h2 mat-card-title>Workload</h2></mat-card-header>
     <mat-card-content class="flex flex-col gap-5 pt-4">
       <kronos-preset-choice [(preset)]="preset" />
 
-      @if (preset() === 'trial') {
-        <section>
-          <h3 class="mb-3">Size of the trial</h3>
-          <div class="flex flex-wrap items-start gap-3">
-            <mat-form-field class="w-40">
-              <mat-label>Test users</mat-label>
-              <input matInput type="number" formControlName="users" />
-              <mat-error>1 to 5,000</mat-error>
-            </mat-form-field>
-            <mat-form-field class="w-52">
-              <mat-label>Operations per second</mat-label>
-              <input matInput type="number" formControlName="ratePerSecond" />
-              <mat-error>1 to 1,500</mat-error>
-            </mat-form-field>
-            <mat-form-field class="w-40">
-              <mat-label>Seconds</mat-label>
-              <input matInput type="number" formControlName="durationSeconds" />
-              <mat-error>1 to 600</mat-error>
-            </mat-form-field>
-            <p class="self-center">= {{ operations() | number }} operations</p>
-          </div>
-        </section>
+      @if (settingsError(); as reason) {
+        <p class="text-red-700">The workloads could not be loaded: {{ reason }}</p>
       }
 
-      @if (preset() !== 'race') {
-        <section>
-          <h3 class="mb-2">What the users do</h3>
-          <div class="flex h-3 max-w-xl gap-0.5" aria-hidden="true">
-            @for (part of shares; track part.operation) {
-              <span
-                class="rounded-sm"
-                [style.width.%]="part.share"
-                [style.background]="part.colour"
-              ></span>
+      @if (settings(); as s) {
+        <p class="category m-0">
+          <strong>{{ names[category()] }}</strong>
+          @switch (category()) {
+            @case ('TRIAL') {
+              · Its result is not proof of performance, and it is not required before other runs.
             }
-          </div>
-          <ul class="mt-2 mb-0 flex list-none flex-wrap gap-x-5 p-0">
-            @for (part of shares; track part.operation) {
-              <li class="flex items-center gap-2">
-                <span
-                  class="inline-block size-3 rounded-sm"
-                  [style.background]="part.colour"
-                  aria-hidden="true"
-                ></span>
-                {{ part.operation }} {{ part.share }}%
-              </li>
+            @case ('OFFICIAL') {
+              · The requirements below are fixed. Results with different settings are not ranked
+              together.
             }
-          </ul>
-        </section>
+            @case ('CUSTOM') {
+              · Never official, even when the numbers match an official benchmark.
+            }
+          }
+        </p>
+
+        @switch (preset()) {
+          @case ('trial') {
+            <section>
+              <h3 class="mb-2">Fixed size</h3>
+              <p class="m-0">
+                {{ s.trial.users | number }} users, {{ s.trial.ratePerSecond | number }} operations
+                per second for {{ s.trial.durationSeconds | number }} seconds, mix
+                {{ s.trial.mix.reserve }}/{{ s.trial.mix.spaces }}/{{ s.trial.mix.deposit }}. For
+                other numbers, choose Custom.
+              </p>
+            </section>
+          }
+          @case ('race') {
+            <section>
+              <h3 class="mb-2">Official requirements (fixed)</h3>
+              <ul class="m-0">
+                <li>
+                  {{ s.official.raceUsers | number }} distinct users and
+                  {{ s.official.raceUsers | number }} virtual users, one each
+                </li>
+                <li>One reservation per user, all launched together; the spread is recorded</li>
+                <li>{{ s.official.spaces }} spaces, one execution, no further attempts</li>
+              </ul>
+            </section>
+          }
+          @case ('custom') {
+            <section class="flex flex-col gap-4" [formGroup]="custom">
+              <mat-radio-group class="flex gap-6" formControlName="shape" aria-label="Kind of load">
+                <mat-radio-button value="SUSTAINED">Constant load</mat-radio-button>
+                <mat-radio-button value="RACE">Race</mat-radio-button>
+              </mat-radio-group>
+              @if (race()) {
+                <div class="flex flex-wrap items-start gap-3">
+                  <mat-form-field class="w-44">
+                    <mat-label>Users</mat-label>
+                    <input matInput type="number" formControlName="raceUsers" />
+                    <mat-hint>One virtual user and one reservation each</mat-hint>
+                    <mat-error>1 to {{ s.limits.users | number }}</mat-error>
+                  </mat-form-field>
+                </div>
+              } @else {
+                <div class="flex flex-wrap items-start gap-3">
+                  <mat-form-field class="w-36">
+                    <mat-label>Users</mat-label>
+                    <input matInput type="number" formControlName="users" />
+                    <mat-error>1 to {{ s.limits.users | number }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field class="w-48">
+                    <mat-label>Operations per second</mat-label>
+                    <input matInput type="number" formControlName="ratePerSecond" />
+                    <mat-error>1 to {{ s.limits.ratePerSecond | number }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field class="w-36">
+                    <mat-label>Seconds</mat-label>
+                    <input matInput type="number" formControlName="durationSeconds" />
+                    <mat-error>1 to {{ s.limits.durationSeconds | number }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field class="w-36">
+                    <mat-label>Executions</mat-label>
+                    <input matInput type="number" formControlName="executions" />
+                    <mat-error>1 to {{ s.limits.executions }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field class="w-72">
+                    <mat-label>Pre-allocated virtual users</mat-label>
+                    <input matInput type="number" formControlName="preAllocatedVUs" />
+                    <mat-hint>Empty means automatic</mat-hint>
+                    <mat-error>1 to {{ s.limits.virtualUsers | number }}</mat-error>
+                  </mat-form-field>
+                  <mat-form-field class="w-72">
+                    <mat-label>Largest number of virtual users</mat-label>
+                    <input matInput type="number" formControlName="maxVUs" />
+                    <mat-hint>Empty means automatic</mat-hint>
+                    <mat-error>1 to {{ s.limits.virtualUsers | number }}</mat-error>
+                  </mat-form-field>
+                </div>
+                <kronos-mix-fields [group]="custom.controls.mix" [single]="true" />
+              }
+            </section>
+          }
+          @default {
+            <section>
+              <h3 class="mb-2">Official requirements (fixed)</h3>
+              <ul class="m-0">
+                @if (preset() === 'full') {
+                  <li>
+                    First the race: {{ s.official.raceUsers | number }} users and
+                    {{ s.official.raceUsers | number }} virtual users, one reservation each
+                  </li>
+                }
+                <li>
+                  {{ s.official.ratePerSecond | number }} operations per second for
+                  {{ s.official.durationSeconds }} seconds:
+                  {{ s.official.operationsPerExecution | number }} operations per execution
+                </li>
+                <li>
+                  At least {{ s.official.minPreAllocatedVUs | number }} pre-allocated virtual users,
+                  and at least {{ s.official.minReservePercent }}% reservations
+                </li>
+              </ul>
+            </section>
+            <section class="flex flex-col gap-3" [formGroup]="official">
+              <div class="flex items-center gap-4">
+                <h3 class="m-0">Settings you may change</h3>
+                <button mat-stroked-button type="button" (click)="restoreRecommended()">
+                  Restore recommended
+                </button>
+              </div>
+              <p class="m-0 text-sm opacity-75">
+                Recommended, not required: {{ s.recommended.executions }} execution,
+                {{ s.recommended.preAllocatedVUs | number }} pre-allocated and
+                {{ s.recommended.maxVUs | number }} largest virtual users, mix
+                {{ s.recommended.mix.reserve }}/{{ s.recommended.mix.spaces }}/{{
+                  s.recommended.mix.deposit
+                }}.
+              </p>
+              <div class="flex flex-wrap items-start gap-3">
+                <mat-form-field class="w-36">
+                  <mat-label>Executions</mat-label>
+                  <input matInput type="number" formControlName="executions" />
+                  <mat-hint>One after the other</mat-hint>
+                  <mat-error>1 to {{ s.limits.executions }}</mat-error>
+                </mat-form-field>
+                <mat-form-field class="w-52">
+                  <mat-label>Pre-allocated virtual users</mat-label>
+                  <input matInput type="number" formControlName="preAllocatedVUs" />
+                  <mat-error
+                    >{{ s.official.minPreAllocatedVUs | number }} to
+                    {{ s.limits.virtualUsers | number }}</mat-error
+                  >
+                </mat-form-field>
+                <mat-form-field class="w-60">
+                  <mat-label>Largest number of virtual users</mat-label>
+                  <input matInput type="number" formControlName="maxVUs" />
+                  <mat-hint>At least the pre-allocated number</mat-hint>
+                  <mat-error
+                    >{{ s.official.minPreAllocatedVUs | number }} to
+                    {{ s.limits.virtualUsers | number }}</mat-error
+                  >
+                </mat-form-field>
+              </div>
+              <kronos-mix-fields
+                [group]="official.controls.mix"
+                [minReserve]="s.official.minReservePercent"
+              />
+            </section>
+          }
+        }
+
+        <kronos-workload-plan [preview]="preview()" [problem]="problem()" />
       }
 
       <mat-expansion-panel class="mat-elevation-z0">
@@ -62,19 +183,21 @@
         <div class="flex flex-wrap items-start gap-3 pt-2">
           <mat-form-field class="w-72">
             <mat-label>Opening balance of every user</mat-label>
-            <input matInput type="number" step="any" formControlName="openingBalance" />
+            <input matInput type="number" step="any" [formControl]="balance" />
             <mat-hint>Empty means the default of the workload</mat-hint>
             <mat-error>0.01 to 1,000,000</mat-error>
           </mat-form-field>
-          @if (isUsed('maxVUs')) {
-            <mat-form-field class="w-72">
-              <mat-label>Largest number of virtual users</mat-label>
-              <input matInput type="number" formControlName="maxVUs" />
-              <mat-hint>Capacity of the load generator. Empty means automatic</mat-hint>
-              <mat-error>1 to 10,000</mat-error>
-            </mat-form-field>
-          }
         </div>
+        @if (settings(); as s) {
+          <p class="mb-0 text-sm opacity-75">
+            Limits of this runner, not of the benchmark: {{ s.limits.users | number }} users,
+            {{ s.limits.ratePerSecond | number }} operations per second,
+            {{ s.limits.durationSeconds }} seconds and
+            {{ s.limits.operationsPerExecution | number }} operations per execution,
+            {{ s.limits.virtualUsers | number }} virtual users, {{ s.limits.executions }}
+            executions.
+          </p>
+        }
       </mat-expansion-panel>
 
       <mat-expansion-panel class="mat-elevation-z0">
@@ -90,6 +213,10 @@
           <li>A request may take up to 30 seconds.</li>
           <li>Open work must not keep growing, and must be finished 120 seconds after the load.</li>
           <li>Your audit has to contain the charges and balances.</li>
+          <li>
+            Checks of an operation that the mix leaves out are marked as not applicable, never as
+            passed.
+          </li>
         </ul>
       </mat-expansion-panel>
     </mat-card-content>

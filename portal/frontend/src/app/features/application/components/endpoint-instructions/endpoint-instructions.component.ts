@@ -14,6 +14,10 @@ interface Instructions {
   rules: string[];
 }
 
+/** The first rule of the seed for business APIs that need no login. */
+const WITHOUT_LOGIN =
+  'Each user has an own vehicle and money in the account. Your business APIs need no login, so leave out "headers" and "credentialsExpireAt" in the example below.';
+
 const INSTRUCTIONS: Record<ManagementCall, Instructions> = {
   seed: {
     title: 'Seed: creates the test data',
@@ -79,7 +83,12 @@ export class EndpointInstructionsComponent {
   protected readonly problem = signal<string | null>(null);
   protected readonly section = signal('status');
 
-  protected readonly instructions = computed(() => INSTRUCTIONS[this.call()]);
+  protected readonly instructions = computed(() => {
+    const instructions = INSTRUCTIONS[this.call()];
+    return this.call() === 'seed' && !this.store.needsLogin()
+      ? { ...instructions, rules: [WITHOUT_LOGIN, ...instructions.rules.slice(1)] }
+      : instructions;
+  });
   protected readonly sections = computed(() =>
     this.examples()
       .filter((example) => example.call === this.call() && example.section !== null)

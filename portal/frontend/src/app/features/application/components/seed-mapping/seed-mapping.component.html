@@ -32,29 +32,31 @@
       [ngTemplateOutlet]="values"
       [ngTemplateOutletContext]="{ $implicit: userRows() }"
     />
-    @for (login of logins(); track $index) {
-      <kronos-decision-row
-        samplePosition="after"
-        [name]="$first ? 'Login of the user' : 'Another login header'"
-        detail="a header sent with every request of this user"
-        sample="•••"
-        question="How do your users authenticate?"
-        [decided]="login.decided"
-        [problem]="login.problem"
-      >
-        <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(login.name, $event)" />
-      </kronos-decision-row>
-    } @empty {
-      <kronos-decision-row
-        samplePosition="after"
-        name="Login of the user"
-        detail="a header sent with every request of this user"
-        question="How do your users authenticate?"
-        [decided]="null"
-        [waitsFor]="loginWaitsFor()"
-      >
-        <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(null, $event)" />
-      </kronos-decision-row>
+    @if (store.needsLogin()) {
+      @for (login of logins(); track $index) {
+        <kronos-decision-row
+          samplePosition="after"
+          [name]="$first ? 'Login of the user' : 'Another login header'"
+          detail="a header sent with every request of this user"
+          sample="•••"
+          question="How do your users authenticate?"
+          [decided]="login.decided"
+          [problem]="login.problem"
+        >
+          <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(login.name, $event)" />
+        </kronos-decision-row>
+      } @empty {
+        <kronos-decision-row
+          samplePosition="after"
+          name="Login of the user"
+          detail="a header sent with every request of this user"
+          question="How do your users authenticate?"
+          [decided]="null"
+          [waitsFor]="loginWaitsFor()"
+        >
+          <kronos-login-choice [fields]="userFields()" (chosen)="useLogin(null, $event)" />
+        </kronos-decision-row>
+      }
     }
   </kronos-decision-list>
   <p class="muted">
@@ -67,12 +69,16 @@
   <mat-expansion-panel class="mat-elevation-z0">
     <mat-expansion-panel-header>
       <mat-panel-title>Advanced</mat-panel-title>
-      <mat-panel-description>More fields of a user and more login headers</mat-panel-description>
+      <mat-panel-description
+        >More fields of a user{{
+          store.needsLogin() ? ' and more login headers' : ''
+        }}</mat-panel-description
+      >
     </mat-expansion-panel-header>
     <ng-template matExpansionPanelContent>
       <h5 class="mb-3">Fields of a user for your business APIs</h5>
       <kronos-extra-fields list="users" [fields]="shownUserFields()" />
-      @if (logins().length > 0) {
+      @if (store.needsLogin() && logins().length > 0) {
         <h5 class="mt-4 mb-3">Another login header</h5>
         @if (logins().length > 1) {
           @for (login of logins(); track login.name) {

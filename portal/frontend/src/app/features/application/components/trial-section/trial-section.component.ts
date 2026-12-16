@@ -32,11 +32,10 @@ import { MessageComponent } from '../../../../shared/components/message/message.
 import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { RunResult } from '../../../../shared/models/result.model';
-import { RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
+import { RunCases, RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
 import { trialStatement } from '../../../../shared/utils/statements';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
-import { parseForDisplay } from '../../utils/json-document';
 import { trialFindings } from '../../utils/trial-findings';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
@@ -82,6 +81,8 @@ export class TrialSectionComponent {
   protected readonly worker = signal<WorkerStatus | null>(null);
   protected readonly progress = signal<RunProgress | null>(null);
   protected readonly result = signal<RunResult | null>(null);
+  /** The response cases the shown trial tested, and whether the saved setup has changed since. */
+  protected readonly cases = signal<RunCases | null>(null);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly starting = signal(false);
 
@@ -91,6 +92,10 @@ export class TrialSectionComponent {
   /** Whether the trial on the screen still belongs to the saved setup. Unknown while it runs. */
   protected readonly outdated = computed(() => {
     const runId = this.shown();
+    const cases = this.cases();
+    if (cases && cases.runId === runId) {
+      return cases.outdated;
+    }
     return this.store.summary()?.lastRuns.find((run) => run.runId === runId)?.outdated ?? false;
   });
   protected readonly active = computed(() => {
@@ -125,9 +130,14 @@ export class TrialSectionComponent {
     const result = this.result();
     return result ? WORDS[result.verdict] : '';
   });
+  private readonly casesKey = computed(() => {
+    const runId = this.result()?.runId;
+    return runId ? { runId, summary: this.store.summary() } : null;
+  });
   protected readonly findings = computed(() => {
     const result = this.result();
-    return result ? trialFindings(result, parseForDisplay(this.store.text()) ?? null) : null;
+    const cases = this.cases();
+    return result ? trialFindings(result, cases?.runId === result.runId ? cases : null) : null;
   });
 
   constructor() {
@@ -144,11 +154,21 @@ export class TrialSectionComponent {
         tap(() => {
           this.progress.set(null);
           this.result.set(null);
+          this.cases.set(null);
         }),
         switchMap((runId) => (runId ? this.follow(runId) : EMPTY)),
         takeUntilDestroyed(destroyed),
       )
       .subscribe();
+    // The cases belong to the run, but whether it is outdated depends on the saved setup: ask again after a save.
+    toObservable(this.casesKey)
+      .pipe(
+        switchMap((key) =>
+          key ? this.runs.cases(key.runId).pipe(catchError(() => of(null))) : of(null),
+        ),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe((cases) => this.cases.set(cases));
   }
 
   /** The user's explicit decision. Nothing before this sends a request to the application. */

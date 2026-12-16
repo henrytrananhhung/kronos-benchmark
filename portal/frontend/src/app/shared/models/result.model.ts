@@ -1,4 +1,4 @@
-import { Preset, Verdict } from './run.model';
+import { OperationCounts, OperationMix, Preset, Verdict } from './run.model';
 
 /** Content of result.json. The worker writes it, and nothing here is calculated again. */
 export interface RunResult {
@@ -24,6 +24,8 @@ export interface RunResult {
 /** Parts that were not reached are null. */
 export interface ExecutionResult {
   workload: Workload;
+  /** Measured operations of each kind as planned. Missing in results written before Phase 4.2. */
+  planned?: OperationCounts;
   batchId: string;
   verdict: Verdict;
   metrics: Metrics | null;
@@ -50,6 +52,8 @@ export interface Workload {
   warmUpSeconds: number;
   preAllocatedVUs: number;
   maxVUs: number;
+  /** Missing in results written before Phase 4.2: a race was reservations only, a constant load 70/20/10. */
+  mix?: OperationMix;
 }
 
 export interface Metrics {

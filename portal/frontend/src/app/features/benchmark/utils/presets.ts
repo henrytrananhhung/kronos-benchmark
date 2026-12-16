@@ -1,55 +1,58 @@
-import { Preset } from '../../../shared/models/run.model';
+import { Preset, RunCategory } from '../../../shared/models/run.model';
 
 export interface PresetDescription {
   id: Preset;
   name: string;
-  official: boolean;
+  category: RunCategory;
   summary: string;
-  details: string[];
 }
 
-/** The workloads as they are agreed. The worker has the numbers that count. */
+/** Words only. The numbers come from the backend, which plans every workload. */
 export const PRESETS: PresetDescription[] = [
   {
     id: 'trial',
-    name: 'Trial',
-    official: false,
-    summary: 'Small and adjustable. Shows whether the configuration works.',
-    details: ['50 users', '20 operations per second for 15 seconds', 'You can change all numbers'],
+    name: 'Integration trial',
+    category: 'TRIAL',
+    summary: 'Small and fixed. Shows whether the configuration works, nothing about performance.',
   },
   {
     id: 'race',
     name: 'Race',
-    official: true,
-    summary: 'Everybody wants a space in the same moment.',
-    details: [
-      '1,000 users, 80 spaces',
-      'One attempt each, sent together',
-      'Expected: 80 reservations and 920 refusals',
-    ],
+    category: 'OFFICIAL',
+    summary: 'Everybody wants a space in the same moment. Fixed.',
   },
   {
     id: 'sustained',
     name: 'Sustained load',
-    official: true,
-    summary: 'Constant load over minutes, run twice.',
-    details: [
-      '5,000 users',
-      '1,500 operations per second for 180 seconds',
-      '270,000 operations per run',
-    ],
+    category: 'OFFICIAL',
+    summary:
+      'Constant load over minutes. Rate and duration are fixed; executions and mix can change.',
   },
   {
     id: 'full',
     name: 'Full benchmark',
-    official: true,
-    summary: 'The race, then the sustained load twice.',
-    details: ['Three workloads with fresh data each', 'Takes the longest'],
+    category: 'OFFICIAL',
+    summary: 'The race, then the sustained load. Takes the longest.',
+  },
+  {
+    id: 'custom',
+    name: 'Custom',
+    category: 'CUSTOM',
+    summary: 'Your own numbers, within the limits of the runner. Never official.',
   },
 ];
 
-export const WORKLOAD_SHARES = [
-  { operation: 'Reservations', share: 70, colour: '#257de0' },
-  { operation: 'Reading spaces', share: 20, colour: '#f47230' },
-  { operation: 'Deposits', share: 10, colour: '#00b894' },
-];
+export const CATEGORY_LABELS: Record<RunCategory, string> = {
+  TRIAL: 'integration trial, for checking',
+  OFFICIAL: 'official',
+  CUSTOM: 'custom, never official',
+};
+
+export const CATEGORY_NAMES: Record<RunCategory, string> = {
+  TRIAL: 'Integration trial',
+  OFFICIAL: 'Official benchmark',
+  CUSTOM: 'Custom benchmark',
+};
+
+/** The colours of the operations, the same in the form and in the reports. */
+export const OPERATION_COLOURS = { reserve: '#257de0', spaces: '#f47230', deposit: '#00b894' };

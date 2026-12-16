@@ -26,10 +26,10 @@ export function trialStatement(runs: LastRun[]): RunStatement {
     : { status: 'NOT_STARTED', label: 'Not run', current: false, run: null };
 }
 
-/** One statement for each official workload that has been run. */
+/** One statement for each official workload that has been run. A trial or a custom benchmark is never one. */
 export function officialStatements(runs: LastRun[]): RunStatement[] {
   return runs
-    .filter(({ preset }) => preset !== 'trial')
+    .filter(({ preset }) => preset in OFFICIAL)
     .map((run) =>
       statement(run, `${OFFICIAL[run.preset as keyof typeof OFFICIAL]}: ${WORDS[run.verdict]}`),
     );

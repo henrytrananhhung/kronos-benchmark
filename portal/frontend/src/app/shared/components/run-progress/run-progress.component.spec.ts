@@ -9,6 +9,7 @@ const RUNNING: RunProgress = {
     applicationId: 'team-x',
     applicationName: 'Team X',
     preset: 'full',
+    category: 'OFFICIAL',
     requestedAt: '2026-12-16T10:15:00Z',
     state: 'RUNNING',
     verdict: null,

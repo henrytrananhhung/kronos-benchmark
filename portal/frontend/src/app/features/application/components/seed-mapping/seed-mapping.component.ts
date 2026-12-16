@@ -73,7 +73,7 @@ const HEADERS = [...RESPONSE, 'users', 'headers'];
   host: { class: 'flex flex-col gap-5' },
 })
 export class SeedMappingComponent {
-  private readonly store = inject(ConfigurationStore);
+  protected readonly store = inject(ConfigurationStore);
 
   /** Invented values never lead to a suggestion. */
   private readonly answer = computed(() =>
@@ -154,13 +154,17 @@ export class SeedMappingComponent {
       this.row('open', 'Booking is open', 'true or false', ['booking', 'open'], source),
       this.row('date', 'Booking date', 'the day that is reserved', ['booking', 'date'], source),
       this.row('price', 'Price of a reservation', '', ['booking', 'price'], source),
-      this.row(
-        'credentialsExpireAt',
-        'Logins are valid until',
-        'later than the end of the test',
-        ['credentialsExpireAt'],
-        source,
-      ),
+      ...(this.store.needsLogin()
+        ? [
+            this.row(
+              'credentialsExpireAt',
+              'Logins are valid until',
+              'later than the end of the test',
+              ['credentialsExpireAt'],
+              source,
+            ),
+          ]
+        : []),
     ];
   });
 

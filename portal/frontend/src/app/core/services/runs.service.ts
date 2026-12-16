@@ -1,7 +1,13 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { RunProgress, RunSummary, StartRun, WorkerStatus } from '../../shared/models/run.model';
+import {
+  RunCases,
+  RunProgress,
+  RunSummary,
+  StartRun,
+  WorkerStatus,
+} from '../../shared/models/run.model';
 
 @Injectable({ providedIn: 'root' })
 export class RunsService {
@@ -21,6 +27,11 @@ export class RunsService {
 
   start(run: StartRun): Observable<RunProgress> {
     return this.http.post<RunProgress>('/api/runs', run);
+  }
+
+  /** The response cases the run tested, and whether the saved setup has changed since. */
+  cases(runId: string): Observable<RunCases> {
+    return this.http.get<RunCases>(`${this.url(runId)}/cases`);
   }
 
   cancel(runId: string): Observable<RunProgress> {

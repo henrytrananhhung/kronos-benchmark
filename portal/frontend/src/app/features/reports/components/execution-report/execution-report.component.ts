@@ -2,6 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { ExecutionResult, Outcome } from '../../../../shared/models/result.model';
+import { OperationMix } from '../../../../shared/models/run.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 
@@ -17,6 +18,17 @@ const REASONS: Record<string, string> = {
   BOOKING_CLOSED: 'booking closed',
   OTHER: 'other reason',
 };
+const KINDS = ['reserve', 'spaces', 'deposit'] as const;
+const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
+const HISTORICAL_RACE_MIX: OperationMix = { reserve: 100, spaces: 0, deposit: 0 };
+const STATUS_WORDS = [
+  { status: 'PASS', words: 'passed' },
+  { status: 'FAIL', words: 'failed' },
+  { status: 'INCOMPLETE', words: 'incomplete' },
+  { status: 'INVALID', words: 'invalid' },
+  { status: 'NOT_VERIFIED', words: 'not verified' },
+  { status: 'NOT_APPLICABLE', words: 'not applicable: not part of this workload, so not tested' },
+];
 const OUTCOMES: { outcome: Outcome; label: string }[] = [
   { outcome: 'SUCCESS', label: 'Successful' },
   { outcome: 'REJECTED', label: 'Refused' },
@@ -40,6 +52,38 @@ export class ExecutionReportComponent {
 
   protected readonly outcomes = OUTCOMES;
   protected readonly race = computed(() => this.execution().workload.type === 'RACE');
+
+  /** The mix of the workload. Results written before Phase 4.2 have none, and only one mix existed then. */
+  protected readonly mix = computed(() => {
+    const workload = this.execution().workload;
+    const recorded = workload.mix ?? null;
+    return {
+      value: recorded ?? (this.race() ? HISTORICAL_RACE_MIX : HISTORICAL_MIX),
+      recorded: recorded !== null,
+    };
+  });
+  /** Planned and sent operations of each kind. An operation with no planned share is outside the workload. */
+  protected readonly delivery = computed(() => {
+    const result = this.execution();
+    const mix = this.mix().value;
+    return KINDS.map((name) => ({
+      label: OPERATIONS[name],
+      planned: result.planned?.[name] ?? null,
+      sent: result.metrics ? (result.metrics.byOperation[name]?.submitted ?? 0) : null,
+      excluded: mix[name] === 0,
+    }));
+  });
+  /** How many checks have each status. Not applicable is counted apart, never as passed. */
+  protected readonly checkCounts = computed(() => {
+    const counts = new Map<string, number>();
+    for (const check of this.execution().checks) {
+      counts.set(check.status, (counts.get(check.status) ?? 0) + 1);
+    }
+    return STATUS_WORDS.filter(({ status }) => counts.has(status)).map(({ status, words }) => ({
+      status,
+      text: `${counts.get(status)} ${words}`,
+    }));
+  });
 
   protected readonly findings = computed(() =>
     this.execution().checks.filter((check) =>

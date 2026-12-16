@@ -23,6 +23,7 @@ import { sectionState, StepState } from '../../utils/setup';
 import { understood } from '../../utils/understood';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
+import { LoginNeedComponent } from '../login-need/login-need.component';
 import { MoneyQuestionComponent } from '../money-question/money-question.component';
 import { PasteRequestComponent } from '../paste-request/paste-request.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
@@ -32,7 +33,7 @@ import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.comp
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 type Format = 'standard' | 'own';
-type Section = 'format' | 'amounts' | 'request' | 'response' | 'standard';
+type Section = 'format' | 'amounts' | 'login' | 'request' | 'response' | 'standard';
 
 const REQUEST = ['seed', 'request'];
 const RESPONSE = ['seed', 'response'];
@@ -46,6 +47,7 @@ const RESPONSE = ['seed', 'response'];
   imports: [
     EndpointInstructionsComponent,
     FieldMappingComponent,
+    LoginNeedComponent,
     MatButtonModule,
     MatRadioModule,
     MessageComponent,
@@ -170,6 +172,9 @@ export class SeedSectionComponent {
     source: () => ({ session: this.store.session(), part: this.part() }),
     computation: ({ part }) =>
       untracked(() => {
+        if (part === 'login') {
+          return 'login';
+        }
         if (part === 'request' && this.own()) {
           return 'request';
         }

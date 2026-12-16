@@ -151,4 +151,24 @@ describe('SeedMappingComponent', () => {
     });
     expect(document.body.textContent).not.toContain('secret-login');
   });
+
+  it('asks for no login and no expiry when the business APIs need no login', () => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    const store = TestBed.inject(ConfigurationStore);
+    store.start(
+      JSON.stringify({ applicationAuth: { type: 'NONE' }, seed: { response: { users: {} } } }),
+    );
+    store.setSample('seed', JSON.stringify(ANSWER));
+    const fixture = TestBed.createComponent(SeedMappingComponent);
+    fixture.detectChanges();
+    const names = [...(fixture.nativeElement as HTMLElement).querySelectorAll('.name')].map(
+      (name) => name.textContent,
+    );
+
+    expect(names).not.toContain('Login of the user');
+    expect(names).not.toContain('Logins are valid until');
+    expect(names).toContain('User ID');
+  });
 });

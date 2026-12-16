@@ -59,6 +59,19 @@
 >
   <kronos-money-question />
   <div>
+    <button mat-stroked-button type="button" (click)="expanded.set('login')">Next: Login</button>
+  </div>
+</kronos-setup-panel>
+
+<kronos-setup-panel
+  heading="Login of your business APIs"
+  [summary]="store.needsLogin() ? 'Every request carries the login of its user' : 'No login'"
+  state="done"
+  [expanded]="expanded() === 'login'"
+  (toggled)="toggle('login')"
+>
+  <kronos-login-need />
+  <div>
     <button mat-stroked-button type="button" (click)="expanded.set(own() ? 'request' : 'standard')">
       {{ own() ? 'Next: Request' : 'Next: Standard format' }}
     </button>

@@ -39,6 +39,8 @@
             <td>
               @if (run.official) {
                 <strong>Official</strong>
+              } @else if (run.category === 'CUSTOM') {
+                Custom <span class="opacity-75">· never official</span>
               } @else {
                 Trial <span class="opacity-75">· not official</span>
               }

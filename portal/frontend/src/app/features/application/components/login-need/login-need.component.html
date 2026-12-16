@@ -1,0 +1,27 @@
+<mat-radio-group
+  class="choices"
+  aria-label="Do your business APIs need a login?"
+  [value]="store.needsLogin()"
+  (change)="choose($event.value)"
+>
+  <div class="choice" [class.chosen]="store.needsLogin()">
+    <mat-radio-button [value]="true"
+      >Yes, every request carries the login of its user</mat-radio-button
+    >
+    <p>
+      Your Seed API returns a login for each test user, for example a token. Kronos sends it as a
+      header with every request of that user.
+    </p>
+  </div>
+  <div class="choice" [class.chosen]="!store.needsLogin()">
+    <mat-radio-button [value]="false">No, my business APIs need no login</mat-radio-button>
+    <p>
+      Kronos sends no login header, and your Seed API returns no login and no expiry. If a request
+      has to name its user, add a header or a field such as <code>{{ '{{user.userId}}' }}</code>
+      to that request.
+    </p>
+  </div>
+</mat-radio-group>
+<p class="muted m-0">
+  This concerns only your business APIs. Seed, Audit and Cleanup always need the management key.
+</p>

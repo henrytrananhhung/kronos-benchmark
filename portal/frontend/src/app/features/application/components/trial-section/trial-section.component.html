@@ -59,8 +59,13 @@
     </div>
     @if (outdated()) {
       <kronos-message kind="warning">
-        The setup or the management key has changed since this trial. Its result refers to the
-        earlier setup. Start a new trial to check the current one.
+        The setup or the management key has changed since this trial. Its result and the cases below
+        refer to the setup it tested. Start a new trial to check the current one.
+      </kronos-message>
+    } @else if (store.dirty()) {
+      <kronos-message>
+        You have changes that are not saved. This trial tested the saved setup; the cases below are
+        the ones it tested.
       </kronos-message>
     }
 

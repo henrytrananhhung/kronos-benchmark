@@ -14,6 +14,44 @@
   </span>
 </header>
 
+<section class="print-together mb-4">
+  <h3 class="mb-1">Workload</h3>
+  <p class="mb-2">
+    Virtual users {{ workload.preAllocatedVUs | number }} to {{ workload.maxVUs | number }} · mix
+    {{ mix().value.reserve }}% reservations, {{ mix().value.spaces }}% space reads,
+    {{ mix().value.deposit }}% deposits
+    @if (!mix().recorded) {
+      <span class="historical-mix opacity-75"
+        >(not recorded in this older result; it was the only mix at that time)</span
+      >
+    }
+  </p>
+  <table class="data-table delivery">
+    <thead>
+      <tr>
+        <th scope="col">Operation</th>
+        <th scope="col" class="number">Planned</th>
+        <th scope="col" class="number">Sent</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of delivery(); track row.label) {
+        <tr>
+          <th scope="row">{{ row.label }}</th>
+          @if (row.excluded) {
+            <td colspan="2" class="excluded">Not part of this workload</td>
+          } @else {
+            <td class="number">
+              {{ row.planned === null ? 'not recorded' : (row.planned | number) }}
+            </td>
+            <td class="number">{{ row.sent === null ? '–' : (row.sent | number) }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+  </table>
+</section>
+
 @if (findings().length > 0) {
   <section class="print-together mb-4">
     <h3 class="mb-1">What went wrong</h3>
@@ -175,6 +213,11 @@
 
 @if (result.checks.length > 0) {
   <h3 class="mt-6 mb-1">Verification</h3>
+  <p class="check-counts mb-2">
+    @for (count of checkCounts(); track count.status; let last = $last) {
+      {{ count.text }}{{ last ? '' : ' · ' }}
+    }
+  </p>
   <kronos-checks-table [checks]="result.checks" />
 }
 
@@ -244,8 +287,6 @@
           {{ preparation.durationMillis | number }} ms
         </dd>
       }
-      <dt>Virtual users</dt>
-      <dd>{{ workload.preAllocatedVUs | number }} to {{ workload.maxVUs | number }}</dd>
     </dl>
     @if (result.notes.length > 0) {
       <h4 class="mt-3 mb-1">Notes</h4>

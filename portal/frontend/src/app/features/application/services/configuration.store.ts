@@ -132,6 +132,8 @@ export class ConfigurationStore {
   });
 
   readonly customAnswer = computed(() => this.valueAt(['seed', 'response']) !== undefined);
+  /** Whether the business APIs need the login of each user. Missing means yes, as before Phase 4.2. */
+  readonly needsLogin = computed(() => this.textAt(['applicationAuth', 'type']) !== 'NONE');
   readonly usages = computed(() => usagesIn(this.document()));
   /** Whether values on the screen are invented, because nobody has pasted an answer in this tab. */
   readonly illustrative = computed(() => this.samples().seed.trim() === '');
@@ -175,6 +177,22 @@ export class ConfigurationStore {
     } else {
       this.set(path, text);
     }
+  }
+
+  /**
+   * Records whether the business APIs need a login. Without one, the login headers of the seed response are removed,
+   * because Kronos would send none. The management key of Seed, Audit and Cleanup stays required either way.
+   */
+  chooseLogin(needed: boolean): void {
+    let document: JsonValue = this.document() ?? {};
+    if (needed) {
+      document = removeAt(document, ['applicationAuth'], false);
+    } else {
+      document = setAt(document, ['applicationAuth'], { type: 'NONE' });
+      document = removeAt(document, ['seed', 'response', 'users', 'headers'], false);
+      document = removeAt(document, ['seed', 'response', 'credentialsExpireAt'], false);
+    }
+    this.write(document);
   }
 
   /** Removes a value. With prune, groups that become empty disappear too. */

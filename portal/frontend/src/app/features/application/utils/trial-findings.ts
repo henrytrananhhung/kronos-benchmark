@@ -1,6 +1,7 @@
 import { Check, OperationMetrics, RunResult } from '../../../shared/models/result.model';
 import { OperationName } from '../models/preview.model';
-import { isObject, JsonValue } from './json-document';
+import { RunCases } from '../../../shared/models/run.model';
+import { JsonValue } from './json-document';
 import { OPERATIONS } from './kronos-values';
 import { CASES, meaningOf } from './response-cases';
 import { ApiPart, EntryStep } from './setup';
@@ -47,12 +48,14 @@ const BAD = ['FAIL', 'INCOMPLETE', 'INVALID'];
 /**
  * What a trial says about each API, read from result.json. Nothing is decided again: the counts and checks are the
  * worker's. A case of the setup that did not occur is listed as not tested, never as passed.
+ *
+ * @param cases the response cases the trial really tested, from the backend; not the setup as it is now
  */
-export function trialFindings(result: RunResult, configuration: JsonValue): TrialFindings {
+export function trialFindings(result: RunResult, cases: RunCases | null): TrialFindings {
   const execution = result.executions[0];
   const byOperation = execution?.metrics?.byOperation ?? {};
   const operations = OPERATIONS.map(({ name, label }) =>
-    operationFindings(name, label, byOperation[name], rulesOf(configuration, name)),
+    operationFindings(name, label, byOperation[name], rulesOf(cases, name)),
   );
   const problems: TrialProblem[] = [];
   for (const operation of operations) {
@@ -116,11 +119,8 @@ function countOf(metrics: OperationMetrics, meaning: string): number {
   return metrics.outcomes[outcome as keyof OperationMetrics['outcomes']] ?? 0;
 }
 
-function rulesOf(configuration: JsonValue, name: OperationName): JsonValue[] {
-  const operations = isObject(configuration) ? configuration['operations'] : undefined;
-  const operation = isObject(operations) ? operations[name] : undefined;
-  const outcomes = isObject(operation) ? operation['outcomes'] : undefined;
-  return Array.isArray(outcomes) ? outcomes : [];
+function rulesOf(cases: RunCases | null, name: OperationName): JsonValue[] {
+  return (cases?.operations[name] ?? []).map(({ as, reason }) => ({ as, reason }));
 }
 
 /** Only a likely place: a check says what is wrong, not where the setup differs from the application. */

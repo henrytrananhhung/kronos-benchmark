@@ -1,5 +1,5 @@
 import { RunResult } from '../../../shared/models/result.model';
-import { JsonValue } from './json-document';
+import { RunCases } from '../../../shared/models/run.model';
 import { trialFindings } from './trial-findings';
 
 const OUTCOMES = {
@@ -11,18 +11,19 @@ const OUTCOMES = {
   UNKNOWN: 0,
 };
 
-const CONFIGURATION: JsonValue = {
+/** The cases the trial tested, as the backend gives them: only their meaning. */
+const CASES: RunCases = {
+  runId: 't1',
+  outdated: false,
   operations: {
-    reserve: {
-      outcomes: [
-        { as: 'SUCCESS', status: [201] },
-        { as: 'REJECTED', reason: 'SPACE_TAKEN', status: [409] },
-        { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE', status: [422] },
-        { as: 'CAPACITY_ERROR', status: [429, 503] },
-      ],
-    },
-    spaces: { outcomes: [{ as: 'SUCCESS', status: [200] }] },
-    deposit: { outcomes: [{ as: 'SUCCESS', status: [200] }] },
+    reserve: [
+      { as: 'SUCCESS', reason: null },
+      { as: 'REJECTED', reason: 'SPACE_TAKEN' },
+      { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE' },
+      { as: 'CAPACITY_ERROR', reason: null },
+    ],
+    spaces: [{ as: 'SUCCESS', reason: null }],
+    deposit: [{ as: 'SUCCESS', reason: null }],
   },
 };
 
@@ -49,7 +50,7 @@ describe('trialFindings', () => {
         spaces: metrics(8, { SUCCESS: 8 }),
         deposit: metrics(0, {}),
       }),
-      CONFIGURATION,
+      CASES,
     );
 
     const [reserve, spaces, deposit] = findings.operations;
@@ -72,7 +73,7 @@ describe('trialFindings', () => {
       result({
         reserve: metrics(30, { SUCCESS: 10, TECHNICAL_ERROR: 19, UNKNOWN: 1 }),
       }),
-      CONFIGURATION,
+      CASES,
     );
 
     expect(findings.problems).toEqual([
@@ -117,7 +118,7 @@ describe('trialFindings', () => {
         ],
         ['The audit did not answer'],
       ),
-      CONFIGURATION,
+      CASES,
     );
 
     expect(findings.problems.map(({ text }) => text)).toEqual([
@@ -132,7 +133,7 @@ describe('trialFindings', () => {
   it('reports nothing as observed when the load was not reached', () => {
     const findings = trialFindings(
       { problems: [], executions: [{ metrics: null, checks: [] }] } as unknown as RunResult,
-      CONFIGURATION,
+      CASES,
     );
 
     expect(findings.operations.every(({ observed }) => observed.length === 0)).toBe(true);

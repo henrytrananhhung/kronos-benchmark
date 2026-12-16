@@ -1,0 +1,25 @@
+import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
+import { MatRadioModule } from '@angular/material/radio';
+import { ConfigurationStore } from '../../services/configuration.store';
+
+/**
+ * Whether the business APIs need the login of each test user. This concerns only the business APIs: Seed, Audit and
+ * Cleanup keep their management key.
+ */
+@Component({
+  selector: 'kronos-login-need',
+  imports: [MatRadioModule],
+  templateUrl: './login-need.component.html',
+  styleUrl: './login-need.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'flex flex-col gap-2' },
+})
+export class LoginNeedComponent {
+  protected readonly store = inject(ConfigurationStore);
+
+  protected choose(needed: boolean): void {
+    if (needed !== this.store.needsLogin()) {
+      this.store.chooseLogin(needed);
+    }
+  }
+}
