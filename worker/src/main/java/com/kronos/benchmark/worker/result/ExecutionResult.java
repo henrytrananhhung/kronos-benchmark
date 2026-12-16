@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.result;
 
-import com.kronos.benchmark.worker.model.Verdict;
+import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.worker.model.Workload;
 import java.util.List;
 

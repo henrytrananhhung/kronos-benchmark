@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.model;
 
+import com.kronos.benchmark.core.model.run.Preset;
 import java.time.Instant;
 import java.util.List;
 import tools.jackson.databind.JsonNode;

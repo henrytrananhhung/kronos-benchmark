@@ -52,6 +52,11 @@ class ContractSchemasTest {
             /application/token                       | "secret"                              | /application
             /managementAuth/type                     | "API_KEY"                             | /managementAuth
             /managementAuth/type                     | "NONE"                                | /managementAuth/type
+            /managementPaths                         | {"seed":"bench/seed"}                 | /managementPaths/seed
+            /managementPaths                         | {"audit":"//other-host/audit"}        | /managementPaths/audit
+            /managementPaths                         | {"cleanup":"http://other-host/x"}     | /managementPaths/cleanup
+            /managementPaths                         | {"cleanup":"/x?key=1"}                | /managementPaths/cleanup
+            /managementPaths                         | {"reset":"/x"}                        | /managementPaths
             /money/decimals                          | -1                                    | /money/decimals
             /operations/reserve/path                 | "//other-host/api"                    | /operations/reserve/path
             /operations/reserve/path                 | "http://other-host/api"               | /operations/reserve/path

@@ -10,8 +10,9 @@ info:
     - Every call may be repeated safely. Kronos repeats a call after a timeout, 429 or 5xx.
     - Answer within 60 seconds.
     - Report facts from your database of record, never a verdict and never data from a cache.
-    - The three paths are fixed: `/api/seed`, `/api/audit` and `/api/cleanup`, below the base URL of your configuration.
-      The request and answer of seed can be mapped to your own format. Audit and cleanup have this format only.
+    - The paths below are the standard ones, under the base URL of your configuration. Other paths can be set in the
+      `managementPaths` part of your configuration. The method is always POST.
+    - The request and answer of seed can be mapped to your own format. Audit and cleanup have this format only.
 servers:
   - url: https://your-application.example.com
 security:

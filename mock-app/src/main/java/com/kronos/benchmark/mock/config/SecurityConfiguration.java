@@ -23,7 +23,8 @@ class SecurityConfiguration {
     @Bean
     @Order(1)
     SecurityFilterChain managementChain(HttpSecurity http, MockProperties properties) throws Exception {
-        return stateless(http.securityMatcher("/api/seed", "/api/audit", "/api/cleanup"))
+        MockProperties.Paths paths = properties.paths();
+        return stateless(http.securityMatcher(paths.seed(), paths.audit(), paths.cleanup()))
                 .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .addFilterBefore(new ManagementKeyFilter(properties), UsernamePasswordAuthenticationFilter.class)
                 .build();

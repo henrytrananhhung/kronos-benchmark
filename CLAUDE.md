@@ -50,7 +50,8 @@ Changing any of these needs the owner's approval:
   worker change, the contract lacks a *generic* ability: raise it with the owner.
 - The mock is only our reference for developing and verifying Kronos.
 
-Endpoints: `POST /api/seed` (mappable request and response), `POST /api/audit` and `POST /api/cleanup` (fixed format).
+Endpoints, always POST: `/api/seed` (mappable request and response), `/api/audit` and `/api/cleanup` (fixed format). The three paths
+are configurable with `managementPaths`; these are the defaults.
 One JSON configuration describes the business APIs: typed placeholders such as `{{user.data.vehicleId}}`, JSON Pointers
 and response rules. It allows no scripts or expressions.
 

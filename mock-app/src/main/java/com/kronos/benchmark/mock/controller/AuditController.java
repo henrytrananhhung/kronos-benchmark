@@ -16,7 +16,7 @@ class AuditController {
         this.service = service;
     }
 
-    @PostMapping("/api/audit")
+    @PostMapping("${mock.paths.audit}")
     Object audit(@Valid @RequestBody AuditRequest request) {
         return request.section() == AuditRequest.Section.STATUS
                 ? service.status(request.batchId())

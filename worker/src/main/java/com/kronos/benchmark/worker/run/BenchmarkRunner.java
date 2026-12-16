@@ -1,16 +1,16 @@
 package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.RunStatus.Stage;
+import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.load.K6Runner;
 import com.kronos.benchmark.worker.lock.LoadLock;
 import com.kronos.benchmark.worker.lock.WorkerLock;
-import com.kronos.benchmark.worker.model.OfficialPrice;
 import com.kronos.benchmark.worker.model.RunSpec;
-import com.kronos.benchmark.worker.model.RunStatus;
-import com.kronos.benchmark.worker.model.RunStatus.Stage;
 import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -83,7 +83,7 @@ public final class BenchmarkRunner {
                 throw new RefusedException("An earlier batch of this application is still open at " + address
                         + ". Use the recover command first");
             }
-            recovery.recover(batch, key);
+            recovery.recover(batch, key, configuration);
         }
         recovery.finishDeadRuns();
     }
@@ -108,6 +108,6 @@ public final class BenchmarkRunner {
 
     private static RunStatus status(RunSpec spec, Workload workload, int number, Stage stage) {
         return new RunStatus("1", spec.runId(), RunStatus.State.RUNNING, stage, workload.id(), number,
-                spec.workloads().size(), Instant.now(), null);
+                spec.workloads().size(), Instant.now(), null, null);
     }
 }

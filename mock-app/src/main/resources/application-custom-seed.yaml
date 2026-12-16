@@ -1,4 +1,8 @@
-# Same application with another seed format, an API key header, and a second business API under /v2.
+# Same application with another seed format, an API key header, other management paths, and a second business API under /v2.
 mock:
   management-header: X-Benchmark-Key
+  paths:
+    seed: /internal/benchmark/prepare
+    audit: /internal/benchmark/facts
+    cleanup: /internal/benchmark/reset
   user-token-header: X-Session-Token

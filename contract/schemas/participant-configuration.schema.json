@@ -47,6 +47,16 @@
       "then": { "required": ["header"] },
       "else": { "properties": { "header": false } }
     },
+    "managementPaths": {
+      "description": "Where seed, audit and cleanup are, below the base URL. Kronos always sends POST. A missing path means the standard one. The three paths must be different.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seed": { "$ref": "#/$defs/managementPath", "default": "/api/seed" },
+        "audit": { "$ref": "#/$defs/managementPath", "default": "/api/audit" },
+        "cleanup": { "$ref": "#/$defs/managementPath", "default": "/api/cleanup" }
+      }
+    },
     "money": {
       "description": "Unit of every amount in this configuration, in the seed request and response, and in deposit.amount.",
       "type": "object",
@@ -83,6 +93,12 @@
       "type": "string",
       "pattern": "^(/([^~/]|~[01])*)*$",
       "description": "JSON Pointer (RFC 6901), for example /data/requestId. An empty text means the whole document."
+    },
+    "managementPath": {
+      "type": "string",
+      "pattern": "^/(?!/)[^?#\\s]*$",
+      "maxLength": 1000,
+      "description": "Path without host, query or placeholders, for example /internal/benchmark/seed."
     },
     "headerName": { "type": "string", "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,100}$" },
     "scalar": { "type": ["string", "number", "boolean", "null"] },

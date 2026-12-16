@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.lock;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.worker.exception.RefusedException;
+import com.kronos.benchmark.worker.exception.BusyException;
 import java.io.IOException;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
@@ -43,7 +43,7 @@ public final class WorkerLock implements AutoCloseable {
             closeQuietly(channel);
             throw new KronosException("This file system cannot provide the worker lock, so nothing was started", e);
         }
-        throw new RefusedException("Another worker is running. Wait for it or stop its container; "
+        throw new BusyException("Another worker is running. Wait for it or stop its container; "
                 + "there is no way to override its lock");
     }
 

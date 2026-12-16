@@ -1,0 +1,24 @@
+server:
+  shutdown: graceful
+
+spring:
+  threads:
+    virtual:
+      enabled: true
+  web:
+    resources:
+      static-locations: ${KRONOS_PORTAL_FRONTEND:classpath:/static/}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+portal:
+  # Shared with the worker. Never contains credentials.
+  data-directory: /data
+  # Management keys. The portal can write and replace them, but no API returns them.
+  secrets-directory: /secrets
+  # The prototype has no login, so it answers only under names of this computer.
+  allowed-hosts: [localhost, 127.0.0.1]

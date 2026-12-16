@@ -1,9 +1,11 @@
 package com.kronos.benchmark.worker.client;
 
+import com.kronos.benchmark.core.builder.ManagementRequests;
 import com.kronos.benchmark.core.builder.SeedRequestBuilder;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.mapper.SeedResponseMapper;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
+import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;
@@ -27,25 +29,24 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 /** Calls seed, audit and cleanup. Every call may be repeated safely, so short problems are retried. */
 public final class ManagementClient {
 
     private static final Logger LOG = LoggerFactory.getLogger(ManagementClient.class);
     private static final int ATTEMPTS = 3;
-    private static final int PAGE_SIZE = 1_000;
 
     private final ParticipantHttp http;
     private final Map<String, String> headers = new LinkedHashMap<>();
     private final ManagementKey key;
+    private final ManagementPaths paths;
     private final SeedRequestBuilder seedRequests;
     private final SeedResponseMapper seedResponses;
 
     public ManagementClient(ParticipantHttp http, ParticipantConfiguration configuration, ManagementKey key) {
         this.http = http;
         this.key = key;
+        this.paths = configuration.managementPaths();
         this.seedRequests = new SeedRequestBuilder(configuration);
         this.seedResponses = new SeedResponseMapper(configuration);
         ManagementAuth auth = configuration.managementAuth();
@@ -54,11 +55,11 @@ public final class ManagementClient {
     }
 
     public SeedPage seed(SeedPageRequest request) {
-        return seedResponses.map(post("/api/seed", seedRequests.build(request)), request.batchId());
+        return seedResponses.map(post(paths.seed(), seedRequests.build(request)), request.batchId());
     }
 
     public AuditStatus auditStatus(String runId, String batchId) {
-        JsonNode answer = post("/api/audit", auditRequest(runId, batchId, "status", null));
+        JsonNode answer = post(paths.audit(), ManagementRequests.audit(runId, batchId, "status", null));
         check("audit", ContractSchema.AUDIT_STATUS, answer, batchId);
         return convert(answer, AuditStatus.class);
     }
@@ -69,7 +70,7 @@ public final class ManagementClient {
         Set<String> cursors = new HashSet<>();
         String cursor = null;
         do {
-            JsonNode page = post("/api/audit", auditRequest(runId, batchId, section.key(), cursor));
+            JsonNode page = post(paths.audit(), ManagementRequests.audit(runId, batchId, section.key(), cursor));
             check("audit", ContractSchema.AUDIT_PAGE, page, batchId);
             if (!page.path("section").asString().equals(section.key())) {
                 throw new ParticipantException("The audit answered with another section than " + section.key());
@@ -84,19 +85,9 @@ public final class ManagementClient {
     }
 
     public CleanupResponse cleanUp(String runId, String batchId) {
-        ObjectNode request = JsonNodeFactory.instance.objectNode().put("runId", runId).put("batchId", batchId);
-        JsonNode answer = post("/api/cleanup", request);
+        JsonNode answer = post(paths.cleanup(), ManagementRequests.cleanup(runId, batchId));
         check("cleanup", ContractSchema.CLEANUP_RESPONSE, answer, batchId);
         return convert(answer, CleanupResponse.class);
-    }
-
-    private static ObjectNode auditRequest(String runId, String batchId, String section, String cursor) {
-        return JsonNodeFactory.instance.objectNode()
-                .put("runId", runId)
-                .put("batchId", batchId)
-                .put("section", section)
-                .put("cursor", cursor)
-                .put("limit", PAGE_SIZE);
     }
 
     private static void check(String name, ContractSchema schema, JsonNode answer, String batchId) {

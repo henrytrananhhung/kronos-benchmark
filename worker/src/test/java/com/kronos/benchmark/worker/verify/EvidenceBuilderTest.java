@@ -2,8 +2,8 @@ package com.kronos.benchmark.worker.verify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditOperation.FinalOutcome;
+import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;

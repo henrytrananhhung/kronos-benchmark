@@ -45,6 +45,13 @@ class ConfigurationValidatorTest {
             /operations/spaces/body                 | {}                            | /operations/spaces/body                        | GET
             /operations/spaces/outcomes/0           | {"as":"PENDING","status":[200]} | /operations/spaces/outcomes/0/as             | cannot be PENDING
             /managementAuth/header                  | "Cookie"                      | /managementAuth/header                         | protected
+            /managementPaths/audit                  | "/internal/benchmark/reset"   | /managementPaths/cleanup                       | also the path of audit
+            /managementPaths/audit                  | "/api/{{batch.id}}/audit"     | /managementPaths/audit                         | Placeholders
+            /managementPaths/seed                   | "/a/../b"                     | /managementPaths/seed                          | must not contain
+            /managementPaths/seed                   | "/a/%2E%2e/b"                 | /managementPaths/seed                          | must not contain
+            /managementPaths/seed                   | "/a<b"                        | /managementPaths/seed                          | not allowed
+            /managementPaths/seed                   | "/a%zz"                       | /managementPaths/seed                          | not allowed
+            /managementPaths/seed                   | "/api/audit"                  | none                                           | none
             /seed/request/body/batch                | "fixed"                       | /seed/request/body                             | batch.id
             /seed/request/body/extra                | "{{user.userId}}"             | /seed/request/body                             | not a known variable
             /seed/response/users/headers/Host       | {"path":"/id"}                | /seed/response/users/headers/Host              | protected

@@ -9,6 +9,7 @@ COPY contract contract
 COPY core core
 COPY worker worker
 COPY mock-app/build.gradle.kts mock-app/
+COPY portal/backend/build.gradle.kts portal/backend/
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked sh ./gradlew --no-daemon --no-configuration-cache -q :worker:installDist
 
 FROM grafana/k6:2.4.0 AS k6
@@ -16,7 +17,7 @@ FROM grafana/k6:2.4.0 AS k6
 FROM eclipse-temurin:21.0.13.1_2-jre-noble
 RUN groupadd --gid 10001 kronos \
     && useradd --uid 10001 --gid 10001 --no-create-home --shell /usr/sbin/nologin kronos \
-    && install -d -o kronos -g kronos -m 0750 /data /run/kronos
+    && install -d -o kronos -g kronos -m 0750 /data /secrets /run/kronos
 COPY --from=k6 /usr/bin/k6 /usr/local/bin/k6
 COPY --from=build /src/worker/build/install/worker/lib /opt/kronos/lib
 COPY worker/k6 /opt/kronos/k6

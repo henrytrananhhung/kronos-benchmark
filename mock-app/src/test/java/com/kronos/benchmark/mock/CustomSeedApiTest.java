@@ -15,6 +15,8 @@ import tools.jackson.databind.JsonNode;
 @ActiveProfiles("custom-seed")
 class CustomSeedApiTest {
 
+    private static final String SEED = "/internal/benchmark/prepare";
+
     @LocalServerPort
     private int port;
 
@@ -27,8 +29,8 @@ class CustomSeedApiTest {
                  "wallet":{"openingCents":10000,"currency":"USD"},"slots":80,"loginUntil":"%s"}"""
                 .formatted(MockClient.inOneHour());
 
-        assertThat(client.post("/api/seed", body, "Authorization", "Bearer " + MockClient.KEY).status()).isEqualTo(401);
-        MockClient.Answer answer = client.post("/api/seed", body, "X-Benchmark-Key", MockClient.KEY);
+        assertThat(client.post(SEED, body, "Authorization", "Bearer " + MockClient.KEY).status()).isEqualTo(401);
+        MockClient.Answer answer = client.post(SEED, body, "X-Benchmark-Key", MockClient.KEY);
 
         assertThat(answer.status()).isEqualTo(200);
         assertThat(answer.body().at("/window/isOpen").asBoolean()).isTrue();
@@ -43,7 +45,7 @@ class CustomSeedApiTest {
     @DisplayName("the second business API refuses with HTTP 200, uses cents and text IDs, and counts a repeat once")
     void otherBusinessApi() {
         MockClient client = new MockClient(port);
-        JsonNode seed = client.post("/api/seed", """
+        JsonNode seed = client.post(SEED, """
                 {"batch":"custom-2","page":{"from":0,"size":2,"of":2},
                  "wallet":{"openingCents":10000,"currency":"USD"},"slots":80,"loginUntil":"%s"}"""
                 .formatted(MockClient.inOneHour()), "X-Benchmark-Key", MockClient.KEY).body();
@@ -66,6 +68,24 @@ class CustomSeedApiTest {
         JsonNode lots = client.get("/v2/lots?day=" + day, "X-Session-Token", token).body().at("/data/lots");
         assertThat(lots.get(6).toString()).isEqualTo("{\"ref\":\"7\",\"state\":\"TAKEN\"}");
         assertThat(lots.get(7).path("state").asString()).isEqualTo("FREE");
+    }
+
+    @Test
+    @DisplayName("the management endpoints have other addresses, and the standard ones do not exist")
+    void otherManagementPaths() {
+        MockClient client = new MockClient(port);
+        String audit = """
+                {"runId":"run-1","batchId":"custom-3","section":"status","cursor":null,"limit":10}""";
+        String cleanup = """
+                {"runId":"run-1","batchId":"custom-3"}""";
+        String[] key = {"X-Benchmark-Key", MockClient.KEY};
+
+        assertThat(client.post("/internal/benchmark/facts", audit, key).body().path("settled").asBoolean()).isTrue();
+        assertThat(client.post("/internal/benchmark/reset", cleanup, key).body().path("status").asString())
+                .isEqualTo("CLEAN");
+        assertThat(client.post("/internal/benchmark/reset", cleanup).status()).isEqualTo(401);
+        assertThat(client.post("/api/audit", audit, key).status()).isNotEqualTo(200);
+        assertThat(client.post("/api/cleanup", cleanup, key).status()).isNotEqualTo(200);
     }
 
     private static MockClient.Answer claim(MockClient client, JsonNode account, int lot, String day) {

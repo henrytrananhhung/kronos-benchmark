@@ -1,0 +1,67 @@
+package com.kronos.benchmark.core.storage;
+
+import java.nio.file.Path;
+
+/** Where portal and worker find their shared files. None of them may contain credentials. */
+public record DataLayout(Path root) {
+
+    /** Configurations that were saved in the portal. */
+    public Path applications() {
+        return root.resolve("applications");
+    }
+
+    public Path application(String applicationId) {
+        return applications().resolve(applicationId + ".json");
+    }
+
+    /** Runs that the portal has asked for. The worker deletes a request when it is done with it. */
+    public Path requests() {
+        return root.resolve("requests");
+    }
+
+    public Path request(String runId) {
+        return requests().resolve(runId + ".json");
+    }
+
+    /** An empty file that asks the worker to stop a run. */
+    public Path cancelRequest(String runId) {
+        return requests().resolve(runId + ".cancel");
+    }
+
+    public Path state() {
+        return root.resolve("state");
+    }
+
+    public Path heartbeat() {
+        return state().resolve("heartbeat.json");
+    }
+
+    /** Markers of batches whose test data may still exist. */
+    public Path openBatches() {
+        return state().resolve("open-batches");
+    }
+
+    public Path activeRun() {
+        return state().resolve("active-run.json");
+    }
+
+    public Path runs() {
+        return root.resolve("runs");
+    }
+
+    public Path run(String runId) {
+        return runs().resolve(runId);
+    }
+
+    public Path runSpec(String runId) {
+        return run(runId).resolve("run-spec.json");
+    }
+
+    public Path status(String runId) {
+        return run(runId).resolve("status.json");
+    }
+
+    public Path result(String runId) {
+        return run(runId).resolve("result.json");
+    }
+}

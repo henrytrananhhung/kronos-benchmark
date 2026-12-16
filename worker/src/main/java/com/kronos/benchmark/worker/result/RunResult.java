@@ -1,9 +1,9 @@
 package com.kronos.benchmark.worker.result;
 
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration.Application;
+import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.worker.model.Limits;
-import com.kronos.benchmark.worker.model.Preset;
-import com.kronos.benchmark.worker.model.Verdict;
 import java.time.Instant;
 import java.util.List;
 

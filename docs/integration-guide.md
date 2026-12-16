@@ -13,13 +13,21 @@ Your business APIs stay as they are.
 
 | What | Address | Format |
 |---|---|---|
-| Seed | **Fixed:** `POST /api/seed` | Request and answer are configurable |
-| Audit | **Fixed:** `POST /api/audit` | Fixed |
-| Cleanup | **Fixed:** `POST /api/cleanup` | Fixed |
+| Seed | `POST /api/seed`, or your own path | Request and answer are configurable |
+| Audit | `POST /api/audit`, or your own path | **Fixed** |
+| Cleanup | `POST /api/cleanup`, or your own path | **Fixed** |
 | Business APIs | Configurable | Configurable |
 
-The fixed addresses are below `application.baseUrl`. With the base URL `https://parking.example.com/bench`, Kronos calls
-`https://parking.example.com/bench/api/seed`. If these paths are taken, use a base URL with its own prefix.
+All paths are below `application.baseUrl`. With the base URL `https://parking.example.com/bench`, Kronos calls
+`https://parking.example.com/bench/api/seed`.
+
+**Other paths for seed, audit and cleanup?** Name only those that differ:
+
+```json
+"managementPaths": { "seed": "/internal/benchmark/prepare", "cleanup": "/internal/benchmark/reset" }
+```
+
+The method is always `POST`. A path starts with `/`, has no host, query or placeholder, and all three are different.
 
 | File | Use |
 |---|---|

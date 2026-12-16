@@ -6,9 +6,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.CleanupResponse;
+import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.exception.ParticipantException;
+import java.time.Instant;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -74,6 +76,23 @@ class ManagementClientTest {
             assertThatThrownBy(() -> client.cleanUp("run-1", "batch-1")).hasMessageContaining("HTTP 307");
             assertThat(other.received()).isEmpty();
         }
+    }
+
+    @Test
+    @DisplayName("configured paths are used for seed, audit and cleanup, below the base URL")
+    void configuredPaths() {
+        ManagementClient custom = new ManagementClient(new ParticipantHttp(participant.baseUrl() + "/bench/"),
+                TestData.configuration("custom-seed", participant.baseUrl()), TestData.key());
+        participant.answer(400, "{}");
+
+        assertThatThrownBy(() -> custom.seed(new SeedPageRequest("run-1", "batch-1", 0, 1, 1, 100, 80, Instant.EPOCH)))
+                .hasMessageContaining("/internal/benchmark/prepare answered with HTTP 400");
+        assertThatThrownBy(() -> custom.auditStatus("run-1", "batch-1")).isInstanceOf(ParticipantException.class);
+        assertThatThrownBy(() -> custom.cleanUp("run-1", "batch-1")).isInstanceOf(ParticipantException.class);
+
+        assertThat(participant.received()).extracting(FakeParticipant.Received::path).containsExactly(
+                "/bench/internal/benchmark/prepare", "/bench/internal/benchmark/facts",
+                "/bench/internal/benchmark/reset");
     }
 
     @Test

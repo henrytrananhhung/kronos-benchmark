@@ -54,7 +54,12 @@
                   "maximumError": "8kB"
                 }
               ],
-              "outputHashing": "all"
+              "outputHashing": "all",
+              "optimization": {
+                "scripts": true,
+                "styles": { "minify": true, "inlineCritical": false },
+                "fonts": false
+              }
             },
             "development": {
               "optimization": false,
@@ -71,7 +76,8 @@
               "buildTarget": "kronos-portal:build:production"
             },
             "development": {
-              "buildTarget": "kronos-portal:build:development"
+              "buildTarget": "kronos-portal:build:development",
+              "proxyConfig": "proxy.conf.json"
             }
           },
           "defaultConfiguration": "development"

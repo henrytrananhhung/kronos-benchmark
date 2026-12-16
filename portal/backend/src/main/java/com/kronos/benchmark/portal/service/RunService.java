@@ -1,0 +1,126 @@
+package com.kronos.benchmark.portal.service;
+
+import com.kronos.benchmark.core.exception.InvalidConfigurationException;
+import com.kronos.benchmark.core.exception.InvalidOptionsException;
+import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.model.run.Heartbeat;
+import com.kronos.benchmark.core.model.run.RunIds;
+import com.kronos.benchmark.core.model.run.RunOptions;
+import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.validator.OfficialPrice;
+import com.kronos.benchmark.portal.dto.request.StartRunRequest;
+import com.kronos.benchmark.portal.dto.response.RunProgress;
+import com.kronos.benchmark.portal.dto.response.RunSummary;
+import com.kronos.benchmark.portal.dto.response.WorkerResponse;
+import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.model.RunRecord;
+import com.kronos.benchmark.portal.repository.RunRepository;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.stereotype.Service;
+
+/** Asks the worker to start and stop benchmarks, and shows what it has written. The worker decides everything else. */
+@Service
+public class RunService {
+
+    private final RunRepository runs;
+    private final ApplicationService applications;
+    private final Clock clock;
+
+    RunService(RunRepository runs, ApplicationService applications, Clock clock) {
+        this.runs = runs;
+        this.applications = applications;
+        this.clock = clock;
+    }
+
+    public WorkerResponse worker() {
+        Optional<Heartbeat> worker = freshHeartbeat();
+        String active = worker.map(Heartbeat::runId).or(runs::activeRun).orElse(null);
+        return new WorkerResponse(worker.isPresent(), active, runs.blockedApplications());
+    }
+
+    public List<RunSummary> findAll() {
+        return runs.findAll().stream().map(RunService::summary).toList();
+    }
+
+    public RunProgress find(String runId) {
+        RunRecord run = record(runId);
+        RunStatus status = run.status();
+        RunSummary summary = summary(run);
+        boolean active = summary.state() == RunSummary.State.QUEUED || summary.state() == RunSummary.State.RUNNING;
+        return new RunProgress(summary,
+                status == null ? null : status.stage(),
+                status == null ? null : status.executionId(),
+                status == null ? 0 : status.executionNumber(),
+                status == null ? 0 : status.executionCount(),
+                status == null ? null : status.updatedAt(),
+                !active || !run.queued() || freshHeartbeat().isPresent(),
+                runs.isCancelRequested(runId),
+                active && run.queued(),
+                status == null ? null : status.detail());
+    }
+
+    /** One after another, so that two quick clicks cannot start two benchmarks. */
+    public synchronized RunProgress start(StartRunRequest request) {
+        RunOptions options = request.toRunOptions();
+        ConfigurationReader.Loaded application = applications.requireReady(request.applicationId());
+        try {
+            options.check(request.preset());
+            OfficialPrice.check(request.preset(), application.configuration().money());
+        } catch (InvalidOptionsException e) {
+            throw PortalException.invalid("INVALID_OPTIONS", e.getMessage());
+        } catch (InvalidConfigurationException e) {
+            throw PortalException.invalidConfiguration("This preset cannot run with the configuration", e.issues());
+        }
+        if (freshHeartbeat().isEmpty()) {
+            throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
+        }
+        if (runs.hasRequests()) {
+            throw PortalException.conflict("BUSY", "Another benchmark is waiting or running. Only one can run at a time");
+        }
+        Instant now = clock.instant();
+        String runId = RunIds.create(now);
+        runs.request(new RunRequest("1", runId, now, request.preset(), options, application.document()));
+        return find(runId);
+    }
+
+    public RunProgress cancel(String runId) {
+        if (!find(runId).cancellable()) {
+            throw PortalException.conflict("NOT_CANCELLABLE",
+                    "This run has ended, or it belongs to the command line and has to be stopped there");
+        }
+        runs.requestCancel(runId);
+        return find(runId);
+    }
+
+    public Path result(String runId) {
+        return runs.result(runId).orElseThrow(() -> PortalException.notFound("A result of this run"));
+    }
+
+    /** Evidence is offered only after the end, because the worker still writes before. */
+    public Path evidence(String runId) {
+        result(runId);
+        return runs.folder(runId);
+    }
+
+    private RunRecord record(String runId) {
+        return runs.find(runId).orElseThrow(() -> PortalException.notFound("This run"));
+    }
+
+    private Optional<Heartbeat> freshHeartbeat() {
+        return runs.heartbeat().filter(heartbeat -> heartbeat.isFresh(clock.instant()));
+    }
+
+    private static RunSummary summary(RunRecord run) {
+        RunStatus status = run.status();
+        RunSummary.State state = status == null
+                ? (run.queued() ? RunSummary.State.QUEUED : RunSummary.State.RUNNING)
+                : RunSummary.State.valueOf(status.state().name());
+        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(), run.preset(), run.requestedAt(),
+                state, status == null ? null : status.verdict());
+    }
+}

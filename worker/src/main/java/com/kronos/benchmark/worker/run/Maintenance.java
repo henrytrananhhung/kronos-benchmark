@@ -74,6 +74,17 @@ public final class Maintenance {
         }
     }
 
+    /** Completes runs whose worker died, and returns their IDs. It needs no key, because nothing is sent. */
+    public List<String> completeRuns() {
+        try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
+            new LoadLock(environment.stateDirectory()).requireFree();
+            StateStore state = state(lock);
+            List<String> runs = new Recovery(environment, state).finishDeadRuns();
+            state.forgetDeadRun();
+            return runs;
+        }
+    }
+
     private StateStore state(WorkerLock lock) {
         return new StateStore(environment.stateDirectory(), lock, UUID.randomUUID().toString());
     }

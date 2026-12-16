@@ -3,10 +3,10 @@ package com.kronos.benchmark.worker.cli;
 import com.kronos.benchmark.worker.run.Maintenance;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
+import picocli.CommandLine;
 
 @Command(name = "cleanup", mixinStandardHelpOptions = true,
         description = "Removes the test data of one batch. Use it when Kronos has no marker of the batch; "

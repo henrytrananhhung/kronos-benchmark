@@ -5,6 +5,7 @@ import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.core.money.MoneyConverter;
+import com.kronos.benchmark.core.resolver.TemplateResolver;
 import java.util.UUID;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -49,6 +50,11 @@ public final class VariableContext {
                 .put("amountMinor", amountMinor)
                 .put("amountText", money.toText(amountMinor));
         return this;
+    }
+
+    /** The value that {@code {{name}}} stands for. */
+    public JsonNode value(String name) {
+        return TemplateResolver.resolve(JsonNodeFactory.instance.stringNode("{{" + name + "}}"), root);
     }
 
     JsonNode variables() {

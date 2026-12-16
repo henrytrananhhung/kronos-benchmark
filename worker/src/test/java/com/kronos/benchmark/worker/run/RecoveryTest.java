@@ -4,17 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.configuration.ManagementPaths;
+import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.Verdict;
+import com.kronos.benchmark.core.storage.DataLayout;
+import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.lock.WorkerLock;
 import com.kronos.benchmark.worker.model.Limits;
-import com.kronos.benchmark.worker.model.Preset;
 import com.kronos.benchmark.worker.model.RunSpec;
-import com.kronos.benchmark.worker.model.RunStatus;
-import com.kronos.benchmark.worker.model.Verdict;
 import com.kronos.benchmark.worker.model.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
@@ -28,7 +32,6 @@ import com.kronos.benchmark.worker.result.Metrics;
 import com.kronos.benchmark.worker.result.Preparation;
 import com.kronos.benchmark.worker.result.RunResult;
 import com.kronos.benchmark.worker.state.ActiveRun;
-import com.kronos.benchmark.worker.state.JsonFiles;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.RunDirectory;
 import com.kronos.benchmark.worker.state.StateStore;
@@ -45,6 +48,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** A worker may die at any moment. Afterwards every run gets a result, and nothing that was finished is lost. */
 class RecoveryTest {
@@ -68,7 +72,7 @@ class RecoveryTest {
     /** A dead worker with a full benchmark of three executions. */
     @BeforeEach
     void start() {
-        environment = new WorkerEnvironment(directory, directory, directory, true);
+        environment = new WorkerEnvironment(new DataLayout(directory), directory, directory, directory, true);
         lock = WorkerLock.acquire(environment.stateDirectory());
         JsonNode configuration = JsonMappers.standard()
                 .valueToTree(TestData.configuration("standard-seed", application.baseUrl()));
@@ -89,7 +93,7 @@ class RecoveryTest {
     }
 
     private static RunStatus status(RunStatus.State value) {
-        return new RunStatus("1", RUN, value, RunStatus.Stage.EXECUTE, "race", 1, 3, Instant.EPOCH, null);
+        return new RunStatus("1", RUN, value, RunStatus.Stage.EXECUTE, "race", 1, 3, Instant.EPOCH, null, null);
     }
 
     private ExecutionResult execution(Workload workload, Check.Status status) {
@@ -239,6 +243,73 @@ class RecoveryTest {
         assertThat(recovery.finishDeadRuns()).isEmpty();
         assertThat(state.openBatches()).hasSize(1);
         assertThat(files.hasResult()).isFalse();
+    }
+
+    private OpenBatch openWith(ManagementPaths paths) {
+        ObjectNode configuration = (ObjectNode) spec.configuration().deepCopy();
+        configuration.set("managementPaths", JsonMappers.standard().valueToTree(paths));
+        String batchId = spec.batchId(RACE);
+        JsonFiles.write(environment.stateDirectory().resolve("open-batches").resolve(batchId + ".json"),
+                new OpenBatch(batchId, RUN, "reference-mock", RACE, Instant.EPOCH, configuration));
+        return state.openBatches().getFirst();
+    }
+
+    private static ParticipantConfiguration current(String baseUrl) {
+        return TestData.configuration("standard-seed", baseUrl);
+    }
+
+    private List<String> receivedPaths() {
+        return application.received().stream().map(FakeParticipant.Received::path).toList();
+    }
+
+    @Test
+    @DisplayName("recovery uses the management paths with which the batch was created, also after a change")
+    void pathsOfTheBatch() {
+        OpenBatch batch = openWith(new ManagementPaths("/old/seed", "/old/audit", "/old/cleanup"));
+        applicationCleans(RACE);
+
+        new Recovery(environment, state).recover(batch, TestData.key(), current(application.baseUrl()));
+
+        assertThat(receivedPaths()).containsExactly("/old/cleanup", "/old/audit");
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a marker from before paths were configurable means the standard paths")
+    void oldMarker() {
+        ((ObjectNode) spec.configuration()).remove("managementPaths");
+        open(RACE);
+        applicationCleans(RACE);
+
+        new Recovery(environment, state).recover(state.openBatches().getFirst(), TestData.key());
+
+        assertThat(receivedPaths()).containsExactly("/api/cleanup", "/api/audit");
+    }
+
+    @Test
+    @DisplayName("a wrong cleanup path can be corrected in the configuration")
+    void correctedPath() {
+        OpenBatch batch = openWith(new ManagementPaths(null, null, "/wrong"));
+        application.answer(404, "");
+        applicationCleans(RACE);
+
+        new Recovery(environment, state).recover(batch, TestData.key(), current(application.baseUrl()));
+
+        assertThat(receivedPaths()).containsExactly("/wrong", "/api/cleanup", "/api/audit");
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a batch is never cleaned at another address")
+    void otherAddress() {
+        OpenBatch batch = openWith(new ManagementPaths(null, null, "/wrong"));
+        application.answer(404, "");
+        try (FakeParticipant other = new FakeParticipant()) {
+            assertThatThrownBy(() -> new Recovery(environment, state).recover(
+                    batch, TestData.key(), current(other.baseUrl()))).isInstanceOf(ParticipantException.class);
+            assertThat(other.received()).isEmpty();
+        }
+        assertThat(state.openBatches()).hasSize(1);
     }
 
     @Test

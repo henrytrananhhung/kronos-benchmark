@@ -1,6 +1,7 @@
-package com.kronos.benchmark.worker.model;
+package com.kronos.benchmark.core.model.run;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import java.util.Locale;
 
 /** Which benchmark to run. All presets except TRIAL are fixed. */
 public enum Preset {
@@ -12,6 +13,11 @@ public enum Preset {
     SUSTAINED,
     @JsonProperty("full")
     FULL;
+
+    /** The preset with its name from the files, for example "trial". */
+    public static Preset of(String name) {
+        return valueOf(name.toUpperCase(Locale.ROOT));
+    }
 
     public boolean isOfficial() {
         return this != TRIAL;

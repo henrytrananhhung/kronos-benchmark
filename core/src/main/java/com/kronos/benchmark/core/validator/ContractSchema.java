@@ -20,6 +20,7 @@ public enum ContractSchema {
     AUDIT_STATUS("management-api.schema.json#/$defs/AuditStatus"),
     AUDIT_PAGE("management-api.schema.json#/$defs/AuditPage"),
     CLEANUP_RESPONSE("management-api.schema.json#/$defs/CleanupResponse"),
+    RUN_REQUEST("run-files.schema.json#/$defs/RunRequest"),
     RUN_SPEC("run-files.schema.json#/$defs/RunSpec"),
     RUN_STATUS("run-files.schema.json#/$defs/Status"),
     RUN_RESULT("run-files.schema.json#/$defs/Result");

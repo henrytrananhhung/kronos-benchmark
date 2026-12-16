@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.client;
 
+import com.kronos.benchmark.core.builder.RequestUrl;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import java.io.IOException;
 import java.net.URI;
@@ -23,13 +24,13 @@ public final class ParticipantHttp {
     private final String baseUrl;
 
     public ParticipantHttp(String baseUrl) {
-        this.baseUrl = withoutTrailingSlash(baseUrl);
+        this.baseUrl = baseUrl;
     }
 
     /** @param body JSON text, or null */
     HttpResponse<String> send(String method, String path, Map<String, String> headers, String body)
             throws IOException {
-        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(baseUrl + path))
+        HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(RequestUrl.of(baseUrl, path)))
                 .timeout(ANSWER_TIMEOUT)
                 .header("Accept", "application/json")
                 .method(method, body == null
@@ -45,9 +46,5 @@ public final class ParticipantHttp {
             Thread.currentThread().interrupt();
             throw new ParticipantException("Interrupted while waiting for " + path);
         }
-    }
-
-    public static String withoutTrailingSlash(String url) {
-        return url.endsWith("/") ? url.substring(0, url.length() - 1) : url;
     }
 }

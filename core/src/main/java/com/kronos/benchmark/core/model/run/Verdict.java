@@ -1,4 +1,4 @@
-package com.kronos.benchmark.worker.model;
+package com.kronos.benchmark.core.model.run;
 
 import java.util.Collection;
 

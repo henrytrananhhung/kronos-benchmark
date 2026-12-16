@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://kronos-benchmark.local/schemas/run-files.schema.json",
   "title": "Run files",
-  "description": "Files the worker writes for one run: run-spec.json, status.json and result.json. None of them contains credentials.",
+  "description": "Files of one run: the request of the portal, and run-spec.json, status.json and result.json of the worker. None of them contains credentials.",
   "$defs": {
     "Count": { "type": "integer", "minimum": 0 },
     "Verdict": {
@@ -57,6 +57,33 @@
       }
     },
 
+    "RunRequest": {
+      "description": "What the portal asks the worker to run. The worker reads the management key from its protected folder.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schemaVersion", "runId", "requestedAt", "preset", "configuration"],
+      "properties": {
+        "schemaVersion": { "const": "1" },
+        "runId": { "type": "string", "pattern": "^\\d{8}-\\d{6}-[0-9a-f]{6}$" },
+        "requestedAt": { "$ref": "#/$defs/Timestamp" },
+        "preset": { "enum": ["trial", "race", "sustained", "full"] },
+        "options": {
+          "description": "Missing values mean the default. Official presets accept only maxVUs and openingBalance.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "users": { "type": "integer", "minimum": 1 },
+            "ratePerSecond": { "type": "integer", "minimum": 1 },
+            "durationSeconds": { "type": "integer", "minimum": 1 },
+            "preAllocatedVUs": { "type": "integer", "minimum": 1 },
+            "maxVUs": { "type": "integer", "minimum": 1 },
+            "openingBalance": { "type": "number", "exclusiveMinimum": 0 }
+          }
+        },
+        "configuration": { "$ref": "participant-configuration.schema.json" }
+      }
+    },
+
     "Status": {
       "type": "object",
       "additionalProperties": false,
@@ -64,7 +91,11 @@
       "properties": {
         "schemaVersion": { "const": "1" },
         "runId": { "type": "string" },
-        "state": { "enum": ["RUNNING", "FINISHED"] },
+        "state": {
+          "enum": ["RUNNING", "FINISHED", "NOT_STARTED"],
+          "description": "NOT_STARTED: refused or cancelled before anything was sent. Such a run has no result."
+        },
+        "detail": { "type": "string", "description": "Why the run was not started." },
         "stage": {
           "enum": ["VALIDATE", "SEED", "PREPARE", "EXECUTE", "AUDIT", "VERIFY", "CLEANUP", "PUBLISH"]
         },

@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.lock;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.worker.exception.BusyException;
 import com.kronos.benchmark.worker.exception.RefusedException;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -30,7 +31,7 @@ public final class LoadLock {
             throw new RefusedException("setpriv does not work here. Run the worker in its container image");
         }
         if (!isFree()) {
-            throw new RefusedException("k6 of an earlier run is still alive. Stop its container first");
+            throw new BusyException("k6 of an earlier run is still alive. Stop its container first");
         }
     }
 

@@ -3,10 +3,10 @@ package com.kronos.benchmark.worker.cli;
 import com.kronos.benchmark.worker.run.Maintenance;
 import java.io.PrintWriter;
 import java.util.concurrent.Callable;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
+import picocli.CommandLine;
 
 @Command(name = "recover", mixinStandardHelpOptions = true,
         description = "Cleans up after a worker that ended unexpectedly. Refused while any worker or k6 is alive.")

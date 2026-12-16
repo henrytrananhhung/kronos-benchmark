@@ -1,11 +1,14 @@
 package com.kronos.benchmark.worker.config;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.StoredKey;
+import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.core.validator.HeaderRules;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.Optional;
 
 /** The management key of one application. It comes from a file or the environment, never from the command line. */
 public final class ManagementKey {
@@ -34,6 +37,17 @@ public final class ManagementKey {
                     + " in .env, or name a file with --key-file");
         }
         return new ManagementKey(value);
+    }
+
+    /** Finds the key that was entered in the portal for this application at this address. */
+    public static Optional<ManagementKey> stored(Path secretsDirectory, String applicationId, String baseUrl) {
+        Path file = secretsDirectory.resolve(applicationId + ".json");
+        if (!Files.isRegularFile(file)) {
+            return Optional.empty();
+        }
+        StoredKey stored = JsonFiles.read(file, StoredKey.class);
+        return stored.isFor(baseUrl) && HeaderRules.isValidValue(stored.key())
+                ? Optional.of(new ManagementKey(stored.key())) : Optional.empty();
     }
 
     private static String read(Path file) {

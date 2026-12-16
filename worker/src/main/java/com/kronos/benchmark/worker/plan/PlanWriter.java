@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.plan;
 
 import com.kronos.benchmark.core.builder.BusinessRequestBuilder;
+import com.kronos.benchmark.core.builder.RequestUrl;
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
@@ -9,7 +10,6 @@ import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.model.seed.SeededUser;
-import com.kronos.benchmark.worker.client.ParticipantHttp;
 import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
@@ -23,7 +23,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeSet;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -48,7 +47,8 @@ public final class PlanWriter {
 
     /** Returns the size of the plan in bytes. */
     public long write(RunSpec spec, Workload workload, SeededBatch batch, List<PlannedOperation> plan) {
-        refuseLoginHeadersInTemplates(batch);
+        // Before anything is written, so that a refused configuration leaves no login data behind.
+        Map<OperationType, BusinessRequestBuilder> builders = builders(batch);
         try {
             Files.createDirectories(directory);
             write("settings.json", writer -> JSON.writeValue(writer, settings(workload, spec.limits())));
@@ -58,7 +58,7 @@ public final class PlanWriter {
                     writer.write('\n');
                 }
             });
-            write("plan.txt", writer -> writePlan(writer, spec, spec.batchId(workload), batch, plan));
+            write("plan.txt", writer -> writePlan(writer, builders, spec, spec.batchId(workload), batch, plan));
             return Files.size(directory.resolve("plan.txt"));
         } catch (IOException e) {
             throw new KronosException("The plan cannot be written to " + directory
@@ -66,26 +66,18 @@ public final class PlanWriter {
         }
     }
 
-    /** With the standard seed format, the names of the login headers are known only now. */
-    private void refuseLoginHeadersInTemplates(SeededBatch batch) {
-        Set<String> login = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-        batch.users().forEach(user -> login.addAll(user.headers().keySet()));
-        for (OperationType type : OperationType.values()) {
-            for (String name : configuration.operations().get(type).headers().keySet()) {
-                if (login.contains(name)) {
-                    throw new KronosException("The header " + name + " of operation " + type.configurationKey()
-                            + " is also a login header from the seed answer. Remove it from the configuration");
-                }
-            }
-        }
-    }
-
-    private void writePlan(BufferedWriter writer, RunSpec spec, String batchId, SeededBatch batch,
-            List<PlannedOperation> plan) throws IOException {
+    private Map<OperationType, BusinessRequestBuilder> builders(SeededBatch batch) {
         Map<OperationType, BusinessRequestBuilder> builders = new EnumMap<>(OperationType.class);
         for (OperationType type : OperationType.values()) {
-            builders.put(type, new BusinessRequestBuilder(configuration.operations().get(type)));
+            BusinessRequestBuilder builder = new BusinessRequestBuilder(configuration.operations().get(type));
+            builder.refuseLoginHeaders(batch.users());
+            builders.put(type, builder);
         }
+        return builders;
+    }
+
+    private void writePlan(BufferedWriter writer, Map<OperationType, BusinessRequestBuilder> builders, RunSpec spec,
+            String batchId, SeededBatch batch, List<PlannedOperation> plan) throws IOException {
         VariableContext context =
                 new VariableContext(spec.runId(), batchId, batch.booking(), configuration.money());
         for (PlannedOperation operation : plan) {
@@ -111,7 +103,7 @@ public final class PlanWriter {
 
     private ObjectNode settings(Workload workload, Limits limits) {
         ObjectNode settings = JsonNodeFactory.instance.objectNode()
-                .put("baseUrl", ParticipantHttp.withoutTrailingSlash(configuration.application().baseUrl()))
+                .put("baseUrl", RequestUrl.of(configuration.application().baseUrl(), ""))
                 .put("requestTimeoutMillis", limits.requestTimeoutMillis())
                 .put("warmUpOperations", workload.warmUpOperations());
         settings.set("workload", JSON.valueToTree(workload));

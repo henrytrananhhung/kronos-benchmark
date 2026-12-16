@@ -1,0 +1,230 @@
+package com.kronos.benchmark.portal.service;
+
+import com.kronos.benchmark.core.builder.BusinessRequestBuilder;
+import com.kronos.benchmark.core.builder.KnownVariables;
+import com.kronos.benchmark.core.builder.ManagementRequests;
+import com.kronos.benchmark.core.builder.RequestUrl;
+import com.kronos.benchmark.core.builder.SeedRequestBuilder;
+import com.kronos.benchmark.core.builder.VariableContext;
+import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.mapper.SeedResponseMapper;
+import com.kronos.benchmark.core.model.configuration.ManagementAuth;
+import com.kronos.benchmark.core.model.configuration.ManagementPaths;
+import com.kronos.benchmark.core.model.configuration.Operation;
+import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.PreparedRequest;
+import com.kronos.benchmark.core.model.seed.SeedPage;
+import com.kronos.benchmark.core.model.seed.SeedPageRequest;
+import com.kronos.benchmark.core.model.seed.SeededSpace;
+import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.portal.dto.response.PreviewResponse;
+import com.kronos.benchmark.portal.dto.response.PreviewResponse.Normalized;
+import com.kronos.benchmark.portal.dto.response.PreviewResponse.Request;
+import com.kronos.benchmark.portal.dto.response.PreviewResponse.Variable;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import org.springframework.stereotype.Service;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * Shows the requests that a benchmark would send, built by the same code as in the worker. Nothing is sent. The
+ * values come from a sample seed answer and from the fixed samples below.
+ */
+@Service
+public class PreviewService {
+
+    private static final String HIDDEN = "[REDACTED]";
+    private static final String RUN_ID = "20261216-101500-a1b2c3";
+    private static final String BATCH_ID = RUN_ID + "-trial";
+    private static final UUID OPERATION_ID = UUID.fromString("0b9f8a52-6c1e-4d8f-9f43-2a7d5e1c0b11");
+    /** The defaults of a trial. */
+    private static final int USERS = 50;
+    private static final int SPACES = 80;
+    private static final BigDecimal OPENING_BALANCE = BigDecimal.valueOf(100);
+
+    private final ConfigurationReader reader = new ConfigurationReader();
+
+    public PreviewResponse preview(String configurationText, String sampleText) {
+        ConfigurationReader.Checked checked = reader.check(configurationText);
+        if (!checked.wellFormed()) {
+            return new PreviewResponse(checked.issues(), Map.of(), null, Map.of());
+        }
+        ParticipantConfiguration configuration = checked.configuration();
+        Sample sample = sample(configuration, sampleText);
+        Map<String, Request> operations = new LinkedHashMap<>();
+        for (OperationType type : OperationType.values()) {
+            operations.put(type.configurationKey(), business(configuration, type, sample));
+        }
+        return new PreviewResponse(checked.issues(), management(configuration), normalized(sample), operations);
+    }
+
+    /** The mapped sample answer, or the reason why it cannot be mapped. */
+    private record Sample(String batchId, SeedPage page, String problem) {
+
+        SeededUser user() {
+            return page.users().getFirst();
+        }
+    }
+
+    private static Sample sample(ParticipantConfiguration configuration, String text) {
+        try {
+            JsonNode answer = JsonMappers.standard().readTree(text);
+            // In the standard format, the answer names its batch. A sample may come from any batch.
+            boolean custom = configuration.seed() != null && configuration.seed().response() != null;
+            String batchId = custom ? BATCH_ID : answer.path("batchId").asString(BATCH_ID);
+            SeedPage page = new SeedResponseMapper(configuration).map(answer, batchId);
+            return page.users().isEmpty() || page.spaces().isEmpty()
+                    ? new Sample(BATCH_ID, null, "The sample seed answer needs at least one user and one space")
+                    : new Sample(batchId, page, null);
+        } catch (JacksonException e) {
+            return new Sample(BATCH_ID, null, "The sample seed answer is not valid JSON");
+        } catch (KronosException e) {
+            return new Sample(BATCH_ID, null, e.getMessage());
+        }
+    }
+
+    private static Map<String, Request> management(ParticipantConfiguration configuration) {
+        ManagementPaths paths = configuration.managementPaths();
+        Map<String, Request> requests = new LinkedHashMap<>();
+        requests.put("seed", seed(configuration));
+        requests.put("audit", fixed(configuration, paths.audit(),
+                ManagementRequests.audit(RUN_ID, BATCH_ID, "status", null)));
+        requests.put("cleanup", fixed(configuration, paths.cleanup(), ManagementRequests.cleanup(RUN_ID, BATCH_ID)));
+        return requests;
+    }
+
+    private static Request seed(ParticipantConfiguration configuration) {
+        long balance = OPENING_BALANCE.movePointRight(configuration.money().decimals()).longValueExact();
+        SeedPageRequest page = new SeedPageRequest(RUN_ID, BATCH_ID, 0, USERS, USERS, balance, SPACES,
+                Instant.parse("2026-12-16T11:15:00Z"));
+        SeedRequestBuilder builder = new SeedRequestBuilder(configuration);
+        List<Variable> variables =
+                variables(KnownVariables.ofSeedRequest(), name -> builder.value(page, name));
+        String url = RequestUrl.of(configuration.application().baseUrl(), configuration.managementPaths().seed());
+        try {
+            return new Request("POST", url, managementHeaders(configuration), pretty(builder.build(page)), variables,
+                    null);
+        } catch (KronosException e) {
+            return new Request("POST", url, Map.of(), null, variables, e.getMessage());
+        }
+    }
+
+    private static Request fixed(ParticipantConfiguration configuration, String path, JsonNode body) {
+        return new Request("POST", RequestUrl.of(configuration.application().baseUrl(), path),
+                managementHeaders(configuration), pretty(body), List.of(), null);
+    }
+
+    private static Map<String, String> managementHeaders(ParticipantConfiguration configuration) {
+        ManagementAuth auth = configuration.managementAuth();
+        Map<String, String> headers = new LinkedHashMap<>();
+        headers.put(auth.headerName(), auth.headerValue(HIDDEN));
+        headers.put("X-Kronos-Contract-Version", "1");
+        headers.put("Content-Type", "application/json");
+        return headers;
+    }
+
+    private static Request business(ParticipantConfiguration configuration, OperationType type, Sample sample) {
+        Operation operation = configuration.operations().get(type);
+        if (sample.page() == null) {
+            return new Request(operation.method(), null, Map.of(), null,
+                    variables(KnownVariables.of(type), name -> null), sample.problem());
+        }
+        VariableContext context = context(configuration, type, sample);
+        List<Variable> variables = variables(names(type, sample), context::value);
+        try {
+            BusinessRequestBuilder builder = new BusinessRequestBuilder(operation);
+            builder.refuseLoginHeaders(sample.page().users());
+            PreparedRequest request = builder.build(context);
+            Map<String, String> headers = new LinkedHashMap<>(request.headers());
+            sample.user().headers().forEach((name, value) -> headers.put(name, hide(value)));
+            if (request.body() != null) {
+                headers.put("Content-Type", "application/json");
+            }
+            return new Request(request.method(),
+                    RequestUrl.of(configuration.application().baseUrl(), request.path()), headers,
+                    request.body() == null ? null : pretty(JsonMappers.standard().readTree(request.body())),
+                    variables, null);
+        } catch (KronosException e) {
+            return new Request(operation.method(), null, Map.of(), null, variables, e.getMessage());
+        }
+    }
+
+    private static VariableContext context(ParticipantConfiguration configuration, OperationType type, Sample sample) {
+        VariableContext context =
+                new VariableContext(RUN_ID, sample.batchId(), sample.page().booking(), configuration.money())
+                        .user(sample.user()).operation(OPERATION_ID);
+        if (type == OperationType.RESERVE) {
+            context.space(sample.page().spaces().getFirst());
+        } else if (type == OperationType.DEPOSIT) {
+            // Like the benchmark, which deposits a multiple of the price.
+            context.deposit(2 * sample.page().booking().priceMinor());
+        }
+        return context;
+    }
+
+    private static List<String> names(OperationType type, Sample sample) {
+        List<String> names = new ArrayList<>();
+        sample.user().data().propertyNames().forEach(name -> names.add(KnownVariables.USER_DATA + name));
+        if (type == OperationType.RESERVE) {
+            sample.page().spaces().getFirst().data().propertyNames()
+                    .forEach(name -> names.add(KnownVariables.SPACE_DATA + name));
+        }
+        names.addAll(KnownVariables.of(type));
+        return names;
+    }
+
+    private static List<Variable> variables(List<String> names, Function<String, JsonNode> values) {
+        return names.stream().map(name -> {
+            JsonNode value;
+            try {
+                value = values.apply(name);
+            } catch (KronosException e) {
+                // A field with an unusual name cannot be used in a template.
+                value = null;
+            }
+            return new Variable(name, value == null ? null : JsonMappers.standard().writeValueAsString(value));
+        }).toList();
+    }
+
+    private static Normalized normalized(Sample sample) {
+        if (sample.page() == null) {
+            return new Normalized(null, null, null, sample.problem());
+        }
+        ObjectNode user = JsonNodeFactory.instance.objectNode().put("userId", sample.user().userId());
+        ObjectNode headers = user.putObject("headers");
+        sample.user().headers().forEach((name, value) -> headers.put(name, hide(value)));
+        user.set("data", sample.user().data());
+        user.put("initialBalanceMinor", sample.user().initialBalanceMinor());
+        SeededSpace first = sample.page().spaces().getFirst();
+        ObjectNode space = JsonNodeFactory.instance.objectNode();
+        space.set("spaceId", first.spaceId());
+        space.put("number", first.number()).set("data", first.data());
+        ObjectNode booking = JsonNodeFactory.instance.objectNode()
+                .put("open", sample.page().booking().open())
+                .put("date", sample.page().booking().date().toString())
+                .put("priceMinor", sample.page().booking().priceMinor())
+                .put("credentialsExpireAt", sample.page().credentialsExpireAt().toString());
+        return new Normalized(pretty(user), pretty(space), pretty(booking), null);
+    }
+
+    /** Keeps only the kind of login, such as "Bearer", because a missing one is a common mistake. */
+    private static String hide(String value) {
+        return value.matches("(?i)(Bearer|Basic|Token) .+") ? value.substring(0, value.indexOf(' ') + 1) + HIDDEN : HIDDEN;
+    }
+
+    private static String pretty(JsonNode node) {
+        return JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(node);
+    }
+}

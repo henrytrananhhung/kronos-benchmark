@@ -6,9 +6,13 @@ import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.resolver.TemplateResolver;
 import com.kronos.benchmark.core.validator.HeaderRules;
+import com.kronos.benchmark.core.model.seed.SeededUser;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.StringJoiner;
+import java.util.TreeSet;
 import tools.jackson.databind.JsonNode;
 
 /** Builds the business requests of one operation. Used for the benchmark and for previews, so both always agree. */
@@ -18,6 +22,21 @@ public final class BusinessRequestBuilder {
 
     public BusinessRequestBuilder(Operation operation) {
         this.operation = operation;
+    }
+
+    /**
+     * Refuses templates that set a login header. With the standard seed format, the names of these headers are known
+     * only after seeding.
+     */
+    public void refuseLoginHeaders(Collection<SeededUser> users) {
+        Set<String> login = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        users.forEach(user -> login.addAll(user.headers().keySet()));
+        for (String name : operation.headers().keySet()) {
+            if (login.contains(name)) {
+                throw new TemplateException("The header " + name
+                        + " is also a login header from the seed answer. Remove it from the configuration");
+            }
+        }
     }
 
     public PreparedRequest build(VariableContext context) {

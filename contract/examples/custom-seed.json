@@ -2,6 +2,11 @@
   "specVersion": "1",
   "application": { "id": "mock-custom", "name": "Kronos mock, custom seed", "baseUrl": "http://mock-custom:8080" },
   "managementAuth": { "type": "API_KEY", "header": "X-Benchmark-Key" },
+  "managementPaths": {
+    "seed": "/internal/benchmark/prepare",
+    "audit": "/internal/benchmark/facts",
+    "cleanup": "/internal/benchmark/reset"
+  },
   "money": { "currency": "USD", "decimals": 2, "unit": "MAJOR" },
   "seed": {
     "request": {

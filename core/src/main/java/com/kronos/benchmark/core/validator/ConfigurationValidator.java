@@ -1,9 +1,11 @@
 package com.kronos.benchmark.core.validator;
 
+import com.kronos.benchmark.core.builder.KnownVariables;
 import com.kronos.benchmark.core.exception.TemplateException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Correlation;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
+import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.OutcomeRule;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
@@ -12,11 +14,14 @@ import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.resolver.TemplateResolver;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -25,14 +30,9 @@ import tools.jackson.databind.JsonNode;
  */
 public final class ConfigurationValidator {
 
-    private static final Set<String> COMMON_VARIABLES =
-            Set.of("user.userId", "booking.date", "operation.uuid", "batch.id", "batch.runId", "money.currency");
-    private static final Set<String> SPACE_VARIABLES = Set.of("space.spaceId", "space.number");
-    private static final Set<String> DEPOSIT_VARIABLES =
-            Set.of("deposit.amount", "deposit.amountMinor", "deposit.amountText");
-    private static final Set<String> SEED_VARIABLES = Set.of(
-            "batch.id", "batch.runId", "money.currency", "seed.offset", "seed.count", "seed.totalUsers",
-            "seed.requiredSpaces", "seed.initialBalance", "seed.initialBalanceMinor", "seed.credentialsValidUntil");
+    private static final Pattern PLAIN_PATH =
+            Pattern.compile("(/([A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})*)+");
+    private static final Pattern DOT_SEGMENT = Pattern.compile("/(\\.|%2[Ee]){1,2}(/|$)");
 
     /** Returns all findings. Meaning is checked only when the structure is correct. */
     public List<ValidationIssue> validate(JsonNode document) {
@@ -44,6 +44,7 @@ public final class ConfigurationValidator {
                 JsonMappers.standard().treeToValue(document, ParticipantConfiguration.class);
         List<ValidationIssue> issues = new ArrayList<>();
         checkManagementHeader(configuration.managementAuth(), issues);
+        checkManagementPaths(configuration.managementPaths(), issues);
         checkSeedRequest(configuration, issues);
         checkSeedResponse(configuration, issues);
         for (OperationType type : OperationType.values()) {
@@ -59,6 +60,33 @@ public final class ConfigurationValidator {
         }
     }
 
+    /** The management key is sent to these paths, so they are checked more strictly than business paths. */
+    private static void checkManagementPaths(ManagementPaths paths, List<ValidationIssue> issues) {
+        Map<String, String> names = new HashMap<>();
+        Map<String, String> all = new LinkedHashMap<>();
+        all.put("seed", paths.seed());
+        all.put("audit", paths.audit());
+        all.put("cleanup", paths.cleanup());
+        all.forEach((name, path) -> {
+            String location = "/managementPaths/" + name;
+            if (path.contains("{") || path.contains("}")) {
+                issues.add(ValidationIssue.error(location, "Placeholders are not possible here",
+                        "Kronos sends the batch in the body, so the path is always the same"));
+            } else if (!PLAIN_PATH.matcher(path).matches()) {
+                issues.add(ValidationIssue.error(location, "The path has characters that are not allowed in an address",
+                        "Use letters, digits and - . _ ~, and encode everything else"));
+            } else if (DOT_SEGMENT.matcher(path).find()) {
+                issues.add(ValidationIssue.error(location, "The path must not contain the parts \".\" or \"..\"",
+                        "Write the path as the application sees it"));
+            }
+            String other = names.putIfAbsent(path, name);
+            if (other != null) {
+                issues.add(ValidationIssue.error(location, "This is also the path of " + other,
+                        "Seed, audit and cleanup need three different paths"));
+            }
+        });
+    }
+
     private static void checkSeedRequest(ParticipantConfiguration configuration, List<ValidationIssue> issues) {
         if (configuration.seed() == null || configuration.seed().request() == null) {
             return;
@@ -67,8 +95,8 @@ public final class ConfigurationValidator {
         JsonNode body = configuration.seed().request().body();
         Set<String> used = variables(location, () -> TemplateResolver.variablesIn(body), issues);
         for (String name : used) {
-            if (!SEED_VARIABLES.contains(name)) {
-                issues.add(unknownVariable(location, name, SEED_VARIABLES));
+            if (!KnownVariables.ofSeedRequest().contains(name)) {
+                issues.add(unknownVariable(location, name, KnownVariables.ofSeedRequest()));
             }
         }
         for (String needed : List.of("batch.id", "seed.offset", "seed.count")) {
@@ -148,17 +176,12 @@ public final class ConfigurationValidator {
 
     private static void checkVariable(ParticipantConfiguration configuration, OperationType type, String location,
             String name, List<ValidationIssue> issues) {
-        Set<String> known = new LinkedHashSet<>(COMMON_VARIABLES);
-        if (type == OperationType.RESERVE) {
-            known.addAll(SPACE_VARIABLES);
-        } else if (type == OperationType.DEPOSIT) {
-            known.addAll(DEPOSIT_VARIABLES);
-        }
+        List<String> known = KnownVariables.of(type);
         if (known.contains(name)) {
             return;
         }
-        boolean userData = name.startsWith("user.data.");
-        boolean spaceData = name.startsWith("space.data.") && type == OperationType.RESERVE;
+        boolean userData = name.startsWith(KnownVariables.USER_DATA);
+        boolean spaceData = name.startsWith(KnownVariables.SPACE_DATA) && type == OperationType.RESERVE;
         if (!userData && !spaceData) {
             issues.add(unknownVariable(location, name, known));
             return;
@@ -255,7 +278,7 @@ public final class ConfigurationValidator {
         }
     }
 
-    private static ValidationIssue unknownVariable(String location, String name, Set<String> known) {
+    private static ValidationIssue unknownVariable(String location, String name, List<String> known) {
         return ValidationIssue.error(location, "{{" + name + "}} is not a known variable here",
                 "Available: " + String.join(", ", known.stream().sorted().toList())
                         + (known.contains("user.userId") ? ", user.data.*" : ""));

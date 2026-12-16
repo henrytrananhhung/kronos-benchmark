@@ -1,6 +1,7 @@
 package com.kronos.benchmark.mock.config;
 
 import com.kronos.benchmark.mock.model.Fault;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -17,6 +18,7 @@ import org.springframework.validation.annotation.Validated;
 public record MockProperties(
         @NotBlank(message = "Set MOCK_MANAGEMENT_KEY") String managementKey,
         String managementHeader,
+        @NotNull @Valid Paths paths,
         @NotNull String userTokenHeader,
         @Min(1) int spaces,
         @Min(1) long priceMinor,
@@ -26,6 +28,9 @@ public record MockProperties(
         String ordinaryUserToken,
         @NotNull Duration responseDelay,
         Set<Fault> faults) {
+
+    public record Paths(@NotBlank String seed, @NotBlank String audit, @NotBlank String cleanup) {
+    }
 
     public MockProperties {
         faults = faults == null ? Set.of() : Set.copyOf(faults);

@@ -1,8 +1,8 @@
 package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.worker.load.OperationRecord;
-import com.kronos.benchmark.worker.model.Verdict;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Matching;
 import com.kronos.benchmark.worker.result.Metrics;

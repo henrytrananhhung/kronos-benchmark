@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.model.Limits;
-import com.kronos.benchmark.worker.model.Preset;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import com.kronos.benchmark.worker.model.Workload;

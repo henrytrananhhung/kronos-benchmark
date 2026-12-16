@@ -23,7 +23,7 @@ class CustomSeedController {
         this.mapper = mapper;
     }
 
-    @PostMapping("/api/seed")
+    @PostMapping("${mock.paths.seed}")
     CustomSeedResponse seed(@Valid @RequestBody CustomSeedRequest request) {
         return mapper.toCustom(service.seed(mapper.toService(request)));
     }

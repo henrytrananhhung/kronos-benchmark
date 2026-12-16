@@ -41,11 +41,24 @@ public final class Recovery {
      * that nothing is left, so a failed recovery keeps the application blocked.
      */
     public void recover(OpenBatch batch, ManagementKey key) {
+        recover(batch, key, null);
+    }
+
+    /**
+     * The same, with a second chance. The batch was created with the configuration of its run, so that one comes first.
+     * If its management paths or key header were wrong, every cleanup would fail forever, and nobody could correct it.
+     *
+     * @param current the configuration of today, or null. It is used only for the same address
+     */
+    void recover(OpenBatch batch, ManagementKey key, ParticipantConfiguration current) {
         LOG.info("Recovering {}", batch.batchId());
-        ParticipantConfiguration configuration =
+        ParticipantConfiguration original =
                 JsonMappers.standard().treeToValue(batch.configuration(), ParticipantConfiguration.class);
-        Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
-        CleanupResult cleanup = new BatchCleaner(participant.management()).clean(batch.runId(), batch.batchId());
+        CleanupResult cleanup = cleanUp(batch, original, key);
+        if (!cleanup.confirmed() && current != null && isCorrected(original, current)) {
+            LOG.warn("{}. Trying again with the corrected management settings", cleanup.detail());
+            cleanup = cleanUp(batch, current, key);
+        }
         if (!cleanup.confirmed()) {
             throw new ParticipantException("The earlier batch " + batch.batchId() + " could not be cleaned up, so "
                     + batch.applicationId() + " stays blocked. " + cleanup.detail());
@@ -58,6 +71,17 @@ public final class Recovery {
         }
         state.close(batch.batchId());
         LOG.info("{} is clean", batch.batchId());
+    }
+
+    private CleanupResult cleanUp(OpenBatch batch, ParticipantConfiguration configuration, ManagementKey key) {
+        Participant participant = Participant.connect(configuration, key, environment.allowPrivateTargets());
+        return new BatchCleaner(participant.management()).clean(batch.runId(), batch.batchId());
+    }
+
+    private static boolean isCorrected(ParticipantConfiguration original, ParticipantConfiguration current) {
+        return original.application().baseUrl().equals(current.application().baseUrl())
+                && !(original.managementPaths().equals(current.managementPaths())
+                        && original.managementAuth().equals(current.managementAuth()));
     }
 
     /**

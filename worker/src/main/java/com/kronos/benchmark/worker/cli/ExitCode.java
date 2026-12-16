@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.cli;
 
-import com.kronos.benchmark.worker.model.Verdict;
+import com.kronos.benchmark.core.model.run.Verdict;
 
 /** Exit codes for scripts. */
 final class ExitCode {

@@ -39,6 +39,11 @@ public final class SeedRequestBuilder {
                 custom ? configuration.seed().request().body() : STANDARD_BODY, variables(request));
     }
 
+    /** The value that {@code {{name}}} stands for in this request. */
+    public JsonNode value(SeedPageRequest request, String name) {
+        return TemplateResolver.resolve(JsonNodeFactory.instance.stringNode("{{" + name + "}}"), variables(request));
+    }
+
     private JsonNode variables(SeedPageRequest request) {
         ObjectNode root = JsonNodeFactory.instance.objectNode();
         root.putObject("batch").put("id", request.batchId()).put("runId", request.runId());

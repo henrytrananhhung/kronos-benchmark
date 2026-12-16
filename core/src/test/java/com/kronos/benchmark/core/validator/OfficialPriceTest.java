@@ -1,13 +1,14 @@
-package com.kronos.benchmark.worker.model;
+package com.kronos.benchmark.core.validator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
+import com.kronos.benchmark.core.exception.SeedResponseException;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
 import com.kronos.benchmark.core.model.configuration.MoneySettings.Unit;
-import com.kronos.benchmark.worker.exception.ParticipantException;
+import com.kronos.benchmark.core.model.run.Preset;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -21,7 +22,7 @@ class OfficialPriceTest {
     void official(Preset preset) {
         assertThatCode(() -> OfficialPrice.check(preset, 1_000)).doesNotThrowAnyException();
         for (long wrong : new long[] {10, 999, 1_001, 10_000}) {
-            assertThatThrownBy(() -> OfficialPrice.check(preset, wrong)).isInstanceOf(ParticipantException.class)
+            assertThatThrownBy(() -> OfficialPrice.check(preset, wrong)).isInstanceOf(SeedResponseException.class)
                     .hasMessageContaining("USD 10.00").hasMessageContaining(wrong + " minor units");
         }
         assertThatCode(() -> OfficialPrice.check(preset, new MoneySettings("USD", 2, Unit.MINOR)))

@@ -17,7 +17,7 @@ class CleanupController {
         this.service = service;
     }
 
-    @PostMapping("/api/cleanup")
+    @PostMapping("${mock.paths.cleanup}")
     CleanupResponse cleanUp(@Valid @RequestBody CleanupRequest request) {
         CleanupService.Deleted deleted = service.cleanUp(request.batchId());
         return new CleanupResponse(request.batchId(), "CLEAN",

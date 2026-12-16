@@ -16,6 +16,21 @@ x-mock-environment: &mock-environment
   MOCK_RESPONSE_DELAY: ${KRONOS_MOCK_DELAY:-0ms}
   MOCK_ORDINARY_USER_TOKEN: ${KRONOS_MOCK_ORDINARY_USER_TOKEN:-}
 
+# Prepares and runs benchmarks. The applications under test run in this private network, so the two services below allow
+# private addresses. Never allow them in the cloud.
+x-worker: &worker
+  image: kronos-worker:local
+  pull_policy: never
+  build:
+    context: .
+    dockerfile: worker/Dockerfile
+  # Login data and prepared requests stay in memory and disappear with the container.
+  tmpfs:
+    - /run/kronos:size=512m,mode=0700,uid=10001,gid=10001
+  # Time for the worker to stop k6 and clean up the test data.
+  stop_grace_period: 60s
+  networks: [kronos]
+
 services:
   mock:
     <<: *mock
@@ -32,36 +47,63 @@ services:
     ports:
       - "127.0.0.1:${KRONOS_MOCK_CUSTOM_PORT:-8092}:8080"
 
-  # Started on demand: docker compose run --rm worker <command>
-  # It does not start the mock by itself, because it can test any application.
-  worker:
-    image: kronos-worker:local
+  portal:
+    image: kronos-portal:local
     pull_policy: never
-    profiles: [cli]
     build:
       context: .
-      dockerfile: worker/Dockerfile
+      dockerfile: portal/Dockerfile
+    # There is no login, so only this computer may reach it. Never bind it to another address.
+    ports:
+      - "127.0.0.1:${KRONOS_PORTAL_PORT:-8090}:8080"
+    volumes:
+      - kronos-data:/data
+      - kronos-secrets:/secrets
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  # Waits for the benchmarks that are started in the portal. The portal reaches it only through files.
+  runner:
+    <<: *worker
+    command: watch
+    environment:
+      KRONOS_ALLOW_PRIVATE_TARGETS: "true"
+    volumes:
+      - kronos-data:/data
+      # Management keys that were entered in the portal.
+      - kronos-secrets:/secrets:ro
+    healthcheck:
+      # The worker writes a sign of life every 5 seconds.
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(stat -c %Y /data/state/heartbeat.json) )) -lt 20 ]"]
+      interval: 10s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+
+  # Command line, started on demand: docker compose run --rm worker <command>
+  # It does not start the mock by itself, because it can test any application.
+  worker:
+    <<: *worker
+    profiles: [cli]
     environment:
       KRONOS_MANAGEMENT_KEY_FILE: /run/secrets/management-key
-      # The applications under test run in this private network. Never set this in the cloud.
       KRONOS_ALLOW_PRIVATE_TARGETS: "true"
     volumes:
       - kronos-data:/data
       # Participant configurations, without credentials.
       - ${KRONOS_CONFIG_DIR:-./contract/examples}:/configs:ro
     secrets: [management-key]
-    # Login data and prepared requests stay in memory and disappear with the container.
-    tmpfs:
-      - /run/kronos:size=512m,mode=0700,uid=10001,gid=10001
-    # Time for the worker to stop k6 and clean up the test data.
-    stop_grace_period: 60s
-    networks: [kronos]
 
 networks:
   kronos:
 
 volumes:
+  # Configurations, requests, state and results. Never credentials.
   kronos-data:
+  # Management keys only.
+  kronos-secrets:
 
 secrets:
   management-key:

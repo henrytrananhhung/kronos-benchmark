@@ -14,4 +14,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "kronos-benchmark"
 
-include("contract", "core", "worker", "mock-app")
+include("contract", "core", "worker", "mock-app", "portal:backend")

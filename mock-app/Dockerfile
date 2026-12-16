@@ -8,6 +8,7 @@ COPY gradle gradle
 COPY contract/build.gradle.kts contract/
 COPY core/build.gradle.kts core/
 COPY worker/build.gradle.kts worker/
+COPY portal/backend/build.gradle.kts portal/backend/
 COPY mock-app mock-app
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked sh ./gradlew --no-daemon --no-configuration-cache -q :mock-app:bootJar \
     && java -Djarmode=tools -jar mock-app/build/libs/mock-app-0.1.0.jar extract --layers --destination /extracted

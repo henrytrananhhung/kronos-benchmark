@@ -26,7 +26,12 @@ and choices made while building. Newest last.
 | 19 | Official presets check USD 10 themselves, before the load. A trial accepts any price and currency | Seed and audit of an application that charges a wrong price everywhere agree with each other |
 | 20 | Space numbers must be 1 to 80, each once. Space IDs stay free | Review of Phase 3. IDs belong to the participant, the numbers are the common language |
 | 21 | Every execution is saved before its batch marker is removed, and any run without a result is completed once both locks are held | Review of Phase 3. Finished executions were lost, and a run could stay RUNNING forever |
-| 22 | The paths of seed, audit and cleanup are fixed. Only the seed format can be mapped | One simple rule for participants. A prefix in the base URL solves conflicts |
+| 22 | ~~The paths of seed, audit and cleanup are fixed~~ Replaced by 23 | |
+| 23 | The paths of seed, audit and cleanup are configurable (`managementPaths`), with the old ones as defaults. POST and the audit and cleanup formats stay fixed | Owner's request. Participants may already use these paths, or have rules for internal ones |
+| 24 | Recovery uses the paths with which the batch was created. If they fail, a new run tries the paths and key header of its own configuration, at the same address only | Otherwise one typing error in the cleanup path would block an application forever |
+| 25 | A management key that was entered in the portal counts only for the address it was entered for | Changing the address must not send the key somewhere else |
+| 26 | The worker service holds no lock between runs | The command line stays usable while the portal is running |
+| 27 | The portal saves a configuration with mistakes in its meaning, but not with a wrong structure | Unfinished work can be kept, and unknown fields could hold credentials |
 
 ## Waiting for the mentor
 
