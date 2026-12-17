@@ -21,6 +21,8 @@ export class RequestIdComponent {
   protected readonly store = inject(ConfigurationStore);
 
   readonly operation = input.required<OperationName>();
+  /** Whether the API accepts requests for later, so that only the ID leads to their result. */
+  readonly needed = input(false);
 
   protected readonly path = computed(() => ['operations', this.operation(), 'correlation']);
   protected readonly noun = computed(() => operationOf(this.operation()).record?.noun ?? '');

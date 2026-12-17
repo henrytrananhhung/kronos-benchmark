@@ -81,12 +81,14 @@ describe('BenchmarkPageComponent', () => {
     fixture.detectChanges();
     expect(command()).toBe('start demo-hybrid');
 
+    // The portal does not know the application of a run that never started. The address of the page does.
+    fixture.componentRef.setInput('application', 'demo-hybrid');
     fixture.componentRef.setInput('run', 'r1');
     pass(0);
     const answer = progress('NOT_STARTED');
     http
       .expectOne('/api/runs/r1')
-      .flush({ ...answer, run: { ...answer.run, applicationId: 'demo-hybrid' } });
+      .flush({ ...answer, run: { ...answer.run, applicationId: null } });
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('No load was sent');

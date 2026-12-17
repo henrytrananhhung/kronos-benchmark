@@ -23,7 +23,10 @@
   @if (progress(); as current) {
     <kronos-run-progress [progress]="current" (cancelled)="cancel()" (closed)="open(null)" />
     @if (current.run.state === 'NOT_STARTED') {
-      <kronos-demo-start class="mt-4 block" [applicationId]="current.run.applicationId" />
+      <kronos-demo-start
+        class="mt-4 block"
+        [applicationId]="current.run.applicationId ?? this.application()"
+      />
     }
   }
 } @else if (applications()?.length === 0) {

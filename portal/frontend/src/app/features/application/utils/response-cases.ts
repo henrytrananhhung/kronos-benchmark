@@ -96,12 +96,17 @@ export const CASES: Record<OperationName, ResponseCase[]> = {
   ],
 };
 
+/** Whether the API accepts requests and finishes them later. */
+export function acceptsForLater(rules: JsonValue[]): boolean {
+  return caseIndex(rules, LATER.meaning) >= 0;
+}
+
 /**
  * The cases of an API with this setup. When it accepts requests for later, every final answer may come in the audit
  * instead, so none of them has to be described. The backend judges such a setup in the same way.
  */
 export function casesOf(operation: OperationName, rules: JsonValue[]): ResponseCase[] {
-  if (caseIndex(rules, LATER.meaning) < 0) {
+  if (!acceptsForLater(rules)) {
     return CASES[operation];
   }
   return CASES[operation].map((kind) =>

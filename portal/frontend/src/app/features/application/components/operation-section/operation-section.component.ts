@@ -20,7 +20,7 @@ import { fieldName } from '../../utils/answer-fields';
 import { METHODS } from '../../utils/api-request';
 import { isObject } from '../../utils/json-document';
 import { describeValue, valuesIn } from '../../utils/pasted-request';
-import { CASES, caseIndex, missingCases } from '../../utils/response-cases';
+import { acceptsForLater, CASES, caseIndex, missingCases } from '../../utils/response-cases';
 import { ApiPart, apiStates, inWords, StepState } from '../../utils/setup';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
 import { PasteRequestComponent } from '../paste-request/paste-request.component';
@@ -106,7 +106,13 @@ export class OperationSectionComponent {
       ? { kind: 'open', label: `${required} to do` }
       : state;
   });
-  protected readonly idState = computed(() => this.states().id);
+  /** Only the ID connects an accepted request with its result, so the backend refuses a setup without it. */
+  protected readonly idNeeded = computed(() => acceptsForLater(this.rules()));
+  protected readonly idState = computed<StepState>(() =>
+    this.idNeeded() && this.store.valueAt(this.at('correlation')) === undefined
+      ? { kind: 'open', label: '1 to do' }
+      : this.states().id,
+  );
   protected readonly boardState = computed(() => this.states().board);
 
   private readonly rules = computed(() => {

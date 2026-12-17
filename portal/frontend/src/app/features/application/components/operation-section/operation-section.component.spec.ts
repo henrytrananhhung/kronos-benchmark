@@ -70,4 +70,36 @@ describe('OperationSectionComponent', () => {
     fixture.detectChanges();
     expect(responses()).toContain('1 to do');
   });
+
+  it('needs the ID of an API that accepts requests for later, and only recommends it otherwise', () => {
+    const { fixture, store } = create();
+    const section = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('kronos-setup-panel')]
+        .find((panel) => panel.textContent.includes('Deposit ID'))!
+        .textContent.replace(/\s+/g, ' ');
+    const deposit = (as: string, id: object) => {
+      store.set(['operations', 'deposit'], {
+        method: 'POST',
+        path: '/deposits',
+        outcomes: [{ as, status: [200] }],
+        ...id,
+      });
+      fixture.detectChanges();
+    };
+    fixture.componentRef.setInput('operation', 'deposit');
+    fixture.componentRef.setInput('part', 'id');
+
+    deposit('PENDING', { correlation: { from: 'request' } });
+    expect(section()).toContain('Deposit ID (required)');
+    expect(section()).toContain('Complete');
+    expect(section()).not.toContain('Without one');
+
+    deposit('PENDING', {});
+    expect(section()).toContain('1 to do');
+
+    deposit('SUCCESS', {});
+    expect(section()).toContain('Deposit ID (recommended)');
+    expect(section()).toContain('Optional');
+    expect(section()).toContain('Without one, it matches by user');
+  });
 });

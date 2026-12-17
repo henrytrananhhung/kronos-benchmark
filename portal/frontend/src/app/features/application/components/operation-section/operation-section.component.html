@@ -213,13 +213,13 @@
   </kronos-setup-panel>
 } @else {
   <kronos-setup-panel
-    [heading]="idHeading() + ' (recommended)'"
+    [heading]="idHeading() + (idNeeded() ? ' (required)' : ' (recommended)')"
     [summary]="idSummary()"
-    [state]="panelState(idState(), true)"
+    [state]="panelState(idState(), !idNeeded())"
     [stateLabel]="idState().kind === 'done' ? '' : idState().label"
     [expanded]="expanded() === 'id'"
     (toggled)="toggle('id')"
   >
-    <kronos-request-id [operation]="operation()" />
+    <kronos-request-id [operation]="operation()" [needed]="idNeeded()" />
   </kronos-setup-panel>
 }
