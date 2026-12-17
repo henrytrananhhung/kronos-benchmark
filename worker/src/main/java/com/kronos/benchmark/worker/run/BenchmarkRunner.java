@@ -59,8 +59,7 @@ public final class BenchmarkRunner {
             K6Runner k6 = new K6Runner(environment.k6Directory(), loadLock, cancellation);
             ExecutionRunner runner = new ExecutionRunner(spec, participant, state, files,
                     environment.runtimeDirectory(), k6, loadLock, cancellation);
-            RunResult result = runAll(spec, configuration, runner, files);
-            RunResults.publish(files, result);
+            RunResult result = RunResults.publish(files, runAll(spec, configuration, runner, files));
             state.end();
             return result;
         }

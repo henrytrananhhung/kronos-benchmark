@@ -5,7 +5,7 @@ import java.time.Instant;
 /**
  * Final outcome of an operation that the application finished in the background.
  *
- * @param type RESERVE or DEPOSIT, as the audit contract names them. Not compared with the operation that was sent
+ * @param type RESERVE or DEPOSIT, as the audit contract names them. Compared with the operation that was sent
  */
 public record AuditOperation(
         String correlationId,

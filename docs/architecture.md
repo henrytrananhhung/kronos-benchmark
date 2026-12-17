@@ -39,7 +39,7 @@ without searching for them. Nothing here is a plug-in system: a second project s
 | Requirements | `BenchmarkDefinition` (ID and version in every run), `BenchmarkOperation(s)`, `OperationMix`, `OperationCounts`. Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark` with the list of its operations; the names in `RejectionReason` |
 | Load | All k6 scripts, `OperationPlanner` and `PlanWriter`, for any number of operations | The two values that an operation can need, a space and an amount, and how they are chosen |
 | Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
-| Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete` and `excluded-untouched` |
+| Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete`, `operations-match` and `excluded-untouched` |
 | Pages | Editors for requests, responses, fields and conditions, the JSON editor, the report tables | `shared/models/operations.ts` (names, texts and properties of the operations), the cases in `response-cases.ts`, the spaces board, the guide, sentences such as "three APIs" |
 | Integration | Paths, login, placeholders, response rules, batches and pages | The records of Seed and the sections of Audit |
 
@@ -132,6 +132,31 @@ parking runs do today.
 - k6 runs one second longer than measured and stops at the last planned operation. After drops, a few operations follow
   the measured part: they are verified, but not counted as delivered load.
 
+## Work that is finished later
+
+An application may answer "accepted" and decide later. The audit then names the final outcome of each of these requests.
+
+- **An entry counts only when it clearly belongs to the request** (`BackgroundWork`): the ID, the type, the user, and the space and
+  amount where the audit names them. Everything else leaves the request open.
+
+| The audit | Check | Status |
+|---|---|---|
+| Names another type, user, space or amount under the ID of a request | `reconciliation.operations-match` | FAIL: the application contradicts itself |
+| Has different entries for one ID, or two requests got the same ID | `reconciliation.operations-match` | INCOMPLETE: nobody can say which is right |
+| Names a completion before the request was sent or after everything was settled | `reconciliation.operations-match` | INCOMPLETE. The outcome counts, the time is not used |
+| Does not mention a request | `reconciliation.pending` | INCOMPLETE |
+| Says settled and names open operations, or never settles | `reconciliation.settled` | INCOMPLETE. Facts that came with "settled" are still checked |
+| Has entries that belong to no accepted request | none | Only mentioned. They confirm nothing |
+
+- **The load rules count open requests in both directions.** `performance.served`, `performance.keeps-pace` and
+  `reservation.race-total` are FAIL only when they fail for every possible end of the open requests, and PASS only when they pass
+  for every possible end. In between they are INCOMPLETE. A violation that other evidence proves stays a FAIL.
+- **Clocks:** each audit status gives the time of the application. The status with the shortest round trip decides how far its clock is ahead,
+  and half of that round trip is the uncertainty. Waiting is measured as elapsed time, not with a clock. A completion may lie up to one second
+  before the request, because applications may store whole seconds; it then counts as the moment of sending.
+- **A result always appears.** If the numbers of an execution break the schema, they are left out, the run says so, and its verdict
+  is at least INCOMPLETE. The checks stay.
+
 ## Files of a run
 
 ```
@@ -147,7 +172,7 @@ runs/<run-id>/
     └── execution.json      the finished part of result.json, saved before the batch marker is removed
 ```
 
-`run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "1"}`
+`run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "2"}`
 (`ParkingBenchmark.DEFINITION`). The version increases when an operation, an official number or a correctness rule changes, not
 with a release of Kronos, and results of different versions are not comparable. Files from before this was recorded have no such
 field. They mean version 1 and are never rewritten. Participant configurations do not name it: they describe an application, and

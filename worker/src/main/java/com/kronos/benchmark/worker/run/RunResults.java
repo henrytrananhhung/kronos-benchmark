@@ -7,7 +7,6 @@ import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.validator.ContractSchema;
-import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -15,10 +14,14 @@ import com.kronos.benchmark.worker.state.RunDirectory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Combines the executions to the authoritative result and writes it. */
 final class RunResults {
 
+    private static final Logger LOG = LoggerFactory.getLogger(RunResults.class);
     private static final List<String> PROVISIONAL_REASONS = List.of(
             "The loss tolerance is a proposal and not approved yet",
             "The request timeout is a proposal and not approved yet",
@@ -62,16 +65,55 @@ final class RunResults {
         return reasons;
     }
 
-    /** Writes the result after checking it against the published schema. */
-    static void publish(RunDirectory files, RunResult result) {
-        List<ValidationIssue> issues =
-                ContractSchema.RUN_RESULT.validate(JsonMappers.standard().valueToTree(result));
-        if (!issues.isEmpty()) {
-            throw new KronosException("The result does not fit its own schema at " + issues.getFirst().location()
-                    + ": " + issues.getFirst().message());
+    /**
+     * Writes the result after checking it against the published schema, and returns what was written. A mistake in the
+     * numbers of one execution must not cost the run its result, so these numbers are left out and named as a problem.
+     */
+    static RunResult publish(RunDirectory files, RunResult result) {
+        RunResult valid = problem(result).isPresent() ? withoutImpossibleNumbers(result) : result;
+        problem(valid).ifPresent(problem -> {
+            throw new KronosException("The result does not fit its own schema at " + problem);
+        });
+        files.writeResult(valid);
+        finishStatus(files, valid);
+        return valid;
+    }
+
+    private static Optional<String> problem(RunResult result) {
+        return ContractSchema.RUN_RESULT.validate(JsonMappers.standard().valueToTree(result)).stream().findFirst()
+                .map(issue -> issue.location() + ": " + issue.message());
+    }
+
+    private static RunResult withoutImpossibleNumbers(RunResult result) {
+        List<ExecutionResult> executions = new ArrayList<>();
+        List<String> problems = new ArrayList<>(result.problems());
+        for (ExecutionResult execution : result.executions()) {
+            Optional<String> problem = problem(with(result, List.of(execution), problems));
+            problem.ifPresent(text -> {
+                LOG.error("{}: the numbers do not fit the schema at {}", execution.workload().id(), text);
+                problems.add(execution.workload().id() + ": the numbers were left out, because they cannot be true. "
+                        + text);
+            });
+            executions.add(problem.isPresent() ? withoutNumbers(execution) : execution);
         }
-        files.writeResult(result);
-        finishStatus(files, result);
+        return with(result, executions, problems);
+    }
+
+    /** The checks stay, so a proven violation stays one. Without numbers, anything else is incomplete. */
+    private static ExecutionResult withoutNumbers(ExecutionResult execution) {
+        return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(),
+                Verdict.worstOf(List.of(Verdict.INCOMPLETE, execution.verdict())), null, execution.matching(),
+                execution.checks(), execution.preparation(), execution.generator(), execution.cleanup(),
+                execution.notes());
+    }
+
+    private static RunResult with(RunResult result, List<ExecutionResult> executions, List<String> problems) {
+        List<Verdict> verdicts = new ArrayList<>(executions.stream().map(ExecutionResult::verdict).toList());
+        verdicts.add(result.verdict());
+        return new RunResult(result.schemaVersion(), result.benchmark(), result.runId(), result.application(),
+                result.preset(), result.startedAt(), result.finishedAt(), Verdict.worstOf(verdicts),
+                result.provisional(), result.provisionalReasons(), result.cancelled(), result.limits(), executions,
+                problems);
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

@@ -93,10 +93,13 @@ class EvidenceBuilderTest {
     void pending() {
         int reserve = plan.stream().filter(item -> item.type() == ParkingBenchmark.RESERVE).findFirst().orElseThrow()
                 .index();
-        AuditFacts audit = new AuditFacts(null, Duration.ofSeconds(5), List.of(), List.of(), List.of(), List.of(
-                background("job-0", FinalOutcome.SUCCESS, null),
-                background("job-1", FinalOutcome.REJECTED, "SPACE_TAKEN"),
-                background("job-2", FinalOutcome.FAILED, null)));
+        PlannedOperation sent = plan.get(reserve);
+        String user = batch.users().get(sent.user()).userId();
+        String space = batch.spaces().get(sent.space()).key();
+        AuditFacts audit = TestData.facts(null, Duration.ofSeconds(5), List.of(
+                background("job-0", user, space, FinalOutcome.SUCCESS, null),
+                background("job-1", user, space, FinalOutcome.REJECTED, "SPACE_TAKEN"),
+                background("job-2", user, space, FinalOutcome.FAILED, null)));
 
         List<Attempt> last = IntStream.range(0, 4).mapToObj(i -> attempts(
                 "asynchronous", audit, record(reserve, START, Outcome.PENDING, "job-" + i)).getLast()).toList();
@@ -108,9 +111,10 @@ class EvidenceBuilderTest {
         assertThat(last.get(3).finalMillis()).isNull();
     }
 
-    private static AuditOperation background(String id, FinalOutcome outcome, String reason) {
+    private static AuditOperation background(
+            String id, String user, String space, FinalOutcome outcome, String reason) {
         // The application's clock is 5 seconds ahead.
-        return new AuditOperation(id, "RESERVE", "u1", "1", null, outcome, reason, null,
+        return new AuditOperation(id, "RESERVE", user, space, null, outcome, reason, null,
                 Instant.ofEpochMilli(START + 6_000));
     }
 }

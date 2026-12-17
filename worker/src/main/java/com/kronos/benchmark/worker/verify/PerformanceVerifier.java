@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.verify;
 
+import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
@@ -87,15 +88,21 @@ final class PerformanceVerifier {
 
     private Check served() {
         List<String> offenders = new ArrayList<>();
+        List<String> unproven = new ArrayList<>();
         long served = 0;
         for (Block block : blocks()) {
             served += block.served();
             long lost = block.submitted() - block.served();
-            if (lost > evidence.limits().allowedLoss(block.submitted())) {
+            long allowed = evidence.limits().allowedLoss(block.submitted());
+            // Accepted work without a known end may have been served. Only the rest is proven.
+            if (lost - block.open() > allowed) {
                 offenders.add(block.name() + ": " + lost + " of " + block.submitted() + " not served");
+            } else if (lost > allowed) {
+                unproven.add(block.name() + ": " + block.open() + " of " + block.submitted()
+                        + " accepted without a final outcome");
             }
         }
-        return SERVED.judge(served + " of " + metrics.submitted() + " served correctly", offenders,
+        return SERVED.judge(served + " of " + metrics.submitted() + " served correctly", offenders, unproven,
                 "Look at the outcomes. Errors, timeouts and unexpected refusals count as not served");
     }
 
@@ -106,11 +113,34 @@ final class PerformanceVerifier {
         double growth = (averageOutstanding(120, 180) - averageOutstanding(60, 120)) / 60;
         double allowed = evidence.limits().lossTolerancePercent()
                 .multiply(BigDecimal.valueOf(workload.ratePerSecond())).doubleValue() / 100;
-        boolean steady = growth <= allowed;
-        return PACE.result(steady ? Status.PASS : Status.FAIL,
-                String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
-                        growth, allowed),
-                List.of(), steady ? null : "The application accepts work faster than it finishes it");
+        String actual = String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
+                growth, allowed);
+        if (growth <= allowed) {
+            return PACE.result(Status.PASS, actual);
+        }
+        double certain = growth - unknownGrowth();
+        if (certain <= allowed) {
+            return PACE.result(Status.INCOMPLETE, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
+                            + "second, at most %.1f are allowed. It is not known when some operations were finished",
+                    certain, growth, allowed), List.of(),
+                    "Complete the evidence first, see the group \"reconciliation\"");
+        }
+        return PACE.result(Status.FAIL, actual, List.of(), "The application accepts work faster than it finishes it");
+    }
+
+    /**
+     * The part of the growth that comes from operations with an unknown end. They count as open until the end of the
+     * load, which is the worst case. In the best case each of them was finished when minute 3 began, or at once.
+     */
+    private double unknownGrowth() {
+        long start = evidence.load().measuredStartMillis();
+        long seconds = evidence.measured().stream()
+                .filter(attempt -> attempt.accepted() && attempt.finalMillis() == null)
+                .mapToLong(attempt -> (attempt.record().sentMillis() - start) / 1_000)
+                .map(second -> PACE_SECONDS - Math.max(second, 120))
+                .filter(inMinute3 -> inMinute3 > 0)
+                .sum();
+        return seconds / 60.0 / 60.0;
     }
 
     private double averageOutstanding(int from, int to) {
@@ -131,7 +161,7 @@ final class PerformanceVerifier {
                 check.offenders(), check.offenderCount(), check.hint());
     }
 
-    private record Block(int from, int to, long scheduled, long submitted, long served) {
+    private record Block(int from, int to, long scheduled, long submitted, long served, long open) {
 
         private String name() {
             return "seconds " + from + " to " + to;
@@ -143,6 +173,7 @@ final class PerformanceVerifier {
         int count = (duration + BLOCK_SECONDS - 1) / BLOCK_SECONDS;
         long[] submitted = new long[count];
         long[] served = new long[count];
+        long[] open = new long[count];
         long start = evidence.load().measuredStartMillis();
         for (Attempt attempt : evidence.measured()) {
             if (attempt.record() != null) {
@@ -150,13 +181,15 @@ final class PerformanceVerifier {
                 int index = (int) Math.min(block, count - 1);
                 submitted[index]++;
                 served[index] += attempt.servedCorrectly() ? 1 : 0;
+                open[index] += attempt.outcome() == Outcome.PENDING ? 1 : 0;
             }
         }
         List<Block> blocks = new ArrayList<>();
         for (int i = 0; i < count; i++) {
             int from = i * BLOCK_SECONDS;
             int to = Math.min(duration, from + BLOCK_SECONDS);
-            blocks.add(new Block(from, to, (long) (to - from) * workload.ratePerSecond(), submitted[i], served[i]));
+            blocks.add(new Block(from, to, (long) (to - from) * workload.ratePerSecond(), submitted[i], served[i],
+                    open[i]));
         }
         return blocks;
     }

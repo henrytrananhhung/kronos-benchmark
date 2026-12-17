@@ -51,6 +51,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -224,6 +226,31 @@ class RecoveryTest {
         recover();
 
         assertThat(Files.readAllBytes(files.resultFile())).isEqualTo(written);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"PASS, INCOMPLETE", "FAIL, FAIL"})
+    @DisplayName("numbers that break the schema are left out, and the run still ends with everything else")
+    void impossibleNumbers(Check.Status status, Verdict expected) {
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, status), CLEAN);
+        Metrics metrics = race.metrics();
+        Metrics negative = new Metrics(metrics.scheduled(), metrics.submitted(), metrics.dropped(), metrics.httpRequests(),
+                metrics.launchSpreadMillis(), metrics.total(), metrics.byOperation(),
+                List.of(new Metrics.Second(0, 1_000, 1_000, 1_001, -1, 0, 2.0, 3.0, null)));
+        files.writeExecution(new ExecutionResult(race.workload(), race.planned(), race.batchId(), race.verdict(),
+                negative, race.matching(), race.checks(), race.preparation(), race.generator(), race.cleanup(),
+                race.notes()));
+        ExecutionResult healthy = ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN);
+        files.writeExecution(healthy);
+
+        RunResult result = recover();
+
+        assertThat(result.verdict()).isEqualTo(expected);
+        assertThat(result.executions().getFirst().verdict()).isEqualTo(expected);
+        assertThat(result.executions().getFirst().metrics()).isNull();
+        assertThat(result.executions().getFirst().checks()).isEqualTo(race.checks());
+        assertThat(result.executions().get(1)).isEqualTo(healthy);
+        assertThat(result.problems()).anyMatch(problem -> problem.startsWith("race: ") && problem.contains("numbers"));
     }
 
     @Test

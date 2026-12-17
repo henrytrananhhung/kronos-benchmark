@@ -3,17 +3,22 @@ package com.kronos.benchmark.worker;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.evidence.AuditOperation;
+import com.kronos.benchmark.core.model.evidence.AuditStatus;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.ManagementKey;
+import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -56,6 +61,12 @@ public final class TestData {
                         .mapToObj(i -> new SeededUser("u" + i, Map.of("Authorization", "Bearer token-of-" + i),
                                 JSON.objectNode().put("vehicleId", 9_000_000_000_000_000_000L + i), 10_000))
                         .toList());
+    }
+
+    /** An audit of an application whose clock is ahead, with these background operations and nothing else. */
+    public static AuditFacts facts(AuditStatus status, Duration clockDifference, List<AuditOperation> operations) {
+        return new AuditFacts(status, clockDifference, Duration.ZERO, Duration.ZERO, List.of(), List.of(), List.of(),
+                operations);
     }
 
     public static String text(String example) {

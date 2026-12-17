@@ -2,6 +2,7 @@ package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
+import com.kronos.benchmark.core.model.evidence.AuditStatus;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
 import com.kronos.benchmark.core.model.operation.Outcome;
@@ -14,6 +15,8 @@ import com.kronos.benchmark.worker.result.Check.Rule;
 import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
+import com.kronos.benchmark.worker.verify.BackgroundWork.Found;
+import com.kronos.benchmark.worker.verify.BackgroundWork.Request;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -32,6 +35,10 @@ final class ReconciliationVerifier {
     private static final Rule PENDING = rule("pending", "Every accepted operation has a final outcome",
             "The audit explains every operation that was answered with PENDING", EvidenceSource.BOTH);
 
+    private static final Rule MATCHED = rule("operations-match", "Background work belongs to the requests we sent",
+            "Every entry names the type, user, space and amount of the request with its ID, and a possible time",
+            EvidenceSource.BOTH);
+
     private static final Rule EXCLUDED = rule("excluded-untouched", "Operations outside the workload left no trace",
             "No reservation and no charge when no reservation was planned, no deposit when no deposit was planned",
             EvidenceSource.PARTICIPANT_REPORTED);
@@ -43,6 +50,11 @@ final class ReconciliationVerifier {
     static List<Check> verify(Evidence evidence, long invalidIndexes) {
         List<Check> checks = new ArrayList<>(List.of(records(evidence, invalidIndexes), settled(evidence),
                 auditComplete(evidence), pending(evidence)));
+        // Without background work there is nothing to connect, and a missing entry is judged by the rule before.
+        if (evidence.hasFacts() && !evidence.audit().operations().isEmpty()
+                && evidence.attempts().stream().anyMatch(Attempt::accepted)) {
+            checks.add(operationsMatch(evidence));
+        }
         if (evidence.excludes(ParkingBenchmark.RESERVE) || evidence.excludes(ParkingBenchmark.DEPOSIT)) {
             checks.add(excludedUntouched(evidence));
         }
@@ -113,9 +125,15 @@ final class ReconciliationVerifier {
     }
 
     private static Check settled(Evidence evidence) {
-        return evidence.hasFacts()
-                ? SETTLED.result(Status.PASS, "Settled at " + evidence.audit().status().snapshotAt())
-                : SETTLED.result(Status.INCOMPLETE, evidence.missingFacts());
+        if (!evidence.hasFacts()) {
+            return SETTLED.result(Status.INCOMPLETE, evidence.missingFacts());
+        }
+        AuditStatus status = evidence.audit().status();
+        if (status.outstanding() > 0) {
+            return SETTLED.result(Status.INCOMPLETE, "The audit says settled, and also " + status.outstanding()
+                    + " open operations", List.of(), "Report settled only when no operation is open");
+        }
+        return SETTLED.result(Status.PASS, "Settled at " + status.snapshotAt());
     }
 
     private static Check auditComplete(Evidence evidence) {
@@ -152,10 +170,43 @@ final class ReconciliationVerifier {
         }
     }
 
+    /**
+     * An entry that names another operation under the ID of a request is a proven mistake. Entries that contradict each
+     * other, or times that cannot be true, only mean that we do not know.
+     */
+    private static Check operationsMatch(Evidence evidence) {
+        List<Attempt> accepted = evidence.attempts().stream().filter(Attempt::accepted).toList();
+        BackgroundWork work =
+                new BackgroundWork(evidence.audit().operations(), accepted.stream().map(Request::of).toList());
+        List<String> wrong = new ArrayList<>();
+        List<String> unproven = new ArrayList<>();
+        long confirmed = 0;
+        for (Attempt attempt : accepted) {
+            Found found = work.find(Request.of(attempt));
+            String text = attempt.describe() + ", but " + found.detail();
+            switch (found.match()) {
+                case WRONG -> wrong.add(text);
+                case AMBIGUOUS -> unproven.add(text);
+                case CONFIRMED -> {
+                    confirmed++;
+                    if (attempt.finalMillis() == null) {
+                        unproven.add(attempt.describe() + ", but " + found.entry().completedAt()
+                                + " cannot be the time of its completion");
+                    }
+                }
+                case MISSING -> {
+                    // Judged by the rule about pending operations.
+                }
+            }
+        }
+        long unrelated = work.unrelated();
+        String others = unrelated == 0 ? "" : ", " + unrelated + " other " + (unrelated == 1 ? "entry" : "entries");
+        return MATCHED.judge(confirmed + " of " + accepted.size() + " accepted operations found" + others, wrong,
+                unproven, "Store the ID together with the request, and report both from the same record");
+    }
+
     private static Check pending(Evidence evidence) {
-        long accepted = evidence.attempts().stream()
-                .filter(attempt -> attempt.record() != null && attempt.record().outcome() == Outcome.PENDING)
-                .count();
+        long accepted = evidence.attempts().stream().filter(Attempt::accepted).count();
         if (accepted == 0) {
             return PENDING.result(Status.NOT_APPLICABLE, "All answers were final");
         }

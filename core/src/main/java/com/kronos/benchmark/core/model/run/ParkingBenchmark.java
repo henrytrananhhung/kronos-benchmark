@@ -16,8 +16,11 @@ import java.util.Set;
  */
 public final class ParkingBenchmark {
 
-    /** Written into every run. Increase the version when a requirement, an operation or a correctness rule changes. */
-    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "1");
+    /**
+     * Written into every run. Increase the version when a requirement, an operation or a correctness rule changes.
+     * Version 2 changed only the rules for work that an application accepts first and finishes later.
+     */
+    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "2");
 
     /** A user reserves one space for the fixed price. */
     public static final BenchmarkOperation RESERVE =

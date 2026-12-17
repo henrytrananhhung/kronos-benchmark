@@ -20,6 +20,8 @@ import com.kronos.benchmark.worker.exception.ParticipantException;
 import java.io.IOException;
 import java.net.http.HttpResponse;
 import java.net.http.HttpTimeoutException;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -62,10 +64,28 @@ public final class ManagementClient {
         return seedResponses.map(post(paths.seed(), seedRequests.build(request)), request.batchId());
     }
 
+    /**
+     * An audit status with the time of the one call that brought it. Refused calls before it are not included, because
+     * the server's clock is read during the successful one.
+     *
+     * @param sentAt    on our clock
+     * @param roundTrip elapsed time, independent of any clock
+     */
+    public record TimedStatus(AuditStatus status, Instant sentAt, Duration roundTrip) {
+    }
+
+    /** What the last successful call returned. */
+    private record Answer(JsonNode body, Instant sentAt, Duration roundTrip) {
+    }
+
     public AuditStatus auditStatus(String runId, String batchId) {
-        JsonNode answer = post(paths.audit(), ManagementRequests.audit(runId, batchId, "status", null));
-        check("audit", ContractSchema.AUDIT_STATUS, answer, batchId);
-        return convert(answer, AuditStatus.class);
+        return timedAuditStatus(runId, batchId).status();
+    }
+
+    public TimedStatus timedAuditStatus(String runId, String batchId) {
+        Answer answer = call(paths.audit(), ManagementRequests.audit(runId, batchId, "status", null));
+        check("audit", ContractSchema.AUDIT_STATUS, answer.body(), batchId);
+        return new TimedStatus(convert(answer.body(), AuditStatus.class), answer.sentAt(), answer.roundTrip());
     }
 
     /** Reads all pages of one section. */
@@ -114,6 +134,10 @@ public final class ManagementClient {
     }
 
     private JsonNode post(String path, JsonNode request) {
+        return call(path, request).body();
+    }
+
+    private Answer call(String path, JsonNode request) {
         String body = JsonMappers.standard().writeValueAsString(request);
         String problem = "";
         for (int attempt = 1; attempt <= ATTEMPTS; attempt++) {
@@ -122,10 +146,13 @@ public final class ManagementClient {
                 waitBefore(attempt);
             }
             try {
+                Instant sentAt = Instant.now();
+                long start = System.nanoTime();
                 HttpResponse<String> response = http.send("POST", path, headers, body);
+                Duration roundTrip = Duration.ofNanos(System.nanoTime() - start);
                 int status = response.statusCode();
                 if (status == 200) {
-                    return parse(path, response.body());
+                    return new Answer(parse(path, response.body()), sentAt, roundTrip);
                 }
                 problem = describe(path, response);
                 if (status != 429 && status < 500) {

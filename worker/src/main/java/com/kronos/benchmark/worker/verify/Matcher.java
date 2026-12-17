@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.worker.result.Matching;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
@@ -44,7 +45,7 @@ final class Matcher {
             Stream.of(stored.reservationId(), String.valueOf(stored.correlationId()))
                     .forEach(id -> ids.add(key(id, request)));
         }
-        Set<String> background = backgroundIds(evidence);
+        Set<String> background = backgroundWork(evidence);
         Map<String, Long> candidates = possible(evidence, ParkingBenchmark.RESERVE)
                 .collect(Collectors.groupingBy(item -> key(item.userId(), item.spaceId()), Collectors.counting()));
         return count(confirmed(evidence, ParkingBenchmark.RESERVE).map(attempt -> {
@@ -53,7 +54,7 @@ final class Matcher {
                 return Level.MISSING;
             }
             String id = attempt.correlationId();
-            if (id != null && (ids.contains(key(id, request)) || background.contains(id))) {
+            if (id != null && (ids.contains(key(id, request)) || background.contains(backgroundKey(attempt)))) {
                 return Level.BY_ID;
             }
             return candidates.get(request) == 1 ? Level.BY_REQUEST : Level.AMBIGUOUS;
@@ -62,7 +63,7 @@ final class Matcher {
 
     /** The audit has only number and sum of deposits per user. Only background operations have an ID for each deposit. */
     private static Matching deposits(Evidence evidence) {
-        Set<String> background = backgroundIds(evidence);
+        Set<String> background = backgroundWork(evidence);
         Map<String, Long> sameAmount = possible(evidence, ParkingBenchmark.DEPOSIT)
                 .collect(Collectors.groupingBy(Matcher::userAndAmount, Collectors.counting()));
         Map<String, AuditAccount> accounts = evidence.audit().accounts().stream()
@@ -73,7 +74,7 @@ final class Matcher {
             AuditAccount account = accounts.get(entry.getKey());
             boolean equal = equal(account, entry.getValue());
             return entry.getValue().stream().map(item -> {
-                if (item.correlationId() != null && background.contains(item.correlationId())) {
+                if (item.correlationId() != null && background.contains(backgroundKey(item))) {
                     return Level.BY_ID;
                 }
                 if (account == null || account.depositCount() == null || account.depositCount() == 0) {
@@ -92,11 +93,17 @@ final class Matcher {
                 && Objects.equals(account.depositMinor(), sum);
     }
 
-    private static Set<String> backgroundIds(Evidence evidence) {
+    /** The ID alone is not enough: an entry must also name the type and the user of the operation. */
+    private static Set<String> backgroundWork(Evidence evidence) {
         return evidence.audit().operations().stream()
                 .filter(operation -> operation.outcome() == AuditOperation.FinalOutcome.SUCCESS)
-                .map(AuditOperation::correlationId)
+                .map(operation -> key(operation.correlationId(), key(operation.type(), operation.userId())))
                 .collect(Collectors.toSet());
+    }
+
+    private static String backgroundKey(Attempt attempt) {
+        String type = attempt.operation().type().id().toUpperCase(Locale.ROOT);
+        return key(attempt.correlationId(), key(type, attempt.userId()));
     }
 
     private static Stream<Attempt> confirmed(Evidence evidence, BenchmarkOperation type) {

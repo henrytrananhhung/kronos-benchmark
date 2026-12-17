@@ -11,17 +11,19 @@ import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
+import com.kronos.benchmark.worker.verify.BackgroundWork.Request;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 /** Joins plan, records and the audit's background operations to one list of attempts. */
 public final class EvidenceBuilder {
 
     /** An operation that was due just before the end may start a moment later. */
     private static final long LATE_START_MILLIS = 10;
+    /** Applications may store times in whole seconds. */
+    private static final Duration TIME_STEP = Duration.ofSeconds(1);
 
     private final ParticipantConfiguration configuration;
     private final Workload workload;
@@ -52,18 +54,17 @@ public final class EvidenceBuilder {
                 }
             }
         }
-        Map<String, AuditOperation> background = background(audit);
-        List<Attempt> attempts = new ArrayList<>();
+        List<Attempt> answered = new ArrayList<>();
         for (PlannedOperation operation : plan.subList(0, highest + 1)) {
             OperationRecord record = records[operation.index()];
             boolean warmUp = operation.index() < workload.warmUpOperations();
             // In a race, reads and reservations are counted separately.
             boolean started = record != null || !warmUp || operation.index() < highestWarmUp || !workload.isRace();
             if (started) {
-                attempts.add(attempt(operation, record, load.measuredStartMillis(), background, audit));
+                answered.add(answered(operation, record, load.measuredStartMillis()));
             }
         }
-        return attempts;
+        return audit == null ? answered : decided(answered, audit);
     }
 
     /** How many records repeat an index or do not belong to the plan. */
@@ -73,33 +74,50 @@ public final class EvidenceBuilder {
         return indexes.length - distinct;
     }
 
-    private static Map<String, AuditOperation> background(AuditFacts audit) {
-        Map<String, AuditOperation> byId = new HashMap<>();
-        if (audit != null) {
-            audit.operations().forEach(operation -> byId.putIfAbsent(operation.correlationId(), operation));
-        }
-        return byId;
+    /** The audit decides about what was only accepted. */
+    private static List<Attempt> decided(List<Attempt> answered, AuditFacts audit) {
+        BackgroundWork work = new BackgroundWork(
+                audit.operations(), answered.stream().filter(Attempt::accepted).map(Request::of).toList());
+        return answered.stream().map(attempt -> attempt.accepted() ? decided(attempt, work, audit) : attempt).toList();
     }
 
-    private Attempt attempt(PlannedOperation operation, OperationRecord record, Long measuredStart,
-            Map<String, AuditOperation> background, AuditFacts audit) {
+    private static Attempt decided(Attempt attempt, BackgroundWork work, AuditFacts audit) {
+        AuditOperation entry = work.find(Request.of(attempt)).entry();
+        if (entry == null) {
+            return attempt;
+        }
+        Outcome outcome = switch (entry.outcome()) {
+            case SUCCESS -> Outcome.SUCCESS;
+            case REJECTED -> Outcome.REJECTED;
+            case FAILED -> Outcome.TECHNICAL_ERROR;
+        };
+        return new Attempt(attempt.operation(), attempt.record(), attempt.userId(), attempt.spaceId(),
+                attempt.correlationId(), outcome, outcome == Outcome.REJECTED ? toReason(entry.reason()) : null,
+                completedMillis(entry, attempt.record().sentMillis(), audit), attempt.measured());
+    }
+
+    /**
+     * When the work was finished on our clock, or null when the application names a time that cannot be true: before
+     * the request, or after it had already reported everything as finished.
+     */
+    private static Long completedMillis(AuditOperation entry, long sentMillis, AuditFacts audit) {
+        Duration tolerance = TIME_STEP.plus(audit.clockUncertainty());
+        long completed = audit.toOurClock(entry.completedAt());
+        boolean tooEarly = completed < sentMillis - tolerance.toMillis();
+        // Both times are from the clock of the application.
+        boolean tooLate = audit.status() != null
+                && entry.completedAt().isAfter(audit.status().serverTime().plus(TIME_STEP));
+        return tooEarly || tooLate ? null : Long.valueOf(Math.max(completed, sentMillis));
+    }
+
+    /** What the answer alone says. */
+    private Attempt answered(PlannedOperation operation, OperationRecord record, Long measuredStart) {
         String userId = batch.users().get(operation.user()).userId();
         String spaceId = operation.space() < 0 ? null : batch.spaces().get(operation.space()).key();
         String correlationId = correlationId(operation, record);
         Outcome outcome = record == null ? Outcome.UNKNOWN : record.outcome();
         RejectionReason reason = record == null ? null : record.reason();
         Long finalMillis = record == null || outcome == Outcome.PENDING ? null : record.endedMillis();
-        AuditOperation later =
-                outcome == Outcome.PENDING && correlationId != null ? background.get(correlationId) : null;
-        if (later != null) {
-            outcome = switch (later.outcome()) {
-                case SUCCESS -> Outcome.SUCCESS;
-                case REJECTED -> Outcome.REJECTED;
-                case FAILED -> Outcome.TECHNICAL_ERROR;
-            };
-            reason = outcome == Outcome.REJECTED ? toReason(later.reason()) : null;
-            finalMillis = later.completedAt().minus(audit.clockDifference()).toEpochMilli();
-        }
         return new Attempt(operation, record, userId, spaceId, correlationId, outcome, reason, finalMillis,
                 isMeasured(operation, record, measuredStart));
     }

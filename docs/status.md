@@ -57,7 +57,8 @@ mode of the mock, and k6 tests for PENDING.
 the portal, and the guides. Moved out by the owner: boards with several pages wait for the mentor, the full official sustained load is
 Phase 6, Playwright tests and Gradle checksum verification come before Phase 7.
 
-**Done:** step 1. `mock-async` and `mock-hybrid` (profile `async`), their example configurations and nine deliberate faults for background work.
+**Done:** step 1. `mock-async` and `mock-hybrid` (profile `async`), their example configurations and nine deliberate faults for background work. Step 2. The three corrections, see [architecture](architecture.md#work-that-is-finished-later). Before them, 25 of the new unit tests
+failed and 13 of the 23 scenarios in `worker/src/test/scenarios` ended wrongly.
 
 ## Running system on the owner's computer
 

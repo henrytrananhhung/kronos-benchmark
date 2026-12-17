@@ -57,6 +57,8 @@ final class Scenario {
     ChargeEvidence chargeEvidence = ChargeEvidence.TRANSACTIONS;
     BalanceEvidence balanceEvidence = BalanceEvidence.AVAILABLE;
     boolean settled = true;
+    long outstanding;
+    Duration settlement = Duration.ZERO;
     boolean auditReadable = true;
     boolean k6Finished = true;
     long auditPrice = PRICE;
@@ -86,6 +88,13 @@ final class Scenario {
 
     void deposit(int index, String user, long amount, Outcome outcome) {
         put(index, attempt(index, ParkingBenchmark.DEPOSIT, user, null, amount, outcome, null, null));
+    }
+
+    /** A reservation that was accepted at first. The audit named its outcome later, or never when it is PENDING. */
+    void acceptReservation(int index, String user, String space, Outcome outcome, RejectionReason reason, Long after) {
+        Attempt answered = attempt(index, ParkingBenchmark.RESERVE, user, space, 0, Outcome.PENDING, null, "job-" + index);
+        put(index, new Attempt(answered.operation(), answered.record(), user, space, answered.correlationId(), outcome,
+                reason, after == null ? null : answered.record().sentMillis() + after, true));
     }
 
     private void put(int index, Attempt attempt) {
@@ -141,14 +150,15 @@ final class Scenario {
         LoadResult load = new LoadResult(START, records, 0,
                 k6Finished ? new K6Summary(iterations + lostRecords, dropped, records.size(), 1) : null,
                 new GeneratorUsage(k6Finished ? 0 : 137, null, null, 4));
-        AuditStatus status = new AuditStatus("batch", settled, settled ? 0 : 7, Instant.EPOCH, Instant.EPOCH, "test",
+        AuditStatus status = new AuditStatus("batch", settled, settled ? outstanding : 7, Instant.EPOCH, Instant.EPOCH, "test",
                 DATE, auditPrice, "USD",
                 new AuditStatus.Totals(reservations.size() + extraTotal,
                         chargeEvidence == ChargeEvidence.TRANSACTIONS ? charges.size() : 0, accounts.size(),
                         operations.size()),
                 otherReservations, new AuditStatus.Evidence(chargeEvidence, balanceEvidence));
         AuditFacts audit = auditReadable
-                ? new AuditFacts(status, Duration.ZERO, reservations, charges, accounts, operations) : null;
+                ? new AuditFacts(status, Duration.ZERO, Duration.ZERO, settlement, reservations, charges, accounts,
+                        operations) : null;
         return new Evidence(workload, Limits.PROPOSED, new SeededBatch(new Booking(true, DATE, PRICE), spaces, users),
                 load, attempts, audit, auditReadable ? null : "The audit did not answer",
                 new BoardState(Set.of("s1", "s2", "s3"), boardReserved), null);

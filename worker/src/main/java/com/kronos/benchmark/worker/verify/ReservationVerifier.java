@@ -262,6 +262,10 @@ final class ReservationVerifier {
                 < evidence.workload().users()) {
             return rule.result(Status.INCOMPLETE, actual + ". Not every user has sent a request");
         }
+        long open = evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.outcome() == Outcome.PENDING).count();
+        if (open > 0 && couldStillBeRight(winners, refused, open)) {
+            return rule.result(Status.INCOMPLETE, actual + ". " + open + " accepted requests have no final outcome");
+        }
         List<String> others = evidence.of(ParkingBenchmark.RESERVE)
                 .filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
         if (rightAnswers && stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS)) {
@@ -269,6 +273,15 @@ final class ReservationVerifier {
         }
         return rule.result(right ? Status.PASS : Status.FAIL, actual, others,
                 right ? null : "Every user must get a space or a business refusal, not an error");
+    }
+
+    /** Whether the race would be correct if the open requests ended in the right way. */
+    private boolean couldStillBeRight(int winners, long refused, long open) {
+        long losers = evidence.workload().users() - winners;
+        boolean storedFits = stored.size() == winners
+                || (stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS));
+        return storedFits && confirmed.size() <= winners && refused <= losers
+                && confirmed.size() + refused + open == evidence.workload().users();
     }
 
     private Check board(Rule rule) {

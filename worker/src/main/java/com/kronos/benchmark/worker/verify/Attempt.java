@@ -12,9 +12,9 @@ import com.kronos.benchmark.worker.plan.PlannedOperation;
  * @param userId        the participant's user ID
  * @param spaceId       the participant's space ID, or null
  * @param correlationId ID that links it with the audit, or null
- * @param outcome       final outcome. PENDING only when the audit does not know the operation either
+ * @param outcome       final outcome. PENDING when the audit does not clearly say how the operation ended
  * @param reason        reason of a rejection, or null
- * @param finalMillis   when the outcome was final on our clock, or null while it is open
+ * @param finalMillis   when the outcome was final on our clock, or null while it is open or the time is not usable
  * @param measured      whether it belongs to the measured part
  */
 public record Attempt(
@@ -30,6 +30,11 @@ public record Attempt(
 
     public boolean succeeded() {
         return outcome == Outcome.SUCCESS;
+    }
+
+    /** Whether the application answered that it decides later. The outcome then comes from the audit. */
+    public boolean accepted() {
+        return record != null && record.outcome() == Outcome.PENDING;
     }
 
     /** Whether the application may have stored it although nobody confirmed it. */

@@ -14,11 +14,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Supplier;
 
 /** A web server that gives prepared answers in order, and repeats the last one. */
 public final class FakeParticipant implements AutoCloseable {
 
-    private record Answer(int status, String body, Map<String, String> headers) {
+    private record Answer(int status, Supplier<String> body, Map<String, String> headers) {
     }
 
     /** A request that arrived. */
@@ -44,7 +45,13 @@ public final class FakeParticipant implements AutoCloseable {
     }
 
     public FakeParticipant answer(int status, String body, Map<String, String> headers) {
-        answers.add(new Answer(status, body, headers));
+        answers.add(new Answer(status, () -> body, headers));
+        return this;
+    }
+
+    /** An answer that is written when the request arrives, for example with the time of that moment. */
+    public FakeParticipant answer(Supplier<String> body) {
+        answers.add(new Answer(200, body, Map.of()));
         return this;
     }
 
@@ -69,7 +76,7 @@ public final class FakeParticipant implements AutoCloseable {
                 exchange.getRequestHeaders().getFirst("Authorization"), headers(exchange),
                 new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8)));
         Answer answer = answers.size() > 1 ? answers.poll() : answers.peek();
-        byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
+        byte[] body = answer.body().get().getBytes(StandardCharsets.UTF_8);
         answer.headers().forEach(exchange.getResponseHeaders()::set);
         exchange.sendResponseHeaders(answer.status(), body.length == 0 ? -1 : body.length);
         exchange.getResponseBody().write(body);
