@@ -45,7 +45,7 @@ class WorkloadRulesTest {
     }
 
     /** A constant load of the scenario's three users with only the given operations, all of them confirmed. */
-    private static Scenario only(OperationMix mix, int operations) {
+    static Scenario only(OperationMix mix, int operations) {
         Scenario scenario = new Scenario();
         scenario.workload = new Workload("sustained-1", Workload.Type.SUSTAINED, 3, 3, 1, operations, 0, 1, 1, 1, mix);
         scenario.attempts.clear();
@@ -59,7 +59,7 @@ class WorkloadRulesTest {
     }
 
     /** A race of the given users for 80 spaces, with the given winners and business refusals for everybody else. */
-    private static Scenario race(int users, int winners) {
+    static Scenario race(int users, int winners) {
         Scenario scenario = new Scenario();
         scenario.workload = Workload.race(users);
         scenario.attempts.clear();
@@ -245,7 +245,7 @@ class WorkloadRulesTest {
         assertThat(Verifier.verdict(verify(scenario).checks())).isEqualTo(Verdict.PASS);
     }
 
-    private static Attempt read(int index) {
+    static Attempt read(int index) {
         long sent = Scenario.START + index * 1_000L;
         return new Attempt(new PlannedOperation(index, OperationType.SPACES, 0, -1, 0,
                 new UUID(0, index)),
