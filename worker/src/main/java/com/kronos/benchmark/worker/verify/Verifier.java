@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.verify;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
@@ -28,7 +28,7 @@ public final class Verifier {
 
     /** @param invalidIndexes see {@link EvidenceBuilder#invalidIndexes} */
     public static Findings verify(Evidence evidence, long invalidIndexes) {
-        Metrics metrics = MetricsCalculator.calculate(evidence);
+        Metrics metrics = MetricsCalculator.calculate(evidence, ParkingBenchmark.OPERATIONS);
         List<Check> checks = new ArrayList<>();
         checks.addAll(ReservationVerifier.verify(evidence));
         checks.addAll(FinancialVerifier.verify(evidence));
@@ -55,7 +55,7 @@ public final class Verifier {
             if (record == null) {
                 continue;
             }
-            String name = attempt.operation().type().configurationKey();
+            String name = attempt.operation().type().id();
             if (record.outcome() == Outcome.TECHNICAL_ERROR) {
                 strange.merge(name + ": HTTP " + record.status() + " fits no response rule", 1, Integer::sum);
             } else if (record.outcome() == Outcome.UNKNOWN) {
@@ -65,7 +65,7 @@ public final class Verifier {
         }
         List<String> notes = new ArrayList<>();
         Workload workload = evidence.workload();
-        if (evidence.excludes(OperationType.SPACES) && workload.warmUpOperations() > 0) {
+        if (evidence.excludes(ParkingBenchmark.READ_SPACES) && workload.warmUpOperations() > 0) {
             notes.add("Not measured: " + workload.warmUpOperations() + " reads of the parking spaces opened the "
                     + "connections before the measurement, and the board was read once after the load to compare it "
                     + "with the audit. Reading the spaces is not part of this workload and is not counted or tested");

@@ -2,10 +2,10 @@ package com.kronos.benchmark.worker.verify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
@@ -228,7 +228,7 @@ class WorkloadRulesTest {
         Scenario scenario = new Scenario();
         scenario.loseRecord(4);
 
-        assertThat(scenario.workload.planned().of(OperationType.DEPOSIT)).isEqualTo(1);
+        assertThat(scenario.workload.planned().of(ParkingBenchmark.DEPOSIT)).isEqualTo(1);
         assertThat(status(scenario, "financial.deposits")).isNotEqualTo(Status.NOT_APPLICABLE);
         assertThat(find(scenario, "reconciliation.excluded-untouched")).isEmpty();
         assertThat(Verifier.verdict(verify(scenario).checks())).isNotEqualTo(Verdict.PASS);
@@ -247,7 +247,7 @@ class WorkloadRulesTest {
 
     static Attempt read(int index) {
         long sent = Scenario.START + index * 1_000L;
-        return new Attempt(new PlannedOperation(index, OperationType.SPACES, 0, -1, 0,
+        return new Attempt(new PlannedOperation(index, ParkingBenchmark.READ_SPACES, 0, -1, 0,
                 new UUID(0, index)),
                 new OperationRecord(index, sent, sent + 5, 200, Outcome.SUCCESS, null,
                         5, null, 0),

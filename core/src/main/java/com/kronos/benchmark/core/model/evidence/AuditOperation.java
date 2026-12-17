@@ -1,12 +1,15 @@
 package com.kronos.benchmark.core.model.evidence;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
 import java.time.Instant;
 
-/** Final outcome of an operation that the application finished in the background. */
+/**
+ * Final outcome of an operation that the application finished in the background.
+ *
+ * @param type RESERVE or DEPOSIT, as the audit contract names them. Not compared with the operation that was sent
+ */
 public record AuditOperation(
         String correlationId,
-        OperationType type,
+        String type,
         String userId,
         String spaceId,
         Long amountMinor,

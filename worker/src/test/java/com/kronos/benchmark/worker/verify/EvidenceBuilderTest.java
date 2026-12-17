@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditOperation.FinalOutcome;
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.load.LoadResult;
@@ -29,7 +29,8 @@ class EvidenceBuilderTest {
     private static final Workload TRIAL = new Workload("trial", Workload.Type.SUSTAINED, 5, 80, 10, 2, 1, 10, 5, 5, null);
 
     private final SeededBatch batch = TestData.batch(5, 80);
-    private final List<PlannedOperation> plan = new OperationPlanner("batch-1", TRIAL, 1_000, 1).plan();
+    private final List<PlannedOperation> plan =
+            new OperationPlanner("batch-1", TRIAL, ParkingBenchmark.OPERATIONS, 1_000, 1).plan();
 
     private static OperationRecord record(int index, long sent, Outcome outcome, String correlationId) {
         return new OperationRecord(index, sent, sent + 10, 200, outcome, null, 10, correlationId, 0);
@@ -90,7 +91,7 @@ class EvidenceBuilderTest {
     @Test
     @DisplayName("the audit decides about PENDING, on our clock, and an unexplained one stays open")
     void pending() {
-        int reserve = plan.stream().filter(item -> item.type() == OperationType.RESERVE).findFirst().orElseThrow()
+        int reserve = plan.stream().filter(item -> item.type() == ParkingBenchmark.RESERVE).findFirst().orElseThrow()
                 .index();
         AuditFacts audit = new AuditFacts(null, Duration.ofSeconds(5), List.of(), List.of(), List.of(), List.of(
                 background("job-0", FinalOutcome.SUCCESS, null),
@@ -109,7 +110,7 @@ class EvidenceBuilderTest {
 
     private static AuditOperation background(String id, FinalOutcome outcome, String reason) {
         // The application's clock is 5 seconds ahead.
-        return new AuditOperation(id, OperationType.RESERVE, "u1", "1", null, outcome, reason, null,
+        return new AuditOperation(id, "RESERVE", "u1", "1", null, outcome, reason, null,
                 Instant.ofEpochMilli(START + 6_000));
     }
 }

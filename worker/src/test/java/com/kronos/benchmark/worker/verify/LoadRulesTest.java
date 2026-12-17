@@ -2,9 +2,9 @@ package com.kronos.benchmark.worker.verify;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
@@ -25,7 +25,7 @@ class LoadRulesTest {
     /** @param ended answer time in milliseconds after the operation was sent */
     private static Attempt read(int index, long sentAfterStart, long ended) {
         long sent = Scenario.START + sentAfterStart;
-        return new Attempt(new PlannedOperation(index, OperationType.SPACES, 0, -1, 0, new UUID(0, index)),
+        return new Attempt(new PlannedOperation(index, ParkingBenchmark.READ_SPACES, 0, -1, 0, new UUID(0, index)),
                 new OperationRecord(index, sent, sent + ended, 200, Outcome.SUCCESS, null, ended, null, 0),
                 "u1", null, null, Outcome.SUCCESS, null, sent + ended, true);
     }

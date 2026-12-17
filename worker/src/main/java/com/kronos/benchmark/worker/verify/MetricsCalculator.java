@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.verify;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.K6Summary;
@@ -22,13 +23,13 @@ final class MetricsCalculator {
     private MetricsCalculator() {
     }
 
-    static Metrics calculate(Evidence evidence) {
+    static Metrics calculate(Evidence evidence, BenchmarkOperations operations) {
         List<Attempt> recorded = evidence.measured().stream().filter(item -> item.record() != null).toList();
         Map<String, OperationMetrics> byOperation = new LinkedHashMap<>();
-        for (OperationType type : OperationType.values()) {
-            List<Attempt> own = recorded.stream().filter(item -> item.operation().type() == type).toList();
+        for (BenchmarkOperation type : operations.all()) {
+            List<Attempt> own = recorded.stream().filter(item -> item.operation().type().equals(type)).toList();
             if (!own.isEmpty()) {
-                byOperation.put(type.configurationKey(), operationMetrics(own));
+                byOperation.put(type.id(), operationMetrics(own));
             }
         }
         K6Summary summary = evidence.load().summary();

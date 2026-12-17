@@ -7,9 +7,10 @@ import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
@@ -71,7 +72,7 @@ final class Scenario {
         reserve(2, "u1", "s2", Outcome.REJECTED, RejectionReason.ALREADY_HAS_SPACE, null);
         reserve(3, "u2", "s2", Outcome.SUCCESS, null, "r2");
         deposit(4, "u3", 2_000, Outcome.SUCCESS);
-        attempts.add(attempt(5, OperationType.SPACES, "u3", null, 0, Outcome.SUCCESS, null, null));
+        attempts.add(attempt(5, ParkingBenchmark.READ_SPACES, "u3", null, 0, Outcome.SUCCESS, null, null));
         store("r1", "u1", "s1");
         store("r2", "u2", "s2");
         account("u1", 0, 0, PRICE);
@@ -80,11 +81,11 @@ final class Scenario {
     }
 
     void reserve(int index, String user, String space, Outcome outcome, RejectionReason reason, String id) {
-        put(index, attempt(index, OperationType.RESERVE, user, space, 0, outcome, reason, id));
+        put(index, attempt(index, ParkingBenchmark.RESERVE, user, space, 0, outcome, reason, id));
     }
 
     void deposit(int index, String user, long amount, Outcome outcome) {
-        put(index, attempt(index, OperationType.DEPOSIT, user, null, amount, outcome, null, null));
+        put(index, attempt(index, ParkingBenchmark.DEPOSIT, user, null, amount, outcome, null, null));
     }
 
     private void put(int index, Attempt attempt) {
@@ -95,7 +96,7 @@ final class Scenario {
         }
     }
 
-    private Attempt attempt(int index, OperationType type, String user, String space, long amount, Outcome outcome,
+    private Attempt attempt(int index, BenchmarkOperation type, String user, String space, long amount, Outcome outcome,
             RejectionReason reason, String correlationId) {
         long sent = START + index * 1_000L;
         OperationRecord record = new OperationRecord(

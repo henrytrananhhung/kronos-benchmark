@@ -35,8 +35,10 @@ class PlanWriterTest {
         RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-a", Instant.EPOCH, Preset.TRIAL, 1, 10_000,
                 Limits.PROPOSED, List.of(WORKLOAD), JsonMappers.standard().createObjectNode());
         List<PlannedOperation> plan =
-                new OperationPlanner(spec.batchId(WORKLOAD), WORKLOAD, 1_000, spec.randomSeed()).plan();
-        new PlanWriter(TestData.configuration(example), directory).write(spec, WORKLOAD, batch, plan);
+                new OperationPlanner(spec.batchId(WORKLOAD), WORKLOAD, ParkingBenchmark.OPERATIONS, 1_000,
+                        spec.randomSeed()).plan();
+        new PlanWriter(TestData.configuration(example), ParkingBenchmark.OPERATIONS, directory)
+                .write(spec, WORKLOAD, batch, plan);
         return plan;
     }
 

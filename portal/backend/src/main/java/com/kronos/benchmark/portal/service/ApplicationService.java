@@ -3,7 +3,8 @@ package com.kronos.benchmark.portal.service;
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
@@ -135,14 +136,14 @@ public class ApplicationService {
         }).orElse(true);
         Map<String, List<RunCases.Case>> operations = new LinkedHashMap<>();
         JsonNode tested = run.configuration() == null ? null : run.configuration().path("operations");
-        for (OperationType type : OperationType.values()) {
-            JsonNode outcomes = tested == null ? null : tested.path(type.configurationKey()).path("outcomes");
+        for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
+            JsonNode outcomes = tested == null ? null : tested.path(type.id()).path("outcomes");
             if (outcomes != null && outcomes.isArray()) {
                 List<RunCases.Case> cases = new ArrayList<>();
                 for (JsonNode outcome : outcomes) {
                     cases.add(new RunCases.Case(text(outcome.path("as")), text(outcome.path("reason"))));
                 }
-                operations.put(type.configurationKey(), List.copyOf(cases));
+                operations.put(type.id(), List.copyOf(cases));
             }
         }
         return new RunCases(run.runId(), outdated, operations);
@@ -192,7 +193,7 @@ public class ApplicationService {
 
     private static List<ValidationIssue> loginHeaders(ConfigurationReader.Checked checked) {
         List<ValidationIssue> issues = new ArrayList<>();
-        for (OperationType type : OperationType.values()) {
+        for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
             String headers = FinishedParts.operation(type) + "/headers";
             checked.document().at(headers).propertyNames().stream()
                     .filter(name -> ConfigurationValidator.isLoginHeader(checked.parts().configuration(), name))

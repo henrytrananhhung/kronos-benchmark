@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.kronos.benchmark.core.Examples;
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -70,7 +71,7 @@ class ConfigurationReaderTest {
 
         assertThat(checked.unfinished()).isTrue();
         assertThat(checked.parts().unfinished()).containsExactly("/money");
-        assertThat(checked.parts().configuration().operations().deposit()).isNotNull();
+        assertThat(checked.parts().configuration().operations().get(ParkingBenchmark.DEPOSIT)).isNotNull();
         assertThat(checked.issues()).extracting(ValidationIssue::location)
                 .contains("/money", "/operations/reserve/body");
     }

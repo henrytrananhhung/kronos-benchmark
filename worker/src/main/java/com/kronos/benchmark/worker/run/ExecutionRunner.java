@@ -2,6 +2,7 @@ package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.RunStatus.Stage;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.JsonFiles;
@@ -131,8 +132,10 @@ final class ExecutionRunner {
         stage.accept(Stage.PREPARE);
         long start = System.nanoTime();
         List<PlannedOperation> plan =
-                new OperationPlanner(batchId, workload, batch.booking().priceMinor(), spec.randomSeed()).plan();
-        long bytes = new PlanWriter(participant.configuration(), runtime).write(spec, workload, batch, plan);
+                new OperationPlanner(batchId, workload, ParkingBenchmark.OPERATIONS, batch.booking().priceMinor(),
+                        spec.randomSeed()).plan();
+        long bytes = new PlanWriter(participant.configuration(), ParkingBenchmark.OPERATIONS, runtime)
+                .write(spec, workload, batch, plan);
         progress.preparation = new Preparation(
                 plan.size(), bytes, Duration.ofNanos(System.nanoTime() - start).toMillis());
         LOG.info("{}: prepared {} operations in {} ms", workload.id(), plan.size(),

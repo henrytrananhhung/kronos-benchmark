@@ -3,7 +3,8 @@ package com.kronos.benchmark.worker.verify;
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.worker.result.Matching;
 import java.util.HashSet;
 import java.util.List;
@@ -44,9 +45,9 @@ final class Matcher {
                     .forEach(id -> ids.add(key(id, request)));
         }
         Set<String> background = backgroundIds(evidence);
-        Map<String, Long> candidates = possible(evidence, OperationType.RESERVE)
+        Map<String, Long> candidates = possible(evidence, ParkingBenchmark.RESERVE)
                 .collect(Collectors.groupingBy(item -> key(item.userId(), item.spaceId()), Collectors.counting()));
-        return count(confirmed(evidence, OperationType.RESERVE).map(attempt -> {
+        return count(confirmed(evidence, ParkingBenchmark.RESERVE).map(attempt -> {
             String request = key(attempt.userId(), attempt.spaceId());
             if (!requests.contains(request)) {
                 return Level.MISSING;
@@ -62,11 +63,11 @@ final class Matcher {
     /** The audit has only number and sum of deposits per user. Only background operations have an ID for each deposit. */
     private static Matching deposits(Evidence evidence) {
         Set<String> background = backgroundIds(evidence);
-        Map<String, Long> sameAmount = possible(evidence, OperationType.DEPOSIT)
+        Map<String, Long> sameAmount = possible(evidence, ParkingBenchmark.DEPOSIT)
                 .collect(Collectors.groupingBy(Matcher::userAndAmount, Collectors.counting()));
         Map<String, AuditAccount> accounts = evidence.audit().accounts().stream()
                 .collect(Collectors.toMap(AuditAccount::userId, account -> account, (first, second) -> first));
-        Map<String, List<Attempt>> byUser = confirmed(evidence, OperationType.DEPOSIT)
+        Map<String, List<Attempt>> byUser = confirmed(evidence, ParkingBenchmark.DEPOSIT)
                 .collect(Collectors.groupingBy(Attempt::userId));
         return count(byUser.entrySet().stream().flatMap(entry -> {
             AuditAccount account = accounts.get(entry.getKey());
@@ -98,11 +99,11 @@ final class Matcher {
                 .collect(Collectors.toSet());
     }
 
-    private static Stream<Attempt> confirmed(Evidence evidence, OperationType type) {
+    private static Stream<Attempt> confirmed(Evidence evidence, BenchmarkOperation type) {
         return evidence.of(type).filter(Attempt::succeeded);
     }
 
-    private static Stream<Attempt> possible(Evidence evidence, OperationType type) {
+    private static Stream<Attempt> possible(Evidence evidence, BenchmarkOperation type) {
         return evidence.of(type).filter(item -> item.succeeded() || item.uncertain());
     }
 

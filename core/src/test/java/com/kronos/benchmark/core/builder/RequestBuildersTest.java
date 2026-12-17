@@ -3,8 +3,11 @@ package com.kronos.benchmark.core.builder;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.Examples;
+import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
@@ -22,11 +25,15 @@ class RequestBuildersTest {
     private static final UUID OPERATION = UUID.fromString("9b2e0000-0000-4000-8000-000000000001");
     private static final Booking BOOKING = new Booking(true, LocalDate.of(2026, 12, 17), 1_000);
 
+    private static Operation api(ParticipantConfiguration configuration, BenchmarkOperation operation) {
+        return configuration.operations().get(operation);
+    }
+
     @Test
     void buildsTheReservationFromUserAndSpace() {
         ParticipantConfiguration configuration = Examples.configuration("standard-seed");
 
-        PreparedRequest request = new BusinessRequestBuilder(configuration.operations().reserve()).build(
+        PreparedRequest request = new BusinessRequestBuilder(api(configuration, ParkingBenchmark.RESERVE)).build(
                 context(configuration).space(new SeededSpace(JsonNodeFactory.instance.numberNode(12), 12, object())));
 
         assertThat(request.method()).isEqualTo("POST");
@@ -40,7 +47,7 @@ class RequestBuildersTest {
         ParticipantConfiguration configuration = Examples.configuration("standard-seed");
 
         PreparedRequest request =
-                new BusinessRequestBuilder(configuration.operations().deposit()).build(context(configuration).deposit(2_550));
+                new BusinessRequestBuilder(api(configuration, ParkingBenchmark.DEPOSIT)).build(context(configuration).deposit(2_550));
 
         assertThat(request.body()).isEqualTo("{\"amount\":25.5}");
         assertThat(request.headers()).isEqualTo(Map.of("Idempotency-Key", OPERATION.toString()));
@@ -50,13 +57,13 @@ class RequestBuildersTest {
     void buildsNestedBodiesTextAmountsAndQueries() {
         ParticipantConfiguration configuration = Examples.configuration("asynchronous");
 
-        assertThat(new BusinessRequestBuilder(configuration.operations().reserve()).build(context(configuration)
+        assertThat(new BusinessRequestBuilder(api(configuration, ParkingBenchmark.RESERVE)).build(context(configuration)
                 .space(new SeededSpace(JsonNodeFactory.instance.stringNode("A-7"), 7, object()))).body())
                 .isEqualTo("{\"slot\":{\"id\":\"A-7\"},\"plates\":[\"59A-123 45\"]}");
-        assertThat(new BusinessRequestBuilder(configuration.operations().deposit())
+        assertThat(new BusinessRequestBuilder(api(configuration, ParkingBenchmark.DEPOSIT))
                 .build(context(configuration).deposit(250_000)).body())
                 .isEqualTo("{\"money\":{\"value\":\"250000\",\"currency\":\"VND\"}}");
-        assertThat(new BusinessRequestBuilder(configuration.operations().spaces()).build(context(configuration)))
+        assertThat(new BusinessRequestBuilder(api(configuration, ParkingBenchmark.READ_SPACES)).build(context(configuration)))
                 .isEqualTo(new PreparedRequest("GET", "/zones/all/slots?day=2026-12-17&size=80", Map.of(), null));
     }
 

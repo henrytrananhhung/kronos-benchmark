@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
@@ -21,10 +21,10 @@ class OperationMixTest {
     @DisplayName("the smallest group keeps the order reserve, spaces, deposit")
     void groups() {
         assertThat(OperationMix.STANDARD.group()).containsExactlyElementsOf(List.of(
-                OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE,
-                OperationType.RESERVE, OperationType.RESERVE, OperationType.RESERVE,
-                OperationType.SPACES, OperationType.SPACES, OperationType.DEPOSIT));
-        assertThat(OperationMix.RESERVATIONS_ONLY.group()).containsExactly(OperationType.RESERVE);
+                ParkingBenchmark.RESERVE, ParkingBenchmark.RESERVE, ParkingBenchmark.RESERVE, ParkingBenchmark.RESERVE,
+                ParkingBenchmark.RESERVE, ParkingBenchmark.RESERVE, ParkingBenchmark.RESERVE,
+                ParkingBenchmark.READ_SPACES, ParkingBenchmark.READ_SPACES, ParkingBenchmark.DEPOSIT));
+        assertThat(OperationMix.RESERVATIONS_ONLY.group()).containsExactly(ParkingBenchmark.RESERVE);
         assertThat(new OperationMix(33, 33, 34).group()).hasSize(100);
         assertThat(new OperationMix(75, 15, 10).group()).hasSize(20);
     }
@@ -36,7 +36,7 @@ class OperationMixTest {
             for (int total = 0; total <= 1_000; total++) {
                 OperationCounts counts = mix.counts(total);
                 assertThat(counts.total()).as("%s of %d", mix, total).isEqualTo(total);
-                for (OperationType type : OperationType.values()) {
+                for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
                     double exact = total * mix.percentOf(type) / 100.0;
                     assertThat((double) counts.of(type)).as("%s of %d: %s", mix, total, type)
                             .isBetween(Math.floor(exact), Math.ceil(exact));
@@ -56,7 +56,7 @@ class OperationMixTest {
         assertThat(new OperationMix(0, 100, 0).counts(7)).isEqualTo(new OperationCounts(0, 7, 0));
         assertThat(new OperationMix(1, 0, 99).counts(91)).isEqualTo(new OperationCounts(1, 0, 90));
         for (OperationMix mix : MIXES) {
-            for (OperationType type : OperationType.values()) {
+            for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
                 if (!mix.includes(type)) {
                     assertThat(Collections.max(List.of(mix.counts(997).of(type), mix.counts(1).of(type)))).isZero();
                 }

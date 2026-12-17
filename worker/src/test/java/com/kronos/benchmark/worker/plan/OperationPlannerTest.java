@@ -3,8 +3,9 @@ package com.kronos.benchmark.worker.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -14,6 +15,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -26,7 +28,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 class OperationPlannerTest {
 
     private static List<PlannedOperation> plan(String batchId, Workload workload, long seed) {
-        return new OperationPlanner(batchId, workload, 1_000, seed).plan();
+        return new OperationPlanner(batchId, workload, ParkingBenchmark.OPERATIONS, 1_000, seed).plan();
     }
 
     private static <K> Map<K, Long> count(List<PlannedOperation> plan, Function<PlannedOperation, K> key) {
@@ -47,13 +49,15 @@ class OperationPlannerTest {
 
         assertThat(workload.scheduledOperations()).isEqualTo(270_000);
         assertThat(plan).hasSize(1_999 + 270_000);
-        assertThat(plan.subList(0, 1_999)).allMatch(item -> item.type() == OperationType.SPACES);
+        assertThat(plan.subList(0, 1_999)).allMatch(item -> item.type() == ParkingBenchmark.READ_SPACES);
         assertThat(count(plan.subList(1_999, 271_999), PlannedOperation::type)).isEqualTo(
-                Map.of(OperationType.RESERVE, 189_000L, OperationType.SPACES, 54_000L, OperationType.DEPOSIT, 27_000L));
+                Map.of(ParkingBenchmark.RESERVE, 189_000L, ParkingBenchmark.READ_SPACES, 54_000L,
+                        ParkingBenchmark.DEPOSIT, 27_000L));
         assertThat(count(plan.subList(1_999, 3_499), PlannedOperation::type)).isEqualTo(
-                Map.of(OperationType.RESERVE, 1_050L, OperationType.SPACES, 300L, OperationType.DEPOSIT, 150L));
+                Map.of(ParkingBenchmark.RESERVE, 1_050L, ParkingBenchmark.READ_SPACES, 300L,
+                        ParkingBenchmark.DEPOSIT, 150L));
         assertThat(plan.stream().map(PlannedOperation::uuid).distinct().count()).isEqualTo(plan.size());
-        assertThat(plan.stream().filter(item -> item.type() == OperationType.DEPOSIT))
+        assertThat(plan.stream().filter(item -> item.type() == ParkingBenchmark.DEPOSIT))
                 .allMatch(item -> item.amountMinor() >= 1_000 && item.amountMinor() <= 5_000);
         assertThat(IntStream.range(0, plan.size()).allMatch(i -> plan.get(i).index() == i)).isTrue();
     }
@@ -65,7 +69,7 @@ class OperationPlannerTest {
         List<PlannedOperation> race = plan.subList(1_000, 2_000);
 
         assertThat(plan).hasSize(2_000);
-        assertThat(race).allMatch(item -> item.type() == OperationType.RESERVE);
+        assertThat(race).allMatch(item -> item.type() == ParkingBenchmark.RESERVE);
         assertThat(race).extracting(PlannedOperation::user).doesNotHaveDuplicates().hasSize(1_000);
         assertThat(count(race, PlannedOperation::space)).hasSize(80)
                 .allSatisfy((space, users) -> assertThat(users).isBetween(12L, 13L));
@@ -84,10 +88,14 @@ class OperationPlannerTest {
                 .doesNotContainAnyElementsOf(first.stream().map(PlannedOperation::uuid).toList());
     }
 
-    /** Fingerprint of a whole plan: index, type, user, space, amount and ID of every operation. */
+    /**
+     * Fingerprint of a whole plan: index, type, user, space, amount and ID of every operation. The type is written in
+     * capitals, as the enum of the first versions did, so that fingerprints recorded with them stay comparable.
+     */
     private static String fingerprint(List<PlannedOperation> plan) throws NoSuchAlgorithmException {
         StringBuilder text = new StringBuilder();
-        plan.forEach(item -> text.append(item.index()).append(',').append(item.type()).append(',').append(item.user())
+        plan.forEach(item -> text.append(item.index()).append(',')
+                .append(item.type().id().toUpperCase(Locale.ROOT)).append(',').append(item.user())
                 .append(',').append(item.space()).append(',').append(item.amountMinor()).append(',').append(item.uuid())
                 .append('\n'));
         return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
@@ -147,12 +155,12 @@ class OperationPlannerTest {
             List<PlannedOperation> measured = plan.subList(workload.warmUpOperations(), plan.size());
 
             assertThat(measured).as(mix.toString()).hasSize(91);
-            for (OperationType type : OperationType.values()) {
-                assertThat(measured.stream().filter(item -> item.type() == type).count()).as("%s %s", mix, type)
+            for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
+                assertThat(measured.stream().filter(item -> item.type().equals(type)).count()).as("%s %s", mix, type)
                         .isEqualTo(workload.planned().of(type));
             }
             assertThat(plan.subList(0, workload.warmUpOperations()))
-                    .allMatch(item -> item.type() == OperationType.SPACES);
+                    .allMatch(item -> item.type() == ParkingBenchmark.READ_SPACES);
             assertThat(choices(plan("run-b-sustained-1", workload, 3))).isEqualTo(choices(plan));
         }
     }
@@ -164,10 +172,10 @@ class OperationPlannerTest {
         List<PlannedOperation> measured = plan("run-a-sustained-1", workload, 5)
                 .subList(workload.warmUpOperations(), workload.warmUpOperations() + 1_000);
 
-        assertThat(measured).noneMatch(item -> item.type() == OperationType.SPACES);
+        assertThat(measured).noneMatch(item -> item.type() == ParkingBenchmark.READ_SPACES);
         for (int start = 0; start < 1_000; start += 4) {
             assertThat(count(measured.subList(start, start + 4), PlannedOperation::type))
-                    .isEqualTo(Map.of(OperationType.RESERVE, 3L, OperationType.DEPOSIT, 1L));
+                    .isEqualTo(Map.of(ParkingBenchmark.RESERVE, 3L, ParkingBenchmark.DEPOSIT, 1L));
         }
     }
 
@@ -177,7 +185,7 @@ class OperationPlannerTest {
     void smallerRace(int users) {
         List<PlannedOperation> race = plan("run-a-race", Workload.race(users), 1).subList(users, 2 * users);
 
-        assertThat(race).allMatch(item -> item.type() == OperationType.RESERVE);
+        assertThat(race).allMatch(item -> item.type() == ParkingBenchmark.RESERVE);
         assertThat(race).extracting(PlannedOperation::user).doesNotHaveDuplicates().hasSize(users);
         assertThat(count(race, PlannedOperation::space)).hasSize(Math.min(users, 80));
     }

@@ -4,8 +4,8 @@ import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.model.AuditFacts;
@@ -43,7 +43,7 @@ final class ReconciliationVerifier {
     static List<Check> verify(Evidence evidence, long invalidIndexes) {
         List<Check> checks = new ArrayList<>(List.of(records(evidence, invalidIndexes), settled(evidence),
                 auditComplete(evidence), pending(evidence)));
-        if (evidence.excludes(OperationType.RESERVE) || evidence.excludes(OperationType.DEPOSIT)) {
+        if (evidence.excludes(ParkingBenchmark.RESERVE) || evidence.excludes(ParkingBenchmark.DEPOSIT)) {
             checks.add(excludedUntouched(evidence));
         }
         return checks;
@@ -62,7 +62,7 @@ final class ReconciliationVerifier {
         List<String> unproven = new ArrayList<>();
         List<String> parts = new ArrayList<>();
         boolean balances = audit.status().evidence().balances() != BalanceEvidence.UNAVAILABLE;
-        if (evidence.excludes(OperationType.RESERVE)) {
+        if (evidence.excludes(ParkingBenchmark.RESERVE)) {
             parts.add(audit.reservations().size() + " reservations, " + audit.charges().size() + " charges");
             audit.reservations().forEach(reservation -> offenders.add("reservation " + reservation.reservationId()
                     + " of user " + reservation.userId() + ", although no reservation was planned"));
@@ -78,7 +78,7 @@ final class ReconciliationVerifier {
                 unproven.add("the audit reports neither charges nor balances");
             }
         }
-        if (evidence.excludes(OperationType.DEPOSIT)) {
+        if (evidence.excludes(ParkingBenchmark.DEPOSIT)) {
             long deposits = audit.accounts().stream()
                     .filter(account -> account.depositCount() != null).mapToLong(AuditAccount::depositCount).sum();
             parts.add(deposits + " deposits");

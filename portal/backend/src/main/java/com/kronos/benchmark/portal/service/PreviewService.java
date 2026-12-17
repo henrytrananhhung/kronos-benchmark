@@ -14,7 +14,8 @@ import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeedPage;
@@ -59,8 +60,8 @@ public class PreviewService {
         FinishedParts parts = checked.parts();
         Sample sample = sample(parts, sampleText);
         Map<String, Request> operations = new LinkedHashMap<>();
-        for (OperationType type : OperationType.values()) {
-            operations.put(type.configurationKey(), business(parts, type, sample));
+        for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
+            operations.put(type.id(), business(parts, type, sample));
         }
         return new PreviewResponse(checked.issues(), management(parts), normalized(sample), operations);
     }
@@ -171,7 +172,7 @@ public class PreviewService {
         return headers;
     }
 
-    private static Request business(FinishedParts parts, OperationType type, Sample sample) {
+    private static Request business(FinishedParts parts, BenchmarkOperation type, Sample sample) {
         ParticipantConfiguration configuration = parts.configuration();
         Operation operation = configuration.operations().get(type);
         String method = operation == null ? null : operation.method();
@@ -203,23 +204,25 @@ public class PreviewService {
         }
     }
 
-    private static VariableContext context(ParticipantConfiguration configuration, OperationType type, Sample sample) {
+    private static VariableContext context(
+            ParticipantConfiguration configuration, BenchmarkOperation type, Sample sample) {
         VariableContext context =
                 new VariableContext(RUN_ID, sample.batchId(), sample.page().booking(), configuration.money())
                         .user(sample.user()).operation(OPERATION_ID);
-        if (type == OperationType.RESERVE) {
+        if (type.uses(Input.SPACE)) {
             context.space(sample.page().spaces().getFirst());
-        } else if (type == OperationType.DEPOSIT) {
+        }
+        if (type.uses(Input.AMOUNT)) {
             // Like the benchmark, which deposits a multiple of the price.
             context.deposit(2 * sample.page().booking().priceMinor());
         }
         return context;
     }
 
-    private static List<String> names(OperationType type, Sample sample) {
+    private static List<String> names(BenchmarkOperation type, Sample sample) {
         List<String> names = new ArrayList<>();
         sample.user().data().propertyNames().forEach(name -> names.add(KnownVariables.USER_DATA + name));
-        if (type == OperationType.RESERVE) {
+        if (type.uses(Input.SPACE)) {
             sample.page().spaces().getFirst().data().propertyNames()
                     .forEach(name -> names.add(KnownVariables.SPACE_DATA + name));
         }

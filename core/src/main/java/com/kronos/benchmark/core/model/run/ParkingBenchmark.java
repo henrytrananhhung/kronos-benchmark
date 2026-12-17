@@ -1,18 +1,33 @@
 package com.kronos.benchmark.core.model.run;
 
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import java.math.BigDecimal;
+import java.util.List;
+import java.util.Set;
 
 /**
  * The official requirements of the benchmark project "Parking Reservation", in one place. Kronos administrators define
  * them; participants only describe how Kronos reaches their application.
  *
  * <p>What is not here: recommended settings and the limits of the runner, which are no requirements, see
- * {@link Workloads}; the operations, see {@code OperationType}; the correctness rules, see the worker's verifiers.
+ * {@link Workloads}; the correctness rules, see the worker's verifiers.
  */
 public final class ParkingBenchmark {
 
     /** Written into every run. Increase the version when a requirement, an operation or a correctness rule changes. */
     public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "1");
+
+    /** A user reserves one space for the fixed price. */
+    public static final BenchmarkOperation RESERVE = new BenchmarkOperation("reserve", Set.of(Input.SPACE));
+    /** A user looks at all spaces. */
+    public static final BenchmarkOperation READ_SPACES = new BenchmarkOperation("spaces", Set.of());
+    /** A user adds money to the account. */
+    public static final BenchmarkOperation DEPOSIT = new BenchmarkOperation("deposit", Set.of(Input.AMOUNT));
+    /** Never change this order: it decides the plan of a random seed. */
+    public static final BenchmarkOperations OPERATIONS =
+            new BenchmarkOperations(List.of(RESERVE, READ_SPACES, DEPOSIT), RESERVE, READ_SPACES);
 
     /** Always 80 spaces, numbered 1 to 80. */
     public static final int SPACES = 80;

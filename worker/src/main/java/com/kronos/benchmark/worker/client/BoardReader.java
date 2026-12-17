@@ -7,6 +7,7 @@ import com.kronos.benchmark.core.model.configuration.Board;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.core.resolver.JsonFields;
 import com.kronos.benchmark.worker.exception.ParticipantException;
@@ -33,7 +34,7 @@ public final class BoardReader {
     }
 
     public BoardState read(VariableContext context, SeededUser user) {
-        Operation spaces = configuration.operations().spaces();
+        Operation spaces = configuration.operations().get(ParkingBenchmark.READ_SPACES);
         PreparedRequest request =
                 new BusinessRequestBuilder(spaces).build(context.user(user).operation(UUID.randomUUID()));
         Map<String, String> headers = new LinkedHashMap<>(request.headers());

@@ -9,9 +9,11 @@ import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.OutcomeRule;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.configuration.SeedConfiguration;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.resolver.TemplateResolver;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,7 +67,7 @@ public final class ConfigurationValidator {
         checkManagementPaths(configuration.managementPaths(), issues);
         checkSeedRequest(configuration, issues);
         checkSeedResponse(configuration, issues);
-        for (OperationType type : OperationType.values()) {
+        for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
             if (configuration.operations().get(type) != null) {
                 checkOperation(parts, type, issues);
             }
@@ -155,7 +157,7 @@ public final class ConfigurationValidator {
     }
 
     private static void checkOperation(
-            FinishedParts parts, OperationType type, List<ValidationIssue> issues) {
+            FinishedParts parts, BenchmarkOperation type, List<ValidationIssue> issues) {
         ParticipantConfiguration configuration = parts.configuration();
         Operation operation = configuration.operations().get(type);
         String location = FinishedParts.operation(type);
@@ -169,11 +171,11 @@ public final class ConfigurationValidator {
             issues.add(ValidationIssue.error(
                     location + "/body", "A GET request cannot have a body", "Use \"query\" instead"));
         }
-        if (type == OperationType.RESERVE && used.stream().noneMatch(name -> name.startsWith("space."))) {
+        if (type.uses(Input.SPACE) && used.stream().noneMatch(name -> name.startsWith("space."))) {
             issues.add(ValidationIssue.error(location, "The request does not say which space to reserve",
                     "Use {{space.spaceId}} in path, query or body"));
         }
-        if (type == OperationType.DEPOSIT && used.stream().noneMatch(name -> name.startsWith("deposit."))) {
+        if (type.uses(Input.AMOUNT) && used.stream().noneMatch(name -> name.startsWith("deposit."))) {
             issues.add(ValidationIssue.error(location, "The request does not contain the amount",
                     "Use {{deposit.amount}}, {{deposit.amountMinor}} or {{deposit.amountText}}"));
         }
@@ -187,7 +189,7 @@ public final class ConfigurationValidator {
         }
     }
 
-    private static Set<String> checkTemplates(ParticipantConfiguration configuration, OperationType type,
+    private static Set<String> checkTemplates(ParticipantConfiguration configuration, BenchmarkOperation type,
             Operation operation, String location, List<ValidationIssue> issues) {
         Set<String> all = new LinkedHashSet<>();
         TemplateCheck check = (place, names) -> {
@@ -212,14 +214,14 @@ public final class ConfigurationValidator {
         void accept(String location, Supplier<Set<String>> variables);
     }
 
-    private static void checkVariable(ParticipantConfiguration configuration, OperationType type, String location,
+    private static void checkVariable(ParticipantConfiguration configuration, BenchmarkOperation type, String location,
             String name, List<ValidationIssue> issues) {
         List<String> known = KnownVariables.of(type);
         if (known.contains(name)) {
             return;
         }
         boolean userData = name.startsWith(KnownVariables.USER_DATA);
-        boolean spaceData = name.startsWith(KnownVariables.SPACE_DATA) && type == OperationType.RESERVE;
+        boolean spaceData = name.startsWith(KnownVariables.SPACE_DATA) && type.uses(Input.SPACE);
         if (!userData && !spaceData) {
             issues.add(unknownVariable(location, name, known));
             return;
@@ -264,7 +266,7 @@ public final class ConfigurationValidator {
     }
 
     private static void checkOutcomes(
-            OperationType type, Operation operation, String location, List<ValidationIssue> issues) {
+            BenchmarkOperation type, Operation operation, String location, List<ValidationIssue> issues) {
         List<OutcomeRule> rules = operation.outcomes();
         for (int i = 0; i < rules.size(); i++) {
             checkOutcome(type, rules.get(i), location + "/outcomes/" + i, issues);
@@ -278,13 +280,13 @@ public final class ConfigurationValidator {
             issues.add(ValidationIssue.error(location + "/outcomes", "No rule describes a successful answer",
                     "Add a rule with \"as\": \"SUCCESS\""));
         }
-        if (type == OperationType.RESERVE && !pending) {
+        if (type.equals(ParkingBenchmark.RESERVE) && !pending) {
             checkRejectionRules(rules, location, issues);
         }
     }
 
     private static void checkOutcome(
-            OperationType type, OutcomeRule rule, String location, List<ValidationIssue> issues) {
+            BenchmarkOperation type, OutcomeRule rule, String location, List<ValidationIssue> issues) {
         if (rule.as() == Outcome.CAPACITY_ERROR) {
             return;
         }
@@ -294,7 +296,7 @@ public final class ConfigurationValidator {
                         "429 and 5xx can only be CAPACITY_ERROR"));
             }
         }
-        if (type == OperationType.SPACES && rule.as() != Outcome.SUCCESS) {
+        if (type.equals(ParkingBenchmark.READ_SPACES) && rule.as() != Outcome.SUCCESS) {
             issues.add(ValidationIssue.error(location + "/as", "Reading spaces cannot be " + rule.as(),
                     "Use SUCCESS or CAPACITY_ERROR"));
         }

@@ -6,7 +6,7 @@ import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
 import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
@@ -183,14 +183,14 @@ final class FinancialVerifier {
     }
 
     private Check deposits(Rule rule) {
-        if (evidence.excludes(OperationType.DEPOSIT)
+        if (evidence.excludes(ParkingBenchmark.DEPOSIT)
                 && completeAccounts().allMatch(account -> account.depositCount() == 0 && account.depositMinor() == 0)) {
             return rule.result(Status.NOT_APPLICABLE,
                     "Not part of this workload: no deposit was planned, and no account has one");
         }
         Map<String, Amount> confirmed = new HashMap<>();
         Map<String, Amount> possible = new HashMap<>();
-        evidence.of(OperationType.DEPOSIT).forEach(attempt -> {
+        evidence.of(ParkingBenchmark.DEPOSIT).forEach(attempt -> {
             Amount one = new Amount(1, attempt.operation().amountMinor());
             if (attempt.succeeded()) {
                 confirmed.merge(attempt.userId(), one, Amount::add);
@@ -219,7 +219,7 @@ final class FinancialVerifier {
 
     /** No reservation was planned, and the complete audit shows that none was made. */
     private boolean noReservations() {
-        return evidence.excludes(OperationType.RESERVE) && evidence.audit().reservations().isEmpty()
+        return evidence.excludes(ParkingBenchmark.RESERVE) && evidence.audit().reservations().isEmpty()
                 && evidence.isComplete(AuditSection.RESERVATIONS);
     }
 

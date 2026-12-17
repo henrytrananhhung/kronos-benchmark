@@ -1,6 +1,8 @@
 package com.kronos.benchmark.worker.plan;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -28,12 +30,15 @@ public final class OperationPlanner {
 
     private final String batchId;
     private final Workload workload;
+    private final BenchmarkOperations operations;
     private final long priceMinor;
     private final Random random;
 
-    public OperationPlanner(String batchId, Workload workload, long priceMinor, long randomSeed) {
+    public OperationPlanner(String batchId, Workload workload, BenchmarkOperations operations, long priceMinor,
+            long randomSeed) {
         this.batchId = batchId;
         this.workload = workload;
+        this.operations = operations;
         this.priceMinor = priceMinor;
         // Two executions of the same run get different choices.
         this.random = new Random(randomSeed * 31 + workload.id().hashCode());
@@ -43,7 +48,7 @@ public final class OperationPlanner {
     public List<PlannedOperation> plan() {
         List<PlannedOperation> plan = new ArrayList<>();
         for (int i = 0; i < workload.warmUpOperations(); i++) {
-            plan.add(operation(i, OperationType.SPACES, i % workload.users(), -1));
+            plan.add(operation(i, operations.warmUp(), i % workload.users(), -1));
         }
         if (workload.isRace()) {
             planRace(plan);
@@ -59,17 +64,17 @@ public final class OperationPlanner {
                 .mapToObj(i -> i % workload.spaces()).toList());
         Collections.shuffle(spaces, random);
         for (int user = 0; user < workload.users(); user++) {
-            plan.add(operation(plan.size(), OperationType.RESERVE, user, spaces.get(user)));
+            plan.add(operation(plan.size(), operations.race(), user, spaces.get(user)));
         }
     }
 
     private void planSustained(List<PlannedOperation> plan) {
         int count = workload.scheduledOperations();
-        OperationType[] group = workload.mix().group().toArray(OperationType[]::new);
+        BenchmarkOperation[] group = workload.mix().group().toArray(BenchmarkOperation[]::new);
         int complete = count - count % group.length;
-        OperationType[] rest = rest(count - complete);
+        BenchmarkOperation[] rest = rest(count - complete);
         for (int i = 0; i < count; i++) {
-            OperationType type;
+            BenchmarkOperation type;
             if (i < complete) {
                 int position = i % group.length;
                 if (position == 0) {
@@ -83,23 +88,23 @@ public final class OperationPlanner {
                 }
                 type = rest[i - complete];
             }
-            int space = type == OperationType.RESERVE ? random.nextInt(workload.spaces()) : -1;
+            int space = type.uses(Input.SPACE) ? random.nextInt(workload.spaces()) : -1;
             plan.add(operation(plan.size(), type, random.nextInt(workload.users()), space));
         }
     }
 
     /** The operations of the last, incomplete group, by the largest remainder method of the mix. */
-    private OperationType[] rest(int operations) {
-        OperationCounts counts = workload.mix().remainder(operations);
-        List<OperationType> rest = new ArrayList<>();
-        for (OperationType type : OperationType.values()) {
+    private BenchmarkOperation[] rest(int count) {
+        OperationCounts counts = workload.mix().remainder(count);
+        List<BenchmarkOperation> rest = new ArrayList<>();
+        for (BenchmarkOperation type : operations.all()) {
             rest.addAll(Collections.nCopies(counts.of(type), type));
         }
-        return rest.toArray(OperationType[]::new);
+        return rest.toArray(BenchmarkOperation[]::new);
     }
 
-    private PlannedOperation operation(int index, OperationType type, int user, int space) {
-        long amount = type == OperationType.DEPOSIT ? priceMinor * (1 + random.nextInt(LARGEST_DEPOSIT)) : 0;
+    private PlannedOperation operation(int index, BenchmarkOperation type, int user, int space) {
+        long amount = type.uses(Input.AMOUNT) ? priceMinor * (1 + random.nextInt(LARGEST_DEPOSIT)) : 0;
         // Derived from batch and index, so an ID can never appear in two runs, even with the same random seed.
         UUID uuid = UUID.nameUUIDFromBytes((batchId + ":" + index).getBytes(StandardCharsets.UTF_8));
         return new PlannedOperation(index, type, user, space, amount, uuid);

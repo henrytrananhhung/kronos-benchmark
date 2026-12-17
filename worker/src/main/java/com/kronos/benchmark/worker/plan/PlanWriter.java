@@ -7,7 +7,9 @@ import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.SeededUser;
@@ -19,7 +21,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermission;
-import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,18 +39,20 @@ public final class PlanWriter {
     private static final JsonMapper JSON = JsonMappers.standard();
 
     private final ParticipantConfiguration configuration;
+    private final BenchmarkOperations operations;
     private final Path directory;
 
     /** @param directory folder in protected memory */
-    public PlanWriter(ParticipantConfiguration configuration, Path directory) {
+    public PlanWriter(ParticipantConfiguration configuration, BenchmarkOperations operations, Path directory) {
         this.configuration = configuration;
+        this.operations = operations;
         this.directory = directory;
     }
 
     /** Returns the size of the plan in bytes. */
     public long write(RunSpec spec, Workload workload, SeededBatch batch, List<PlannedOperation> plan) {
         // Before anything is written, so that a refused configuration leaves no login data behind.
-        Map<OperationType, BusinessRequestBuilder> builders = builders(batch);
+        Map<String, BusinessRequestBuilder> builders = builders(batch);
         try {
             Files.createDirectories(directory);
             write("settings.json", writer -> JSON.writeValue(writer, settings(workload, spec.limits())));
@@ -66,30 +70,31 @@ public final class PlanWriter {
         }
     }
 
-    private Map<OperationType, BusinessRequestBuilder> builders(SeededBatch batch) {
-        Map<OperationType, BusinessRequestBuilder> builders = new EnumMap<>(OperationType.class);
-        for (OperationType type : OperationType.values()) {
+    private Map<String, BusinessRequestBuilder> builders(SeededBatch batch) {
+        Map<String, BusinessRequestBuilder> builders = new HashMap<>();
+        for (BenchmarkOperation type : operations.all()) {
             BusinessRequestBuilder builder = new BusinessRequestBuilder(configuration.operations().get(type));
             builder.refuseLoginHeaders(batch.users());
-            builders.put(type, builder);
+            builders.put(type.id(), builder);
         }
         return builders;
     }
 
-    private void writePlan(BufferedWriter writer, Map<OperationType, BusinessRequestBuilder> builders, RunSpec spec,
+    private void writePlan(BufferedWriter writer, Map<String, BusinessRequestBuilder> builders, RunSpec spec,
             String batchId, SeededBatch batch, List<PlannedOperation> plan) throws IOException {
         VariableContext context =
                 new VariableContext(spec.runId(), batchId, batch.booking(), configuration.money());
         for (PlannedOperation operation : plan) {
             context.user(batch.users().get(operation.user())).operation(operation.uuid());
-            if (operation.type() == OperationType.RESERVE) {
+            if (operation.type().uses(Input.SPACE)) {
                 context.space(batch.spaces().get(operation.space()));
-            } else if (operation.type() == OperationType.DEPOSIT) {
+            }
+            if (operation.type().uses(Input.AMOUNT)) {
                 context.deposit(operation.amountMinor());
             }
-            PreparedRequest request = builders.get(operation.type()).build(context);
+            PreparedRequest request = builders.get(operation.type().id()).build(context);
             ArrayNode line = JsonNodeFactory.instance.arrayNode()
-                    .add(operation.type().configurationKey())
+                    .add(operation.type().id())
                     .add(operation.user())
                     .add(request.path())
                     .add(request.body());
@@ -107,10 +112,10 @@ public final class PlanWriter {
                 .put("requestTimeoutMillis", limits.requestTimeoutMillis())
                 .put("warmUpOperations", workload.warmUpOperations());
         settings.set("workload", JSON.valueToTree(workload));
-        ObjectNode operations = settings.putObject("operations");
-        for (OperationType type : OperationType.values()) {
+        ObjectNode apis = settings.putObject("operations");
+        for (BenchmarkOperation type : operations.all()) {
             Operation operation = configuration.operations().get(type);
-            ObjectNode node = operations.putObject(type.configurationKey()).put("method", operation.method());
+            ObjectNode node = apis.putObject(type.id()).put("method", operation.method());
             node.set("outcomes", JSON.valueToTree(operation.outcomes()));
             node.set("correlation", JSON.valueToTree(operation.correlation()));
         }

@@ -1,7 +1,7 @@
 package com.kronos.benchmark.core.model.run;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -21,15 +21,14 @@ public record OperationMix(int reserve, int spaces, int deposit) {
     /** Every race. */
     public static final OperationMix RESERVATIONS_ONLY = new OperationMix(100, 0, 0);
 
-    private static final List<OperationType> ORDER =
-            List.of(OperationType.RESERVE, OperationType.SPACES, OperationType.DEPOSIT);
+    private static final List<BenchmarkOperation> ORDER = ParkingBenchmark.OPERATIONS.all();
 
     /** Refuses shares that are not whole numbers from 0 to 100 with a total of 100. */
     public void check() {
-        for (OperationType type : ORDER) {
+        for (BenchmarkOperation type : ORDER) {
             int share = percentOf(type);
             if (share < 0 || share > 100) {
-                throw new InvalidOptionsException("The share of " + type.configurationKey()
+                throw new InvalidOptionsException("The share of " + type.id()
                         + " must be a whole number from 0 to 100, not " + share);
             }
         }
@@ -39,23 +38,24 @@ public record OperationMix(int reserve, int spaces, int deposit) {
         }
     }
 
-    public int percentOf(OperationType type) {
-        return switch (type) {
-            case RESERVE -> reserve;
-            case SPACES -> spaces;
-            case DEPOSIT -> deposit;
+    public int percentOf(BenchmarkOperation type) {
+        return switch (type.id()) {
+            case "reserve" -> reserve;
+            case "spaces" -> spaces;
+            case "deposit" -> deposit;
+            default -> 0;
         };
     }
 
-    public boolean includes(OperationType type) {
+    public boolean includes(BenchmarkOperation type) {
         return percentOf(type) > 0;
     }
 
     /** The smallest repeating group, in the order reserve, spaces, deposit: 70/20/10 gives 7, 2 and 1. */
-    public List<OperationType> group() {
+    public List<BenchmarkOperation> group() {
         int divisor = gcd(gcd(gcd(reserve, spaces), deposit), 100);
-        List<OperationType> group = new ArrayList<>();
-        for (OperationType type : ORDER) {
+        List<BenchmarkOperation> group = new ArrayList<>();
+        for (BenchmarkOperation type : ORDER) {
             for (int i = 0; i < percentOf(type) / divisor; i++) {
                 group.add(type);
             }

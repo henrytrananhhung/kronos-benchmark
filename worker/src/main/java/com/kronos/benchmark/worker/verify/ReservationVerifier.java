@@ -3,9 +3,9 @@ package com.kronos.benchmark.worker.verify;
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
-import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
@@ -56,7 +56,7 @@ final class ReservationVerifier {
     private ReservationVerifier(Evidence evidence) {
         this.evidence = evidence;
         this.stored = evidence.hasFacts() ? evidence.audit().reservations() : List.of();
-        this.confirmed = evidence.of(OperationType.RESERVE).filter(Attempt::succeeded).toList();
+        this.confirmed = evidence.of(ParkingBenchmark.RESERVE).filter(Attempt::succeeded).toList();
     }
 
     static List<Check> verify(Evidence evidence) {
@@ -111,7 +111,7 @@ final class ReservationVerifier {
 
     /** No reservation was planned, and the complete audit shows that none was made. */
     private boolean untouched() {
-        return evidence.excludes(OperationType.RESERVE) && evidence.hasFacts() && stored.isEmpty()
+        return evidence.excludes(ParkingBenchmark.RESERVE) && evidence.hasFacts() && stored.isEmpty()
                 && evidence.isComplete(AuditSection.RESERVATIONS);
     }
 
@@ -182,7 +182,7 @@ final class ReservationVerifier {
     }
 
     private Check explained(Rule rule) {
-        Map<String, List<Attempt>> requests = evidence.of(OperationType.RESERVE)
+        Map<String, List<Attempt>> requests = evidence.of(ParkingBenchmark.RESERVE)
                 .collect(Collectors.groupingBy(attempt -> key(attempt.userId(), attempt.spaceId())));
         List<String> offenders = new ArrayList<>();
         long unconfirmed = 0;
@@ -230,7 +230,7 @@ final class ReservationVerifier {
         Set<String> reservedSpaces = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
         Set<String> usersWithSpace = stored.stream().map(AuditReservation::userId).collect(Collectors.toSet());
         List<Attempt> refused =
-                evidence.of(OperationType.RESERVE).filter(item -> item.outcome() == Outcome.REJECTED).toList();
+                evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.outcome() == Outcome.REJECTED).toList();
         List<String> offenders = refused.stream()
                 .filter(item -> (item.reason() == RejectionReason.SPACE_TAKEN
                                 && !reservedSpaces.contains(item.spaceId()))
@@ -252,17 +252,17 @@ final class ReservationVerifier {
     }
 
     private Check raceTotal(Rule rule) {
-        long refused = evidence.of(OperationType.RESERVE).filter(item ->
+        long refused = evidence.of(ParkingBenchmark.RESERVE).filter(item ->
                 item.outcome() == Outcome.REJECTED && item.reason().expected()).count();
         int winners = winners(evidence.workload());
         boolean rightAnswers = confirmed.size() == winners && refused == evidence.workload().users() - winners;
         boolean right = rightAnswers && stored.size() == winners;
         String actual = confirmed.size() + " successes, " + refused + " business refusals, " + stored.size() + " stored";
-        if (evidence.of(OperationType.RESERVE).filter(item -> item.record() != null).count()
+        if (evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.record() != null).count()
                 < evidence.workload().users()) {
             return rule.result(Status.INCOMPLETE, actual + ". Not every user has sent a request");
         }
-        List<String> others = evidence.of(OperationType.RESERVE)
+        List<String> others = evidence.of(ParkingBenchmark.RESERVE)
                 .filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
         if (rightAnswers && stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS)) {
             return rule.result(Status.INCOMPLETE, actual + ". Reservations are missing in the audit");

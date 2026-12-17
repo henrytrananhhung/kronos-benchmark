@@ -1,5 +1,7 @@
 package com.kronos.benchmark.core.model.configuration;
 
+import java.util.Map;
+
 /**
  * Everything Kronos needs to know about one application, without credentials. See the JSON Schema for the meaning.
  * Only an unfinished configuration has parts that are null, and it never reaches a benchmark.
@@ -16,7 +18,7 @@ public record ParticipantConfiguration(
 
     public ParticipantConfiguration {
         managementPaths = managementPaths == null ? ManagementPaths.STANDARD : managementPaths;
-        operations = operations == null ? new Operations(null, null, null) : operations;
+        operations = operations == null ? new Operations(Map.of()) : operations;
     }
 
     /** Whether the test users log in with headers from the Seed answer. True when the configuration does not say. */

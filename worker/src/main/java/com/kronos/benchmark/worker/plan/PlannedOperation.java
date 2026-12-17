@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.plan;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import java.util.UUID;
 
 /**
@@ -12,5 +12,5 @@ import java.util.UUID;
  * @param space  position of the space, or -1
  * @param amountMinor deposit in minor units, or 0
  */
-public record PlannedOperation(int index, OperationType type, int user, int space, long amountMinor, UUID uuid) {
+public record PlannedOperation(int index, BenchmarkOperation type, int user, int space, long amountMinor, UUID uuid) {
 }

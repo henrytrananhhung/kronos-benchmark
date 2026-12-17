@@ -36,7 +36,7 @@ without searching for them. Nothing here is a plug-in system: a second project s
 
 | Part | Generic | Only parking |
 |---|---|---|
-| Requirements | `BenchmarkDefinition` (ID and version in every run). Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark`; the names in `OperationType`, `RejectionReason`, `OperationMix` |
+| Requirements | `BenchmarkDefinition` (ID and version in every run). Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark`; with the list `OPERATIONS`; the names in `RejectionReason` and `OperationMix` |
 | Load | All k6 scripts. They find an operation by its name | Which values an operation needs, in `OperationPlanner` and `KnownVariables` |
 | Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
 | Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete` and `excluded-untouched` |

@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.evidence.AuditSection;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.model.AuditFacts;
@@ -80,12 +80,12 @@ public record Evidence(
      * Whether the workload planned none of these operations, on purpose. A planned operation that was not delivered is
      * not excluded: the load rules judge it.
      */
-    public boolean excludes(OperationType type) {
+    public boolean excludes(BenchmarkOperation type) {
         return workload.planned().of(type) == 0;
     }
 
-    public Stream<Attempt> of(OperationType type) {
-        return attempts.stream().filter(attempt -> attempt.operation().type() == type);
+    public Stream<Attempt> of(BenchmarkOperation type) {
+        return attempts.stream().filter(attempt -> attempt.operation().type().equals(type));
     }
 
     public List<Attempt> measured() {

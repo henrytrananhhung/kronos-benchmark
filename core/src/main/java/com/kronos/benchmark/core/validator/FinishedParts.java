@@ -2,7 +2,8 @@ package com.kronos.benchmark.core.validator;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
@@ -25,7 +26,7 @@ public record FinishedParts(ParticipantConfiguration configuration, Set<String> 
     private static List<String> parts() {
         List<String> parts = new ArrayList<>(List.of("/application", "/applicationAuth", "/managementAuth", "/managementPaths", "/money",
                 "/seed", "/seed/request", "/seed/response", "/operations"));
-        for (OperationType type : OperationType.values()) {
+        for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
             String operation = operation(type);
             parts.add(operation);
             parts.addAll(List.of(operation + "/outcomes", operation + "/correlation", operation + "/board"));
@@ -36,8 +37,8 @@ public record FinishedParts(ParticipantConfiguration configuration, Set<String> 
     }
 
     /** Where an operation is in the configuration. */
-    public static String operation(OperationType type) {
-        return "/operations/" + type.configurationKey();
+    public static String operation(BenchmarkOperation type) {
+        return "/operations/" + type.id();
     }
 
     /** @param structure all findings about the structure of the document */

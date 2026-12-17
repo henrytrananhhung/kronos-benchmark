@@ -1,6 +1,7 @@
 package com.kronos.benchmark.core.builder;
 
-import com.kronos.benchmark.core.model.operation.OperationType;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,12 +21,14 @@ public final class KnownVariables {
     }
 
     /** Variables of a business request, without the fields of user.data and space.data. */
-    public static List<String> of(OperationType type) {
-        List<String> names = new ArrayList<>(switch (type) {
-            case RESERVE -> List.of("space.spaceId", "space.number");
-            case DEPOSIT -> List.of("deposit.amount", "deposit.amountMinor", "deposit.amountText");
-            case SPACES -> List.<String>of();
-        });
+    public static List<String> of(BenchmarkOperation operation) {
+        List<String> names = new ArrayList<>();
+        if (operation.uses(Input.SPACE)) {
+            names.addAll(List.of("space.spaceId", "space.number"));
+        }
+        if (operation.uses(Input.AMOUNT)) {
+            names.addAll(List.of("deposit.amount", "deposit.amountMinor", "deposit.amountText"));
+        }
         names.addAll(COMMON);
         return names;
     }
