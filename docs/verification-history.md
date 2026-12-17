@@ -6,9 +6,43 @@ Read this file only when you need earlier results.
 
 When a phase is approved, move its results from `status.md` to the top of this file.
 
+## Phase 4.6: verified on 2026-12-17
+
+Decisions 71 to 74. One commit per step: `git log --oneline e410f53..6ea4907`. Evidence: [`evidence/phase4.6/`](evidence/phase4.6).
+
+| Step | What changed |
+|---|---|
+| 1 | Tests only, recorded with the old code: the JSON of mix and counts, the order of names, wrong shares, 4 more plan fingerprints |
+| 2 | `ParkingBenchmark.OPERATIONS` replaces the enum `OperationType`. Planner, plan writer and metrics receive the list |
+| 3 | `OperationMix` and `OperationCounts` hold numbers by name. The run file schema accepts any names, Java checks them |
+| 4 | Mix fields, plan table and reports follow the catalogue in `operations.ts` |
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 544 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| Plan fingerprints | All 8 unchanged. The test writes the type in capitals itself, because the enum that did it is gone |
+| Recorded verification output, 10 runs and 50 damages | Identical. The recorded files were not touched |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 338 tests in 53 files |
+| k6 and review scripts | 6 and 11 tests, 0 failed |
+| Benchmarks with two and four invented operations, only in `InventedOperationsTest` | Mix, counts, plan, k6 files, metrics and a valid result file. The real k6 sent their plans to a small server: exactly the planned 55/36, 9/41/32/9 and 91 |
+| 145 screenshots and 145 page texts, old against new portal with the same data | All 290 files identical, byte for byte. No console message |
+| Answers of the portal about 138 earlier runs and 5 applications | Identical, and no run became outdated |
+| 33 plans and previews, old against new portal | 25 identical, 4 differ only in the known order of seed values (see Phase 4.5), 4 changed on purpose, see below |
+| All 147 stored runs against the new schema, and against the old strict one | Every `run-spec.json` and `result.json` is valid in both |
+| Recovery: **old** worker killed in execution 2 of 2, the new one took over (`20261217-091309-af602a`) | Cleaned up, INCOMPLETE, execution 1 kept its PASS, `run-spec.json` unchanged |
+| Recovery: **new** worker killed in execution 2 of 2, the old one took over (`20261217-091401-5b066a`) | The same |
+| Trials with `standard-seed`, `custom-seed`, `custom-api` (command line) and `browser-custom` (portal) | 4 PASS |
+| Custom runs: reads only; 0/30/70; 50/30/20 with 2 executions, names in another order | 3 PASS |
+| Official race, 1,000 users | PASS (`20261217-091143-02de03`) |
+
+**Changed on purpose:** the portal accepted an unknown name with any share, cut 70.5 to 70 and converted the text "10". It refuses them
+now, as the worker always did. A missing share is refused as before, with a message that names it. The pages never send any of these.
+
+**Accepted by the owner on 2026-12-17**, with the stricter mix validation and the limitations in [architecture](architecture.md).
+
 ## Phase 4.5: verified on 2026-12-17
 
-Decisions 66 to 70. One commit per step: `git log --oneline 1694e8b..HEAD`. Step 4 came first, so that the expected verification
+Decisions 66 to 70. One commit per step: `git log --oneline 1694e8b..e410f53`. Step 4 came first, so that the expected verification
 output was recorded from unchanged code. Evidence: [`evidence/phase4.5/`](evidence/phase4.5).
 
 | Step | What changed |

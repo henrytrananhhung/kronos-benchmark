@@ -5,14 +5,14 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | 4.6: operations from the benchmark definition (steps 1 to 4) |
-| **State** | Finished, verified and committed locally. **Waits for the independent review. Not pushed** |
-| **Approved and pushed** | Phases 0 to 4.4, commit `1694e8b` on `master`. Phase 4.5 is accepted by the owner, but not pushed |
+| **Current phase** | Between phases. Phase 4.6 is finished; the scope of Phase 5 was investigated, see below |
+| **State** | Phases 4.5 and 4.6 are accepted by the owner and pushed |
+| **Approved and pushed** | Phases 0 to 4.6, commit `6ea4907` on `master` |
 | **Not approved** | Phase 5, Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
-| **Next task** | None until the owner answers. After explicit approval: push Phases 4.5 and 4.6, then wait for the Phase 5 brief |
+| **Next task** | None until the owner approves the revised plan of Phase 5 below |
 | **Uncommitted work** | None expected |
 
-All commits that are not pushed: `git log --oneline 1694e8b..HEAD`.
+All commits that are not pushed: `git log --oneline origin/master..HEAD`.
 
 ## Open acceptance criteria
 
@@ -20,51 +20,44 @@ All commits that are not pushed: `git log --oneline 1694e8b..HEAD`.
   scripts. They show that the pages work, not that a person understands them. This needs the owner or a teammate.
 - The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.
 
-## Phase 4.6: verified on 2026-12-17
+## Phase 5: scope investigated on 2026-12-17, plan waits for approval
 
-Decisions 71 to 74. One commit per step: `git log --oneline e410f53..HEAD`. Evidence: [`evidence/phase4.6/`](evidence/phase4.6).
+The worker of `6ea4907`, unchanged, ran against a throwaway asynchronous application outside the repository. Its runs are not in the
+history. None of the 119 stored audits before that had any background work.
 
-| Step | What changed |
-|---|---|
-| 1 | Tests only, recorded with the old code: the JSON of mix and counts, the order of names, wrong shares, 4 more plan fingerprints |
-| 2 | `ParkingBenchmark.OPERATIONS` replaces the enum `OperationType`. Planner, plan writer and metrics receive the list |
-| 3 | `OperationMix` and `OperationCounts` hold numbers by name. The run file schema accepts any names, Java checks them |
-| 4 | Mix fields, plan table and reports follow the catalogue in `operations.ts` |
+| Scenario | Result | Right? |
+|---|---|---|
+| Trial, everything asynchronous, and trial, hybrid | PASS, PASS | Yes |
+| Official race, asynchronous, 1,000 users | PASS, 80 and 920, all 1,000 accepted operations explained | Yes |
+| 50/s for 180 s, steady | PASS, 7,200 accepted operations explained | Yes |
+| The same, 40/s accepted and 32/s processed | FAIL, open work grows by 8.0 per second | Yes |
+| One accepted operation missing in the audit | INCOMPLETE | Yes |
+| Clock of the application 60 s ahead | PASS, difference measured within about 10 ms | Yes |
+| Board shows only 50 of 80 spaces | INCOMPLETE before the load, clear message | Yes |
+| Two status calls answered 503 and were repeated | **No result at all.** The run stays RUNNING for ever | **No, 1** |
+| Audit does not answer, or work is not finished after 120 s | **FAIL** (`performance.served`, and from 180 s `performance.keeps-pace`) | **No, 2** |
+| Audit names another type or another user for an accepted operation | PASS, not noticed | **No, 3** |
+| Audit lists one ID twice with different outcomes | PASS, not noticed | **No, 3** |
+| `settled: true` together with `outstanding: 5` | PASS, not noticed | **No, 3** |
 
-| What | Result |
-|---|---|
-| `gradlew build --rerun-tasks` | 544 tests, 0 failed, 1 skipped (file permissions, Linux only) |
-| Plan fingerprints | All 8 unchanged. The test writes the type in capitals itself, because the enum that did it is gone |
-| Recorded verification output, 10 runs and 50 damages | Identical. The recorded files were not touched |
-| `npm run build`, `npm test`, `npm run format:check` | Successful, 338 tests in 53 files |
-| k6 and review scripts | 6 and 11 tests, 0 failed |
-| Benchmarks with two and four invented operations, only in `InventedOperationsTest` | Mix, counts, plan, k6 files, metrics and a valid result file. The real k6 sent their plans to a small server: exactly the planned 55/36, 9/41/32/9 and 91 |
-| 145 screenshots and 145 page texts, old against new portal with the same data | All 290 files identical, byte for byte. No console message |
-| Answers of the portal about 138 earlier runs and 5 applications | Identical, and no run became outdated |
-| 33 plans and previews, old against new portal | 25 identical, 4 differ only in the known order of seed values (see Phase 4.5), 4 changed on purpose, see below |
-| All 147 stored runs against the new schema, and against the old strict one | Every `run-spec.json` and `result.json` is valid in both |
-| Recovery: **old** worker killed in execution 2 of 2, the new one took over (`20261217-091309-af602a`) | Cleaned up, INCOMPLETE, execution 1 kept its PASS, `run-spec.json` unchanged |
-| Recovery: **new** worker killed in execution 2 of 2, the old one took over (`20261217-091401-5b066a`) | The same |
-| Trials with `standard-seed`, `custom-seed`, `custom-api` (command line) and `browser-custom` (portal) | 4 PASS |
-| Custom runs: reads only; 0/30/70; 50/30/20 with 2 executions, names in another order | 3 PASS |
-| Official race, 1,000 users | PASS (`20261217-091143-02de03`) |
+1. Repeated calls falsify the measured clock difference, so work seems to finish before it was sent. Open work becomes negative, and
+   `result.json` breaks its own schema. A wrong `completedAt` of the application could do the same. Later runs are not blocked.
+2. Missing evidence must be INCOMPLETE. The rules count every accepted operation without an outcome as not served.
+3. `EvidenceBuilder.background` uses only the correlation ID and keeps the first entry.
 
-**Changed on purpose:** the portal accepted an unknown name with any share, cut 70.5 to 70 and converted the text "10". It refuses them
-now, as the worker always did. A missing share is refused as before, with a message that names it. The pages never send any of these.
+Applications that answer at once are not affected by 1 and 2. Also missing: the **completion latency** (work took at least 2 s, the report
+says "95% answered within 3.14 ms"), the number of accepted operations in the metrics, **authentication conformance**, an asynchronous
+mode of the mock, and k6 tests for PENDING.
 
-## Correctness issue to solve before the full qualification
-
-**The type of an audit operation is never checked.** The Audit contract requires `type` (`RESERVE` or `DEPOSIT`) for work that was finished
-in the background. Kronos finds such an operation by its correlation ID and uses its outcome, but never compares the type with
-the operation that was sent (`EvidenceBuilder.background`). An application could answer DEPOSIT for a reservation, and this alone would
-not be noticed. Applications that answer at once report no such operations and are not affected. Not fixed on purpose: it changes the
-verification, so it needs the owner's approval, a new rule and a test in which it fails.
+**Proposed plan, not approved:** (1) asynchronous and hybrid mode of the mock with faults, tests for PENDING; (2) the three corrections;
+(3) completion latency in result and report; (4) authentication conformance; (5) full verification and the guides. Left out: boards with
+several pages (waits for the mentor). Proposed to move out of Phase 5: Playwright tests and Gradle checksum verification.
 
 ## Running system on the owner's computer
 
 Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt from the sources of Phase 4.6.
-Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5` and `before-operations`, and can be
-removed. No test application or container is waiting to be removed. The 10 runs of this phase stay in the history.
+Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5` and `before-operations`. The owner wants
+to keep them and all earlier runs for now. No test application or container is waiting to be removed.
 
 ## Not tested
 
@@ -73,7 +66,8 @@ removed. No test application or container is waiting to be removed. The 10 runs 
   qualification is Phase 6.
 - Browsers other than Chrome, screen readers, tablets and phones, and the printer dialog itself (pages were made with Chrome's PDF function).
 - The browser checks are not part of the repository yet. Playwright tests are Phase 5.
-- PENDING answers and background work, and boards with several pages: unit tests or nothing until Phase 5.
+- Asynchronous applications only with a throwaway test application, see below. No repeatable reference for them is in the repository.
+- Boards with several pages are not supported. Kronos stops before the load with a clear message.
 
 ## Known limitations
 
