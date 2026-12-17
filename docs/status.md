@@ -5,13 +5,13 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 5, in progress |
-| **State** | Phases 4.5 and 4.6 are accepted by the owner and pushed |
+| **Current phase** | Phase 5, finished locally |
+| **State** | All five steps of Phase 5 are implemented and verified. They wait for the review of the owner |
 | **Approved and pushed** | Phases 0 to 4.6, commit `6ea4907` on `master` |
-| **Approved, in progress** | Phase 5, revised plan below. Local commits only, no push |
+| **Approved, not pushed** | Phase 5, one local commit per step. The owner has not approved a push |
 | **Not approved** | Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
-| **Next task** | The first unfinished step of Phase 5 below |
-| **Uncommitted work** | Possible while a step of Phase 5 is in progress |
+| **Next task** | None. The owner reviews Phase 5, and the mentor decides the open questions below |
+| **Uncommitted work** | None |
 
 All commits that are not pushed: `git log --oneline origin/master..HEAD`.
 
@@ -21,54 +21,54 @@ All commits that are not pushed: `git log --oneline origin/master..HEAD`.
   scripts. They show that the pages work, not that a person understands them. This needs the owner or a teammate.
 - The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.
 
-## Phase 5: approved on 2026-12-17, in progress
+## Phase 5: verified on 2026-12-17
 
-The investigation before the approval found:
+Decisions 75 to 83. One commit per step: `git log --oneline 59f0395..HEAD`. Evidence: [`evidence/phase5/`](evidence/phase5), with every
+[scenario before and after](evidence/phase5/scenarios.md).
 
-The worker of `6ea4907`, unchanged, ran against a throwaway asynchronous application outside the repository. Its runs are not in the
-history. None of the 119 stored audits before that had any background work.
+| Step | What changed |
+|---|---|
+| 1 | `mock-async` and `mock-hybrid` (profile `async`), their example configurations, nine deliberate faults, k6 tests for PENDING |
+| 2 | Missing evidence is INCOMPLETE and never a proven violation. Audit entries count only for the request they describe. Elapsed time is measured without a clock. A result always appears. See [architecture](architecture.md#work-that-is-finished-later) |
+| 3 | `metrics.completion` and the report: when accepted work was finished, apart from the answer times |
+| 4 | Login check: `conformance` in `result.json`, apart from the verdict. Optional `publicAccess`. Four deliberate login faults |
+| 5 | Verification below, corrected guides |
 
-| Scenario | Result | Right? |
-|---|---|---|
-| Trial, everything asynchronous, and trial, hybrid | PASS, PASS | Yes |
-| Official race, asynchronous, 1,000 users | PASS, 80 and 920, all 1,000 accepted operations explained | Yes |
-| 50/s for 180 s, steady | PASS, 7,200 accepted operations explained | Yes |
-| The same, 40/s accepted and 32/s processed | FAIL, open work grows by 8.0 per second | Yes |
-| One accepted operation missing in the audit | INCOMPLETE | Yes |
-| Clock of the application 60 s ahead | PASS, difference measured within about 10 ms | Yes |
-| Board shows only 50 of 80 spaces | INCOMPLETE before the load, clear message | Yes |
-| Two status calls answered 503 and were repeated | **No result at all.** The run stays RUNNING for ever | **No, 1** |
-| Audit does not answer, or work is not finished after 120 s | **FAIL** (`performance.served`, and from 180 s `performance.keeps-pace`) | **No, 2** |
-| Audit names another type or another user for an accepted operation | PASS, not noticed | **No, 3** |
-| Audit lists one ID twice with different outcomes | PASS, not noticed | **No, 3** |
-| `settled: true` together with `outstanding: 5` | PASS, not noticed | **No, 3** |
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 634 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 345 tests in 54 files |
+| k6 and review scripts | 11 and 11 tests, 0 failed |
+| New tests of step 2 against the old code | 25 of 255 worker tests failed. With the corrections, none |
+| 29 scenarios, real images | 29 as expected. The worker before Phase 5 ended wrongly in 11 of the 23 about background work |
+| Trial and official race through the pages of the portal: `demo`, `mock-async`, `mock-hybrid` | 6 PASS, login check PASS. All 1,000 accepted operations of each race explained |
+| 50/s for 180 s through the portal, `mock-async` and `mock-hybrid` | 2 PASS. 7,200 of 7,200 and 95 of 95 accepted operations finished. Async: 95% answered within 1.9 ms, finished within 502 ms |
+| Faults through the portal | Wrong type and no login check: FAIL, login check FAIL (`20261217-135042-87c400`). Lost operation: INCOMPLETE (`20261217-135113-0ec0f1`) |
+| Cancelled during the load; runner killed during the load | Both INCOMPLETE with a result, test data removed |
+| Recovery: old worker killed, new one took over, and the reverse | Both INCOMPLETE, execution 1 kept its PASS. Each result keeps the definition of its own run, version 1 and 2 |
+| Command line: trials of `standard-seed`, `custom-seed`, `custom-api`, `no-authentication`, and a run with reads only | 5 PASS |
+| Plan fingerprints | All 8 unchanged, the test was not touched |
+| Recorded verification output | Unchanged except for one added line: the new completion numbers of the run with accepted work |
+| Answers of the portal about 151 earlier runs | Identical, old against new portal, and again after all new runs |
+| 33 plans and previews, old against new portal | Identical |
+| All stored files against the new schema | 169 `run-spec.json` and 169 `result.json` valid |
+| 145 page texts, old against new portal | Only the intended changes: login check in guide and setup, and one sentence in reports without measurements |
 
-1. Repeated calls falsify the measured clock difference, so work seems to finish before it was sent. Open work becomes negative, and
-   `result.json` breaks its own schema. A wrong `completedAt` of the application could do the same. Later runs are not blocked.
-2. Missing evidence must be INCOMPLETE. The rules count every accepted operation without an outcome as not served.
-3. `EvidenceBuilder.background` uses only the correlation ID and keeps the first entry.
-
-Applications that answer at once are not affected by 1 and 2. Also missing: the **completion latency** (work took at least 2 s, the report
-says "95% answered within 3.14 ms"), the number of accepted operations in the metrics, **authentication conformance**, an asynchronous
-mode of the mock, and k6 tests for PENDING.
-
-**Approved plan:** (1) asynchronous and hybrid mode of the mock with faults, tests for PENDING; (2) the three corrections;
-(3) completion latency in result and report; (4) authentication conformance; (5) full verification, also through
-the portal, and the guides. Moved out by the owner: boards with several pages wait for the mentor, the full official sustained load is
-Phase 6, Playwright tests and Gradle checksum verification come before Phase 7.
-
-**Done:** step 1. `mock-async` and `mock-hybrid` (profile `async`), their example configurations and nine deliberate faults for background work. Step 2. The three corrections, see [architecture](architecture.md#work-that-is-finished-later). Before them, 25 of the new unit tests
-failed and 13 of the 23 scenarios in `worker/src/test/scenarios` ended wrongly. Step 3. Completion metrics in `result.json` and in the report.
-Step 4. The login check: `conformance` in `result.json`, apart from the verdict, with four deliberate login faults in the mock.
+**Changed on purpose, no regressions:** runs with missing or contradicting evidence that ended as FAIL, PASS or without a result now end as
+INCOMPLETE. A proven wrong association is now a FAIL. The benchmark definition is version 2 (decision 78). The only changed expectation
+of an existing test is that version. `EvidenceBuilderTest` had audit entries of a wrong user, which the old code accepted: its data now
+names the right one. Other edits of existing tests follow changed constructors.
 
 ## Running system on the owner's computer
 
-Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt from the sources of Phase 4.6.
-Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5` and `before-operations`. The owner wants
+Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt from the sources of Phase 5.
+Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5`, `before-operations` and `before-phase5`, the last one also as `kronos-mock`. The owner wants
 to keep them and all earlier runs for now. No test application or container is waiting to be removed.
 
 ## Not tested
 
+- The applications that finish work later are our own references. No asynchronous application of a team has been tested.
+- A worker that dies exactly during the login check: only with prepared data (`RecoveryTest`).
 - macOS, ARM64, Google Cloud, real participant applications, an application on another computer.
 - The official `sustained` and `full` presets to the end, so also not the recommended 1,500 to 4,000 virtual users. Full
   qualification is Phase 6.
@@ -86,6 +86,7 @@ to keep them and all earlier runs for now. No test application or container is w
   `docker inspect` shows it to anyone who controls Docker on this computer.
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
+- The login check counts every 403 as a refusal, also one for a business reason such as "not your vehicle".
 - The login check changes a login itself. It does not try an expired login, or the login of one user for the data of another.
 - Gradle checksum verification is missing. Planned before Phase 7.
 - A sample answer is kept only in its browser tab. In a new tab it has to be pasted again to see previews.

@@ -112,7 +112,8 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 - A check of an operation outside the mix is `NOT_APPLICABLE`, never `PASS`. Files without a mix keep their old meaning.
 - Official requirements are fixed, including USD 10 per reservation and the space numbers 1 to 80. Never relax a rule to make a local run pass.
 - Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`.
-- Missing evidence is never a PASS. Inferred or ambiguous matches are labelled as such.
+- Missing evidence is never a PASS, and never a proven violation. Inferred or ambiguous matches are labelled as such.
+- The login check after the load is reported apart (`conformance`) and never changes the verdict until the mentor decides.
 - A dropped iteration is our failure to deliver, not the participant's. An operation index is never reused.
 - Tolerance, backlog, timeout and settlement limits are **proposals**. Results using them stay `provisional` until the
   mentor approves them. First come, first served is always reported as not independently verified.
@@ -135,7 +136,7 @@ docker compose build
 docker compose up -d --wait mock portal runner      # http://localhost:8090
 docker compose run --rm worker run --config /configs/standard-seed.json --preset trial
 node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the Gradle build
-node worker/src/test/scenarios/scenarios.mjs     # deliberate faults against the real images, about 6 minutes
+node worker/src/test/scenarios/scenarios.mjs     # deliberate faults against the real images, about 7 minutes
 ```
 
 `runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`; `no-login.json` needs `mock-no-login` (profile `no-login`),

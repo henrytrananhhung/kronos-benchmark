@@ -271,8 +271,11 @@ Complete messages: [`contract/examples/management-answers/`](../contract/example
   `AVAILABLE` or `UNAVAILABLE`). Never invent records. Without any evidence about money, the result cannot be a pass.
 - **Unknown or cleaned batch:** no error. Answer `settled: true`, totals of 0, and `null` for date, price and currency.
 - **Asynchronous applications** report the final outcome of every request that they accepted, with the ID that connects it
-  to the request, and `settled: false` until the last one is decided. These rules are tested with prepared data only:
-  **no asynchronous application has been tested with Kronos from start to end yet.**
+  to the request, and `settled: false` until the last one is decided. Each ID belongs to one request and appears once.
+  `completedAt` is the moment when the result was stored. The report shows the time until then apart from the time until your
+  first answer. These rules are tested from start to end with two reference applications
+  ([`mock-async.json`](../contract/examples/mock-async.json), [`mock-hybrid.json`](../contract/examples/mock-hybrid.json)),
+  but not yet with the application of a team. Start with a trial.
 
 ## 6. Cleanup: remove the batch
 

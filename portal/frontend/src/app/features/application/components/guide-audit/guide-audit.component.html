@@ -75,10 +75,17 @@
   <strong>every</strong> request that it accepted, with the ID that connects it to the request.
   Report <code>settled: false</code> until the last one is decided.
 </p>
-<kronos-message kind="warning">
-  The rules for asynchronous applications are implemented and tested with prepared data only.
-  <strong>No asynchronous application has been tested with Kronos from start to end yet.</strong>
-  Start with a trial, and expect questions.
+<ul>
+  <li>Each ID belongs to <strong>one</strong> request and appears once in the list.</li>
+  <li>
+    <code>completedAt</code> is the moment when the result was stored, not when the message arrived.
+    The report shows the time until then apart from the time until your first answer.
+  </li>
+  <li>An accepted request that Audit does not mention leaves the result incomplete.</li>
+</ul>
+<kronos-message kind="info">
+  Tested from start to end with two reference applications, but not yet with the application of a
+  team. Start with a trial.
 </kronos-message>
 
 <h3>Common mistakes</h3>
