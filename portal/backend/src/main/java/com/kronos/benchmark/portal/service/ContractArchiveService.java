@@ -24,6 +24,8 @@ public class ContractArchiveService {
             "examples/no-login.json",
             "examples/no-authentication.json",
             "examples/asynchronous.json",
+            "examples/mock-async.json",
+            "examples/mock-hybrid.json",
             "examples/seed-responses/standard.json",
             "examples/seed-responses/no-login.json",
             "examples/seed-responses/custom.json",

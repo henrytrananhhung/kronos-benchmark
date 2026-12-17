@@ -75,6 +75,8 @@ docker compose run --rm worker recover       # after a worker ended unexpectedly
 - `no-login.json` needs a third one: `docker compose --profile no-login up -d --wait mock-no-login`.
 - `no-authentication.json` needs a fourth one, which checks no key and no login:
   `docker compose --profile no-auth up -d --wait mock-no-auth`.
+- `mock-async.json` and `mock-hybrid.json` need the applications that accept work and finish it later:
+  `docker compose --profile async up -d --wait mock-async mock-hybrid`.
 - In Git Bash on Windows, first run `export MSYS_NO_PATHCONV=1`. Otherwise it changes `/configs` to a Windows path.
 - Ctrl+C stops the load, removes the test data and writes an INCOMPLETE result.
 

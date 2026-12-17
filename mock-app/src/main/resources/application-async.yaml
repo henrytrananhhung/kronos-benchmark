@@ -1,0 +1,4 @@
+# Same application, but reservations and deposits are accepted with 202 and decided later. The audit reports the outcomes.
+mock:
+  processing: ASYNCHRONOUS
+  processing-delay: 500ms

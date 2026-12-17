@@ -20,6 +20,8 @@ function operations(example) {
 
 const standard = operations('standard-seed');
 const custom = operations('custom-api');
+const asynchronous = operations('asynchronous');
+const hybrid = operations('mock-hybrid');
 
 test('the first matching rule decides', () => {
   assert.deepEqual(classify(standard.reserve, 201, {}, '{"reservationId":"r-1"}'),
@@ -60,4 +62,35 @@ test('the body is read only when a rule needs it', () => {
   assert.equal(needsBody(standard.reserve), true);
   assert.equal(needsBody(standard.deposit), false);
   assert.equal(needsBody(custom.deposit), true);
+});
+
+test('an accepted request is pending and keeps the ID from the body', () => {
+  assert.deepEqual(classify(asynchronous.reserve, 202, {}, '{"data":{"requestId":"Q-1"}}'),
+    { outcome: 'PENDING', reason: null, correlationId: 'Q-1' });
+  assert.equal(needsBody(asynchronous.reserve), true);
+});
+
+test('an accepted request without its ID stays pending, so that its outcome is missing and not invented', () => {
+  for (const body of ['', '<html>', '{"data":{}}', '{"data":{"requestId":null}}', '{"data":{"requestId":{"a":1}}}']) {
+    assert.deepEqual(classify(asynchronous.reserve, 202, {}, body),
+      { outcome: 'PENDING', reason: null, correlationId: null }, body);
+  }
+});
+
+test('accepted is decided by the body when the configuration says so, and the request already carries its ID', () => {
+  assert.deepEqual(classify(asynchronous.deposit, 200, {}, '{"accepted":true}'),
+    { outcome: 'PENDING', reason: null, correlationId: null });
+  assert.equal(classify(asynchronous.deposit, 200, {}, '{"accepted":false}').outcome, 'TECHNICAL_ERROR');
+});
+
+test('a hybrid API mixes final and pending answers', () => {
+  assert.equal(classify(hybrid.reserve, 202, {}, '{"requestId":"q-1"}').outcome, 'PENDING');
+  assert.deepEqual(classify(hybrid.reserve, 409, {}, '{"code":"SPACE_ALREADY_RESERVED"}'),
+    { outcome: 'REJECTED', reason: 'SPACE_TAKEN', correlationId: null });
+  assert.equal(classify(hybrid.deposit, 200, {}, '').outcome, 'SUCCESS');
+});
+
+test('an overloaded or missing answer is never pending', () => {
+  assert.equal(classify(hybrid.reserve, 503, {}, '{"requestId":"q-1"}').outcome, 'CAPACITY_ERROR');
+  assert.equal(classify(hybrid.reserve, 0, {}, null).outcome, 'UNKNOWN');
 });

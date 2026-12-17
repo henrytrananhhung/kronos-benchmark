@@ -79,7 +79,7 @@ and response rules. It allows no scripts or expressions.
 ## Technologies and dependencies
 
 Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, networknt JSON Schema, Picocli, k6, Angular, Angular
-Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is added in Phase 5.
+Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned before Phase 7.
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
   without a documented reason. Lock files are committed.
@@ -138,7 +138,8 @@ node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the 
 ```
 
 `runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`; `no-login.json` needs `mock-no-login` (profile `no-login`),
-`no-authentication.json` needs `mock-no-auth` (profile `no-auth`). Rebuild the images after a change; the containers do not see
+`no-authentication.json` needs `mock-no-auth` (profile `no-auth`), `mock-async.json` and `mock-hybrid.json` need the applications of
+the same names (profile `async`). Rebuild the images after a change; the containers do not see
 the source code. Never delete the volumes `kronos_kronos-data` (evidence of
 earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose down -v`.
 

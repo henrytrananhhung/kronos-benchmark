@@ -1,0 +1,5 @@
+# Same application, but reservations are only accepted with 202 while the space and the vehicle are free. Refusals that are
+# certain at once and deposits are final answers.
+mock:
+  processing: HYBRID
+  processing-delay: 500ms

@@ -4,6 +4,7 @@ import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Batch;
 import com.kronos.benchmark.mock.model.Charge;
 import com.kronos.benchmark.mock.model.Deposit;
+import com.kronos.benchmark.mock.model.Job;
 import com.kronos.benchmark.mock.model.Reservation;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
 import java.util.List;
@@ -22,7 +23,7 @@ public class AuditService {
 
     /** @param batch null when the batch is unknown */
     public record Summary(Batch batch, int outstanding, int reservations, int charges, int accounts,
-            int otherReservations) {
+            int operations, int otherReservations) {
     }
 
     public record AccountFacts(Account account, int depositCount, long depositMinor, long chargedMinor,
@@ -33,7 +34,7 @@ public class AuditService {
     }
 
     public Summary summary(String batchId) {
-        return read(batchId, new Summary(null, 0, 0, 0, 0, 0), batch -> {
+        return read(batchId, new Summary(null, 0, 0, 0, 0, 0, 0), batch -> {
             int own = 0;
             int others = 0;
             for (Reservation reservation : repository.reservations()) {
@@ -44,7 +45,8 @@ public class AuditService {
                 }
             }
             int charges = batch.accounts().values().stream().mapToInt(account -> account.charges().size()).sum();
-            return new Summary(batch, batch.runningRequests(), own, charges, batch.accounts().size(), others);
+            return new Summary(batch, batch.outstanding(), own, charges, batch.accounts().size(),
+                    batch.finishedJobs().size(), others);
         });
     }
 
@@ -68,6 +70,11 @@ public class AuditService {
                         account.charges().stream().mapToLong(Charge::amountMinor).sum(),
                         account.balanceMinor()))
                 .toList());
+    }
+
+    /** Outcomes of accepted requests. */
+    public List<Job.Finished> finishedJobs(String batchId) {
+        return read(batchId, List.of(), batch -> List.copyOf(batch.finishedJobs()));
     }
 
     private <T> T read(String batchId, T nothing, Function<Batch, T> reader) {

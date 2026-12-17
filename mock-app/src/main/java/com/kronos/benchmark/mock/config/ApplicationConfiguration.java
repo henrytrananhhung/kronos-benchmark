@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Configuration;
 class ApplicationConfiguration {
 
     @Bean
-    Clock clock() {
-        return Clock.systemUTC();
+    Clock clock(MockProperties properties) {
+        return Clock.offset(Clock.systemUTC(), properties.clockOffset());
     }
 }

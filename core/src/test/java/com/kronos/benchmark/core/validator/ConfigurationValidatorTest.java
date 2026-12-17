@@ -19,7 +19,8 @@ class ConfigurationValidatorTest {
     private final ConfigurationValidator validator = new ConfigurationValidator();
 
     @ParameterizedTest
-    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous", "no-login", "no-authentication"})
+    @ValueSource(strings = {"standard-seed", "custom-seed", "custom-api", "asynchronous", "mock-async", "mock-hybrid",
+        "no-login", "no-authentication"})
     void acceptsThePublishedExamples(String example) {
         assertThat(validator.validate(JsonMappers.standard().readTree(Examples.text(example)))).isEmpty();
     }

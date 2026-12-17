@@ -47,6 +47,26 @@ public class ReservationService {
     }
 
     public Reservation reserve(Account account, long vehicleId, int spaceId) {
+        BookingWindow window = requireValid(account, vehicleId, spaceId);
+        return repository.inTransaction(() -> reserveInTransaction(account, spaceId, window.date()));
+    }
+
+    /** Refuses a reservation that is already impossible, before it is accepted for later. */
+    void requirePossible(Account account, long vehicleId, int spaceId) {
+        LocalDate date = requireValid(account, vehicleId, spaceId).date();
+        repository.inTransaction(() -> {
+            if (repository.findByVehicle(date, vehicleId) != null) {
+                throw vehicleTaken();
+            }
+            if (repository.findBySpace(date, spaceId) != null) {
+                throw spaceTaken();
+            }
+            return null;
+        });
+    }
+
+    /** Checks everything that does not depend on other reservations, and returns the booking time. */
+    BookingWindow requireValid(Account account, long vehicleId, int spaceId) {
         if (vehicleId != account.vehicleId()) {
             throw new ApiException(HttpStatus.FORBIDDEN, "VEHICLE_NOT_OWNED", "The vehicle belongs to somebody else");
         }
@@ -57,7 +77,7 @@ public class ReservationService {
         if (!window.isOpen(calendar.now())) {
             throw ApiException.conflict("BOOKING_CLOSED", "Booking opens at " + properties.openingTime());
         }
-        return repository.inTransaction(() -> reserveInTransaction(account, spaceId, window.date()));
+        return window;
     }
 
     private Reservation reserveInTransaction(Account account, int spaceId, LocalDate date) {
@@ -66,10 +86,10 @@ public class ReservationService {
             throw ApiException.conflict("BATCH_CLOSED", "This test data was already removed");
         }
         if (repository.findByVehicle(date, account.vehicleId()) != null) {
-            throw ApiException.conflict("VEHICLE_ALREADY_RESERVED", "The vehicle already has a space on this day");
+            throw vehicleTaken();
         }
         if (repository.findBySpace(date, spaceId) != null && !faults.strikes(Fault.DOUBLE_BOOKING)) {
-            throw ApiException.conflict("SPACE_ALREADY_RESERVED", "The space is already reserved");
+            throw spaceTaken();
         }
         if (account.balanceMinor() < properties.priceMinor()) {
             throw new ApiException(
@@ -82,6 +102,14 @@ public class ReservationService {
             charge(account, reservation);
         }
         return reservation;
+    }
+
+    private static ApiException vehicleTaken() {
+        return ApiException.conflict("VEHICLE_ALREADY_RESERVED", "The vehicle already has a space on this day");
+    }
+
+    private static ApiException spaceTaken() {
+        return ApiException.conflict("SPACE_ALREADY_RESERVED", "The space is already reserved");
     }
 
     private void charge(Account account, Reservation reservation) {

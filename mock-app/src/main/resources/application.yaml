@@ -41,5 +41,13 @@ mock:
   ordinary-user-token: ""
   # Time that every business request takes.
   response-delay: 0ms
+  # SYNCHRONOUS: every answer is final. ASYNCHRONOUS: reservations and deposits are accepted with 202 and decided later.
+  # HYBRID: only reservations, and only when the space and the vehicle are still free.
+  processing: SYNCHRONOUS
+  # For accepted requests: shortest time until the decision, and decisions per second. 0 means as fast as possible.
+  processing-delay: 0ms
+  processing-per-second: 0
+  # How far the clock of this application is ahead. Negative: behind.
+  clock-offset: 0s
   # Deliberate mistakes for checking that Kronos finds them. Never enabled by default.
   faults: []

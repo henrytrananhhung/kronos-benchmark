@@ -59,6 +59,26 @@ services:
     ports:
       - "127.0.0.1:${KRONOS_MOCK_NO_LOGIN_PORT:-8093}:8080"
 
+  # The references for requests that are accepted first and decided later, and for a mixture of both. Start them with:
+  # docker compose --profile async up -d --wait mock-async mock-hybrid
+  mock-async:
+    <<: *mock
+    profiles: [async]
+    environment:
+      <<: *mock-environment
+      SPRING_PROFILES_ACTIVE: async
+    ports:
+      - "127.0.0.1:${KRONOS_MOCK_ASYNC_PORT:-8095}:8080"
+
+  mock-hybrid:
+    <<: *mock
+    profiles: [async]
+    environment:
+      <<: *mock-environment
+      SPRING_PROFILES_ACTIVE: hybrid
+    ports:
+      - "127.0.0.1:${KRONOS_MOCK_HYBRID_PORT:-8096}:8080"
+
   # The reference without any authentication: no login for the business APIs, and no key for Seed, Audit and Cleanup.
   # Start it with: docker compose --profile no-auth up -d --wait mock-no-auth
   mock-no-auth:

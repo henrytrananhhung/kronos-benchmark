@@ -5,12 +5,13 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Between phases. Phase 4.6 is finished; the scope of Phase 5 was investigated, see below |
+| **Current phase** | Phase 5, in progress |
 | **State** | Phases 4.5 and 4.6 are accepted by the owner and pushed |
 | **Approved and pushed** | Phases 0 to 4.6, commit `6ea4907` on `master` |
-| **Not approved** | Phase 5, Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
-| **Next task** | None until the owner approves the revised plan of Phase 5 below |
-| **Uncommitted work** | None expected |
+| **Approved, in progress** | Phase 5, revised plan below. Local commits only, no push |
+| **Not approved** | Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
+| **Next task** | The first unfinished step of Phase 5 below |
+| **Uncommitted work** | Possible while a step of Phase 5 is in progress |
 
 All commits that are not pushed: `git log --oneline origin/master..HEAD`.
 
@@ -20,7 +21,9 @@ All commits that are not pushed: `git log --oneline origin/master..HEAD`.
   scripts. They show that the pages work, not that a person understands them. This needs the owner or a teammate.
 - The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.
 
-## Phase 5: scope investigated on 2026-12-17, plan waits for approval
+## Phase 5: approved on 2026-12-17, in progress
+
+The investigation before the approval found:
 
 The worker of `6ea4907`, unchanged, ran against a throwaway asynchronous application outside the repository. Its runs are not in the
 history. None of the 119 stored audits before that had any background work.
@@ -49,9 +52,12 @@ Applications that answer at once are not affected by 1 and 2. Also missing: the 
 says "95% answered within 3.14 ms"), the number of accepted operations in the metrics, **authentication conformance**, an asynchronous
 mode of the mock, and k6 tests for PENDING.
 
-**Proposed plan, not approved:** (1) asynchronous and hybrid mode of the mock with faults, tests for PENDING; (2) the three corrections;
-(3) completion latency in result and report; (4) authentication conformance; (5) full verification and the guides. Left out: boards with
-several pages (waits for the mentor). Proposed to move out of Phase 5: Playwright tests and Gradle checksum verification.
+**Approved plan:** (1) asynchronous and hybrid mode of the mock with faults, tests for PENDING; (2) the three corrections;
+(3) completion latency in result and report; (4) authentication conformance; (5) full verification, also through
+the portal, and the guides. Moved out by the owner: boards with several pages wait for the mentor, the full official sustained load is
+Phase 6, Playwright tests and Gradle checksum verification come before Phase 7.
+
+**Done:** step 1. `mock-async` and `mock-hybrid` (profile `async`), their example configurations and nine deliberate faults for background work.
 
 ## Running system on the owner's computer
 
@@ -65,8 +71,7 @@ to keep them and all earlier runs for now. No test application or container is w
 - The official `sustained` and `full` presets to the end, so also not the recommended 1,500 to 4,000 virtual users. Full
   qualification is Phase 6.
 - Browsers other than Chrome, screen readers, tablets and phones, and the printer dialog itself (pages were made with Chrome's PDF function).
-- The browser checks are not part of the repository yet. Playwright tests are Phase 5.
-- Asynchronous applications only with a throwaway test application, see below. No repeatable reference for them is in the repository.
+- The browser checks are not part of the repository yet. Playwright tests are planned before Phase 7.
 - Boards with several pages are not supported. Kronos stops before the load with a clear message.
 
 ## Known limitations
@@ -80,7 +85,7 @@ to keep them and all earlier runs for now. No test application or container is w
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
 - Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
-- Gradle checksum verification is missing. Phase 5.
+- Gradle checksum verification is missing. Planned before Phase 7.
 - A sample answer is kept only in its browser tab. In a new tab it has to be pasted again to see previews.
 - A run that never started shows no application or workload in the history.
 - The visual editor cannot be used while the JSON is broken or has a number that a browser would round. It says so.

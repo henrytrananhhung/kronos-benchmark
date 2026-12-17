@@ -35,6 +35,8 @@ shortened file would be refused.
 | `custom-api.json` | Own Seed format, other paths and names, refusals inside HTTP 200 |
 | `no-login.json` | Business APIs without a login, with a management key |
 | `no-authentication.json` | Neither a login nor a management key |
-| `asynchronous.json` | Requests that are accepted first and decided later. Not tested from start to end yet |
+| `asynchronous.json` | Requests that are accepted first and decided later, with other paths, names and whole amounts of money |
+| `mock-async.json` | The same idea for the reference application `mock-async`, tested from start to end |
+| `mock-hybrid.json` | A mixture: some answers are final, others are accepted first. For `mock-hybrid`, tested from start to end |
 
 Keys and logins are never part of a configuration.

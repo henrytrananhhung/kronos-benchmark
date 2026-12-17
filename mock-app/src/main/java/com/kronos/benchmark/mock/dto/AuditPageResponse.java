@@ -1,6 +1,7 @@
 package com.kronos.benchmark.mock.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -11,6 +12,12 @@ public record AuditPageResponse(String batchId, AuditRequest.Section section, Li
     }
 
     public record Charge(String chargeId, String userId, String reservationId, long amountMinor) {
+    }
+
+    /** Final outcome of a request that was accepted for later. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Operation(String correlationId, String type, String userId, Integer spaceId, Long amountMinor,
+            String outcome, String reason, String reservationId, Instant completedAt) {
     }
 
     /** Amounts are left out when the application cannot report them. */

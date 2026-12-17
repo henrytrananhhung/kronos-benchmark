@@ -1,6 +1,7 @@
 package com.kronos.benchmark.mock.config;
 
 import com.kronos.benchmark.mock.model.Fault;
+import com.kronos.benchmark.mock.model.Processing;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Min;
@@ -30,6 +31,10 @@ public record MockProperties(
         @NotNull ZoneId zone,
         String ordinaryUserToken,
         @NotNull Duration responseDelay,
+        Processing processing,
+        Duration processingDelay,
+        @Min(0) int processingPerSecond,
+        Duration clockOffset,
         Set<Fault> faults) {
 
     public record Paths(@NotBlank String seed, @NotBlank String audit, @NotBlank String cleanup) {
@@ -37,6 +42,9 @@ public record MockProperties(
 
     public MockProperties {
         userIdHeader = userIdHeader == null ? "" : userIdHeader;
+        processing = processing == null ? Processing.SYNCHRONOUS : processing;
+        processingDelay = processingDelay == null ? Duration.ZERO : processingDelay;
+        clockOffset = clockOffset == null ? Duration.ZERO : clockOffset;
         faults = faults == null ? Set.of() : Set.copyOf(faults);
     }
 
@@ -54,6 +62,6 @@ public record MockProperties(
     /** Leaves out the key and the token. */
     @Override
     public String toString() {
-        return "MockProperties[spaces=" + spaces + ", responseDelay=" + responseDelay + ", faults=" + faults + "]";
+        return "MockProperties[spaces=" + spaces + ", responseDelay=" + responseDelay + ", processing=" + processing + ", faults=" + faults + "]";
     }
 }

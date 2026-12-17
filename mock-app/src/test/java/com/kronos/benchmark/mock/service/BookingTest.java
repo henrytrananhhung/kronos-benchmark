@@ -7,6 +7,7 @@ import com.kronos.benchmark.mock.config.MockProperties;
 import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Fault;
+import com.kronos.benchmark.mock.model.Processing;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -44,7 +45,8 @@ class BookingTest {
         private Application(Instant now, Fault... enabled) {
             MockProperties properties = new MockProperties("key", false, "",
                     new MockProperties.Paths("/seed", "/audit", "/cleanup"), "", "", 80, 1000, "USD", LocalTime.of(20, 0),
-                    ZoneId.of("UTC"), "", Duration.ZERO, Set.of(enabled));
+                    ZoneId.of("UTC"), "", Duration.ZERO, Processing.SYNCHRONOUS, Duration.ZERO, 0, Duration.ZERO,
+                    Set.of(enabled));
             BookingCalendar calendar = new BookingCalendar(properties, Clock.fixed(now, ZoneOffset.UTC));
             FaultInjector faults = new FaultInjector(properties);
             this.seed = new SeedService(repository, calendar, ids, properties);
