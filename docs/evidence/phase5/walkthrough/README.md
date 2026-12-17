@@ -1,101 +1,79 @@
-# Walkthrough: the three reference applications in the portal
+# Walkthrough: the three demo modes in the portal
 
-Made on 2026-12-17 with the portal of Phase 5, by clicking through the pages. All pictures are real.
+Made on 2026-12-17 by clicking through the pages, each time from the selection of the demo. All pictures are real.
 
-| Mode | Reference application | How it gets into the portal today |
+| Mode | How the application answers | Application in the portal |
 |---|---|---|
-| Synchronous | `mock`, always running | My App, "Open the demo". One click, the key is set |
-| Asynchronous | `mock-async` | Start it once, import `contract/examples/mock-async.json`, enter the key |
-| Hybrid: reservations that are accepted first, everything else answered at once | `mock-hybrid` | The same with `contract/examples/mock-hybrid.json` |
+| Synchronous | Every response already contains the result | `demo`, with `mock`, which always runs |
+| Asynchronous | Reservations and deposits are accepted first, the result follows later | `demo-async`, with `mock-async` |
+| Hybrid | Reservations are accepted first. Deposits and refusals are answered at once | `demo-hybrid`, with `mock-hybrid` |
 
-## 1. Start the two applications that are not running by default
+No import and no key: the portal loads the published example and stores the key itself.
 
-In the folder of the project:
+## 1. Choose a demo
 
-```bash
-docker compose --profile async up -d --wait mock-async mock-hybrid
-```
+Open <http://localhost:8090>, **My App**. Under "Explore a working demo", choose a mode and press **Open the demo**. Nothing is sent.
 
-## 2. Load a mode
+![Synchronous](01-choose-demo.png)
 
-Open <http://localhost:8090> and choose **My App**.
+The applications of the asynchronous and the hybrid demo do not start by themselves. The page shows the command, for the folder of the project.
 
-- **Synchronous:** "Explore a working demo", **Open the demo**.
-- **Asynchronous or hybrid:** "Import a configuration", **Choose a file**, and take `mock-async.json` or `mock-hybrid.json` from
-  `contract/examples`. The step "Connection" opens. Under **Management key**, enter the value of `KRONOS_MANAGEMENT_KEY` from your file
-  `.env`. Then **Continue: Test data**, which saves the application and the key.
+![Asynchronous, with the command](02-choose-asynchronous.png)
+![The demo is open](03-demo-opened.png)
 
-![My App](01-my-app.png)
-![The imported application needs its key](03-imported-enter-key.png)
+If you forget it, no load is sent, and the trial page and Run Benchmark show the command again.
 
-Do this once for each. After that, they are under "Your applications".
+![Trial without the application](06-demo-not-running.png)
+![Benchmark without the application](09-run-not-running.png)
 
-![All modes saved](04-three-modes-saved.png)
+## 2. Look at the responses and the ID
 
-## 3. Look at requests and responses
+Step **Business APIs**, **Edit configuration** beside an API.
 
-**My App**, **Open** beside the application, step **Business APIs**, **Edit configuration** beside an API.
+- **Responses: what they mean.** "Accepted, the result follows later" is the case that Kronos calls PENDING. With it, the immediate results
+  are optional.
+- **Reservation ID** or **Deposit ID.** It connects an accepted request with its result, so it is required there. `mock-async` uses both ways: a
+  field of the response, and the unique request ID that Kronos sends.
 
-- **Request: what Kronos sends to this API.** "Show the request that Kronos will send" shows the finished request.
-- **Responses: what they mean.** One line for each case, with its status code.
+| Synchronous | Asynchronous | Hybrid |
+|---|---|---|
+| ![](04-responses-sync.png) | ![](04-responses-async.png) | ![](04-responses-hybrid.png) |
 
-![Request mapping](05-request-mapping.png)
+![ID of a reservation](05-id-reservation.png)
+![ID of a deposit](05-id-deposit.png)
 
-## 4. PENDING and the ID that connects a request with its result
+## 3. Start a trial, then a benchmark
 
-- **PENDING** is the case **"Accepted, the result follows later"** under "Responses: what they mean", with status 202. "All rules, in the
-  order Kronos checks them" below shows every rule.
-- **The ID** is the last section, **"Reservation ID"** or **"Deposit ID"**. `mock-async` uses both ways: a reservation has the field
-  `requestId` of the response, a deposit has the unique request ID that Kronos sends.
+Step **Integration trial**, **Start the trial**. About half a minute. The table shows what your application really answered.
 
-![PENDING in the hybrid application](06-pending-and-all-rules-hybrid.png)
-![ID of a reservation](08-correlation-reservation.png)
-![ID of a deposit](09-correlation-deposit.png)
+![Synchronous](07-trial-sync.png)
+![Asynchronous](07-trial-async.png)
+![Hybrid](07-trial-hybrid.png)
 
-**Known error of this page:** it marks "Reserved" and "Space already taken" as "Needs your input", also when the application answers with
-"Accepted" instead. Ignore it here. Do not add these cases: the setup is complete, as the steps on the left say.
+Then **Run Benchmark**, choose the application and a workload such as **Race**, and **Start benchmark**.
 
-![Wrong "2 to do"](07-responses-asynchronous-wrong-to-do.png)
+![Run Benchmark](08-run-benchmark.png)
 
-## 5. Start a benchmark
-
-1. A small trial first: step **Integration trial**, **Start the trial**. About half a minute.
-2. Then **Run Benchmark**. Choose the application, choose a workload such as **Race**, **Start benchmark**.
-
-![Choose the application](11-choose-application.png)
-![Start a race](12-start-race.png)
-
-**Known error of the trial page:** it lists "Accepted, the result follows later" under "Not tested: did not occur", although it did. The
-report has the right numbers.
-
-![Wrong "did not occur"](10-trial-wrong-not-tested.png)
-
-## 6. Read the report
-
-**Open report** after the run, or **Reports**.
+## 4. Read the report
 
 - **Operations:** the time until your HTTP answer.
 - **Work that was accepted first and finished later:** the time until the work was really finished. Only when something was accepted for later.
+- **Login check: not part of the result** is the last section.
+- **Benchmark definition version** is in the line below the title. A result that does not name one shows version 1.
 
-In this race, 95% were answered within 160.9 ms and finished within 658 ms:
-
-![Two latencies](13-two-latencies.png)
-
-The synchronous application has only the first table:
-
-![One latency](14-synchronous-one-latency.png)
-
-- **Login check: not part of the result** is the last section of every report.
-
-![Login check](15-login-check.png)
+Reports of the race: [synchronous](10-report-sync.png), [asynchronous](10-report-async.png), [hybrid](10-report-hybrid.png), and
+[an earlier run with version 1](11-version-1-old-report.png).
 
 ## The runs in these pictures
 
-| Mode | Trial | Official race |
-|---|---|---|
-| Synchronous | PASS `20261217-141307-264264` | PASS `20261217-141336-168958` |
-| Asynchronous | PASS `20261217-141409-4aa098` | PASS `20261217-141439-1c8adf` |
-| Hybrid | PASS `20261217-141514-6c840f` | PASS `20261217-141545-c1b758` |
+All PASS, login check PASS, definition version 2.
 
-The reports are still under Reports. The applications were removed afterwards, so that the steps can be repeated from the start. After
-the import, earlier runs of the same application appear as "before the last change".
+| Mode | Trial | Race | Race: 95% answered within | Race: 95% finished within |
+|---|---|---|---|---|
+| Synchronous | `20261217-143553-6d4c39` | `20261217-143623-ffbefe` | 53.9 ms | the same |
+| Asynchronous | `20261217-143730-5bc199` | `20261217-143801-5cc8bc` | 229.2 ms | 727 ms |
+| Hybrid | `20261217-143910-8b1b2f` | `20261217-143940-91db7b` | 192.4 ms | 690 ms |
+
+A race lasts a moment on one laptop, so the times differ from run to run. They are no comparison of the modes.
+
+Without their application, nothing was sent: `20261217-143329-3f4785` (trial) and `20261217-144258-b106cf` (race).

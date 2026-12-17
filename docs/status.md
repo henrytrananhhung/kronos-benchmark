@@ -6,11 +6,11 @@ The current checkpoint: where the project stands and what comes next. Results of
 | | |
 |---|---|
 | **Current phase** | Phase 5, finished locally |
-| **State** | All five steps of Phase 5 are implemented and verified, and provisionally accepted by the owner. Two display errors were found afterwards, see below |
+| **State** | All five steps of Phase 5 are implemented and verified, and provisionally accepted by the owner. The approved corrections after it are finished too, see below |
 | **Approved and pushed** | Phases 0 to 4.6, commit `6ea4907` on `master` |
-| **Approved, not pushed** | Phase 5, one local commit per step. The owner has not approved a push |
+| **Approved, not pushed** | Phase 5, one local commit per step, and the corrections after it. The owner has not approved a push |
 | **Not approved** | Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
-| **Next task** | None. The owner decides about the two display errors and the demo, then about the push. The mentor decides the open questions |
+| **Next task** | None. The owner reviews the corrections and decides about the push. The mentor decides the open questions |
 | **Uncommitted work** | None |
 
 All commits that are not pushed: `git log --oneline origin/master..HEAD`.
@@ -59,13 +59,36 @@ INCOMPLETE. A proven wrong association is now a FAIL. The benchmark definition i
 of an existing test is that version. `EvidenceBuilderTest` had audit entries of a wrong user, which the old code accepted: its data now
 names the right one. Other edits of existing tests follow changed constructors.
 
-**Found afterwards, when the owner asked for a [walkthrough of the three modes](evidence/phase5/walkthrough/README.md), and corrected
-(decision 84):** the page of an API asked for "Reserved" and "Deposited" although the application only accepts requests for later, and the
-trial page listed these accepted requests under "did not occur".
+## After Phase 5: display corrections, demo modes, version label, verified on 2026-12-17
+
+Approved by the owner after the [walkthrough](evidence/phase5/walkthrough/README.md), which now has new pictures. Decisions 84 to 86. Commits:
+`git log --oneline 99e660a..HEAD`.
+
+| What | Change |
+|---|---|
+| Page of an API | An API that accepts requests for later no longer asks for "Reserved" or "Deposited". Found during the verification and corrected too: the ID of such requests was shown as optional, although the backend requires it |
+| Trial page | Accepted requests are listed as having occurred. Immediate answers and later results are counted apart |
+| Demo | "Open the demo" offers synchronous, asynchronous and hybrid, each with its configuration and key. The start command is shown where the application may not run |
+| Report | Names the version of the benchmark definition, version 1 for results without one |
+
+| Check | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 642 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 368 tests in 55 files |
+| k6 and review scripts | 11 and 11 tests, 0 failed |
+| Regression tests before the corrections | Failed: 5 for the two display errors, 1 for the ID, 3 for the label, 1 for the start command after a run that sent nothing |
+| All three demos in the browser, from the selection to the report | 3 trials and 3 races PASS, login check PASS. No wrong open point. Opening started no run |
+| Demo without its application, trial and race | No load sent, start command shown, application not blocked |
+| Search for the management key in browser storage, API answers, exports, logs, frontend files and `/data` | Not found. A control search found it |
+| 29 scenarios, real images | 29 as expected |
+| Answers of the portal about 179 earlier runs; 356 stored files | Identical; unchanged byte for byte |
+| Version label | 151 earlier results show 1, 33 show 2 |
+| All stored files against the new schema | 184 `run-spec.json` and 184 `result.json` valid |
 
 ## Running system on the owner's computer
 
-Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt from the sources of Phase 5.
+Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt after the corrections, and `mock-async` and
+`mock-hybrid` (profile `async`) for the demos.
 Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5`, `before-operations` and `before-phase5`, the last one also as `kronos-mock`. The owner wants
 to keep them and all earlier runs for now. No test application or container is waiting to be removed.
 
