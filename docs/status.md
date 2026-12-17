@@ -6,11 +6,11 @@ The current checkpoint: where the project stands and what comes next. Results of
 | | |
 |---|---|
 | **Current phase** | Phase 5, finished locally |
-| **State** | All five steps of Phase 5 are implemented and verified. They wait for the review of the owner |
+| **State** | All five steps of Phase 5 are implemented and verified, and provisionally accepted by the owner. Two display errors were found afterwards, see below |
 | **Approved and pushed** | Phases 0 to 4.6, commit `6ea4907` on `master` |
 | **Approved, not pushed** | Phase 5, one local commit per step. The owner has not approved a push |
 | **Not approved** | Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
-| **Next task** | None. The owner reviews Phase 5, and the mentor decides the open questions below |
+| **Next task** | None. The owner decides about the two display errors and the demo, then about the push. The mentor decides the open questions |
 | **Uncommitted work** | None |
 
 All commits that are not pushed: `git log --oneline origin/master..HEAD`.
@@ -58,6 +58,14 @@ Decisions 75 to 83. One commit per step: `git log --oneline 59f0395..HEAD`. Evid
 INCOMPLETE. A proven wrong association is now a FAIL. The benchmark definition is version 2 (decision 78). The only changed expectation
 of an existing test is that version. `EvidenceBuilderTest` had audit entries of a wrong user, which the old code accepted: its data now
 names the right one. Other edits of existing tests follow changed constructors.
+
+**Found afterwards, when the owner asked for a [walkthrough of the three modes](evidence/phase5/walkthrough/README.md). Not corrected yet:**
+
+1. For an application that accepts requests for later, the page of an API says "2 to do" and "Needs your input", because `response-cases.ts`
+   always requires "Reserved", "Space already taken" and "Deposited". The steps, the backend and the run treat the setup as complete.
+2. The trial page lists "Accepted, the result follows later" under "did not occur". `trial-findings.ts` counts operations whose final
+   outcome is PENDING, and finished ones are no longer. The accepted ones are in `metrics.completion`.
+3. "Open the demo" offers only the synchronous application. The other two need Docker, an import and the key.
 
 ## Running system on the owner's computer
 
