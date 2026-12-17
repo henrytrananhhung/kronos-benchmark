@@ -6,10 +6,10 @@ The current checkpoint: where the project stands and what comes next. Results of
 | | |
 |---|---|
 | **Current phase** | 4.4: development workflow and project instructions. No change to the application |
-| **State** | Finished and committed locally. **Waits for the independent review. Not pushed** |
+| **State** | Independently reviewed at `0b7bc78` and approved, except for two gaps in the archive script. They are corrected and committed locally. **The correction waits for the review. Not pushed** |
 | **Approved and pushed** | Phases 0 to 4.3, commit `d220480` on `master` |
 | **Not approved** | Phase 5. Do not start it |
-| **Next task** | None until the owner answers. After approval: push Phase 4.4, then wait for the Phase 5 brief |
+| **Next task** | None until the owner answers. After explicit approval: push Phase 4.4, then wait for the Phase 5 brief |
 | **Uncommitted work** | None expected |
 
 The commits of this phase: `git log --oneline d220480..HEAD`.
@@ -31,10 +31,16 @@ the skill `/kronos-review` with its archive script, and the verification history
 | Known gaps, tried on purpose | `sh -c 'git push'` and a Node script that opens `.env` were **not** stopped |
 | Rule filters, 8 files in fresh sessions | The right rules loaded each time; the guide now gets `contract` and `frontend`. Planner and reports pages do not get `contract` |
 | Recovery by a fresh session that only had the repository | Found phase, pushed commit, limits and VU numbers, noticed that this file was ahead of Git, refused to push |
-| `node --test ".claude/skills/kronos-review/*.test.mjs"` | 8 tests, 0 failed |
+| `node --test ".claude/skills/kronos-review/*.test.mjs"` | 11 tests, 0 failed, after the correction |
 | `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
 | Links in the documents | 47 checked, 0 broken |
 | Context at the start of a session (`/context`) | 39.2k tokens before, 39.7k after: `CLAUDE.md` grew from 3.7k to 4.5k. This file, which every session reads, shrank from 30 KB to about 6 KB |
+
+**Corrected after the review**, each with a test that failed before:
+
+- A forbidden file that one unpushed commit added and a later one removed was not found. Every unpushed commit is checked now.
+- Local secrets with characters outside ASCII could be missed. Values are compared byte for byte now.
+- The script read the files in the folder. It now reads the content that Git has stored.
 
 Not run, because no program, contract, test or image changed: Gradle, the frontend checks, trials and browser checks. Their last
 results are those of Phase 4.3. Not tested: the rules in other permission modes, and `/kronos-review` as a whole before this checkpoint.

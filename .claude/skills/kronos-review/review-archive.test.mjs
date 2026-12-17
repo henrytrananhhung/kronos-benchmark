@@ -90,6 +90,41 @@ test('refuses a secret that only an earlier unpushed commit contains', (t) => {
   refuses(run(), /commit [0-9a-f]{7}: contains the value/);
 });
 
+test('refuses a forbidden file that only an earlier unpushed commit contains', (t) => {
+  const { git, write, commit, run } = repository(t);
+  write('certs/tls.key', 'synthetic');
+  commit('Add file');
+  git('rm', '--quiet', 'certs/tls.key');
+  commit('Remove file');
+  refuses(run(), /commit [0-9a-f]{7}: must not be in the repository \(certs\/tls\.key\)/);
+});
+
+test('refuses a local secret with characters outside ASCII', (t) => {
+  // The last letter ends with the byte A0, which is a space in Latin-1.
+  const secret = 'clé-sécrète-voilà';
+  const { write, commit, run } = repository(t);
+  write('.env', `KRONOS_MANAGEMENT_KEY=${secret}\n`);
+  write('notes.md', `key: ${secret}`);
+  commit('Notes');
+  write('notes.md', 'nothing');
+  write('other.md', `key: ${secret}`);
+  commit('Move');
+  const result = run();
+  refuses(result, /^ {2}other\.md: contains the value of KRONOS_MANAGEMENT_KEY/m);
+  refuses(result, /commit [0-9a-f]{7}: contains the value of KRONOS_MANAGEMENT_KEY from \.env \(notes\.md\)/);
+  assert.ok(!result.text.includes(secret), 'the secret was printed');
+});
+
+test('reads the committed content, not the files in the working tree', (t) => {
+  const { git, write, commit, run } = repository(t);
+  write('notes.md', `key: ${SECRET}`);
+  commit('Notes');
+  git('update-ref', 'refs/remotes/origin/master', 'HEAD');
+  git('update-index', '--assume-unchanged', 'notes.md');
+  write('notes.md', 'nothing');
+  refuses(run(), /notes\.md: contains the value/);
+});
+
 test('refuses common secret patterns', (t) => {
   const { write, commit, run } = repository(t);
   write('a.txt', ['-----BEGIN', 'PRIVATE KEY-----'].join(' '));

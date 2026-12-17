@@ -5,6 +5,7 @@
 //   ... --out <folder>                                              default: ../kronos-review beside the repository
 //
 // It changes nothing in the repository, sends nothing, and never prints a secret: only where one was found.
+// It reads what Git has stored, for HEAD and for every commit that a push would publish, not the files in the folder.
 // It knows the secrets of the local .env and some common patterns. It is no proof that no other secret exists.
 
 import { execFileSync } from 'node:child_process';
@@ -12,7 +13,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-const git = (...args) => execFileSync('git', args, { encoding: 'utf8', maxBuffer: 1 << 30 }).trimEnd();
+const gitBytes = (args, input) => execFileSync('git', args, { input, maxBuffer: 1 << 30 });
+const git = (...args) => gitBytes(args).toString('utf8').trimEnd();
 
 const FORBIDDEN_PATHS = [
   /(^|\/)\.env(\.(?!example$)[^/]*)?$/,
@@ -31,13 +33,17 @@ const PATTERNS = {
   'JSON Web Token': /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\./,
 };
 
-/** Values of secret-looking names in .env, without the public placeholders of .env.example. */
+/**
+ * Values of secret-looking names in .env, without the public placeholders of .env.example.
+ * Latin-1 keeps every byte as one character, so a value is compared byte for byte, whatever its encoding is.
+ */
 function localSecrets() {
   const read = (file) =>
     new Map(
-      (existsSync(file) ? readFileSync(file, 'utf8') : '')
+      (existsSync(file) ? readFileSync(file, 'latin1') : '')
+        .replace(/^\xEF\xBB\xBF/, '')
         .split(/\r?\n/)
-        .map((line) => line.match(/^\s*(?:export\s+)?(\w+)\s*=\s*(.*?)\s*$/))
+        .map((line) => line.match(/^[ \t]*(?:export[ \t]+)?(\w+)[ \t]*=[ \t]*(.*?)[ \t]*$/))
         .filter(Boolean)
         .map(([, name, value]) => [name, value.replace(/^(["'])(.*)\1$/, '$2')]),
     );
@@ -48,35 +54,72 @@ function localSecrets() {
   );
 }
 
-function findProblems(files, secrets) {
-  const problems = [];
-  const scan = (text, place) => {
-    for (const [name, value] of secrets) {
-      if (text.includes(value)) problems.push(`${place}: contains the value of ${name} from .env`);
-    }
-    for (const [name, pattern] of Object.entries(PATTERNS)) {
-      if (pattern.test(text)) problems.push(`${place}: looks like it contains a secret (${name})`);
-    }
-  };
+/** All files of HEAD, as { path, id }. */
+function filesOfHead() {
+  return git('ls-tree', '-r', '-z', 'HEAD')
+    .split('\0')
+    .filter(Boolean)
+    .map((line) => line.match(/^\d+ \w+ (\w+)\t([^]+)$/))
+    .map(([, id, path]) => ({ path, id }));
+}
 
-  for (const file of files) {
-    if (FORBIDDEN_PATHS.some((pattern) => pattern.test(file))) problems.push(`${file}: must not be in the repository`);
-    scan(readFileSync(file, 'latin1'), file);
-  }
+/** Files that one commit adds or changes, as { path, id }. Merges are compared with each parent. */
+function filesOfCommit(commit) {
+  const fields = git('diff-tree', '-r', '-m', '-z', '--root', '--no-commit-id', '--no-renames', '--diff-filter=d', commit).split('\0');
+  const files = [];
+  for (let i = 0; i + 1 < fields.length; i += 2) files.push({ id: fields[i].split(' ')[3], path: fields[i + 1] });
+  return files;
+}
 
-  // A push publishes every commit, so a secret that a later commit removed still counts.
-  if (git('branch', '--remotes', '--list', 'origin/master')) {
-    for (const commit of git('rev-list', 'origin/master..HEAD').split('\n').filter(Boolean)) {
-      const place = `commit ${commit.slice(0, 7)}`;
-      scan(git('show', '--format=%B', '--text', commit), place);
-      if (/claude|co-authored-by/i.test(git('show', '--no-patch', '--format=%an %ae %B', commit))) {
-        problems.push(`${place}: the message or author mentions Claude or a co-author`);
-      }
-    }
-  } else {
-    console.log('Note: origin/master is unknown here, so unpushed commits were not checked.');
+/** Contents of stored files by ID, each byte as one character. */
+function readBlobs(ids) {
+  const unique = [...new Set(ids)];
+  const output = gitBytes(['cat-file', '--batch'], unique.join('\n') + '\n');
+  const contents = new Map();
+  let position = 0;
+  for (const id of unique) {
+    const end = output.indexOf(10, position);
+    const [, type, size] = output.toString('latin1', position, end).split(' ');
+    if (type !== 'blob') throw new Error(`Git has no file content for ${id}`);
+    contents.set(id, output.toString('latin1', end + 1, end + 1 + Number(size)));
+    position = end + 1 + Number(size) + 1;
   }
-  return problems;
+  return contents;
+}
+
+function findProblems(files, commits, secrets) {
+  const secretsIn = (text) => [
+    ...secrets.filter(([, value]) => text.includes(value)).map(([name]) => `contains the value of ${name} from .env`),
+    ...Object.entries(PATTERNS)
+      .filter(([, pattern]) => pattern.test(text))
+      .map(([name]) => `looks like it contains a secret (${name})`),
+  ];
+  const changes = commits.map((commit) => ({ commit, files: filesOfCommit(commit) }));
+  const contents = readBlobs([...files, ...changes.flatMap((change) => change.files)].map((file) => file.id));
+  const problemsOf = ({ path, id }) => [
+    ...(FORBIDDEN_PATHS.some((pattern) => pattern.test(path)) ? ['must not be in the repository'] : []),
+    ...secretsIn(contents.get(id)),
+  ];
+
+  const problems = files.flatMap((file) => problemsOf(file).map((problem) => `${file.path}: ${problem}`));
+  // A push publishes every commit, so a file or secret that a later commit removed still counts.
+  for (const change of changes) {
+    const place = `commit ${change.commit.slice(0, 7)}`;
+    for (const file of change.files) problems.push(...problemsOf(file).map((problem) => `${place}: ${problem} (${file.path})`));
+    const message = gitBytes(['cat-file', 'commit', change.commit]).toString('latin1');
+    problems.push(...secretsIn(message).map((problem) => `${place}: ${problem} (message)`));
+    if (/claude|co-authored-by/i.test(git('show', '--no-patch', '--format=%an %ae %B', change.commit))) {
+      problems.push(`${place}: the message or author mentions Claude or a co-author`);
+    }
+  }
+  return [...new Set(problems)];
+}
+
+/** The commits that a push to origin/master would publish. */
+function unpushedCommits() {
+  if (git('branch', '--remotes', '--list', 'origin/master')) return git('rev-list', 'origin/master..HEAD').split('\n').filter(Boolean);
+  console.log('Note: origin/master is unknown here, so unpushed commits were not checked.');
+  return [];
 }
 
 function main() {
@@ -88,11 +131,15 @@ function main() {
   if (changes) return fail('The archive holds only committed files. Commit or set aside these first:', changes.split('\n'));
 
   const commit = git('rev-parse', 'HEAD');
-  const files = git('-c', 'core.quotePath=false', 'ls-tree', '-r', '--name-only', 'HEAD').split('\n');
+  const files = filesOfHead();
+  const commits = unpushedCommits();
   const secrets = localSecrets();
-  const problems = findProblems(files, secrets);
+  const problems = findProblems(files, commits, secrets);
   if (problems.length) return fail('Not safe to share:', problems);
-  console.log(`Checked ${files.length} files: ${secrets.length} local secret(s) and ${Object.keys(PATTERNS).length} common patterns, none found.`);
+  console.log(
+    `Checked ${files.length} files and ${commits.length} unpushed commit(s): ${secrets.length} local secret(s) and ` +
+      `${Object.keys(PATTERNS).length} common patterns, none found.`,
+  );
   if (checkOnly) return;
 
   const folder = resolve(args.includes('--out') ? args[args.indexOf('--out') + 1] : '../kronos-review');

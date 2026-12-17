@@ -74,8 +74,9 @@ Skip this stage, and say so, when nothing that runs has changed.
 node .claude/skills/kronos-review/review-archive.mjs
 ```
 
-It refuses uncommitted work, files that do not belong in Git, the secrets of the local `.env`, common secret patterns and
-attribution in unpushed commits. Then it packs the commit into `../kronos-review` with a SHA-256 file. Solve what it finds; do not
+It refuses uncommitted work and checks what Git has stored, in `HEAD` and in every commit that is not pushed yet: files that do
+not belong in Git, the secrets of the local `.env`, common secret patterns and attribution. A finding in an earlier commit cannot be
+solved with another commit; the owner decides about rewriting the unpushed commits. Then it packs the commit into `../kronos-review` with a SHA-256 file. Solve what it finds; do not
 work around it. It knows only these patterns, so never report it as proof that no secret exists.
 
 ## 8. Report
