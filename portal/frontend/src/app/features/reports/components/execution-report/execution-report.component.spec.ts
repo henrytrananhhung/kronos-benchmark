@@ -203,4 +203,28 @@ describe('ExecutionReportComponent', () => {
     expect(element.textContent).toContain('Not reached');
     expect(element.querySelector('.tiles')).toBeNull();
   });
+
+  it('reports every operation of the result, also one that this version does not know', () => {
+    const element = show({
+      ...RESULT,
+      workload: {
+        ...RESULT.workload,
+        type: 'SUSTAINED',
+        mix: { refund: 30, reserve: 70 } as unknown as ExecutionResult['workload']['mix'],
+      },
+      planned: { refund: 30, reserve: 70 } as unknown as ExecutionResult['planned'],
+      metrics: { ...RESULT.metrics!, byOperation: { refund: { ...RESERVE, submitted: 29 } } },
+    });
+
+    expect(element.textContent).toContain('70% reservations, 30% refund');
+    const rows = [...element.querySelectorAll<HTMLTableElement>('table.delivery tbody tr')];
+    expect(
+      rows.map((row) =>
+        [...row.querySelectorAll('th, td')].map((cell) => cell.textContent!.trim()),
+      ),
+    ).toEqual([
+      ['Reservations', '70', '0'],
+      ['refund', '30', '29'],
+    ]);
+  });
 });

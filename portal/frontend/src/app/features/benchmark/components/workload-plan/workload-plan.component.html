@@ -10,11 +10,11 @@
           <th scope="col">Users</th>
           <th scope="col">Load</th>
           <th scope="col">Virtual users</th>
-          <th scope="col">Mix (R/S/D)</th>
+          <th scope="col">Mix ({{ initials }})</th>
           <th class="number">Scheduled</th>
-          <th class="number">Reservations</th>
-          <th class="number">Space reads</th>
-          <th class="number">Deposits</th>
+          @for (heading of headings(); track heading) {
+            <th class="number">{{ heading }}</th>
+          }
         </tr>
       </thead>
       <tbody>
@@ -31,13 +31,11 @@
               }
             </td>
             <td>{{ execution.preAllocatedVUs | number }} to {{ execution.maxVUs | number }}</td>
-            <td>
-              {{ execution.mix.reserve }}/{{ execution.mix.spaces }}/{{ execution.mix.deposit }}
-            </td>
+            <td>{{ execution.mix | mix }}</td>
             <td class="number">{{ execution.scheduledOperations | number }}</td>
-            <td class="number">{{ execution.planned.reserve | number }}</td>
-            <td class="number">{{ execution.planned.spaces | number }}</td>
-            <td class="number">{{ execution.planned.deposit | number }}</td>
+            @for (operation of operationsIn(execution.planned); track operation.name) {
+              <td class="number">{{ operation.value | number }}</td>
+            }
           </tr>
         }
       </tbody>
@@ -46,9 +44,9 @@
           <tr>
             <th colspan="5">All executions</th>
             <th class="number">{{ plan.scheduledOperations | number }}</th>
-            <th class="number">{{ plan.planned.reserve | number }}</th>
-            <th class="number">{{ plan.planned.spaces | number }}</th>
-            <th class="number">{{ plan.planned.deposit | number }}</th>
+            @for (operation of operationsIn(plan.planned); track operation.name) {
+              <th class="number">{{ operation.value | number }}</th>
+            }
           </tr>
         </tfoot>
       }

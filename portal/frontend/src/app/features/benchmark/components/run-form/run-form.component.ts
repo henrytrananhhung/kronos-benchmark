@@ -25,6 +25,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { catchError, debounceTime, map, merge, of, startWith, switchMap, tap } from 'rxjs';
 import { toApiError } from '../../../../core/services/api-error';
+import { forEachOperation, OPERATIONS, WITH_MINIMUM } from '../../../../shared/models/operations';
 import {
   OperationMix,
   Preset,
@@ -34,6 +35,7 @@ import {
 } from '../../../../shared/models/run.model';
 import { WorkloadPreview, WorkloadSettings } from '../../../../shared/models/workload.model';
 import { WorkloadsService } from '../../../../core/services/workloads.service';
+import { MixPipe } from '../../../../shared/pipes/mix.pipe';
 import { CATEGORY_NAMES, PRESETS } from '../../utils/presets';
 import { LoadTermsComponent } from '../load-terms/load-terms.component';
 import { MixFieldsComponent, MixForm, totalOfHundred } from '../mix-fields/mix-fields.component';
@@ -59,12 +61,12 @@ function mixForm(): MixForm {
       Validators.max(100),
       WHOLE,
     ]);
-  return new FormGroup({ reserve: share(), spaces: share(), deposit: share() }, totalOfHundred);
+  return new FormGroup(forEachOperation(share), totalOfHundred);
 }
 
 function mixOf(group: MixForm): OperationMix {
-  const { reserve, spaces, deposit } = group.getRawValue();
-  return { reserve: reserve ?? 0, spaces: spaces ?? 0, deposit: deposit ?? 0 };
+  const shares = group.getRawValue();
+  return forEachOperation((name) => shares[name] ?? 0);
 }
 
 /**
@@ -83,6 +85,7 @@ function mixOf(group: MixForm): OperationMix {
     MatInputModule,
     MatRadioModule,
     MixFieldsComponent,
+    MixPipe,
     PresetChoiceComponent,
     ReactiveFormsModule,
     WorkloadPlanComponent,
@@ -101,6 +104,8 @@ export class RunFormComponent {
   readonly started = output<StartRun>();
 
   protected readonly names = CATEGORY_NAMES;
+  /** "reservations / space reads / deposits", what the numbers of a mix mean. */
+  protected readonly operations = OPERATIONS.map(({ counted }) => counted).join(' / ');
   protected readonly preset = signal<Preset>('trial');
   protected readonly category = computed(
     () => PRESETS.find(({ id }) => id === this.preset())!.category,
@@ -251,7 +256,7 @@ export class RunFormComponent {
       });
     effect(() => {
       const minimum = this.settings()?.official.minReservePercent ?? 0;
-      const reserve = this.official.controls.mix.controls.reserve;
+      const reserve = this.official.controls.mix.controls[WITH_MINIMUM];
       reserve.setValidators([
         Validators.required,
         Validators.min(minimum),

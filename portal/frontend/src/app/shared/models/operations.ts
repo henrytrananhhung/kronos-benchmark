@@ -1,6 +1,7 @@
 /**
  * The business operations of the parking benchmark and how the pages present them, in one place. Ask for a property,
- * such as hasBoard, instead of comparing names. Presentation only: what is valid and what passes, Java decides.
+ * such as hasBoard, instead of comparing names. Presentation only: what is valid and what passes, Java decides. A test
+ * of the backend compares names, order and the values that an operation uses with ParkingBenchmark.OPERATIONS.
  */
 export type OperationName = 'reserve' | 'spaces' | 'deposit';
 
@@ -10,6 +11,8 @@ export interface Operation {
   label: string;
   /** Many of them, in workloads and reports. */
   plural: string;
+  /** Many of them after a number or a percentage, and in the plan. */
+  counted: string;
   /** The same in the form and in the reports. */
   colour: string;
   /** Why the benchmark uses it, in the list of the APIs. */
@@ -34,6 +37,7 @@ export const OPERATIONS: readonly Operation[] = [
     name: 'reserve',
     label: 'Reserve a space',
     plural: 'Reservations',
+    counted: 'reservations',
     colour: '#257de0',
     purpose: 'A user reserves one parking space. It is part of every official benchmark.',
     explanation:
@@ -51,6 +55,7 @@ export const OPERATIONS: readonly Operation[] = [
     name: 'spaces',
     label: 'View the spaces',
     plural: 'Reading spaces',
+    counted: 'space reads',
     colour: '#f47230',
     purpose:
       'A user looks at all parking spaces. Kronos also reads them before and after each test.',
@@ -69,6 +74,7 @@ export const OPERATIONS: readonly Operation[] = [
     name: 'deposit',
     label: 'Deposit money',
     plural: 'Deposits',
+    counted: 'deposits',
     colour: '#00b894',
     purpose: 'A user adds money to the account.',
     explanation: 'A test user adds money to the account. Kronos chooses the amount.',
@@ -85,6 +91,39 @@ export const OPERATIONS: readonly Operation[] = [
 
 export function operationOf(name: OperationName): Operation {
   return OPERATIONS.find((operation) => operation.name === name)!;
+}
+
+/** The operation with a smallest share in the official sustained benchmark, see minReservePercent of the backend. */
+export const WITH_MINIMUM: OperationName = 'reserve';
+
+/** Heading of a mix in short: "R/S/D". */
+export const MIX_INITIALS = OPERATIONS.map(({ counted }) => counted[0].toUpperCase()).join('/');
+
+/** One number for every operation, for example for a form. */
+export function forEachOperation<T>(value: (name: OperationName) => T): Record<OperationName, T> {
+  return Object.fromEntries(OPERATIONS.map(({ name }) => [name, value(name)])) as Record<
+    OperationName,
+    T
+  >;
+}
+
+/**
+ * The operations that a mix or a list of counts names, in the order of the pages. A name that this version does not
+ * know comes last and is shown as it is, so a report never hides a number.
+ */
+export function operationsIn(
+  values: Readonly<Record<string, number>>,
+): { name: string; plural: string; counted: string; value: number }[] {
+  const known = OPERATIONS.filter(({ name }) => name in values);
+  const unknown = Object.keys(values)
+    .filter((name) => !known.some((operation) => operation.name === name))
+    .map((name) => ({ name, plural: name, counted: name }));
+  return [...known, ...unknown].map(({ name, plural, counted }) => ({
+    name,
+    plural,
+    counted,
+    value: values[name],
+  }));
 }
 
 /**

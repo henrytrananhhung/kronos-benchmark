@@ -97,7 +97,7 @@
           <tr>
             <th scope="col">Result</th>
             <th scope="col">Workload</th>
-            <th scope="col">Mix (R/S/D)</th>
+            <th scope="col">Mix ({{ initials }})</th>
             <th scope="col" class="number">Sent</th>
             <th scope="col" class="number">Planned</th>
             <th scope="col" class="number">95% (ms)</th>
@@ -111,7 +111,7 @@
               <td>{{ execution.workload.id }}</td>
               <td>
                 @if (execution.workload.mix; as mix) {
-                  {{ mix.reserve }}/{{ mix.spaces }}/{{ mix.deposit }}
+                  {{ mix | mix }}
                 } @else {
                   not recorded
                 }

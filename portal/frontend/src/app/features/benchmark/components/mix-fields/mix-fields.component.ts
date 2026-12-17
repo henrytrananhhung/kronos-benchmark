@@ -11,26 +11,30 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { switchMap } from 'rxjs';
-import { OPERATIONS } from '../../../../shared/models/operations';
+import {
+  forEachOperation,
+  OperationName,
+  OPERATIONS,
+  WITH_MINIMUM,
+} from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
 
-export type MixForm = FormGroup<{
-  reserve: FormControl<number | null>;
-  spaces: FormControl<number | null>;
-  deposit: FormControl<number | null>;
-}>;
+export type MixForm = FormGroup<Record<OperationName, FormControl<number | null>>>;
 
-/** The three shares must be filled and give 100 together. The backend checks this again and decides. */
+function sum(shares: MixForm['value']): number {
+  return Object.values(shares).reduce<number>((total, share) => total + (share ?? 0), 0);
+}
+
+/** All shares must be filled and give 100 together. The backend checks this again and decides. */
 export function totalOfHundred(group: AbstractControl): ValidationErrors | null {
-  const { reserve, spaces, deposit } = group.value as Partial<OperationMix>;
-  const total = (reserve ?? 0) + (spaces ?? 0) + (deposit ?? 0);
+  const total = sum(group.value as MixForm['value']);
   return total === 100 ? null : { total };
 }
 
 /** Single operations, for a custom benchmark that tests only one API. */
 const SINGLE: { label: string; mix: OperationMix }[] = OPERATIONS.map(({ name, plural }) => ({
   label: `${plural} only`,
-  mix: { reserve: 0, spaces: 0, deposit: 0, [name]: 100 },
+  mix: forEachOperation((other) => (other === name ? 100 : 0)),
 }));
 
 /** What the users do, in percent of the measured operations. */
@@ -48,14 +52,14 @@ export class MixFieldsComponent {
   readonly single = input(false);
 
   protected readonly parts = OPERATIONS;
+  protected readonly withMinimum = WITH_MINIMUM;
   protected readonly singles = SINGLE;
   private readonly value = toSignal(
     toObservable(this.group).pipe(switchMap((group) => group.valueChanges)),
   );
   protected readonly total = computed(() => {
     this.value();
-    const { reserve, spaces, deposit } = this.group().value;
-    return (reserve ?? 0) + (spaces ?? 0) + (deposit ?? 0);
+    return sum(this.group().value);
   });
   protected readonly shares = computed(() => {
     this.value();

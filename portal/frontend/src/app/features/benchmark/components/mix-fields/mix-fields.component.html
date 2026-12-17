@@ -15,7 +15,7 @@
         />
         <span matTextSuffix>%</span>
         <mat-error
-          >A whole number from {{ part.name === 'reserve' && minReserve() ? minReserve() : 0 }} to
+          >A whole number from {{ part.name === withMinimum && minReserve() ? minReserve() : 0 }} to
           100</mat-error
         >
       </mat-form-field>

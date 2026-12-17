@@ -2,7 +2,7 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { ExecutionResult, Outcome } from '../../../../shared/models/result.model';
-import { OPERATIONS, REFUSAL_REASONS } from '../../../../shared/models/operations';
+import { OPERATIONS, operationsIn, REFUSAL_REASONS } from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
@@ -50,15 +50,21 @@ export class ExecutionReportComponent {
       recorded: recorded !== null,
     };
   });
+  /** "70% reservations, 20% space reads, 10% deposits". */
+  protected readonly mixInWords = computed(() =>
+    operationsIn(this.mix().value)
+      .map(({ value, counted }) => `${value}% ${counted}`)
+      .join(', '),
+  );
   /** Planned and sent operations of each kind. An operation with no planned share is outside the workload. */
   protected readonly delivery = computed(() => {
     const result = this.execution();
-    const mix = this.mix().value;
-    return OPERATIONS.map(({ name, plural }) => ({
+    const planned: Record<string, number> = result.planned ?? {};
+    return operationsIn(this.mix().value).map(({ name, plural, value }) => ({
       label: plural,
-      planned: result.planned?.[name] ?? null,
+      planned: planned[name] ?? null,
       sent: result.metrics ? (result.metrics.byOperation[name]?.submitted ?? 0) : null,
-      excluded: mix[name] === 0,
+      excluded: value === 0,
     }));
   });
   /** How many checks have each status. Not applicable is counted apart, never as passed. */

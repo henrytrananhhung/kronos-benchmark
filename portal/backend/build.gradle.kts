@@ -17,3 +17,8 @@ dependencies {
 tasks.jar {
     enabled = false
 }
+
+tasks.test {
+    // OperationCatalogueTest reads it, so a change there has to run the tests again.
+    inputs.file("../frontend/src/app/shared/models/operations.ts").withPathSensitivity(PathSensitivity.RELATIVE)
+}

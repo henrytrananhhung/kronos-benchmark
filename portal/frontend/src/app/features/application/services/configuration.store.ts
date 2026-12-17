@@ -4,7 +4,7 @@ import { catchError, debounceTime, map, Observable, of, switchMap, tap } from 'r
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { ApplicationSummary, SavedApplication } from '../../../shared/models/application.model';
-import { OperationName, operationOf } from '../../../shared/models/operations';
+import { forEachOperation, OperationName, operationOf } from '../../../shared/models/operations';
 import { ConfigurationPreview, PreviewVariable } from '../models/preview.model';
 import { exampleAnswer, standardAnswer } from '../utils/example-values';
 import {
@@ -33,7 +33,7 @@ import { PreviewsService } from './previews.service';
 export type SampleName = 'seed' | OperationName;
 type Samples = Record<SampleName, string>;
 
-const NO_SAMPLES: Samples = { seed: '', reserve: '', deposit: '', spaces: '' };
+const NO_SAMPLES: Samples = { seed: '', ...forEachOperation(() => '') };
 
 /** Requests of the business APIs that somebody is working on. */
 export type PastedRequests = Partial<Record<OperationName, PastedRequest>>;

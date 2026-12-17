@@ -18,8 +18,7 @@
   <h3 class="mb-1">Workload</h3>
   <p class="mb-2">
     Virtual users {{ workload.preAllocatedVUs | number }} to {{ workload.maxVUs | number }} · mix
-    {{ mix().value.reserve }}% reservations, {{ mix().value.spaces }}% space reads,
-    {{ mix().value.deposit }}% deposits
+    {{ mixInWords() }}
     @if (!mix().recorded) {
       <span class="historical-mix muted"
         >(not recorded in this older result; it was the only mix at that time)</span

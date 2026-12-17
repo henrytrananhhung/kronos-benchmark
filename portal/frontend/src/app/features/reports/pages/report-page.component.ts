@@ -9,7 +9,9 @@ import { RunsService } from '../../../core/services/runs.service';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
+import { MIX_INITIALS } from '../../../shared/models/operations';
 import { Verdict } from '../../../shared/models/run.model';
+import { MixPipe } from '../../../shared/pipes/mix.pipe';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
@@ -31,6 +33,7 @@ const MEANINGS: Record<Verdict, string> = {
     GuideLinkComponent,
     MatButtonModule,
     MessageComponent,
+    MixPipe,
     RouterLink,
     StatusIndicatorComponent,
   ],
@@ -41,6 +44,7 @@ const MEANINGS: Record<Verdict, string> = {
 export class ReportPageComponent {
   private readonly results = inject(ResultsService);
   protected readonly runs = inject(RunsService);
+  protected readonly initials = MIX_INITIALS;
 
   /** From the address. */
   readonly runId = input.required<string>();

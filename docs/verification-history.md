@@ -6,6 +6,40 @@ Read this file only when you need earlier results.
 
 When a phase is approved, move its results from `status.md` to the top of this file.
 
+## Phase 4.5: verified on 2026-12-17
+
+Decisions 66 to 70. One commit per step: `git log --oneline 1694e8b..HEAD`. Step 4 came first, so that the expected verification
+output was recorded from unchanged code. Evidence: [`evidence/phase4.5/`](evidence/phase4.5).
+
+| Step | What changed |
+|---|---|
+| 1 | `ParkingBenchmark` in `core` is the only place of the official numbers. The request preview lost its own copies |
+| 2 | `run-spec.json` and `result.json` name the benchmark and its version. Optional in the schema; missing means version 1 |
+| 3 | `shared/models/operations.ts` holds names, texts and properties of the operations. Nothing visible changed |
+| 4 | `VerificationOutputTest` compares the whole verification output of 10 runs and 50 single damages with recorded files |
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 500 tests, 0 failed, 1 skipped (file permissions, Linux only). The four plan fingerprints are unchanged |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 328 tests in 50 files. The new specs with literal texts also pass with the Angular code of `1694e8b` |
+| k6 and review scripts | 6 and 11 tests, 0 failed |
+| 145 screenshots and 145 page texts, old against new portal with the same data | All 290 files identical, byte for byte. No console message |
+| Answers of the portal about the 129 earlier runs, 5 applications, 25 plans and previews | Identical, and no run became outdated. Only the order of seed values in two previews differs, see below |
+| All 138 stored runs against the new schema | Every `run-spec.json` and `result.json` is valid, with and without the new field |
+| Recovery: the **old** worker was killed during the load of `20261217-081337-7dc3c4`, the new one took over | Cleaned up, result INCOMPLETE with parking version 1, `run-spec.json` unchanged |
+| Trials with `standard-seed`, `custom-seed`, `custom-api` (command line) and `browser-custom` (portal) | 4 PASS, 300 of 300 sent each |
+| Custom runs: reads only; 50/30/20 with 2 executions | 2 PASS |
+| Official race, 1,000 users | PASS (`20261217-081701-7b8913`) |
+
+Of 48 pictures and texts of old reports, taken again after these runs, one picture differed once while its text was identical. Three
+repeats were identical.
+
+**Found, not changed:** the order of mapped seed values in a preview can change with every start of the portal (`Map.copyOf`). The image
+from before this phase does the same. The values are right.
+
+**Accepted by the owner on 2026-12-17.** The brief asked to keep "both sustained executions". The owner's answer: decision 51 stays. One
+execution is required and the default, more can be chosen.
+
 ## Phase 4.4: verified on 2026-12-17
 
 Decisions 63 to 65. Changed: `CLAUDE.md`, the rules `contract`, `frontend` and `k6`, this file. New: `.claude/settings.json`,

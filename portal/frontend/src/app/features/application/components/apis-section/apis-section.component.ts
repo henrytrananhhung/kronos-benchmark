@@ -83,8 +83,9 @@ export class ApisSectionComponent {
     return next ? `Continue: ${next.label}` : 'Continue: all three APIs';
   });
   protected readonly note = computed(() => {
+    const all = this.cards().length;
     const open = this.cards().filter(({ done }) => !done).length;
-    return open > 0 ? `${3 - open} of 3 APIs are complete. You can finish later.` : '';
+    return open > 0 ? `${all - open} of ${all} APIs are complete. You can finish later.` : '';
   });
 
   protected goNext(): void {

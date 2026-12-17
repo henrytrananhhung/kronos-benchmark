@@ -32,8 +32,7 @@
               <p class="m-0">
                 {{ s.trial.users | number }} users, {{ s.trial.ratePerSecond | number }} operations
                 per second for {{ s.trial.durationSeconds | number }} seconds, mix
-                {{ s.trial.mix.reserve }}/{{ s.trial.mix.spaces }}/{{ s.trial.mix.deposit }}. For
-                other numbers, choose Custom.
+                {{ s.trial.mix | mix }}. For other numbers, choose Custom.
               </p>
             </section>
           }
@@ -155,10 +154,7 @@
                 {{ s.recommended.executions }} execution,
                 {{ s.recommended.preAllocatedVUs | number }} pre-allocated virtual users, up to
                 {{ s.recommended.maxVUs | number }} virtual users, mix
-                {{ s.recommended.mix.reserve }}/{{ s.recommended.mix.spaces }}/{{
-                  s.recommended.mix.deposit
-                }}
-                (reservations / space reads / deposits).
+                {{ s.recommended.mix | mix }} ({{ operations }}).
               </p>
               <div class="flex flex-wrap items-start gap-3">
                 <mat-form-field class="w-36">

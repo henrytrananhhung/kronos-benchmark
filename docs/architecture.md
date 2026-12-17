@@ -36,21 +36,31 @@ without searching for them. Nothing here is a plug-in system: a second project s
 
 | Part | Generic | Only parking |
 |---|---|---|
-| Requirements | `BenchmarkDefinition` (ID and version in every run). Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark` with the list of its operations; the names in `RejectionReason` |
-| Load | All k6 scripts. They find an operation by its name | Which values an operation needs, in `OperationPlanner` and `KnownVariables` |
+| Requirements | `BenchmarkDefinition` (ID and version in every run), `BenchmarkOperation(s)`, `OperationMix`, `OperationCounts`. Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark` with the list of its operations; the names in `RejectionReason` |
+| Load | All k6 scripts, `OperationPlanner` and `PlanWriter`, for any number of operations | The two values that an operation can need, a space and an amount, and how they are chosen |
 | Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
 | Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete` and `excluded-untouched` |
-| Pages | Editors for requests, responses, fields and conditions, the JSON editor, the report tables | `shared/models/operations.ts` (names, texts and properties of the operations), the cases in `response-cases.ts`, the spaces board, the fields of the mix, the plan table, the guide |
+| Pages | Editors for requests, responses, fields and conditions, the JSON editor, the report tables | `shared/models/operations.ts` (names, texts and properties of the operations), the cases in `response-cases.ts`, the spaces board, the guide, sentences such as "three APIs" |
 | Integration | Paths, login, placeholders, response rules, batches and pages | The records of Seed and the sections of Audit |
 
 Two links between performance and parking are wanted: an answer counts as served when its refusal reason was expected
 (`Attempt.servedCorrectly`), and PENDING work ends when the audit says so.
 
-**Rules for new code:** ask mix and counts with `percentOf(type)` and `of(type)` instead of a fixed field. A check of a new kind
+**Rules for new code:** loop over the operations of the benchmark, and use the constants in `ParkingBenchmark` only in parking rules. A check of a new kind
 gets a verification class of its own and is not added to the parking classes. A component asks for a property of an operation,
 such as `hasBoard` or `usesAmount`, instead of comparing its name. Check IDs are in stored results and never change.
 
-**Deferred until a second project has a brief:** operation definitions instead of the enums, generic Seed and Audit records, a
+**Adding an operation** takes an entry in `ParkingBenchmark` and one in `operations.ts`, its response cases, the schema and the guide for
+participants, the counts and sentences that name three operations (trial page, setup), its verification rules, and a new version of
+the definition. Planning, k6, metrics, run files, the mix fields, the
+plan table and the reports follow without a change. `InventedOperationsTest` proves the Java part with two and four operations that
+do not exist.
+
+**Limits that remain:** a race has one operation, and it competes for the spaces. A new kind of value needs code in `BenchmarkOperation.Input`,
+the planner, the variables and the Seed format. Presets, validation and portal read `ParkingBenchmark` directly, so a second project
+also needs a way to choose between definitions. `--mix` takes the shares by position, and its help text names the parking operations.
+
+**Deferred until a second project has a brief:** choosing a definition, refusal reasons per benchmark, generic Seed and Audit records, a
 rule language, definitions loaded from files, API journeys with several steps, pages for administrators, and neutral names for
 check groups. `VerificationOutputTest` and the plan fingerprints in `OperationPlannerTest` notice when such a change alters what
 parking runs do today.
