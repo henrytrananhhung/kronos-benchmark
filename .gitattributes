@@ -6,3 +6,5 @@
 
 # Third-party skills stay byte-identical to their source.
 .claude/skills/** -text
+# Our own skill follows the rules of the project.
+.claude/skills/kronos-review/** text eol=lf
