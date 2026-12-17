@@ -2,7 +2,7 @@
   @if (showEditor()) {
     <div class="flex flex-col gap-2">
       @if (operation()) {
-        <p class="muted">
+        <p>
           Paste one request that works today, for example from your API documentation or Postman:
           the method with the address, and the JSON body if there is one. Values that look like
           secrets are hidden and are not kept after this browser tab is closed.
@@ -20,7 +20,7 @@
           />
         </mat-form-field>
       } @else {
-        <p class="muted">
+        <p>
           Paste the JSON body of one request that your Seed API accepts, for example from your API
           documentation or Postman. Values that look like secrets are hidden and are not kept after
           this browser tab is closed.
@@ -84,9 +84,13 @@
   @if (rows().length > 0) {
     <div class="flex flex-col gap-2">
       <h4>Map the {{ noun() }} of the request</h4>
-      <p class="muted">
+      <p>
         Kronos sends different values in each call. For each {{ noun().slice(0, -1) }}, choose what
-        Kronos fills in.
+        Kronos fills in{{
+          operation()
+            ? ': a value from your Seed response, a value that Kronos makes, or always the same text'
+            : ''
+        }}.
         @if (operation()) {
           Parts of the address without digits, such as <code>/v2/lots</code>, are sent as they are.
         }

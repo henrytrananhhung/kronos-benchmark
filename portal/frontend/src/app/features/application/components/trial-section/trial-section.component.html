@@ -1,32 +1,58 @@
-<div class="step-intro">
-  <h2>Integration trial</h2>
-  <p class="muted">
-    So far, Kronos only knows your description. A trial calls your application once with a small
-    load, and shows whether it behaves as you described it.
-  </p>
-</div>
+<kronos-step-intro
+  heading="Integration trial"
+  need="A saved, complete setup, and your application running at its base URL."
+  application="Answer Seed, the three business APIs, Audit and Cleanup. Kronos now really calls them."
+  done="A trial of the current setup has passed. It is recommended, not required, before a benchmark."
+  [guide]="['trial', 'troubleshooting']"
+>
+  So far, Kronos only knows your description. A trial
+  <strong>calls your application with a small load</strong> and shows whether it behaves as you
+  described it.
+</kronos-step-intro>
 
 <mat-card appearance="outlined">
-  <mat-card-header><h3 mat-card-title>What happens in a trial</h3></mat-card-header>
+  <mat-card-header><h3 mat-card-title>What happens after “Start the trial”</h3></mat-card-header>
   <mat-card-content class="flex flex-col gap-3 pt-2">
+    @if (settings()?.trial; as size) {
+      <dl class="facts">
+        <div>
+          <dt>Test users</dt>
+          <dd>{{ size.users }}</dd>
+        </div>
+        <div>
+          <dt>Requests per second</dt>
+          <dd>{{ size.ratePerSecond }}</dd>
+        </div>
+        <div>
+          <dt>Duration</dt>
+          <dd>{{ size.durationSeconds }} s</dd>
+        </div>
+        <div>
+          <dt>Requests in total</dt>
+          <dd>{{ size.scheduledOperations }}</dd>
+        </div>
+        <div>
+          <dt>Reservations / reads / deposits</dt>
+          <dd>
+            {{ size.planned.reserve }} / {{ size.planned.spaces }} / {{ size.planned.deposit }}
+          </dd>
+        </div>
+      </dl>
+    }
     <p>
-      Kronos contacts your application at
-      <code class="break-all">{{ baseUrl() || 'no address yet' }}</code>.
+      Kronos calls your application at
+      <code class="break-all">{{ baseUrl() || 'no address yet' }}</code>:
     </p>
     <ol class="m-0 flex flex-col gap-1 pl-5">
-      <li>
-        <strong>Test data:</strong> your Seed API creates 50 test users and 80 parking spaces.
-      </li>
-      <li>
-        <strong>Requests:</strong> for 15 seconds, about 20 requests per second: 70% reservations,
-        20% reading the spaces, 10% deposits.
-      </li>
-      <li><strong>Audit:</strong> your Audit API reports what it has stored. Kronos compares.</li>
-      <li><strong>Cleanup:</strong> your Cleanup API removes the test data.</li>
+      <li><strong>Seed:</strong> your application creates the test users and 80 parking spaces.</li>
+      <li><strong>Check:</strong> Kronos reads the spaces once. All must be free.</li>
+      <li><strong>Requests:</strong> the test users reserve, read the spaces and deposit money.</li>
+      <li><strong>Audit:</strong> your application reports what is stored, and Kronos compares.</li>
+      <li><strong>Cleanup:</strong> your application removes the test data.</li>
     </ol>
-    <p class="muted">
-      This is not an official benchmark. It says nothing about performance, and its result is not
-      ranked. Nothing is sent before you press “Start the trial”.
+    <p>
+      <strong>Nothing is sent before you press “Start the trial”.</strong> A trial is not an
+      official benchmark and says nothing about performance.
     </p>
   </mat-card-content>
 </mat-card>
@@ -108,13 +134,17 @@
           }
         </tbody>
       </table>
-      <p class="muted">
-        A case that did not occur was not tested. Rare cases, such as too much load, usually do not
-        occur in a trial.
+      <p>
+        <strong>A case that did not occur is not an error.</strong> It was only not tested. Rare
+        cases, such as too much load, usually do not occur in a trial.
       </p>
 
       @if (found.problems.length > 0) {
         <h3>What to look at</h3>
+        <p>
+          Correct the setup or your application, then start a new trial.
+          <kronos-guide-link section="troubleshooting" />
+        </p>
         <ul class="problems">
           @for (problem of found.problems; track $index) {
             <li>
@@ -154,7 +184,7 @@
     }
     @if (result()?.verdict === 'PASS' && !outdated()) {
       <a mat-stroked-button routerLink="/run" [queryParams]="{ application: store.summary()?.id }"
-        >Choose an official benchmark</a
+        >Next: choose a benchmark</a
       >
     }
   </div>

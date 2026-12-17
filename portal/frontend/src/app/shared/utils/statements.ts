@@ -41,7 +41,7 @@ function statement(run: LastRun, label: string): RunStatement {
     : { status: run.verdict, label, current: run.verdict === 'PASS', run };
 }
 
-/** One of the four statements that are never mixed: setup, request previews, integration trial, official benchmark. */
+/** One of the four questions that are never mixed: setup, request previews, integration trial, official benchmark. */
 export interface Statement {
   title: string;
   status: string;
@@ -61,7 +61,7 @@ export function setupStatement(missing: number, wrong: number): Omit<Statement, 
     wrong > 0 ? `${wrong} to correct` : '',
   ].filter(Boolean);
   return {
-    title: 'Setup',
+    title: 'Is the setup complete?',
     status: wrong > 0 ? 'PROBLEM' : missing > 0 ? 'INCOMPLETE' : 'OK',
     label: parts.length === 0 ? 'Complete' : parts.join(', '),
     means: 'Kronos has everything it needs to build the requests and check the results.',
@@ -77,12 +77,12 @@ export function previewStatement(
   illustrative: boolean,
 ): Omit<Statement, 'action'> {
   return {
-    title: 'Request previews',
+    title: 'Can the requests be built?',
     status: built === total ? 'OK' : 'INCOMPLETE',
     label: `${built} of ${total} can be built${illustrative ? ', some with example values' : ''}`,
     means: illustrative
-      ? 'Kronos builds each request. Without a pasted Seed answer, it uses example values, so types may differ.'
-      : 'Kronos builds each request from your pasted Seed answer.',
+      ? 'Kronos builds each request. Without a pasted Seed response, it uses example values, so types may differ.'
+      : 'Kronos builds each request from your pasted Seed response.',
     doesNotMean: 'That your application accepts the requests. Nothing has been sent.',
     at: null,
   };
@@ -92,7 +92,7 @@ export function previewStatement(
 export function trialSummary(runs: LastRun[]): Omit<Statement, 'action'> {
   const trial = trialStatement(runs);
   return {
-    title: 'Integration trial',
+    title: 'Has a trial passed?',
     status: trial.status,
     label: trial.label,
     means: 'Your application behaved as described in a few requests, with seed, audit and cleanup.',
@@ -111,7 +111,7 @@ export function officialSummary(runs: LastRun[]): Omit<Statement, 'action'> {
       .sort()
       .at(-1) ?? null;
   return {
-    title: 'Official benchmark',
+    title: 'Has an official benchmark passed?',
     status:
       official.length === 0
         ? 'NOT_STARTED'

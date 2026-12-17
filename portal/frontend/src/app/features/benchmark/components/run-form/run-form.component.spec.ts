@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { StartRun } from '../../../../shared/models/run.model';
-import { MIX, SETTINGS } from '../../testing/workload-settings';
+import { MIX, SETTINGS } from '../../../../shared/testing/workload-settings';
 import { RunFormComponent } from './run-form.component';
 
 /** A preview as the backend would answer, with numbers that the page must show unchanged. */
@@ -103,7 +103,7 @@ describe('RunFormComponent', () => {
       options: {},
     });
     expect(element.textContent).toContain('50 users, 20 operations per second for 15 seconds');
-    expect(element.textContent).toContain('not proof of performance');
+    expect(element.textContent).toContain('It says nothing about performance');
     expect(element.querySelector('.plan')!.textContent).toContain('210');
 
     submit();
@@ -120,7 +120,7 @@ describe('RunFormComponent', () => {
       options: {},
     });
     expect(element.textContent).toContain('1,000 distinct users and 1,000 virtual users');
-    expect(element.textContent).toContain('Official requirements (fixed)');
+    expect(element.textContent).toContain('Required for an official race');
     expect(element.querySelectorAll('[formControlName]').length).toBe(0);
     submit();
     expect(started[0].preset).toBe('race');
@@ -135,7 +135,7 @@ describe('RunFormComponent', () => {
       preset: 'sustained',
       options: { executions: 1, preAllocatedVUs: 1500, maxVUs: 4000, mix: MIX },
     });
-    expect(element.textContent).toContain('Recommended, not required');
+    expect(element.textContent).toContain('Recommended settings that you may change');
     expect(element.textContent).toContain('1,500 pre-allocated virtual users');
     expect(element.textContent).toContain('1,500 virtual users do not guarantee 1,500 operations');
     expect(element.textContent).toContain('not been tested with a full official load');

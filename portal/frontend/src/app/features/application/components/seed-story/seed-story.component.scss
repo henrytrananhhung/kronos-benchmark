@@ -1,0 +1,36 @@
+ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0 0 0.25rem;
+  padding: 0;
+  list-style: none;
+}
+
+h3 {
+  margin-bottom: 0.25rem;
+}
+
+pre {
+  overflow-x: auto;
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 0.5rem;
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+// The same value in two messages has the same look.
+mark {
+  padding: 0 0.1875rem;
+  border-radius: 0.1875rem;
+  background: var(--mat-sys-primary-container);
+  color: var(--mat-sys-on-primary-container);
+  font-weight: 700;
+}
+
+@media (max-width: 56rem) {
+  ol {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

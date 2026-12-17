@@ -26,6 +26,7 @@ import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { RunsService } from '../../../core/services/runs.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
+import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatementsComponent } from '../../../shared/components/statements/statements.component';
@@ -48,6 +49,7 @@ const POLL_MILLIS = 2_000;
 @Component({
   selector: 'kronos-benchmark-page',
   imports: [
+    GuideLinkComponent,
     IssueListComponent,
     MatFormFieldModule,
     MatSelectModule,
@@ -110,7 +112,7 @@ export class BenchmarkPageComponent {
         action: setup('review', 'Open “Review” under My App'),
       },
       {
-        title: 'Request previews',
+        title: 'Can the requests be built?',
         status: 'NOT_APPLICABLE',
         label: 'Shown under My App',
         means: 'Kronos builds each request from the setup, without sending it.',

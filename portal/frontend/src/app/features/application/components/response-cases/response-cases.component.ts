@@ -14,6 +14,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
+import { RouterLink } from '@angular/router';
 import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { OperationName } from '../../models/preview.model';
@@ -65,6 +66,7 @@ export function sampleName(operation: OperationName, meaning: string): string {
     MatSelectModule,
     MessageComponent,
     OutcomeRulesComponent,
+    RouterLink,
   ],
   templateUrl: './response-cases.component.html',
   styleUrl: './response-cases.component.scss',

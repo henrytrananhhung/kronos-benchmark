@@ -18,6 +18,7 @@ import { ENTRY_STEPS, STEPS, stepState, StepId, withKey } from '../../utils/setu
 import { DataFlowComponent } from '../data-flow/data-flow.component';
 import { OpenPointsComponent } from '../open-points/open-points.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
+import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 /** Step 4: everything at a glance. What is open, the way of the data, and all requests. */
@@ -33,6 +34,7 @@ import { StepBarComponent } from '../step-bar/step-bar.component';
     RouterLink,
     StatementsComponent,
     StepBarComponent,
+    StepIntroComponent,
   ],
   templateUrl: './review-section.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,

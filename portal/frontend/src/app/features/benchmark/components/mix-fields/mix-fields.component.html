@@ -20,12 +20,14 @@
         >
       </mat-form-field>
     }
-    <p class="self-center" [class.text-red-700]="total() !== 100">
+    <p class="self-center" [class.field-problem]="total() !== 100">
       Together {{ total() }}%{{ total() !== 100 ? ', must be 100%' : '' }}
     </p>
   </div>
   @if (minReserve(); as minimum) {
-    <p class="mt-0 text-sm opacity-75">Required: at least {{ minimum }}% reservations.</p>
+    <p class="mt-0">
+      <span class="need" data-need="required">Required</span> At least {{ minimum }}% reservations.
+    </p>
   }
   <div class="flex h-3 max-w-xl gap-0.5" aria-hidden="true">
     @for (part of shares(); track part.name) {
@@ -39,6 +41,10 @@
     }
   </div>
   @if (single()) {
+    <p class="mt-2">
+      One kind of operation alone is allowed. The mix describes only the measured operations: Seed,
+      reading the spaces, Audit and Cleanup always happen too.
+    </p>
     <div class="mt-3 flex flex-wrap gap-2">
       @for (choice of singles; track choice.label) {
         <button mat-stroked-button type="button" (click)="use(choice.mix)">

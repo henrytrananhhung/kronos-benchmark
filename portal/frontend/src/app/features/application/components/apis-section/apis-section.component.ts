@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
 import { OperationName } from '../../models/preview.model';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
@@ -7,18 +8,25 @@ import { OPERATIONS } from '../../utils/kronos-values';
 import { CASES, caseIndex } from '../../utils/response-cases';
 import { apiPartOf, apiStates, inWords, StepState } from '../../utils/setup';
 import { OperationSectionComponent } from '../operation-section/operation-section.component';
+import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
-const SHARES: Record<OperationName, string> = {
-  reserve: 'A user reserves one parking space. 70% of the load, and the race',
-  spaces: 'A user looks at all parking spaces. 20% of the load',
-  deposit: 'A user adds money to the account. 10% of the load',
+const PURPOSES: Record<OperationName, string> = {
+  reserve: 'A user reserves one parking space. It is part of every official benchmark.',
+  spaces: 'A user looks at all parking spaces. Kronos also reads them before and after each test.',
+  deposit: 'A user adds money to the account.',
 };
 
 /** Step 3: the three APIs that the benchmark calls like a user. */
 @Component({
   selector: 'kronos-apis-section',
-  imports: [MatButtonModule, OperationSectionComponent, StepBarComponent],
+  imports: [
+    MatButtonModule,
+    OperationSectionComponent,
+    StepBarComponent,
+    StepIntroComponent,
+    GuideLinkComponent,
+  ],
   templateUrl: './apis-section.component.html',
   styleUrl: './apis-section.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -59,7 +67,7 @@ export class ApisSectionComponent {
       return {
         name,
         label,
-        share: SHARES[name],
+        purpose: PURPOSES[name],
         described,
         done,
         request,
@@ -79,7 +87,7 @@ export class ApisSectionComponent {
   });
   protected readonly nextLabel = computed(() => {
     const next = this.nextApi();
-    return next ? `Continue: ${next.label}` : 'Continue: overview';
+    return next ? `Continue: ${next.label}` : 'Continue: all three APIs';
   });
   protected readonly note = computed(() => {
     const open = this.cards().filter(({ done }) => !done).length;

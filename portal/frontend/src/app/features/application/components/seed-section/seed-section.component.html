@@ -1,13 +1,18 @@
-<div class="step-intro">
-  <h2>Test data</h2>
-  <p class="muted">
-    Before each test, Kronos calls your Seed API. It creates test users and 80 parking spaces and
-    returns them in its response body.
-  </p>
-</div>
+<kronos-step-intro
+  heading="Test data"
+  need="Whether your business APIs need a login. If your Seed API already has its own format: one request and one response of it."
+  application="Offer a Seed API that creates the test users and 80 free parking spaces and returns them. Your team writes it, with both formats."
+  done="The format, the amounts and the login are chosen. With a custom format, the required values are also mapped."
+  [guide]="['seed', 'formats']"
+>
+  Before each test, Kronos calls your <strong>Seed API</strong>. It creates test users with money
+  and parking spaces, and returns them. Kronos then uses these users and spaces in every
+  reservation, read and deposit.
+</kronos-step-intro>
+<kronos-seed-story />
 
 <kronos-setup-panel
-  heading="Seed API format"
+  heading="Format of your Seed API: standard or custom"
   [summary]="formatSummary()"
   [state]="panelState(formatState())"
   [stateLabel]="formatState().kind === 'done' ? '' : formatState().label"
@@ -25,18 +30,23 @@
         Kronos standard format <span class="recommended">Recommended</span>
       </mat-radio-button>
       <p>
-        Best if your Seed API does not exist yet. Your team builds it from the integration guide,
-        and there are no fields to map.
+        <strong>No mapping.</strong> Choose it if your Seed API does not exist yet. Your team
+        implements exactly the request and the response that Kronos defines.
       </p>
     </div>
     <div class="choice" [class.chosen]="format() === 'own'">
       <mat-radio-button value="own">Custom format</mat-radio-button>
       <p>
-        Your Seed API already exists with its own field names. You paste one request and one
-        response and map their fields. Every capability of the standard format is available.
+        <strong>You map fields.</strong> Choose it if your Seed API already exists with its own
+        field names. You paste one request and one response, and connect their fields with Kronos.
       </p>
     </div>
   </mat-radio-group>
+  <p>
+    <strong>In both cases, your team writes the Seed API.</strong> See the
+    <a routerLink="/my-app/guide/seed">standard request and response</a> or a
+    <a routerLink="/my-app/guide/formats">complete example of a custom format</a>.
+  </p>
   <div>
     <button
       mat-stroked-button
@@ -50,7 +60,7 @@
 </kronos-setup-panel>
 
 <kronos-setup-panel
-  heading="Amounts"
+  heading="Amounts of money: dollars or cents"
   [summary]="amountsSummary()"
   [state]="panelState(amountsState())"
   [stateLabel]="amountsState().kind === 'done' ? '' : amountsState().label"
@@ -80,13 +90,18 @@
 
 @if (own()) {
   <kronos-setup-panel
-    heading="Request: what Kronos sends to your Seed API"
+    heading="Request mapping: what Kronos sends to your Seed API"
     [summary]="requestSummary()"
     [state]="panelState(requestState())"
     [stateLabel]="requestState().kind === 'done' ? '' : requestState().label"
     [expanded]="expanded() === 'request'"
     (toggled)="toggle('request')"
   >
+    <p>
+      <strong>Kronos → your Seed API.</strong> For each field of your request, choose the value that
+      Kronos puts in. Kronos asks for at most 250 users per call, so a request needs a place for
+      “Users to skip” and “Users to create”.
+    </p>
     @if (!ownRequest()) {
       <kronos-message>
         Your Seed API reads the standard request body of Kronos. There is nothing to map.
@@ -172,13 +187,18 @@
   </kronos-setup-panel>
 
   <kronos-setup-panel
-    heading="Response: what your Seed API returns"
+    heading="Response mapping: what your Seed API returns"
     [summary]="responseSummary()"
     [state]="panelState(responseState())"
     [stateLabel]="responseState().kind === 'done' ? '' : responseState().label"
     [expanded]="expanded() === 'response'"
     (toggled)="toggle('response')"
   >
+    <p>
+      <strong>Your Seed API → Kronos.</strong> For each value that Kronos needs, choose the field of
+      your response. Kronos remembers the values and puts them into the requests of your business
+      APIs.
+    </p>
     @if (pasteOpen() || !store.illustrative() || responseState().kind !== 'done') {
       <kronos-seed-answer />
     } @else {
@@ -222,20 +242,24 @@
 } @else if (format() === 'standard') {
   <kronos-setup-panel
     heading="Standard request and response"
-    summary="The format your team implements, and an optional check of a response"
+    summary="What your team implements, ready to copy, and an optional check of your response"
     state="info"
     [expanded]="expanded() === 'standard'"
     (toggled)="toggle('standard')"
   >
     <kronos-endpoint-instructions call="seed" />
     <h4 class="mt-2">Check a response of your Seed API</h4>
-    <p class="muted">Optional. Kronos shows what it reads from a response that you paste.</p>
+    <p>
+      <span class="need" data-need="optional">Optional</span> Paste a response, and Kronos shows
+      what it reads. The previews of your business requests then use your real values.
+    </p>
     <kronos-seed-answer />
     <ng-container [ngTemplateOutlet]="result" />
   </kronos-setup-panel>
 }
 
 <kronos-step-bar
+  label="Continue: Business APIs"
   [note]="stepNote()"
   (back)="flow.go('connection')"
   (next)="flow.saveAndGo('apis')"

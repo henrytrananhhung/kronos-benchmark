@@ -1,4 +1,14 @@
-<h1 class="mb-4">Run Benchmark</h1>
+<header class="mb-4 flex flex-col gap-1">
+  <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+    <h1>Run Benchmark</h1>
+    <kronos-guide-link section="benchmarks" />
+  </div>
+  <p class="lead">
+    Choose a saved application and a workload.
+    <strong>“Start benchmark” calls your application</strong>
+    and, when it has finished, removes the test data. The result appears under Reports.
+  </p>
+</header>
 
 @if (error() ?? connectionError(); as problem) {
   <kronos-message class="mb-4" kind="error">
@@ -48,14 +58,16 @@
           [label]="status.available ? 'Worker is ready' : 'No worker'"
         />
       }
-      <a routerLink="/my-app">My App</a>
+      <a routerLink="/my-app/setup/review" [queryParams]="{ app: application.id }"
+        >Open its setup</a
+      >
     </div>
 
     <kronos-statements [statements]="statements()" />
     @if (trialAdvised()) {
       <kronos-message>
-        No integration trial has passed with the current setup. We advise one first: it shows in
-        less than a minute whether your application behaves as described.
+        <strong>Recommended first: an integration trial.</strong> None has passed with the current
+        setup. It shows in less than a minute whether your application behaves as described.
         <a routerLink="/my-app/setup/trial" [queryParams]="{ app: application.id }"
           >Open the integration trial</a
         >. It is not required for an official benchmark.
@@ -77,7 +89,7 @@
       <kronos-message kind="warning">
         Test data of an earlier benchmark is still in this application. Kronos removes it before the
         next start. If that fails, check the cleanup path and the management authentication under My
-        App.
+        App. <kronos-guide-link section="cleanup" />
       </kronos-message>
     }
 

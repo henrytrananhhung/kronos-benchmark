@@ -32,10 +32,10 @@ import { TemplateTextComponent } from '../template-text/template-text.component'
 
 const EXPLANATIONS: Record<OperationName, string> = {
   reserve:
-    'A test user reserves one parking space. Kronos calls this API for 70% of the load and in the race.',
+    'A test user reserves one parking space and pays the price. Vehicle ID and space ID come from your Seed response.',
   spaces:
-    'A test user looks at all parking spaces. Kronos calls this API for 20% of the load, and once after the test to compare the spaces with your audit.',
-  deposit: 'A test user adds money to the account. Kronos calls this API for 10% of the load.',
+    'A test user looks at all parking spaces. Kronos also calls this API before the test, when all spaces must be free, and after it, to compare the spaces with your Audit.',
+  deposit: 'A test user adds money to the account. Kronos chooses the amount.',
 };
 const ID_HEADINGS: Record<OperationName, string> = {
   reserve: 'Reservation ID',

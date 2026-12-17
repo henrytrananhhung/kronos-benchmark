@@ -59,9 +59,12 @@ describe('SeedSectionComponent', () => {
     show();
 
     expect(element.querySelector('.mat-mdc-radio-checked')).toBeNull();
-    expect(expandedHeadings()).toEqual([expect.stringContaining('Seed API format')]);
+    expect(expandedHeadings()).toEqual([expect.stringContaining('Format of your Seed API')]);
     expect(element.textContent).toContain('Recommended');
-    expect(element.querySelector<HTMLButtonElement>('.choices + div button')!.disabled).toBe(true);
+    const next = [...element.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent.trim() === 'Next: Amounts',
+    )!;
+    expect(next.disabled).toBe(true);
     expect(store.valueAt(['seed'])).toBeUndefined();
   });
 
@@ -72,8 +75,8 @@ describe('SeedSectionComponent', () => {
     choose('Custom format');
 
     expect(store.valueAt(['seed'])).toEqual({ request: {}, response: {} });
-    expect(element.textContent).toContain('Request: what Kronos sends to your Seed API');
-    expect(element.textContent).toContain('Response: what your Seed API returns');
+    expect(element.textContent).toContain('Request mapping: what Kronos sends to your Seed API');
+    expect(element.textContent).toContain('Response mapping: what your Seed API returns');
   });
 
   it.each([
@@ -83,8 +86,8 @@ describe('SeedSectionComponent', () => {
     confirmed = answer;
     store.start('{"money":{"unit":"MAJOR"},"seed":{"request":{"body":{"a":1}}}}');
     show();
-    expect(expandedHeadings()).not.toContain(expect.stringContaining('Seed API format'));
-    open('Seed API format');
+    expect(expandedHeadings().join()).not.toContain('Format of your Seed API');
+    open('Format of your Seed API');
 
     choose('Kronos standard format');
 
@@ -106,7 +109,7 @@ describe('SeedSectionComponent', () => {
     store.start('{"seed":{"request":{},"response":{"booking":{"date":"/day"}}}}');
     show('answer');
 
-    expect(element.textContent).not.toContain('What Kronos understood');
+    expect(element.textContent).not.toContain('How Kronos reads your response');
   });
 
   it('offers the paste field, and never says "all mapped", while values of the answer are missing', () => {

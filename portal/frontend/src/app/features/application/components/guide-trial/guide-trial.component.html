@@ -1,0 +1,75 @@
+<p>
+  An integration trial is <strong>a small, real test of your setup</strong>. Until then, Kronos
+  knows only your description. The trial calls your application and shows whether it behaves as
+  described.
+</p>
+@if (settings()?.trial; as trial) {
+  <table class="data-table">
+    <tbody>
+      <tr>
+        <th scope="row"><strong>Test users</strong></th>
+        <td>{{ trial.users }}</td>
+      </tr>
+      <tr>
+        <th scope="row"><strong>Load</strong></th>
+        <td>
+          {{ trial.ratePerSecond }} requests per second for {{ trial.durationSeconds }} seconds:
+          {{ trial.scheduledOperations }} requests
+        </td>
+      </tr>
+      <tr>
+        <th scope="row"><strong>Requests</strong></th>
+        <td>
+          {{ trial.planned.reserve }} reservations, {{ trial.planned.spaces }} times reading the
+          spaces, {{ trial.planned.deposit }} deposits
+        </td>
+      </tr>
+      <tr>
+        <th scope="row"><strong>Can be changed</strong></th>
+        <td>No. Use a custom benchmark for other numbers</td>
+      </tr>
+    </tbody>
+  </table>
+}
+
+<h3>What happens after “Start the trial”</h3>
+<ol>
+  <li>Kronos checks the setup and calls <strong>Seed</strong>.</li>
+  <li>It reads the spaces once and checks that all 80 are free.</li>
+  <li>The test users send their requests, and Kronos records the responses.</li>
+  <li>Kronos calls <strong>Audit</strong> and compares the facts with the responses.</li>
+  <li>Kronos calls <strong>Cleanup</strong>. Your application removes the test data.</li>
+</ol>
+<p><strong>Before you press the button, nothing is sent.</strong></p>
+
+<h3>What a passed trial says</h3>
+<ul>
+  <li>
+    Seed, Audit, Cleanup and your three business APIs work together with your setup, and the stored
+    data fits the responses.
+  </li>
+  <li>It is <strong>no official benchmark</strong> and says nothing about performance.</li>
+  <li>
+    <strong>A case that did not occur is not an error.</strong> With few users, “not enough money”
+    may never happen. The trial says which of the cases that you described it has seen.
+  </li>
+</ul>
+<p>
+  The trial is <span class="need" data-need="recommended">Recommended</span>, not required. You can
+  start a benchmark without one, but a mistake in the setup then costs much more time.
+</p>
+
+<h3>When it does not pass</h3>
+<ol>
+  <li>Read the findings under the result. They name the API and what did not fit.</li>
+  <li>
+    Decide which side is wrong: <strong>the setup</strong>, for example a response without a rule,
+    or <strong>the application</strong>, for example a total that is not right.
+  </li>
+  <li>Correct it, save, and start again. You can repeat a trial as often as you like.</li>
+</ol>
+<p>
+  The result belongs to <strong>the setup that was tested</strong>. If you change the setup
+  afterwards, the old result stays, marked as “before the last change”. Kronos cannot see changes
+  inside your application: repeat the trial after each new version.
+</p>

@@ -32,8 +32,8 @@ import {
   StartRun,
   WorkloadType,
 } from '../../../../shared/models/run.model';
-import { WorkloadPreview, WorkloadSettings } from '../../models/workload.model';
-import { WorkloadsService } from '../../services/workloads.service';
+import { WorkloadPreview, WorkloadSettings } from '../../../../shared/models/workload.model';
+import { WorkloadsService } from '../../../../core/services/workloads.service';
 import { CATEGORY_NAMES, PRESETS } from '../../utils/presets';
 import { LoadTermsComponent } from '../load-terms/load-terms.component';
 import { MixFieldsComponent, MixForm, totalOfHundred } from '../mix-fields/mix-fields.component';

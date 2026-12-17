@@ -19,6 +19,7 @@ import { JsonPath } from '../../utils/json-document';
 import { sectionState, StepState } from '../../utils/setup';
 import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
+import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 type Section = 'application' | 'authentication' | 'endpoints' | 'help';
@@ -37,6 +38,7 @@ const LOCALHOST = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i;
     MessageComponent,
     SetupPanelComponent,
     StepBarComponent,
+    StepIntroComponent,
   ],
   templateUrl: './connection-section.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -138,6 +140,12 @@ export class ConnectionSectionComponent {
     return state.kind === 'done' && empty > 0 ? { kind: 'open', label: `${empty} to do` } : state;
   }
   protected readonly authType = computed(() => this.store.textAt(['managementAuth', 'type']));
+  /** What Kronos sends with the key, in the way of the chosen type. */
+  protected readonly keyHeader = computed(() =>
+    this.authType() === 'API_KEY'
+      ? `${this.store.textAt(this.KEY_HEADER) || 'Header name'}: <management key>`
+      : 'Authorization: Bearer <management key>',
+  );
   protected readonly localhost = computed(() => LOCALHOST.test(this.store.textAt(this.BASE_URL)));
   /** A key that was entered for another address is worthless. */
   protected readonly keyOutdated = computed(

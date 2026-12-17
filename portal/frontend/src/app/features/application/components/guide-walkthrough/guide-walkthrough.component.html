@@ -1,0 +1,64 @@
+<p>
+  This is the whole way, from an empty test environment to the first report, with the
+  <strong>standard Seed format</strong>. The example application is called CityPark and runs at
+  <code>https://parking-test.example.com</code>. Its users log in with a bearer token.
+</p>
+
+<ol class="walk">
+  @for (step of steps; track step.title) {
+    <li>
+      <h4>{{ step.title }}</h4>
+      <p>{{ step.what }}</p>
+      @if (step.done) {
+        <p><strong>Finished when:</strong> {{ step.done }}</p>
+      }
+      <p>
+        <a [routerLink]="step.route">{{ step.link }}</a>
+      </p>
+    </li>
+  }
+</ol>
+
+<h3>What CityPark fills in</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Step</th>
+      <th scope="col">Field</th>
+      <th scope="col">CityPark</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (entry of entries; track entry.field) {
+      <tr>
+        <td>{{ entry.step }}</td>
+        <th scope="row">{{ entry.field }}</th>
+        <td>{{ entry.value }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+
+<h3>Two other ways</h3>
+<dl class="terms">
+  <dt>With your own Seed format</dt>
+  <dd>
+    Step 2 changes: your Seed API keeps its fields. In step 5, choose “Custom format”, paste one
+    request and one response of your Seed API, and connect the fields. Everything else is the same.
+    See
+    <a routerLink="/my-app/guide/formats">standard or custom format</a>.
+  </dd>
+  <dt>Without any authentication</dt>
+  <dd>
+    In step 4, choose “None” for Seed, Audit and Cleanup. In step 5, choose that your business APIs
+    need no login; Seed then returns neither <code>headers</code> nor
+    <code>credentialsExpireAt</code>. In step 6, put the user ID into the requests that need it, for
+    example as the header <code>X-User-Id</code>. Both choices are independent of each other.
+  </dd>
+</dl>
+
+<h3>See a finished one</h3>
+<p>
+  <a routerLink="/my-app">My App</a> has a working demo with exactly this kind of setup. Open it,
+  look at each step, and start a trial. It runs on this computer, so nothing can break.
+</p>

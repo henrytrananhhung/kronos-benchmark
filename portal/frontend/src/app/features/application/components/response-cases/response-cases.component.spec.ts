@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { PreviewsService } from '../../services/previews.service';
@@ -19,6 +20,7 @@ describe('ResponseCasesComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
+        provideRouter([]),
         {
           provide: PreviewsService,
           useValue: {
@@ -121,7 +123,7 @@ describe('ResponseCasesComponent', () => {
       { as: 'REJECTED', reason: 'OTHER', status: [409] },
       { as: 'REJECTED', reason: 'SPACE_TAKEN', status: [409], where: { '/code': ['TAKEN'] } },
     ]);
-    button('Change Space already taken').click();
+    button('Edit Space already taken').click();
     await settle();
 
     expect(element.textContent).toContain('Kronos checks “Refused for another reason” first');
@@ -137,7 +139,7 @@ describe('ResponseCasesComponent', () => {
       { as: 'SUCCESS', status: [201] },
       { as: 'REJECTED', reason: 'SPACE_TAKEN', status: [409] },
     ]);
-    button('Change Space already taken').click();
+    button('Edit Space already taken').click();
     await settle();
     button('Remove this case').click();
     await settle();

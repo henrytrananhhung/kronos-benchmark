@@ -1,10 +1,14 @@
-<div class="step-intro">
-  <h2>Connection</h2>
-  <p class="muted">
-    Where your application runs and how Kronos authenticates at its management API. Nothing is
-    called while you set it up.
-  </p>
-</div>
+<kronos-step-intro
+  heading="Connection"
+  need="The base URL of your test environment, and the management key that your team has chosen, if you use one."
+  application="Offer Seed, Audit and Cleanup as POST requests before the first trial. They do not have to exist while you fill in this page."
+  done="Name and base URL are entered, and you have chosen how Seed, Audit and Cleanup are protected."
+  [guide]="['authentication', 'management-api']"
+>
+  Tell Kronos where your application is located and how to access its management and business APIs.
+  <strong>Saving does not contact your application.</strong> The integration trial shows whether the
+  connection works.
+</kronos-step-intro>
 
 <kronos-setup-panel
   heading="Application"
@@ -67,7 +71,7 @@
     <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
       store.issueAt(BASE_URL)
         ? 'Enter the whole URL, such as https://parking.example.com, without credentials or query parameters'
-        : 'The common start of all your endpoint URLs'
+        : 'The start of all your URLs. Kronos adds paths such as /api/seed to it. Example: https://parking-test.example.com'
     }}</mat-hint>
   </mat-form-field>
   @if (localhost()) {
@@ -94,16 +98,18 @@
 </kronos-setup-panel>
 
 <kronos-setup-panel
-  heading="Authentication"
+  heading="Authentication of Seed, Audit and Cleanup"
   [summary]="authenticationSummary()"
   [state]="panelState(authenticationState())"
   [stateLabel]="authenticationState().kind === 'done' ? '' : authenticationState().label"
   [expanded]="expanded() === 'authentication'"
   (toggled)="toggle('authentication')"
 >
-  <p class="muted">
-    Seed, Audit and Cleanup are management endpoints only for testing. They accept a management key
-    that your team chooses. How your test users log in comes in the step “Test data”.
+  <p>
+    Seed, Audit and Cleanup exist only for tests. A <strong>management key</strong> protects them: a
+    long, random text that your team makes up and also puts into your application.
+    <strong>This is not the login of your test users.</strong> That one comes in the step “Test
+    data”.
   </p>
   <div class="grid items-start gap-4 md:grid-cols-2">
     <mat-form-field>
@@ -130,6 +136,10 @@
     }
   </div>
   @if (store.needsKey()) {
+    <p>
+      Kronos sends this header with Seed, Audit and Cleanup:
+      <code>{{ keyHeader() }}</code>
+    </p>
     <mat-form-field>
       <mat-label>{{
         store.keySaved() ? 'New management key (optional)' : 'Management key'
@@ -175,13 +185,13 @@
   }
   <div>
     <button mat-stroked-button type="button" (click)="expanded.set('endpoints')">
-      Next: Endpoints
+      Next: Paths
     </button>
   </div>
 </kronos-setup-panel>
 
 <kronos-setup-panel
-  heading="Endpoints of Seed, Audit and Cleanup"
+  heading="Paths of Seed, Audit and Cleanup"
   [summary]="endpointsSummary()"
   [state]="panelState(endpointsState())"
   [stateLabel]="
@@ -194,9 +204,10 @@
   [expanded]="expanded() === 'endpoints' || pathProblem()"
   (toggled)="toggle('endpoints')"
 >
-  <p class="muted">
+  <p>
     Kronos sends <code>POST</code> requests to these paths, and only during a trial or a benchmark.
-    Leave a field empty to use the standard path.
+    <strong>Leave a field empty to use the standard path.</strong> A path starts with
+    <code>/</code> and is added to the base URL.
   </p>
   @for (endpoint of endpoints; track endpoint.name) {
     <mat-form-field>
@@ -217,8 +228,8 @@
 </kronos-setup-panel>
 
 <kronos-setup-panel
-  heading="Help for your developers"
-  summary="Request and response format of Audit and Cleanup, to copy"
+  heading="What your team implements for Audit and Cleanup"
+  summary="Requests and responses, ready to copy. Seed comes in the step “Test data”"
   state="info"
   [expanded]="expanded() === 'help'"
   (toggled)="toggle('help')"
@@ -229,4 +240,8 @@
   <kronos-endpoint-instructions call="cleanup" />
 </kronos-setup-panel>
 
-<kronos-step-bar [backShown]="false" (next)="flow.saveAndGo('test-data')" />
+<kronos-step-bar
+  label="Continue: Test data"
+  [backShown]="false"
+  (next)="flow.saveAndGo('test-data')"
+/>

@@ -3,7 +3,7 @@
 <header class="mb-4 flex flex-wrap items-center gap-x-5 gap-y-1">
   <h2>{{ workload.id }}</h2>
   <kronos-status-indicator [status]="result.verdict" />
-  <span class="opacity-75">
+  <span>
     {{ workload.users | number }} users, {{ workload.spaces }} spaces,
     @if (race()) {
       one attempt each, sent together
@@ -21,7 +21,7 @@
     {{ mix().value.reserve }}% reservations, {{ mix().value.spaces }}% space reads,
     {{ mix().value.deposit }}% deposits
     @if (!mix().recorded) {
-      <span class="historical-mix opacity-75"
+      <span class="historical-mix muted"
         >(not recorded in this older result; it was the only mix at that time)</span
       >
     }
@@ -73,13 +73,16 @@
       <dd>{{ metrics.submitted | number }}</dd>
       <span
         >of {{ metrics.scheduled | number }} planned, {{ metrics.dropped | number }} dropped by
-        Kronos</span
+        Kronos, not by your application</span
       >
     </div>
     <div class="print-together">
       <dt>Successful</dt>
       <dd>{{ metrics.total.outcomes.SUCCESS | number }}</dd>
-      <span>{{ metrics.total.outcomes.REJECTED | number }} refused for a business reason</span>
+      <span
+        >{{ metrics.total.outcomes.REJECTED | number }} refused for a business reason, such as
+        “space taken”. That is correct, not an error</span
+      >
     </div>
     <div class="print-together">
       <dt>Errors</dt>
@@ -212,7 +215,7 @@
 }
 
 @if (result.checks.length > 0) {
-  <h3 class="mt-6 mb-1">Verification</h3>
+  <h3 class="mt-6 mb-1">Verification: was everything stored correctly?</h3>
   <p class="check-counts mb-2">
     @for (count of checkCounts(); track count.status; let last = $last) {
       {{ count.text }}{{ last ? '' : ' · ' }}
@@ -247,7 +250,7 @@
           }
         </tbody>
       </table>
-      <p class="mt-1 opacity-75">
+      <p class="mt-1">
         "Concluded" means that only one request fits. "Ambiguous" means that several fit, so only
         their number and sum were compared.
       </p>

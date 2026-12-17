@@ -41,7 +41,9 @@ describe('LoginNeedComponent', () => {
 
     expect(store.needsLogin()).toBe(true);
     expect(element.querySelectorAll<HTMLInputElement>('input[type="radio"]')[0].checked).toBe(true);
-    expect(element.textContent).toContain('This concerns only your business APIs');
+    expect(element.textContent).toContain(
+      'How Seed, Audit and Cleanup are protected is a separate choice',
+    );
   });
 
   it('removes the login mapping for No, keeps everything else, and restores the default for Yes', () => {

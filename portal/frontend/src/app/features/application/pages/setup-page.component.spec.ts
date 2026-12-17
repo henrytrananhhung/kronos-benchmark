@@ -102,7 +102,7 @@ describe('SetupPageComponent', () => {
   it('needs a name before it can save, and forgets the message in another step', () => {
     store.startNew();
     show('connection');
-    click('Continue');
+    click('Continue: Test data');
     expect(element.textContent).toContain('Enter a name for your application first');
     http.expectNone(({ method }) => method === 'PUT');
 
@@ -116,7 +116,7 @@ describe('SetupPageComponent', () => {
     store.start(text('team-x', 'New one'));
     show('connection');
 
-    click('Continue');
+    click('Continue: Test data');
 
     expect(asked).toEqual(['“Team X” is already saved with the ID team-x.']);
     http.expectNone(({ method }) => method === 'PUT');
@@ -125,7 +125,7 @@ describe('SetupPageComponent', () => {
   it('stays in the step when saving fails', () => {
     store.start(text('other', 'Other'));
     show('connection');
-    click('Continue');
+    click('Continue: Test data');
     http
       .expectOne({ method: 'PUT', url: '/api/applications/other' })
       .flush({ code: 'X', message: 'The disk is full.' }, { status: 500, statusText: 'Error' });

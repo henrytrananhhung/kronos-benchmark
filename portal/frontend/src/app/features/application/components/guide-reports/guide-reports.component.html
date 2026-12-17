@@ -1,0 +1,111 @@
+<p>
+  Every finished run has a report. Read it in this order: <strong>the result</strong>, then
+  <strong>what went wrong</strong>, then the numbers.
+</p>
+
+<h3>The four results</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Result</th>
+      <th scope="col">Meaning</th>
+      <th scope="col">What to do</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (verdict of verdicts; track verdict.status) {
+      <tr>
+        <th scope="row"><kronos-status-indicator [status]="verdict.status" /></th>
+        <td>{{ verdict.means }}</td>
+        <td>{{ verdict.action }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+<p>
+  <strong>Provisional</strong> can stand beside each of them. Some limits, such as the longest time
+  for a response, are still proposals. The report lists the reasons.
+</p>
+
+<h3>A refusal is not an error</h3>
+<p>
+  When two users want space 12, one of them has to hear “space taken”. That is
+  <strong>correct behaviour</strong>, and the report counts it as “refused for a business reason”.
+  In the official race, 920 refusals are expected.
+</p>
+<p>
+  <strong>Errors</strong> are something else: no response in time, status 500, “too much load”, or a
+  response that no rule describes.
+</p>
+
+<h3>The numbers</h3>
+<dl class="terms">
+  <dt>Planned and sent</dt>
+  <dd>
+    Planned is the load that was agreed. Sent is what Kronos really sent. The difference is
+    <strong>dropped by Kronos</strong>: no virtual user was free at that moment. Dropped operations
+    never count against your application, but too many make the run invalid.
+  </dd>
+  <dt>Throughput</dt>
+  <dd>Responses in each second. If it stays below the planned line, work is piling up.</dd>
+  <dt>95% answered within</dt>
+  <dd>
+    95 of 100 responses were at least this fast. It says more than an average, because it also shows
+    slow responses.
+  </dd>
+  <dt>Open operations</dt>
+  <dd>
+    Requests that wait for a response. A number that keeps growing means that the application does
+    not keep up.
+  </dd>
+  <dt>Time between first and last start</dt>
+  <dd>Only in a race: how close together all users started.</dd>
+  <dt>Virtual users</dt>
+  <dd>
+    The senders of the load tool, from the number at the start to the largest possible number. They
+    are not your test users.
+  </dd>
+</dl>
+
+<h3>Verification: was everything stored correctly?</h3>
+<p>
+  Each rule shows what was expected, what was found, and where the evidence comes from: measured by
+  Kronos, or reported by your Audit.
+</p>
+<dl class="terms">
+  <dt>Reservations</dt>
+  <dd>
+    No space for two users, no user with two spaces, each confirmed reservation is stored, and the
+    API “View the spaces” shows it.
+  </dd>
+  <dt>Money</dt>
+  <dd>
+    Each reservation is charged exactly once, each deposit is counted once, and the balances fit.
+  </dd>
+  <dt>Evidence</dt>
+  <dd>The audit is complete, and all accepted work is finished.</dd>
+  <dt>Not applicable</dt>
+  <dd>
+    The rule was not tested, because the workload has no such request. Without deposits, nothing is
+    said about deposits. <strong>It is not a pass.</strong>
+  </dd>
+  <dt>Not verified</dt>
+  <dd>
+    Kronos cannot know it. This is always so for “first come, first served”: the order in which
+    requests arrive cannot be seen from outside.
+  </dd>
+</dl>
+
+<h3>Comparing runs</h3>
+<ul>
+  <li>
+    Each report names its kind and all its settings.
+    <strong>Compare only runs with the same settings.</strong>
+  </li>
+  <li>Only official benchmarks are official. A custom benchmark or a trial never becomes one.</li>
+  <li>
+    Several executions are judged one by one. Nothing is averaged, and the worst one decides the
+    result.
+  </li>
+  <li>An old report never changes, also when you change the setup later.</li>
+</ul>

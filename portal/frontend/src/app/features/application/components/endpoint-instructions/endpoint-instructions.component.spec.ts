@@ -1,13 +1,14 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { EndpointInstructionsComponent } from './endpoint-instructions.component';
 
 describe('EndpointInstructionsComponent', () => {
   function show(configuration: object): string {
     TestBed.configureTestingModule({
-      providers: [provideHttpClient(), provideHttpClientTesting()],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
     });
     TestBed.inject(ConfigurationStore).start(JSON.stringify(configuration));
     const fixture = TestBed.createComponent(EndpointInstructionsComponent);
@@ -17,7 +18,15 @@ describe('EndpointInstructionsComponent', () => {
       .match(() => true)
       .forEach((request) =>
         request.flush([
-          { call: 'seed', section: null, path: '/api/seed', request: '{}', answer: '{}' },
+          {
+            call: 'seed',
+            section: null,
+            variant: null,
+            path: '/api/seed',
+            request: '{}',
+            answer: '{}',
+            completeAnswer: null,
+          },
         ]),
       );
     fixture.detectChanges();

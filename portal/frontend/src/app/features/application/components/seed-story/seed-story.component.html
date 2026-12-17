@@ -1,0 +1,21 @@
+<ol>
+  <li>
+    <h3>1. Kronos asks for test data</h3>
+    <pre tabindex="0" aria-label="Shortened Seed request">
+POST /api/seed
+{{ '{' }} "count": 50, "requiredSpaces": 80 {{ '}' }}</pre>
+  </li>
+  <li>
+    <h3>2. Your application creates and returns it</h3>
+    <pre tabindex="0" aria-label="Shortened Seed response">
+"users":  [{{ '{' }} "vehicleId": <mark>2001</mark> … {{ '}' }}, …]
+"spaces": [{{ '{' }} "spaceId": <mark>12</mark> … {{ '}' }}, …]</pre>
+  </li>
+  <li>
+    <h3>3. Your business APIs get these values</h3>
+    <pre tabindex="0" aria-label="Shortened reservation request">
+POST /api/reservations
+{{ '{' }} "vehicleId": <mark>2001</mark>, "spaceId": <mark>12</mark> {{ '}' }}</pre>
+  </li>
+</ol>
+<p class="muted">A shortened example, to show the idea. The guide has complete messages to copy.</p>

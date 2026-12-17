@@ -1,6 +1,6 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { WorkloadPreview } from '../../models/workload.model';
+import { WorkloadPreview } from '../../../../shared/models/workload.model';
 
 /** The executions exactly as the worker will plan them. Every number comes from the backend. */
 @Component({

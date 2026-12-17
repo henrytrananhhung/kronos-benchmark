@@ -1,16 +1,19 @@
-<div>
-  <h2>Check everything once</h2>
-  <p class="opacity-75">
-    The setup never calls your application. Only a trial or a benchmark does. The four statements
-    below are separate: one does not follow from another.
-  </p>
-</div>
+<kronos-step-intro
+  heading="Review"
+  need="Your API documentation, to compare the requests that Kronos would send with requests that work."
+  application="Nothing yet. Kronos has not called it so far."
+  done="Nothing is open, all requests can be built, and they look like requests that your application accepts."
+  [guide]="['trial', 'troubleshooting']"
+>
+  Check your setup before Kronos calls your application for the first time. The four questions below
+  are separate: a “yes” to one says nothing about the others.
+</kronos-step-intro>
 
 <kronos-statements [statements]="statements()" />
 @if (store.dirty()) {
   <kronos-message>
-    You have changes that are not saved. The trial and the official benchmark refer to the saved
-    setup.
+    <strong>You have changes that are not saved.</strong> This page shows them. A trial or a
+    benchmark always uses the saved setup, and an earlier result refers to the setup that it tested.
   </kronos-message>
 }
 
@@ -34,12 +37,18 @@
 </mat-card>
 
 <mat-card appearance="outlined">
-  <mat-card-header><h3 mat-card-title>How your data is connected</h3></mat-card-header>
+  <mat-card-header
+    ><h3 mat-card-title>Where each value of your requests comes from</h3></mat-card-header
+  >
   <mat-card-content class="overflow-x-auto pt-2"><kronos-data-flow /></mat-card-content>
 </mat-card>
 
 <section aria-label="Requests">
-  <h3 class="mb-2">{{ built() }} of {{ requests().length }} requests can be built</h3>
+  <h3>Previews: {{ built() }} of {{ requests().length }} requests can be built</h3>
+  <p class="mb-2">
+    Open each one and compare it with your API documentation. <strong>These are previews.</strong>
+    Nothing has been sent.
+  </p>
   <mat-accordion multi>
     @for (entry of requests(); track entry.title) {
       <mat-expansion-panel>
@@ -68,4 +77,8 @@
   </mat-accordion>
 </section>
 
-<kronos-step-bar (back)="flow.go('apis')" (next)="flow.saveAndGo('trial')" />
+<kronos-step-bar
+  label="Continue: Integration trial"
+  (back)="flow.go('apis')"
+  (next)="flow.saveAndGo('trial')"
+/>

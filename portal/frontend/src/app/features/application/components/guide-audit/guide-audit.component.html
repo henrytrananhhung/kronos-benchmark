@@ -1,0 +1,97 @@
+<h3>Purpose</h3>
+<p>
+  Audit reports <strong>what your application has really stored</strong> for a batch. Kronos
+  compares it with the answers that the test users got. Without it, nobody could see a space that
+  was given twice or a deposit that was lost. Audit reads only; it changes nothing.
+</p>
+<p>
+  The format is <strong>the same for every application</strong>. Only the path and the
+  authentication can be chosen.
+</p>
+
+<h3>When Kronos calls it</h3>
+<ol>
+  <li>
+    After the load, Kronos asks for the section <code>status</code>, once per second, until
+    <code>settled</code> is <code>true</code>. After 120 seconds it gives up, and the result is
+    incomplete.
+  </li>
+  <li>
+    Then it reads <code>reservations</code>, <code>charges</code>, <code>accounts</code> and
+    <code>operations</code>, page by page. It leaves out <code>charges</code> when you report that
+    you do not store single charges.
+  </li>
+  <li>After Cleanup, it asks for <code>status</code> once more. All totals have to be 0.</li>
+</ol>
+
+<h3>Request sent by Kronos</h3>
+<p>
+  The request is the same for every section. Only <code>section</code> and
+  <code>cursor</code> change.
+</p>
+<kronos-endpoint-examples call="audit" show="request" [explained]="true" />
+
+<h3>Response returned by your application</h3>
+<p>
+  Choose a section to see its response. The examples belong together: user 1001 reserved space 12
+  for USD 10 and deposited USD 25. Every list has only one record here; a real list has all of them.
+</p>
+<kronos-endpoint-examples call="audit" show="response" [explained]="true" />
+
+<h3>Required implementation behaviour</h3>
+<ul>
+  <li>
+    <strong>Read from your database</strong>, never from a cache, and never repeat what you answered
+    before.
+  </li>
+  <li>
+    <strong>Report facts, not a verdict.</strong> If a space has two reservations, list both. Never
+    remove or correct a record for the audit.
+  </li>
+  <li>
+    <strong>Say what you do not store.</strong> Write <code>UNAVAILABLE</code> under
+    <code>evidence</code>, and never invent records. The report then shows what could not be
+    checked. Without any evidence about money, the result cannot be a pass.
+  </li>
+  <li>
+    <strong>Amounts are whole cents</strong>, always, whatever the format of your Seed API is:
+    <code>1000</code> means USD 10.00.
+  </li>
+  <li><strong>Do not change the order</strong> of the records between two pages.</li>
+  <li>
+    <strong>A batch that you do not know</strong>, or that is already cleaned, is no error: answer
+    with <code>settled: true</code>, zeros, and <code>null</code> for date, price and currency.
+  </li>
+</ul>
+
+<h3>Synchronous and asynchronous applications</h3>
+<p>
+  <strong>Synchronous:</strong> your answer to the user is final. Report an empty list under
+  <code>operations</code>.
+</p>
+<p>
+  <strong>Asynchronous:</strong> your application accepts a request, for example with 202, and
+  decides later. Then report under <code>operations</code> the final outcome of
+  <strong>every</strong> request that it accepted, with the ID that connects it to the request.
+  Report <code>settled: false</code> until the last one is decided.
+</p>
+<kronos-message kind="warning">
+  The rules for asynchronous applications are implemented and tested with prepared data only.
+  <strong>No asynchronous application has been tested with Kronos from start to end yet.</strong>
+  Start with a trial, and expect questions.
+</kronos-message>
+
+<h3>Common mistakes</h3>
+<ul>
+  <li>
+    <code>settled: true</code> while messages are still waiting in a queue. Facts that change
+    afterwards lead to wrong findings.
+  </li>
+  <li>
+    Leaving out users without a reservation. <code>accounts</code> lists every user of the batch.
+  </li>
+  <li>Counting the opening balance as a deposit.</li>
+  <li>Calculating the closing balance from the other numbers instead of reading it.</li>
+  <li>Totals that do not equal the number of records in the lists.</li>
+  <li>Returning the same <code>nextCursor</code> again, so that the last page is never reached.</li>
+</ul>

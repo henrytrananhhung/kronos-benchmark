@@ -1,11 +1,11 @@
 <form class="flex flex-col gap-4" (submit)="$event.preventDefault(); start()">
   <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Workload</h2></mat-card-header>
+    <mat-card-header><h2 mat-card-title>Choose a workload</h2></mat-card-header>
     <mat-card-content class="flex flex-col gap-5 pt-4">
       <kronos-preset-choice [(preset)]="preset" />
 
       @if (settingsError(); as reason) {
-        <p class="text-red-700">The workloads could not be loaded: {{ reason }}</p>
+        <p class="field-problem">The workloads could not be loaded: {{ reason }}</p>
       }
 
       @if (settings(); as s) {
@@ -13,7 +13,7 @@
           <strong>{{ names[category()] }}</strong>
           @switch (category()) {
             @case ('TRIAL') {
-              · Its result is not proof of performance, and it is not required before other runs.
+              · Checks the setup. It is recommended before other runs, not required.
             }
             @case ('OFFICIAL') {
               · The requirements below are fixed. Results with different settings are not ranked
@@ -28,7 +28,7 @@
         @switch (preset()) {
           @case ('trial') {
             <section>
-              <h3 class="mb-2">Fixed size</h3>
+              <h3 class="mb-2">Fixed size, nothing to set</h3>
               <p class="m-0">
                 {{ s.trial.users | number }} users, {{ s.trial.ratePerSecond | number }} operations
                 per second for {{ s.trial.durationSeconds | number }} seconds, mix
@@ -39,7 +39,10 @@
           }
           @case ('race') {
             <section>
-              <h3 class="mb-2">Official requirements (fixed)</h3>
+              <h3 class="mb-2">
+                <span class="need" data-need="required">Required</span> for an official race. There
+                is nothing to set
+              </h3>
               <ul class="m-0">
                 <li>
                   {{ s.official.raceUsers | number }} distinct users and
@@ -48,10 +51,18 @@
                 <li>One reservation per user, all launched together; the spread is recorded</li>
                 <li>{{ s.official.spaces }} spaces, one execution, no further attempts</li>
               </ul>
+              <p class="mt-2">
+                <strong
+                  >Expected: {{ s.official.spaces }} reservations and
+                  {{ s.official.raceUsers - s.official.spaces | number }} refusals.</strong
+                >
+                The refusals are correct answers, not errors.
+              </p>
             </section>
           }
           @case ('custom') {
             <section class="flex flex-col gap-4" [formGroup]="custom">
+              <h3>Your own settings</h3>
               <mat-radio-group class="flex gap-6" formControlName="shape" aria-label="Kind of load">
                 <mat-radio-button value="SUSTAINED">Constant load</mat-radio-button>
                 <mat-radio-button value="RACE">Race</mat-radio-button>
@@ -107,7 +118,10 @@
           }
           @default {
             <section>
-              <h3 class="mb-2">Official requirements (fixed)</h3>
+              <h3 class="mb-2">
+                <span class="need" data-need="required">Required</span> for an official result.
+                These numbers cannot be changed
+              </h3>
               <ul class="m-0">
                 @if (preset() === 'full') {
                   <li>
@@ -128,13 +142,16 @@
             </section>
             <section class="flex flex-col gap-3" [formGroup]="official">
               <div class="flex items-center gap-4">
-                <h3 class="m-0">Settings you may change</h3>
+                <h3 class="m-0">
+                  <span class="need" data-need="recommended">Recommended</span> settings that you
+                  may change
+                </h3>
                 <button mat-stroked-button type="button" (click)="restoreRecommended()">
                   Restore recommended
                 </button>
               </div>
               <p class="m-0">
-                <strong>Recommended, not required:</strong>
+                Recommended, and set at first:
                 {{ s.recommended.executions }} execution,
                 {{ s.recommended.preAllocatedVUs | number }} pre-allocated virtual users, up to
                 {{ s.recommended.maxVUs | number }} virtual users, mix
@@ -169,7 +186,8 @@
                 </mat-form-field>
               </div>
               <p class="m-0 max-w-5xl">
-                The recommended {{ s.recommended.preAllocatedVUs | number }} and
+                <strong>Not proven yet:</strong> the recommended
+                {{ s.recommended.preAllocatedVUs | number }} and
                 {{ s.recommended.maxVUs | number }} virtual users have not been tested with a full
                 official load yet. Earlier feasibility tests used 4,000 from the start.
               </p>
@@ -184,6 +202,18 @@
               />
             </section>
           }
+        }
+
+        @if (preset() !== 'trial' && preset() !== 'race') {
+          <p>
+            <strong>Safety limits of this runner.</strong> They protect the computer that sends the
+            load, and are neither requirements nor goals: {{ s.limits.users | number }} users,
+            {{ s.limits.ratePerSecond | number }} operations per second,
+            {{ s.limits.durationSeconds }} seconds and
+            {{ s.limits.operationsPerExecution | number }} operations per execution,
+            {{ s.limits.virtualUsers | number }} virtual users,
+            {{ s.limits.executions }} executions.
+          </p>
         }
 
         <kronos-workload-plan [preview]="preview()" [problem]="problem()" />
@@ -201,16 +231,6 @@
             <mat-error>0.01 to 1,000,000</mat-error>
           </mat-form-field>
         </div>
-        @if (settings(); as s) {
-          <p class="mb-0 text-sm opacity-75">
-            Limits of this runner, not of the benchmark: {{ s.limits.users | number }} users,
-            {{ s.limits.ratePerSecond | number }} operations per second,
-            {{ s.limits.durationSeconds }} seconds and
-            {{ s.limits.operationsPerExecution | number }} operations per execution,
-            {{ s.limits.virtualUsers | number }} virtual users, {{ s.limits.executions }}
-            executions.
-          </p>
-        }
       </mat-expansion-panel>
 
       <mat-expansion-panel class="mat-elevation-z0">

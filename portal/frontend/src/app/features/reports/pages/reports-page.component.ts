@@ -5,6 +5,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { RunsService } from '../../../core/services/runs.service';
+import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { RunSummary } from '../../../shared/models/run.model';
@@ -14,6 +15,7 @@ import { RunSummary } from '../../../shared/models/run.model';
   selector: 'kronos-reports-page',
   imports: [
     DatePipe,
+    GuideLinkComponent,
     MatFormFieldModule,
     MatSelectModule,
     MessageComponent,

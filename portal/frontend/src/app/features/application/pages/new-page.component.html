@@ -1,67 +1,95 @@
-<div class="flex max-w-4xl flex-col gap-4">
-  <div>
+<div class="flex max-w-5xl flex-col gap-6">
+  <div class="flex flex-col gap-2">
     <h1>Before you begin</h1>
-    <p class="opacity-75">
+    <p class="lead">
       Kronos sends the same requests as your users and then checks what your application has stored.
-      For that, it needs four things.
+      You describe your application in five steps. <strong>This sends nothing to it.</strong>
     </p>
   </div>
 
-  <mat-card appearance="outlined">
-    <mat-card-content class="flex flex-col gap-1">
-      <h2>1. Your parking application, running</h2>
-      <p>
-        In an environment only for tests, at an address that Kronos can reach. An application on
-        this computer works too.
-      </p>
+  <mat-card class="guide" appearance="outlined">
+    <mat-card-content class="flex flex-wrap items-center gap-x-6 gap-y-3">
+      <div class="min-w-0 flex-1">
+        <h2>New to Kronos? Read the Integration Guide first</h2>
+        <p>
+          It explains what your team adds to your application, with complete requests and responses
+          to copy, and shows one application from the start to its first report.
+        </p>
+      </div>
+      <a mat-stroked-button routerLink="/my-app/guide/overview">Open the Integration Guide</a>
     </mat-card-content>
   </mat-card>
 
-  <mat-card appearance="outlined">
-    <mat-card-content class="flex flex-col gap-1">
-      <h2>2. Three APIs that your users already use</h2>
-      <p>Reserve a parking space, view the parking spaces, and deposit money.</p>
-      <p class="opacity-75">
-        They stay as they are. Paths, field names and answers can be different in every application.
-      </p>
-    </mat-card-content>
-  </mat-card>
+  <section class="flex flex-col gap-2">
+    <h2>To begin the setup</h2>
+    <p>Have these at hand. You can save unfinished work at any time and continue later.</p>
+    <table class="data-table">
+      <tbody>
+        <tr>
+          <th scope="row"><strong>The base URL of your test environment</strong></th>
+          <td><span class="need" data-need="required">Required</span></td>
+          <td>For example <code>https://parking-test.example.com</code></td>
+        </tr>
+        <tr>
+          <th scope="row">
+            <strong>One request and its responses of your three business APIs</strong>
+          </th>
+          <td><span class="need" data-need="required">Required</span></td>
+          <td>
+            Reserve a space, view the spaces, deposit money. From your API documentation, Postman or
+            the developer tools of your browser. These APIs stay as they are.
+            <strong>Replace real logins and personal data before you paste.</strong>
+          </td>
+        </tr>
+        <tr>
+          <th scope="row"><strong>How your business APIs recognise a user</strong></th>
+          <td><span class="need" data-need="required">Required</span></td>
+          <td>A token, a session header, an API key, or no login at all</td>
+        </tr>
+        <tr>
+          <th scope="row"><strong>One request and one response of your own Seed API</strong></th>
+          <td><span class="need" data-need="conditional">Conditional</span></td>
+          <td>Only if you already have one with its own field names</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
 
-  <mat-card appearance="outlined">
-    <mat-card-content class="flex flex-col gap-2">
-      <h2>3. Three APIs only for tests</h2>
-      <p>Your team adds them to your application, in your own language:</p>
-      <ul class="m-0 flex flex-col gap-1 pl-5">
-        <li><strong>Seed</strong> creates test users and 80 free parking spaces.</li>
-        <li><strong>Audit</strong> reports which reservations, charges and balances are stored.</li>
-        <li><strong>Cleanup</strong> removes the test data.</li>
-      </ul>
-      <p class="opacity-75">
-        A management key that you choose protects them. You can describe your application now and
-        write them later.
-      </p>
-      <a routerLink="/my-app/guide" target="_blank">
-        What to build, with examples to copy (opens in a new tab)
-      </a>
-    </mat-card-content>
-  </mat-card>
-
-  <mat-card appearance="outlined">
-    <mat-card-content class="flex flex-col gap-1">
-      <h2>4. One example request and answer of each API</h2>
-      <p>
-        From your API documentation, Postman or the developer tools of your browser. You paste them,
-        and Kronos finds the fields.
-      </p>
-      <p class="opacity-75">Replace real logins and personal data before you paste.</p>
-    </mat-card-content>
-  </mat-card>
+  <section class="flex flex-col gap-2">
+    <h2>Before the first trial</h2>
+    <p>
+      Kronos calls your application for the first time in step 5. Until then,
+      <strong>your team adds three APIs that exist only for tests</strong>. They do not have to
+      exist now.
+    </p>
+    <table class="data-table">
+      <tbody>
+        <tr>
+          <th scope="row"><strong>Seed</strong></th>
+          <td>Creates test users and 80 free parking spaces, and returns them</td>
+          <td><kronos-guide-link section="seed" /></td>
+        </tr>
+        <tr>
+          <th scope="row"><strong>Audit</strong></th>
+          <td>Reports which reservations, charges and balances are stored</td>
+          <td><kronos-guide-link section="audit" /></td>
+        </tr>
+        <tr>
+          <th scope="row"><strong>Cleanup</strong></th>
+          <td>Removes the test data</td>
+          <td><kronos-guide-link section="cleanup" /></td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Use an isolated test environment without real customers. A management key that you choose can
+      protect the three APIs: <kronos-guide-link section="authentication" />
+    </p>
+  </section>
 
   <div class="flex flex-wrap items-center gap-3">
     <button mat-flat-button type="button" (click)="flow.startNew()">Start the setup</button>
     <a mat-button routerLink="/my-app">Back to My App</a>
-    <span class="opacity-75"
-      >Something is missing? Start anyway. You can save unfinished work.</span
-    >
+    <span>Something is missing? Start anyway, or look at the working demo under My App.</span>
   </div>
 </div>

@@ -82,7 +82,7 @@ describe('ConnectionSectionComponent', () => {
 
   it('writes only paths that differ from the standard', () => {
     show('{"application":{}}');
-    open('Endpoints');
+    open('Paths of Seed, Audit and Cleanup');
 
     type('[placeholder="/api/seed"]', 'internal/seed', 'change');
     expect(store.valueAt(['managementPaths'])).toEqual({ seed: '/internal/seed' });
@@ -105,7 +105,7 @@ describe('ConnectionSectionComponent', () => {
     show('{"application":{"id":"team-x","name":"Team X","baseUrl":"http://team-x"}}');
     type('input[type="password"]', 'my-secret-key');
 
-    click('Continue');
+    click('Continue: Test data');
 
     const saving = http.expectOne('/api/applications/team-x');
     expect(JSON.stringify(saving.request.body)).not.toContain('my-secret-key');
@@ -139,6 +139,7 @@ describe('ConnectionSectionComponent', () => {
       expect(element.textContent).toContain('X-Kronos-Contract-Version');
       expect(element.textContent).toContain('isolated test environment');
       expect(element.textContent).not.toContain('Key missing');
+      expect(element.textContent).not.toContain('Kronos sends this header');
     });
 
     it('forgets a typed key and never sends it', () => {
@@ -149,7 +150,7 @@ describe('ConnectionSectionComponent', () => {
 
       store.chooseManagementAuth('NONE');
       fixture.detectChanges();
-      click('Continue');
+      click('Continue: Test data');
 
       const saving = http.expectOne('/api/applications/team-x');
       expect(JSON.parse(store.text())).toMatchObject({ managementAuth: { type: 'NONE' } });

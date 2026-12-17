@@ -45,13 +45,17 @@ export interface ExampleConfiguration {
   seedResponse: string;
 }
 
-/** One call to a Seed, Audit or Cleanup API with a correct answer. Both bodies are JSON text. */
+/** One call to a Seed, Audit or Cleanup API with a correct answer. All bodies are JSON text. */
 export interface IntegrationExample {
   call: 'seed' | 'audit' | 'cleanup';
   section: string | null;
+  /** The special case that the answer shows, such as "no-login", or null. */
+  variant: string | null;
   path: string;
   request: string;
   answer: string;
+  /** The answer with every user and space when `answer` is shortened, or else null. */
+  completeAnswer: string | null;
 }
 
 export interface DemoAvailability {

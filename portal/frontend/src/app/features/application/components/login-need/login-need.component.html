@@ -1,3 +1,7 @@
+<p>
+  This is about <strong>reserving, viewing the spaces and depositing money</strong>. How Seed, Audit
+  and Cleanup are protected is a separate choice in the step “Connection”.
+</p>
 <mat-radio-group
   class="choices"
   aria-label="Do your business APIs need a login?"
@@ -9,20 +13,16 @@
       >Yes, every request carries the login of its user</mat-radio-button
     >
     <p>
-      Your Seed API returns a login for each test user, for example a token. Kronos sends it as a
-      header with every request of that user.
+      Your Seed API returns <strong>a different login for each test user</strong>, for example a
+      token. Kronos sends it as a header with every request of that user. You enter no login here.
     </p>
   </div>
   <div class="choice" [class.chosen]="!store.needsLogin()">
     <mat-radio-button [value]="false">No, my business APIs need no login</mat-radio-button>
     <p>
-      Kronos sends no login header, and your Seed API returns no login and no expiry. If a request
-      has to name its user, add a header or a field such as <code>{{ '{{user.userId}}' }}</code>
-      to that request.
+      Kronos sends no login header, and your Seed API returns no login and no expiry time.
+      <strong>Every test user still needs an own user ID.</strong> If a request has to name its
+      user, put <code>{{ '{{user.userId}}' }}</code> into a header or a field of that request.
     </p>
   </div>
 </mat-radio-group>
-<p class="muted m-0">
-  This concerns only your business APIs. How Seed, Audit and Cleanup are protected is a separate
-  choice in the step “Connection”.
-</p>

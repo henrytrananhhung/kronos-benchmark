@@ -8,7 +8,7 @@
     <div class="option" [class.chosen]="option.id === preset()">
       <mat-radio-button [value]="option.id">
         <strong>{{ option.name }}</strong>
-        <span class="opacity-70"> · {{ labels[option.category] }}</span>
+        <span class="muted"> · {{ labels[option.category] }}</span>
       </mat-radio-button>
       <div class="pl-10">
         <p class="mb-0">{{ option.summary }}</p>

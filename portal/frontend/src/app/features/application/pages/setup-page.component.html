@@ -7,13 +7,12 @@
     <h1 class="mr-auto min-w-0">
       <a routerLink="/my-app">My App</a><span class="opacity-60">&nbsp;/&nbsp;</span>{{ name() }}
     </h1>
-    <span role="status" class="opacity-75">
+    <span role="status" [class.unsaved]="store.dirty()">
       {{ state() }}
       @if (!store.dirty() && store.summary(); as summary) {
         {{ summary.updatedAt | date: 'HH:mm' }}
       }
     </span>
-    <a routerLink="/my-app/guide" target="_blank">Integration guide</a>
     <button mat-button type="button" [matMenuTriggerFor]="more">More</button>
     <mat-menu #more>
       <button mat-menu-item type="button" (click)="jsonMode.set(!jsonMode())">

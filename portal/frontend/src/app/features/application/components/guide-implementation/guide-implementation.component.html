@@ -1,0 +1,103 @@
+<p>
+  Kronos needs <strong>six APIs</strong>. Three of them you already have, because your users use
+  them. The other three exist only for testing, and
+  <strong>your team adds them to your application</strong>.
+</p>
+
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">API</th>
+      <th scope="col">Who makes it</th>
+      <th scope="col">Format</th>
+      <th scope="col">Purpose</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/seed">Seed</a></th>
+      <td><strong>You add it</strong></td>
+      <td>
+        Kronos standard <span class="need" data-need="recommended">Recommended</span>, or your own
+        format that you map
+      </td>
+      <td>Creates test users and 80 free parking spaces, and returns them</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/audit">Audit</a></th>
+      <td><strong>You add it</strong></td>
+      <td>Kronos standard <span class="need" data-need="required">Required</span></td>
+      <td>Reports the reservations, charges and balances that are stored</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/cleanup">Cleanup</a></th>
+      <td><strong>You add it</strong></td>
+      <td>Kronos standard <span class="need" data-need="required">Required</span></td>
+      <td>Removes the test data</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/business-apis">Reserve a space</a></th>
+      <td>You have it</td>
+      <td>Your own. You describe it</td>
+      <td>Reserves one space for one user and charges the price</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/business-apis">View the spaces</a></th>
+      <td>You have it</td>
+      <td>Your own. You describe it</td>
+      <td>Lists all spaces and shows which ones are reserved, in one response</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/business-apis">Deposit money</a></th>
+      <td>You have it</td>
+      <td>Your own. You describe it</td>
+      <td>Adds money to the account of one user</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>What stays as it is</h3>
+<p>
+  Your programming language, your database and its tables, your field names, and the paths and
+  messages of your business APIs. Do not change them for Kronos.
+</p>
+
+<h3>What Kronos must be able to learn</h3>
+<p>Whatever your formats look like, the <strong>information</strong> has to be there:</p>
+<ul>
+  <li>
+    who the test users are, how each one logs in (if a login is needed), and what money each one
+    has;
+  </li>
+  <li>which 80 spaces exist, and on which day and for which price they can be reserved;</li>
+  <li>what every response of your business APIs means;</li>
+  <li>which reservations, charges and balances are really stored afterwards.</li>
+</ul>
+
+<h3>What Kronos does not do</h3>
+<ul>
+  <li>It does not create Seed, Audit or Cleanup for you, also not with the standard format.</li>
+  <li>It does not connect to your database and has no special code for single applications.</li>
+  <li>It does not guess what your fields or responses mean.</li>
+</ul>
+
+<h3>Words that this guide uses</h3>
+<dl class="terms">
+  <dt><span class="need" data-need="required">Required</span></dt>
+  <dd>Without it, no test can start, or the result cannot be a pass.</dd>
+  <dt><span class="need" data-need="recommended">Recommended</span></dt>
+  <dd>The best choice for most teams. Another choice is allowed.</dd>
+  <dt><span class="need" data-need="default">Default</span></dt>
+  <dd>What Kronos uses until you choose something else.</dd>
+  <dt><span class="need" data-need="optional">Optional</span></dt>
+  <dd>Leave it out if you do not need it.</dd>
+  <dt><span class="need" data-need="conditional">Conditional</span></dt>
+  <dd>Required only in the case that the text names.</dd>
+</dl>
+
+<h3>Not supported yet</h3>
+<p>
+  Signed requests, logins that must be renewed during a test, cookies, client certificates, XML or
+  form data, lists of parking spaces with several pages, and services that only accept Google Cloud
+  identities.
+</p>

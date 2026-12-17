@@ -1,0 +1,71 @@
+<p>
+  Kronos tests parking applications. It sends the same requests as many real users at the same time,
+  then checks whether your application <strong>stored exactly what it answered</strong>: no space
+  given twice, no charge too many, no deposit lost.
+</p>
+<p>
+  Kronos talks to your application <strong>only over HTTP with JSON</strong>. You can use any
+  programming language, framework and database. Nothing from Kronos is installed in your
+  application, and Kronos never connects to your database.
+</p>
+
+<h3>What happens in a test</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Step</th>
+      <th scope="col">What happens</th>
+      <th scope="col">Calls your application?</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (step of steps; track step.name; let number = $index) {
+      <tr>
+        <th scope="row">
+          <strong>{{ number + 1 }}. {{ step.name }}</strong>
+        </th>
+        <td>{{ step.what }}</td>
+        <td>
+          @if (step.calls) {
+            <strong>Yes:</strong> {{ step.calls }}
+          } @else {
+            No
+          }
+        </td>
+      </tr>
+    }
+  </tbody>
+</table>
+
+<kronos-message>
+  <strong>Describing your application never calls it.</strong> Editing, saving and looking at
+  previews send nothing. Only the buttons “Start the trial” and “Start benchmark” do.
+</kronos-message>
+
+<h3>Which requests are measured</h3>
+<p>
+  <strong>Only step 6 is measured.</strong> A workload such as “70% reservations, 20% reading
+  spaces, 10% deposits” describes only this step. A workload with one kind of request, for example
+  only deposits, still needs Seed, reading the spaces, Audit and Cleanup around it.
+</p>
+
+<h3>What you do</h3>
+<ol>
+  <li>
+    Your team adds three test APIs to your application:
+    <a routerLink="/my-app/guide/what-to-implement">what your application needs</a>.
+  </li>
+  <li>
+    You describe your application here under <a routerLink="/my-app">My App</a>:
+    <a routerLink="/my-app/guide/walkthrough">complete walkthrough</a>.
+  </li>
+  <li>
+    You run an integration trial, which takes less than a minute and shows whether both fit
+    together:
+    <a routerLink="/my-app/guide/trial">integration trial</a>.
+  </li>
+  <li>
+    You run a benchmark and read its report:
+    <a routerLink="/my-app/guide/benchmarks">official and custom benchmarks</a>.
+  </li>
+</ol>

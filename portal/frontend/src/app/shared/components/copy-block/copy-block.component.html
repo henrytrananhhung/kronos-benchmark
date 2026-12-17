@@ -1,10 +1,23 @@
 <div class="mb-1 flex items-center justify-between gap-2">
   <h4>{{ title() }}</h4>
   <span class="flex items-center gap-1">
-    <span role="status" class="opacity-75">{{ result() }}</span>
+    <span role="status" class="muted">{{ result() }}</span>
+    @if (collapsed()) {
+      <button
+        mat-button
+        type="button"
+        [attr.aria-expanded]="open()"
+        [attr.aria-label]="(open() ? 'Hide: ' : 'Show: ') + title()"
+        (click)="open.set(!open())"
+      >
+        {{ open() ? 'Hide' : 'Show' }}
+      </button>
+    }
     <button mat-button type="button" [attr.aria-label]="'Copy: ' + title()" (click)="copy()">
       Copy
     </button>
   </span>
 </div>
-<pre class="json-view" tabindex="0" [attr.aria-label]="title()">{{ text() }}</pre>
+@if (open()) {
+  <pre class="json-view" tabindex="0" [attr.aria-label]="title()">{{ text() }}</pre>
+}

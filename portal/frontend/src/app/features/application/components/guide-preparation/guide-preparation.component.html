@@ -1,0 +1,91 @@
+<p>
+  You can start describing your application with very little and save unfinished work at any time.
+  Your Seed, Audit and Cleanup APIs do not have to exist yet.
+</p>
+
+<h3>To start the setup</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">What</th>
+      <th scope="col">Needed</th>
+      <th scope="col">Used in the step</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">
+        <strong>The base URL of your application</strong>, for example
+        <code>https://parking-test.example.com</code>
+      </th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td>Connection</td>
+    </tr>
+    <tr>
+      <th scope="row">
+        <strong>One working request and its responses</strong> for each of your three business APIs:
+        reserve a space, view the spaces, deposit money. Copy them from your API documentation,
+        Postman or the developer tools of your browser.
+      </th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td>Business APIs</td>
+    </tr>
+    <tr>
+      <th scope="row">
+        <strong>How your business APIs recognise a user:</strong> a token, a session header, an API
+        key, or no login at all
+      </th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td>Test data</td>
+    </tr>
+    <tr>
+      <th scope="row">
+        <strong>One request and one response of your own Seed API</strong>, if you already have one
+        with its own field names
+      </th>
+      <td><span class="need" data-need="conditional">Conditional</span></td>
+      <td>Test data</td>
+    </tr>
+    <tr>
+      <th scope="row">
+        <strong>The paths of Seed, Audit and Cleanup</strong>, if they are not
+        <code>/api/seed</code>, <code>/api/audit</code> and <code>/api/cleanup</code>
+      </th>
+      <td><span class="need" data-need="conditional">Conditional</span></td>
+      <td>Connection</td>
+    </tr>
+  </tbody>
+</table>
+<p>Replace real logins and personal data before you paste anything.</p>
+
+<h3>Before the first trial</h3>
+<ul>
+  <li>
+    <strong>Your application runs in an isolated test environment.</strong> No real customers, no
+    real money, and nobody else uses it during a test.
+  </li>
+  <li><strong>Seed, Audit and Cleanup work</strong> in this environment.</li>
+  <li>
+    <strong>Kronos can reach the address.</strong> Kronos runs in a container: an application on the
+    same computer has the host name <code>host.docker.internal</code>, not <code>localhost</code>.
+  </li>
+  <li>
+    <strong>The management key is saved</strong>, or you have chosen that none is needed:
+    <a routerLink="/my-app/guide/authentication">authentication</a>.
+  </li>
+</ul>
+
+<h3>Check your own implementation first</h3>
+<ul>
+  <li>The same Seed request returns the same users twice.</li>
+  <li>Every user has a different login (if you need one) and a different vehicle.</li>
+  <li>With management authentication: a wrong key gets 401.</li>
+  <li>The totals of Audit equal the number of records in its lists.</li>
+  <li>Cleanup can be repeated. After it, Audit shows only zeros.</li>
+  <li>Other data in the environment is untouched.</li>
+</ul>
+
+<p>
+  Do you only want to look around? <a routerLink="/my-app">My App</a> has a working demo: a complete
+  setup of a small parking application that runs on this computer.
+</p>

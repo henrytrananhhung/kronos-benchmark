@@ -1,0 +1,123 @@
+<p>
+  These rules are the same for <strong>Seed, Audit and Cleanup</strong>. The next three sections
+  describe what is different.
+</p>
+
+<h3>The request</h3>
+<table class="data-table">
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Method</strong></th>
+      <td>Always <code>POST</code>, also for Audit.</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Address</strong></th>
+      <td>
+        Base URL + path. With the base URL <code>https://parking.example.com/bench</code>, Seed is
+        <code>https://parking.example.com/bench/api/seed</code>.
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Paths</strong></th>
+      <td>
+        <span class="need" data-need="default">Default</span>: <code>/api/seed</code>,
+        <code>/api/audit</code>, <code>/api/cleanup</code>. You can set other paths in the step
+        “Connection”. The three must be different.
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Body</strong></th>
+      <td>JSON in UTF-8. Ignore fields that you do not know.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Headers that Kronos sends</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Header</th>
+      <th scope="col">When</th>
+      <th scope="col">What to do</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><code>X-Kronos-Contract-Version: 1</code></th>
+      <td>Always</td>
+      <td>You may check it. It says which version of these formats Kronos uses.</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>Content-Type: application/json</code></th>
+      <td>Always</td>
+      <td>Read the body as JSON.</td>
+    </tr>
+    <tr>
+      <th scope="row"><code>Accept: application/json</code></th>
+      <td>Always</td>
+      <td>Answer with JSON.</td>
+    </tr>
+    <tr>
+      <th scope="row">
+        <code>Authorization: Bearer &lt;key&gt;</code><br />or a header that you name, such as
+        <code>X-Benchmark-Key: &lt;key&gt;</code>
+      </th>
+      <td>Only with <strong>management authentication</strong></td>
+      <td>Compare the key in every call. Answer 401 when it is missing or wrong.</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  With management authentication <strong>None</strong>, Kronos sends no header with a key, not even
+  an empty one. See <a routerLink="/my-app/guide/authentication">authentication</a>.
+</p>
+
+<h3>Your response</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">You answer</th>
+      <th scope="col">Kronos</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>200</strong> with a JSON body</th>
+      <td>Reads the body. <strong>Only 200 means success</strong>, not 201 or 204.</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>401</strong> or <strong>403</strong></th>
+      <td>Stops and says that the key was refused, or that a login is missing.</td>
+    </tr>
+    <tr>
+      <th scope="row">Another status from 300 to 499, such as 400 or 409</th>
+      <td>Stops and shows your error text. It does not try again and follows no redirect.</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>429</strong>, or 500 and higher</th>
+      <td>Tries again: three attempts in total, with one and two seconds between them.</td>
+    </tr>
+    <tr>
+      <th scope="row">No answer within <strong>60 seconds</strong>, or no connection</th>
+      <td>Tries again in the same way.</td>
+    </tr>
+  </tbody>
+</table>
+<kronos-copy-block title="JSON body of an error (recommended)" [text]="error" />
+
+<h3>Rules for your implementation</h3>
+<ul>
+  <li>
+    <strong>Everything belongs to a batch.</strong> The <code>batchId</code> names the test data of
+    one test. Store it with everything that Seed creates. Audit and Cleanup use the same one.
+  </li>
+  <li>
+    <strong>The same call can arrive twice</strong>, for example after a lost connection. Repeating
+    it must not create or change anything more.
+  </li>
+  <li>
+    <strong>Only for tests.</strong> These APIs create and remove data and return facts about
+    accounts. Offer them only in an isolated test environment, never next to real customers.
+  </li>
+  <li>Never write the management key or the logins of users into your logs.</li>
+</ul>

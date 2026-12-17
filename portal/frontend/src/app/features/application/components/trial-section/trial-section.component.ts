@@ -8,7 +8,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
@@ -28,7 +28,9 @@ import { ApiError, toApiError } from '../../../../core/services/api-error';
 import { ResultsService } from '../../../../core/services/results.service';
 import { keyReady } from '../../../../shared/models/application.model';
 import { RunsService } from '../../../../core/services/runs.service';
+import { WorkloadsService } from '../../../../core/services/workloads.service';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
+import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
@@ -38,6 +40,7 @@ import { trialStatement } from '../../../../shared/utils/statements';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
 import { trialFindings } from '../../utils/trial-findings';
+import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 const POLL_MILLIS = 2_000;
@@ -56,6 +59,7 @@ const WORDS = {
   selector: 'kronos-trial-section',
   imports: [
     DatePipe,
+    GuideLinkComponent,
     MatButtonModule,
     MatCardModule,
     MessageComponent,
@@ -63,6 +67,7 @@ const WORDS = {
     RunProgressComponent,
     StatusIndicatorComponent,
     StepBarComponent,
+    StepIntroComponent,
   ],
   templateUrl: './trial-section.component.html',
   styleUrl: './trial-section.component.scss',
@@ -79,6 +84,12 @@ export class TrialSectionComponent {
   /** The trial on the screen, from the address of the page. */
   readonly run = input<string>();
 
+  /** The fixed size of a trial, from Java. */
+  protected readonly settings = toSignal(
+    inject(WorkloadsService)
+      .settings()
+      .pipe(catchError(() => of(null))),
+  );
   protected readonly worker = signal<WorkerStatus | null>(null);
   protected readonly progress = signal<RunProgress | null>(null);
   protected readonly result = signal<RunResult | null>(null);

@@ -1,3 +1,7 @@
+.guide {
+  border-color: var(--mat-sys-primary);
+}
+
 .ways {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
@@ -18,7 +22,7 @@
 }
 
 strong {
-  font-weight: 500;
+  font-weight: 700;
 }
 
 .note {

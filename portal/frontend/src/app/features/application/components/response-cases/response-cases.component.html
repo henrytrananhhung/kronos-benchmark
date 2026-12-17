@@ -1,6 +1,11 @@
-<p class="muted">
-  Describe each case by the status code and, where the status code is not enough, by fields of the
-  response body. Kronos never guesses what a response means.
+<p>
+  Describe each case by its status code.
+  <strong>The status code is sometimes not enough:</strong> if your API answers 200 also for a
+  refusal, add fields of the response body. A response that fits no case counts as an error.
+</p>
+<p>
+  <strong>“Space taken” is no error.</strong> It is the correct answer when another user was faster.
+  <a routerLink="/my-app/guide/business-apis">Examples of responses</a>
 </p>
 
 <ol class="cases" aria-label="Cases of the responses">
@@ -29,11 +34,11 @@
           type="button"
           [attr.aria-expanded]="open"
           [attr.aria-label]="
-            (open ? 'Close ' : card.described ? 'Change ' : 'Describe ') + card.label
+            (open ? 'Close ' : card.described ? 'Edit ' : 'Configure ') + card.label
           "
           (click)="toggle(card.meaning)"
         >
-          {{ open ? 'Close' : card.described ? 'Change' : 'Describe' }}
+          {{ open ? 'Close' : card.described ? 'Edit' : 'Configure' }}
         </button>
       </div>
 

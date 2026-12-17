@@ -1,0 +1,145 @@
+<p>
+  This choice is <strong>only about Seed</strong>. Audit and Cleanup always use the standard format,
+  and your three business APIs always keep their own.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col"></th>
+      <th scope="col">
+        Standard Seed format <span class="need" data-need="recommended">Recommended</span>
+      </th>
+      <th scope="col">Custom Seed format</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Choose it when</strong></th>
+      <td>You write a new Seed API</td>
+      <td>You already have a Seed API with other fields and want to keep it</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>In your application</strong></th>
+      <td>
+        You implement the request and the response of the section
+        <a routerLink="/my-app/guide/seed">Seed</a>
+      </td>
+      <td>You check that your API returns all the needed information</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>In Kronos</strong></th>
+      <td><strong>No mapping.</strong> Choose “Kronos standard format” and continue</td>
+      <td>You connect your fields with the Kronos values, for the request and for the response</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  <strong>In both cases, your team writes the Seed API.</strong> Choosing the standard format does
+  not create it; it only means that Kronos already knows its fields.
+</p>
+
+<h3>Example of a custom format</h3>
+<p>
+  A parking application calls its users <code>accounts</code> and its spaces <code>slots</code>, and
+  writes money in the request in cents. Two small tables connect it with Kronos.
+</p>
+@if (example(); as example) {
+  <h4>1. The request: which Kronos value goes into which of your fields?</h4>
+  <p>
+    You paste an example of your request. Kronos finds its fields, and you choose a value for each
+    one.
+  </p>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Field of your request</th>
+        <th scope="col">Kronos puts in</th>
+        <th scope="col">In the first call of a trial</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of requestRows; track row.field) {
+        <tr>
+          <th scope="row">
+            <code>{{ row.field }}</code>
+          </th>
+          <td>{{ row.value }}</td>
+          <td>
+            <code>{{ row.sample }}</code>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <kronos-request-preview
+    title="HTTP request that Kronos then sends"
+    [request]="example.preview.management.seed"
+  />
+
+  <h4>2. The response: where does Kronos find what it needs?</h4>
+  <p>
+    You paste an example of your response and choose the field for each value that Kronos needs.
+  </p>
+  <kronos-copy-block
+    title="JSON response body of this application. Shortened: one account and one slot"
+    [text]="example.seedResponse"
+  />
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Kronos needs</th>
+        <th scope="col">Field of your response</th>
+        <th scope="col">Value</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (row of responseRows; track row.value) {
+        <tr>
+          <th scope="row">{{ row.value }}</th>
+          <td>
+            <code>{{ row.field }}</code>
+          </td>
+          <td>{{ row.sample }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+  <p>
+    Kronos now sends <code>2001</code> wherever a business API needs the vehicle ID, although your
+    Seed API calls it <code>car_id</code>.
+  </p>
+
+  <kronos-copy-block
+    title="Kronos configuration of this mapping. This is not an HTTP message; the setup pages write it for you"
+    [text]="seedPart()"
+    [collapsed]="true"
+  />
+} @else if (example() === null) {
+  <kronos-message kind="error">The example cannot be loaded. Reload the page.</kronos-message>
+}
+
+<h3>Rules for a custom format</h3>
+<ul>
+  <li>
+    <strong>All information of the standard format is still needed.</strong> Kronos can rename a
+    field, but it cannot invent a missing one. Without spaces, prices or balances, extend your API.
+  </li>
+  <li>
+    Users and spaces are <strong>lists</strong> in one response: one entry for each user and one for
+    each space.
+  </li>
+  <li>
+    The method is POST with a JSON body, the response is 200 with JSON, and the
+    <a routerLink="/my-app/guide/seed">required behaviour of Seed</a> is the same, with pages of at
+    most 250 users.
+  </li>
+  <li>
+    <strong>Amounts in your own format:</strong> say once whether they are dollars (<code>10</code>
+    or <code>10.00</code>) or whole cents (<code>1000</code>). Kronos never guesses it. Audit always
+    uses whole cents.
+  </li>
+  <li>
+    If your response has only the token, without the word “Bearer”, add it as the text before the
+    value.
+  </li>
+</ul>

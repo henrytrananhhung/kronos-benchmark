@@ -1,8 +1,8 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
-import { Preset, RunOptions } from '../../../shared/models/run.model';
-import { WorkloadPreview, WorkloadSettings } from '../models/workload.model';
+import { Preset, RunOptions } from '../../shared/models/run.model';
+import { WorkloadPreview, WorkloadSettings } from '../../shared/models/workload.model';
 
 /** The workloads as Java plans them. Nothing here is calculated in the browser. */
 @Injectable({ providedIn: 'root' })

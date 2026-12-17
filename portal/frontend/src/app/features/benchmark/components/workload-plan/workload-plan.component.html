@@ -1,20 +1,20 @@
 <section aria-live="polite">
-  <h3 class="mb-2">What will be sent</h3>
+  <h3 class="mb-2">What Kronos will send</h3>
   @if (problem(); as reason) {
-    <p class="plan-problem text-red-700">{{ reason }}</p>
+    <p class="plan-problem field-problem">{{ reason }}</p>
   } @else if (preview(); as plan) {
-    <table class="plan w-full max-w-5xl text-left">
+    <table class="plan data-table">
       <thead>
         <tr>
-          <th>Execution</th>
-          <th>Users</th>
-          <th>Load</th>
-          <th>Virtual users</th>
-          <th>Mix (R/S/D)</th>
-          <th class="text-right">Scheduled</th>
-          <th class="text-right">Reservations</th>
-          <th class="text-right">Space reads</th>
-          <th class="text-right">Deposits</th>
+          <th scope="col">Execution</th>
+          <th scope="col">Users</th>
+          <th scope="col">Load</th>
+          <th scope="col">Virtual users</th>
+          <th scope="col">Mix (R/S/D)</th>
+          <th class="number">Scheduled</th>
+          <th class="number">Reservations</th>
+          <th class="number">Space reads</th>
+          <th class="number">Deposits</th>
         </tr>
       </thead>
       <tbody>
@@ -34,10 +34,10 @@
             <td>
               {{ execution.mix.reserve }}/{{ execution.mix.spaces }}/{{ execution.mix.deposit }}
             </td>
-            <td class="text-right">{{ execution.scheduledOperations | number }}</td>
-            <td class="text-right">{{ execution.planned.reserve | number }}</td>
-            <td class="text-right">{{ execution.planned.spaces | number }}</td>
-            <td class="text-right">{{ execution.planned.deposit | number }}</td>
+            <td class="number">{{ execution.scheduledOperations | number }}</td>
+            <td class="number">{{ execution.planned.reserve | number }}</td>
+            <td class="number">{{ execution.planned.spaces | number }}</td>
+            <td class="number">{{ execution.planned.deposit | number }}</td>
           </tr>
         }
       </tbody>
@@ -45,21 +45,21 @@
         <tfoot>
           <tr>
             <th colspan="5">All executions</th>
-            <th class="text-right">{{ plan.scheduledOperations | number }}</th>
-            <th class="text-right">{{ plan.planned.reserve | number }}</th>
-            <th class="text-right">{{ plan.planned.spaces | number }}</th>
-            <th class="text-right">{{ plan.planned.deposit | number }}</th>
+            <th class="number">{{ plan.scheduledOperations | number }}</th>
+            <th class="number">{{ plan.planned.reserve | number }}</th>
+            <th class="number">{{ plan.planned.spaces | number }}</th>
+            <th class="number">{{ plan.planned.deposit | number }}</th>
           </tr>
         </tfoot>
       }
     </table>
-    <p class="mt-2 mb-0 text-sm opacity-75">
+    <p class="mt-2 mb-0">
       Before the measured part, every execution reads the parking spaces to open connections ({{
         warmUp()
       }}). These reads are not measured and change nothing. Executions run one after the other, each
       with fresh test data, and each has its own result; nothing is averaged.
     </p>
   } @else {
-    <p class="opacity-75">Planning…</p>
+    <p class="muted">Planning…</p>
   }
 </section>

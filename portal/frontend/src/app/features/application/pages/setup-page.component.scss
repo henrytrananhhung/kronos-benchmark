@@ -30,3 +30,8 @@ kronos-setup-steps {
     outline: none;
   }
 }
+
+.unsaved {
+  color: var(--state-warning-text);
+  font-weight: 500;
+}

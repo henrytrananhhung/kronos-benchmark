@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { guideTitle } from './shared/utils/guide-sections';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'my-app' },
@@ -15,11 +16,12 @@ export const routes: Routes = [
       import('./features/application/pages/new-page.component').then((m) => m.NewPageComponent),
   },
   {
-    path: 'my-app/guide',
-    title: 'Integration guide · Kronos Benchmark',
+    path: 'my-app/guide/:section',
+    title: (route) => `${guideTitle(route.params['section'])} · Integration Guide`,
     loadComponent: () =>
       import('./features/application/pages/guide-page.component').then((m) => m.GuidePageComponent),
   },
+  { path: 'my-app/guide', pathMatch: 'full', redirectTo: 'my-app/guide/overview' },
   { path: 'my-app/setup', pathMatch: 'full', redirectTo: 'my-app/setup/connection' },
   {
     path: 'my-app/setup/:step',

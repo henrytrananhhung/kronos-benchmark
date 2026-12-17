@@ -4,18 +4,23 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { GuideLinkComponent } from '../guide-link/guide-link.component';
 import { MessageComponent } from '../message/message.component';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
-import { RunProgress, Stage } from '../../models/run.model';
+import { Preset, RunProgress, Stage } from '../../models/run.model';
 
 const STAGES: { stage: Stage; label: string; explanation: string }[] = [
-  { stage: 'VALIDATE', label: 'Check', explanation: 'Checks the configuration and the address' },
+  {
+    stage: 'VALIDATE',
+    label: 'Check',
+    explanation: 'Kronos checks the configuration and the address',
+  },
   { stage: 'SEED', label: 'Seed', explanation: 'Your application creates test users and spaces' },
   { stage: 'PREPARE', label: 'Prepare', explanation: 'Kronos writes all requests in advance' },
   {
     stage: 'EXECUTE',
     label: 'Load',
-    explanation: 'The requests are sent. Nothing else happens now',
+    explanation: 'The test users send their requests. Only this is measured',
   },
   { stage: 'AUDIT', label: 'Audit', explanation: 'Your application reports what it has stored' },
   { stage: 'VERIFY', label: 'Verify', explanation: 'Kronos compares answers and stored facts' },
@@ -23,11 +28,20 @@ const STAGES: { stage: Stage; label: string; explanation: string }[] = [
   { stage: 'PUBLISH', label: 'Result', explanation: 'The result is written' },
 ];
 
+const KINDS: Record<Preset, string> = {
+  trial: 'Integration trial, not official',
+  race: 'Official race',
+  sustained: 'Official sustained load',
+  full: 'Official full benchmark',
+  custom: 'Custom benchmark, never official',
+};
+
 /** Where a benchmark is. There are no live numbers, because collecting them would disturb the measurement. */
 @Component({
   selector: 'kronos-run-progress',
   imports: [
     DatePipe,
+    GuideLinkComponent,
     MatButtonModule,
     MatCardModule,
     MatProgressBarModule,
@@ -46,6 +60,10 @@ export class RunProgressComponent {
   readonly cancelled = output<void>();
   readonly closed = output<void>();
 
+  protected readonly kind = computed(() => {
+    const { preset } = this.progress().run;
+    return preset ? KINDS[preset] : '';
+  });
   protected readonly active = computed(() =>
     ['QUEUED', 'RUNNING'].includes(this.progress().run.state),
   );

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { SETTINGS } from '../testing/workload-settings';
+import { SETTINGS } from '../../../shared/testing/workload-settings';
 import { BenchmarkPageComponent } from './benchmark-page.component';
 
 const APPLICATION = {
@@ -103,14 +103,14 @@ describe('BenchmarkPageComponent', () => {
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
 
-    expect(element.textContent).toContain('We advise one first');
+    expect(element.textContent).toContain('Recommended first: an integration trial');
     expect(element.textContent).toContain('It is not required for an official benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(false);
     expect([...element.querySelectorAll('.statements h3')].map((h) => h.textContent)).toEqual([
-      'Setup',
-      'Request previews',
-      'Integration trial',
-      'Official benchmark',
+      'Is the setup complete?',
+      'Can the requests be built?',
+      'Has a trial passed?',
+      'Has an official benchmark passed?',
     ]);
   });
 
@@ -135,7 +135,9 @@ describe('BenchmarkPageComponent', () => {
       .flush({ available: true, activeRunId: null, blockedApplications: [] });
     fixture.detectChanges();
 
-    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain('We advise one first');
+    expect((fixture.nativeElement as HTMLElement).textContent).not.toContain(
+      'Recommended first: an integration trial',
+    );
   });
 
   it('follows a run, survives a short interruption, and stops asking at the end', () => {

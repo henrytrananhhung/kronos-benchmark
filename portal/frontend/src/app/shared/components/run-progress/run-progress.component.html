@@ -4,8 +4,8 @@
     <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
       <h2>{{ run.applicationName ?? run.applicationId ?? 'Benchmark' }}</h2>
       <kronos-status-indicator [status]="run.verdict ?? run.state" />
-      <span>{{ run.preset }}</span>
-      <span class="opacity-75">{{ run.requestedAt | date: 'medium' }}</span>
+      <span>{{ kind() }}</span>
+      <span class="muted">{{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}</span>
       <code>{{ run.runId }}</code>
     </div>
 
@@ -35,12 +35,18 @@
           >
             <strong>{{ entry.state === 'done' ? '✓' : number + 1 }} {{ entry.label }}</strong>
             <span class="cdk-visually-hidden">{{ entry.state }}</span>
-            <div class="opacity-75">{{ entry.explanation }}</div>
+            <div>{{ entry.explanation }}</div>
           </li>
         }
       </ol>
     }
 
+    @if (run.state === 'RUNNING') {
+      <p>
+        You may close this page; the run goes on. There are no live numbers, because collecting them
+        would disturb the measurement.
+      </p>
+    }
     @if (active() && !progress().workerResponds) {
       <kronos-message kind="warning">
         The worker shows no sign of life. The result will be INCOMPLETE if it has stopped. Start it
@@ -50,7 +56,12 @@
       </kronos-message>
     }
     @if (run.state === 'NOT_STARTED') {
-      <kronos-message kind="error">Nothing was sent. {{ progress().detail }}</kronos-message>
+      <kronos-message kind="error">
+        <strong>No load was sent.</strong> {{ progress().detail }}
+        <div class="mt-1">
+          Correct this, then start again. <kronos-guide-link section="troubleshooting" />
+        </div>
+      </kronos-message>
     }
 
     <div class="flex flex-wrap gap-3">
@@ -65,7 +76,7 @@
             Cancel benchmark
           </button>
         } @else {
-          <p class="opacity-75">This run was started on the command line and is stopped there.</p>
+          <p>This run was started on the command line and is stopped there.</p>
         }
       } @else {
         <button mat-stroked-button type="button" (click)="closed.emit()">

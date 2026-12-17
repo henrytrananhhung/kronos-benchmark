@@ -4,24 +4,31 @@
       <button type="button" class="plain-link" (click)="flow.go('apis')">Business APIs</button>
       /
     </p>
-    <h2>{{ api.label }}</h2>
+    <div class="flex flex-wrap items-baseline justify-between gap-x-6">
+      <h2>{{ api.label }}</h2>
+      <kronos-guide-link section="business-apis" />
+    </div>
   </div>
   <kronos-operation-section [operation]="api.name" [part]="part()" />
   <kronos-step-bar [label]="nextLabel()" (back)="flow.go('apis')" (next)="goNext()" />
 } @else {
-  <div class="step-intro">
-    <h2>Business APIs</h2>
-    <p class="muted">
-      These are your existing APIs. Kronos calls them like your users do. For each one, paste a
-      request that works today and say what its responses mean.
-    </p>
-  </div>
+  <kronos-step-intro
+    heading="Business APIs"
+    need="For each API, one request that works today and its responses. Copy them from your API documentation, Postman or the developer tools of your browser."
+    application="Nothing new. These are the APIs that your users already call, and they stay as they are."
+    done="All three APIs have a request and the meaning of their responses."
+    [guide]="['business-apis']"
+  >
+    Describe the three APIs that the test users call. For each one, you tell Kronos
+    <strong>what a request looks like</strong> and <strong>what the responses mean</strong>. User
+    ID, vehicle ID and space ID come from your Seed response.
+  </kronos-step-intro>
   <ul class="apis" aria-label="Business APIs">
     @for (card of cards(); track card.name) {
       <li class="api" [attr.data-done]="card.done">
         <div class="min-w-0 grow">
           <h3>{{ card.label }}</h3>
-          <p class="muted">{{ card.share }}</p>
+          <p>{{ card.purpose }}</p>
           @if (card.address) {
             <code class="break-all">{{ card.address }}</code>
           }
@@ -50,15 +57,20 @@
         <button
           mat-stroked-button
           type="button"
-          [attr.aria-label]="(card.described ? 'Change: ' : 'Describe: ') + card.label"
+          [attr.aria-label]="(card.described ? 'Edit configuration: ' : 'Configure: ') + card.label"
           (click)="flow.go('apis', { api: card.name })"
         >
-          {{ card.described ? 'Change' : 'Describe' }}
+          {{ card.described ? 'Edit configuration' : 'Configure' }}
         </button>
       </li>
     }
   </ul>
+  <p class="muted">
+    How often each API is called is decided later, under Run Benchmark. The recommended mix is 70%
+    reservations, 20% reading the spaces and 10% deposits.
+  </p>
   <kronos-step-bar
+    label="Continue: Review"
     [note]="note()"
     (back)="flow.go('test-data')"
     (next)="flow.saveAndGo('review')"

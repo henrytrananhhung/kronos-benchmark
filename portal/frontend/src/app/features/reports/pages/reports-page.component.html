@@ -1,5 +1,11 @@
-<header class="mb-4 flex flex-wrap items-center gap-4">
-  <h1 class="mr-auto">Reports</h1>
+<header class="mb-4 flex flex-wrap items-start gap-4">
+  <div class="mr-auto max-w-3xl">
+    <h1>Reports</h1>
+    <p class="lead">
+      Every run that was started, the newest first. Open one to see what was measured and whether
+      everything was stored correctly. <kronos-guide-link section="reports" />
+    </p>
+  </div>
   @if (applications().length > 1) {
     <mat-form-field class="w-80">
       <mat-label>Application</mat-label>
@@ -40,18 +46,18 @@
               @if (run.official) {
                 <strong>Official</strong>
               } @else if (run.category === 'CUSTOM') {
-                Custom <span class="opacity-75">· never official</span>
+                Custom <span class="muted">· never official</span>
               } @else {
-                Trial <span class="opacity-75">· not official</span>
+                Trial <span class="muted">· not official</span>
               }
             </td>
             <td>
               {{ run.preset ?? '–' }}
               @if (run.size) {
-                <div class="opacity-75">{{ run.size }}</div>
+                <div class="muted">{{ run.size }}</div>
               }
             </td>
-            <td>{{ run.requestedAt | date: 'medium' }}</td>
+            <td>{{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}</td>
             <td>
               @if (run.state === 'FINISHED') {
                 <a [routerLink]="['/reports', run.runId]">{{ run.runId }}</a>

@@ -1,0 +1,104 @@
+<h3>Purpose</h3>
+<p>
+  Seed creates the test data: <strong>users with money and 80 free parking spaces</strong>. Kronos
+  uses the returned users and spaces in all later requests. It calls Seed at the start of every
+  trial and of every execution of a benchmark, never while you edit your setup.
+</p>
+<p>
+  This section shows the <strong>Kronos standard format</strong> (<span
+    class="need"
+    data-need="recommended"
+    >Recommended</span
+  >). If your Seed API already exists with other fields, keep them and map them:
+  <a routerLink="/my-app/guide/formats">standard or custom format</a>. The required behaviour below
+  is the same.
+</p>
+
+<h3>Request sent by Kronos</h3>
+<kronos-endpoint-examples call="seed" show="request" [explained]="true" />
+
+<h3>Response returned by your application</h3>
+<kronos-endpoint-examples call="seed" show="response" [explained]="true" />
+
+<h3>More users than fit in one call</h3>
+<p>
+  Kronos asks for <strong>at most 250 users per call</strong>. For the race with 1,000 users, it
+  calls Seed four times, one after the other, with the same <code>batchId</code>:
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Call</th>
+      <th scope="col"><code>offset</code></th>
+      <th scope="col"><code>count</code></th>
+      <th scope="col"><code>totalUsers</code></th>
+      <th scope="col">You return</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (page of pages; track page.offset) {
+      <tr>
+        <th scope="row">{{ $index + 1 }}</th>
+        <td>{{ page.offset }}</td>
+        <td>250</td>
+        <td>1000</td>
+        <td>{{ page.users }}, and all 80 spaces</td>
+      </tr>
+    }
+  </tbody>
+</table>
+<ul>
+  <li>
+    Create only the users of the page, <strong>not all 1,000 in every call</strong>. The last page
+    of another number can be smaller than 250.
+  </li>
+  <li>Create the 80 spaces once. Return the same list, date and price in every call.</li>
+  <li>
+    If the same page is asked for again, <strong>return the same users</strong> and create nothing
+    new. Fresh login tokens are allowed.
+  </li>
+</ul>
+
+<h3>Required implementation behaviour</h3>
+<ul>
+  <li>
+    <strong>Exactly <code>count</code> users</strong>, each with an own ID and an own vehicle.
+  </li>
+  <li>
+    <strong>Real money in the account:</strong> the opening balance is stored, and it is enough for
+    one reservation.
+  </li>
+  <li>
+    <strong>Exactly 80 spaces</strong> with the numbers 1 to 80 and different IDs, all free on the
+    booking date. Your API “View the spaces” shows them.
+  </li>
+  <li>
+    <strong>Booking is open</strong> for this batch at any time of day, also when your application
+    normally opens at a certain hour.
+  </li>
+  <li>
+    <strong>The price is USD 10</strong> for official benchmarks. A trial and a custom benchmark
+    accept any price and currency.
+  </li>
+  <li>
+    <strong>With a login:</strong> every user has a different one, and it works at least until
+    <code>credentialsValidUntil</code>.
+  </li>
+  <li>
+    <strong>Never delete other data.</strong> If reservations of somebody else are in the way,
+    answer 409 with the code <code>SPACES_NOT_FREE</code>.
+  </li>
+</ul>
+
+<h3>Common mistakes</h3>
+<ul>
+  <li>Returning all users in every call, or fewer than <code>count</code>.</li>
+  <li>Creating new users when a page is repeated.</li>
+  <li>Returning the spaces only in the first call.</li>
+  <li>
+    Returning <code>100</code> for USD 1.00 while the setup says that amounts are in dollars. See
+    “Amounts” in the step “Test data”.
+  </li>
+  <li>The same token for all users. Kronos then cannot tell them apart.</li>
+  <li>Answering with 201. Kronos accepts only 200.</li>
+</ul>

@@ -1,5 +1,12 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { ChangeDetectionStrategy, Component, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 
 /** Text that people take into their own application, with a button that copies it. */
@@ -16,6 +23,10 @@ export class CopyBlockComponent {
 
   readonly title = input.required<string>();
   readonly text = input.required<string>();
+  /** A long text stays closed until somebody wants to see it. It can be copied without opening it. */
+  readonly collapsed = input(false);
+
+  protected readonly open = linkedSignal(() => !this.collapsed());
 
   protected readonly result = signal<'Copied' | 'Select the text to copy it' | null>(null);
 

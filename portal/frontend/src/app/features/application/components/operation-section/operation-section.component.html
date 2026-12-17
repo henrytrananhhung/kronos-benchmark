@@ -1,4 +1,4 @@
-<p class="muted">{{ explanation() }}</p>
+<p>{{ explanation() }}</p>
 
 <kronos-setup-panel
   heading="Request: what Kronos sends to this API"
@@ -198,7 +198,7 @@
   </kronos-setup-panel>
 } @else {
   <kronos-setup-panel
-    [heading]="idHeading() + ' (optional)'"
+    [heading]="idHeading() + ' (recommended)'"
     [summary]="idSummary()"
     [state]="panelState(idState(), true)"
     [stateLabel]="idState().kind === 'done' ? '' : idState().label"

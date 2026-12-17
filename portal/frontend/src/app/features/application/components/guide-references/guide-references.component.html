@@ -1,0 +1,60 @@
+<p>
+  This guide is enough to connect an application. The files here are for tools: to check your
+  messages automatically, or to create classes from the formats.
+</p>
+<p>
+  <a mat-flat-button href="/api/contract" download="kronos-contract.zip"
+    >Download the contract (ZIP)</a
+  >
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">In the ZIP</th>
+      <th scope="col">Use it to</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (file of files; track file.path) {
+      <tr>
+        <th scope="row">
+          <code>{{ file.path }}</code>
+        </th>
+        <td>{{ file.use }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+<kronos-message>
+  <strong>Files whose name begins with “complete-” are complete, valid responses</strong> with 50
+  users and 80 spaces. <code>standard.json</code>, <code>no-login.json</code> and
+  <code>custom.json</code> in the same folder are shortened to one user and one space, for reading.
+</kronos-message>
+
+<h3>The exact meaning of two kinds of JSON</h3>
+<dl class="terms">
+  <dt>HTTP messages</dt>
+  <dd>
+    What travels between Kronos and your application: the requests and responses of Seed, Audit,
+    Cleanup and your business APIs.
+  </dd>
+  <dt>Kronos configuration</dt>
+  <dd>
+    Your setup as a file. It stays in Kronos and is never sent to your application. Export it under
+    “My App”, “More”.
+  </dd>
+</dl>
+
+<h3>Command line</h3>
+<p>
+  Everything also works without this website. The command runs the same trial and the same
+  benchmarks with an exported configuration. Put the file into a folder, and name this folder in the
+  file
+  <code>.env</code> of Kronos as <code>KRONOS_CONFIG_DIR</code>:
+</p>
+<kronos-copy-block title="Integration trial with a configuration file" [text]="trial" />
+<kronos-copy-block title="Official sustained load with other settings" [text]="sustained" />
+<p>
+  The management key is read from <code>KRONOS_MANAGEMENT_KEY</code> in the same file, never from
+  the command itself. With management authentication None, no key is needed.
+</p>

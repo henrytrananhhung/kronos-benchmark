@@ -100,7 +100,7 @@ describe('TrialSectionComponent', () => {
     show();
 
     expect(element.textContent).toContain('http://team-x');
-    expect(element.textContent).toContain('This is not an official benchmark');
+    expect(element.textContent).toContain('A trial is not an official benchmark');
     expect(element.textContent).toContain('No trial has run');
     http.expectNone({ method: 'POST', url: '/api/runs' });
 
@@ -174,12 +174,12 @@ describe('TrialSectionComponent', () => {
     expect(reserve).toContain('✓ Space already taken: 7');
     expect(reserve).toContain('Fit no case: 3');
     expect(reserve).toContain('– Too much load');
-    expect(element.textContent).toContain('A case that did not occur was not tested');
+    expect(element.textContent).toContain('A case that did not occur is not an error');
     expect(element.textContent).toContain('3 answers fit no case');
     const link = element.querySelector<HTMLAnchorElement>('.problems a')!;
     expect(link.getAttribute('href')).toContain('api=reserve');
     expect(link.getAttribute('href')).toContain('part=responses');
-    expect(element.textContent).not.toContain('Choose an official benchmark');
+    expect(element.textContent).not.toContain('Next: choose a benchmark');
   });
 
   it('marks a trial as outdated after the setup has changed, and keeps its time', () => {
@@ -217,7 +217,7 @@ describe('TrialSectionComponent', () => {
     expect(element.textContent).toContain('Passed, before the last change');
     expect(element.textContent).toContain('16 Dec 2026');
     expect(element.textContent).toContain('has changed since this trial');
-    expect(element.textContent).not.toContain('Choose an official benchmark');
+    expect(element.textContent).not.toContain('Next: choose a benchmark');
   });
 
   it('judges an older trial by the cases it tested, and marks it outdated although it is not the last one', () => {

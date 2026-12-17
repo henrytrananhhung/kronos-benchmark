@@ -6,6 +6,7 @@ import { RouterLink } from '@angular/router';
 import { catchError, of, switchMap } from 'rxjs';
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { RunsService } from '../../../core/services/runs.service';
+import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { Verdict } from '../../../shared/models/run.model';
@@ -27,6 +28,7 @@ const MEANINGS: Record<Verdict, string> = {
     DatePipe,
     DecimalPipe,
     ExecutionReportComponent,
+    GuideLinkComponent,
     MatButtonModule,
     MessageComponent,
     RouterLink,

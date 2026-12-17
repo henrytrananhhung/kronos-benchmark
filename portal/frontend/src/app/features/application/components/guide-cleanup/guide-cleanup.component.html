@@ -1,0 +1,47 @@
+<h3>Purpose</h3>
+<p>
+  Cleanup removes <strong>the test data of one batch</strong>: users, spaces, reservations, charges,
+  cache entries and waiting messages. Kronos calls it after every test, also when the test failed or
+  was cancelled. The format is the same for every application.
+</p>
+
+<h3>Request sent by Kronos</h3>
+<kronos-endpoint-examples call="cleanup" show="request" [explained]="true" />
+
+<h3>Response returned by your application</h3>
+<kronos-endpoint-examples call="cleanup" show="response" [explained]="true" />
+
+<h3>Required implementation behaviour</h3>
+<ul>
+  <li>
+    <strong>Remove only this batch.</strong> Never reset the whole database, and never empty a
+    shared cache.
+  </li>
+  <li>
+    <strong>CLEAN is a promise:</strong> nothing of this batch can change anything afterwards. A
+    late message or a retry must do nothing.
+  </li>
+  <li>
+    <strong>Need more time?</strong> Answer <code>IN_PROGRESS</code>. Kronos asks again for up to 40
+    seconds.
+  </li>
+  <li>
+    <strong>A batch that does not exist is also CLEAN.</strong> Cleanup can be repeated, and it can
+    come before Seed has finished.
+  </li>
+</ul>
+
+<h3>What happens when Cleanup fails</h3>
+<p>
+  Kronos remembers the open batch and <strong>starts no new test of this application</strong> until
+  the data is gone. It tries the cleanup again by itself. So old test data never disturbs a later
+  result. See <a routerLink="/my-app/guide/troubleshooting">troubleshooting</a>.
+</p>
+
+<h3>Common mistakes</h3>
+<ul>
+  <li>Answering CLEAN while <code>remaining</code> still has numbers above 0.</li>
+  <li>Audit still shows data of the batch after CLEAN, for example from a cache.</li>
+  <li>Answering 404 for an unknown batch.</li>
+  <li>Answering 204 without a body. Kronos needs 200 and the JSON body.</li>
+</ul>

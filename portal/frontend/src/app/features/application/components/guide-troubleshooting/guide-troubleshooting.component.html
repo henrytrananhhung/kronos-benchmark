@@ -1,0 +1,38 @@
+<p>
+  You find the message in the progress of the run, in the result of the trial, or under “Problems”
+  in the report. Search this page for a few words of it (Ctrl+F). <strong>N, M and X</strong> stand
+  for the numbers and names of your run.
+</p>
+<kronos-message>
+  <strong>You can start again after every problem.</strong> Correct the setup or the application
+  first; the same start without a change gives the same message. Kronos removes the old test data by
+  itself.
+</kronos-message>
+
+@for (group of groups; track group.title) {
+  <h3>{{ group.title }}</h3>
+  <p>{{ group.when }}</p>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Message</th>
+        <th scope="col">Likely cause</th>
+        <th scope="col">What to do</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (entry of group.entries; track entry.message) {
+        <tr>
+          <th scope="row">
+            <strong>{{ entry.message }}</strong>
+          </th>
+          <td>{{ entry.cause }}</td>
+          <td>
+            {{ entry.action }}
+            <a [routerLink]="['/my-app/guide', entry.section]">{{ titleOf(entry.section) }}</a>
+          </td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

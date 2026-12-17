@@ -12,6 +12,7 @@ import {
 import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatRadioModule } from '@angular/material/radio';
+import { RouterLink } from '@angular/router';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { ConfigurationStore } from '../../services/configuration.store';
@@ -30,6 +31,8 @@ import { RequestPreviewComponent } from '../request-preview/request-preview.comp
 import { SeedAnswerComponent } from '../seed-answer/seed-answer.component';
 import { SeedMappingComponent } from '../seed-mapping/seed-mapping.component';
 import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
+import { StepIntroComponent } from '../step-intro/step-intro.component';
+import { SeedStoryComponent } from '../seed-story/seed-story.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 type Format = 'standard' | 'own';
@@ -55,10 +58,13 @@ const RESPONSE = ['seed', 'response'];
     NgTemplateOutlet,
     PasteRequestComponent,
     RequestPreviewComponent,
+    RouterLink,
     SeedAnswerComponent,
     SeedMappingComponent,
     SetupPanelComponent,
+    SeedStoryComponent,
     StepBarComponent,
+    StepIntroComponent,
   ],
   templateUrl: './seed-section.component.html',
   styleUrl: './seed-section.component.scss',

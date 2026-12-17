@@ -1,81 +1,45 @@
-<div class="flex max-w-6xl flex-col gap-4">
-  <div>
-    <h1>Integration guide</h1>
-    <p class="opacity-75">
-      What your team adds to your application so that Kronos can test it. Any language works, and
-      nothing from Kronos has to be installed. Your existing APIs stay as they are.
-    </p>
-  </div>
+<header class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1">
+  <h1 class="mr-auto">Integration Guide</h1>
+  <a class="back" [routerLink]="backLink">← Back to {{ back.label }}</a>
+</header>
+@if (unsaved()) {
+  <kronos-message class="mb-4" kind="info">
+    <strong>Your unsaved changes are still there.</strong> Reading this guide does not lose them.
+  </kronos-message>
+}
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>How a test works</h2></mat-card-header>
-    <mat-card-content class="pt-2">
-      <ol class="m-0 flex flex-col gap-1 pl-5">
-        <li>Kronos calls <strong>Seed</strong>. Your application creates test users and spaces.</li>
-        <li>Kronos calls <strong>your own APIs</strong> with the logins of these users.</li>
-        <li>Kronos calls <strong>Audit</strong> and compares the facts with your answers.</li>
-        <li>Kronos calls <strong>Cleanup</strong>. Your application removes the test data.</li>
-      </ol>
-    </mat-card-content>
-  </mat-card>
-
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Rules for Seed, Audit and Cleanup</h2></mat-card-header>
-    <mat-card-content class="pt-2">
-      <ul class="m-0 flex flex-col gap-1 pl-5">
-        <li>The method is POST, with JSON. The paths are up to you.</li>
-        <li>Only in an environment for tests, never with real customers.</li>
-        <li>Check the management key on every call. Answer 401 when it is wrong.</li>
-        <li>The same call can arrive twice. It must not change the result.</li>
-        <li>Answer within 60 seconds.</li>
-        <li>
-          Everything that Seed creates belongs to its <code>batchId</code>. Audit and Cleanup use
-          the same one.
-        </li>
-      </ul>
-    </mat-card-content>
-  </mat-card>
-
-  @for (entry of calls; track entry.call) {
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <h2 mat-card-title>{{ entry.title }}</h2>
-      </mat-card-header>
-      <mat-card-content class="pt-2">
-        <kronos-endpoint-instructions [call]="entry.call" />
-        @if (entry.call === 'seed') {
-          <p class="mt-3">
-            Your Seed API has other field names? Keep them. In the setup, choose “My own format” and
-            connect your fields. Audit and Cleanup always use the format shown here.
-          </p>
+<div class="guide">
+  <nav aria-label="Contents of the Integration Guide">
+    @for (group of groups; track group.title) {
+      <h2 class="group">{{ group.title }}</h2>
+      <ul>
+        @for (entry of group.sections; track entry.id) {
+          <li>
+            <a
+              [routerLink]="['/my-app/guide', entry.id]"
+              [attr.aria-current]="entry.id === current().id ? 'page' : null"
+              >{{ entry.title }}</a
+            >
+          </li>
         }
-      </mat-card-content>
-    </mat-card>
-  }
-
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Check before the first trial</h2></mat-card-header>
-    <mat-card-content class="pt-2">
-      <ul class="m-0 flex flex-col gap-1 pl-5">
-        <li>The same Seed call returns the same users twice.</li>
-        <li>Every user has a different login and a different vehicle.</li>
-        <li>A wrong management key gets 401.</li>
-        <li>The totals of Audit equal the number of records in its lists.</li>
-        <li>Cleanup can be repeated. After it, Audit shows only zeros.</li>
-        <li>Other data in the environment is untouched.</li>
       </ul>
-    </mat-card-content>
-  </mat-card>
+    }
+  </nav>
 
-  <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Not supported yet</h2></mat-card-header>
-    <mat-card-content class="pt-2">
-      <p>
-        Signed requests, logins that have to be renewed during a test, cookies, client certificates,
-        XML or form data, and lists of parking spaces that need several pages.
-      </p>
-    </mat-card-content>
-  </mat-card>
-
-  <p><a routerLink="/my-app">My App</a></p>
+  <article #content tabindex="-1" aria-labelledby="section-title">
+    <h2 id="section-title">{{ current().title }}</h2>
+    <div class="guide-text">
+      <ng-container [ngComponentOutlet]="component()" />
+    </div>
+    <footer>
+      @if (!isFirst()) {
+        <a [routerLink]="['/my-app/guide', previous()!.id]">← {{ previous()!.title }}</a>
+      }
+      @if (next(); as following) {
+        <a class="next" [routerLink]="['/my-app/guide', following.id]"
+          >Next: {{ following.title }} →</a
+        >
+      }
+    </footer>
+  </article>
 </div>

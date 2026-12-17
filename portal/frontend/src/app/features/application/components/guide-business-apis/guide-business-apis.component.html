@@ -1,0 +1,222 @@
+<p>
+  These are the APIs that your real users already call. <strong>You do not change them.</strong> In
+  Kronos, you describe two things for each one: <strong>what a request looks like</strong>, and
+  <strong>what the responses mean</strong>.
+</p>
+
+<h3>Where the values of a request come from</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Source</th>
+      <th scope="col">Examples</th>
+      <th scope="col">When</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Your Seed response</strong></th>
+      <td>User ID, vehicle ID, login, space ID, booking date, and every field that you added</td>
+      <td>Different for each user or space</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Made by Kronos</strong></th>
+      <td>Deposit amount, a unique ID for each request, the currency</td>
+      <td>You choose where they go</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Fixed text</strong></th>
+      <td><code>"channel": "web"</code></td>
+      <td>The same in every request</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>From Seed to a request: an example</h3>
+@if (standard(); as example) {
+  <p>Seed returned this user and this space, among others:</p>
+  <kronos-copy-block title="JSON response body of Seed, shortened" [text]="example.seedResponse" />
+  <p>
+    In the setup, you connected <code>vehicleId</code> of your request with “Vehicle ID”, and
+    <code>spaceId</code> with “Space ID”. So user 1001 sends:
+  </p>
+  <kronos-request-preview title="Reserve a space" [request]="example.preview.operations.reserve" />
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">In the request</th>
+        <th scope="col">Comes from</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row"><code>Authorization</code></th>
+        <td>
+          Seed: <code>users[].headers</code>. Kronos adds it by itself; the preview hides its value
+        </td>
+      </tr>
+      <tr>
+        <th scope="row"><code>vehicleId</code>: 2001</th>
+        <td>Seed: <code>users[].data.vehicleId</code> of the same user</td>
+      </tr>
+      <tr>
+        <th scope="row"><code>spaceId</code>: 12</th>
+        <td>Seed: <code>spaces[].spaceId</code> of the space that Kronos chose</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>The other two requests of the same application:</p>
+  <kronos-request-preview title="View the spaces" [request]="example.preview.operations.spaces" />
+  <kronos-request-preview title="Deposit money" [request]="example.preview.operations.deposit" />
+  <p>
+    <code>amount</code> is the deposit amount, and <code>Idempotency-Key</code> is the unique
+    request ID. Kronos makes both. If your API has no such header, leave it out.
+  </p>
+} @else if (standard() === null) {
+  <kronos-message kind="error">The example cannot be loaded. Reload the page.</kronos-message>
+}
+
+<h3>What the responses mean</h3>
+<p>Say for each API how Kronos recognises these cases:</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Case</th>
+      <th scope="col">Needed</th>
+      <th scope="col">Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Success</strong></th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td>Done and stored. For example status 201</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Refused for a business reason</strong></th>
+      <td><span class="need" data-need="conditional">Conditional</span></td>
+      <td>
+        A correct “no”, such as <strong>the space is already taken</strong>. Describe each reason
+        that your API has: space taken, the user already has a space, not enough money, booking is
+        closed, another reason
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Too much load</strong></th>
+      <td><span class="need" data-need="recommended">Recommended</span></td>
+      <td>Your application is overloaded: 429 or 503. This counts as an error</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Accepted, decided later</strong></th>
+      <td><span class="need" data-need="conditional">Conditional</span></td>
+      <td>
+        Only for asynchronous applications, for example 202. It needs an ID that Audit reports later
+      </td>
+    </tr>
+  </tbody>
+</table>
+<ul>
+  <li>
+    <strong>Every response without a rule counts as a technical error.</strong> If “space taken” is
+    not described, hundreds of correct refusals look like errors.
+  </li>
+  <li>Kronos checks the rules from top to bottom. The first one that fits decides.</li>
+</ul>
+
+<h3>When the status code is not enough</h3>
+<p>
+  Many applications answer 200 for everything and write the result into the body. Then add
+  <strong>fields of the body</strong> to the rule. An application answers a refused reservation with
+  status 200 and this body:
+</p>
+<kronos-copy-block title="JSON response body of a refused reservation" [text]="denied" />
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Case</th>
+      <th scope="col">Status</th>
+      <th scope="col">And in the body</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Success</th>
+      <td>200</td>
+      <td><code>result</code> is <code>OK</code></td>
+    </tr>
+    <tr>
+      <th scope="row">Space taken</th>
+      <td>200</td>
+      <td>
+        <code>result</code> is <code>DENIED</code> and <code>why</code> is <code>OCCUPIED</code>
+      </td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  Use fields that differ between the cases. Never use a value that changes each time, such as a
+  reservation ID.
+</p>
+
+<h3>Two more answers</h3>
+<dl class="terms">
+  <dt>
+    Reservation ID in the response<br /><span class="need" data-need="recommended"
+      >Recommended</span
+    >
+  </dt>
+  <dd>
+    Where a successful response has the ID of the reservation. Kronos then connects each response
+    with exactly one stored record of Audit. Without it, Kronos compares user, vehicle and space,
+    which is less exact.
+  </dd>
+  <dt>
+    How to read “View the spaces”<br /><span class="need" data-need="required">Required</span>
+  </dt>
+  <dd>
+    Where the list of spaces is, which field is the space ID, and how a reserved space looks, for
+    example <code>reserved</code> is <code>true</code>. One response has to list
+    <strong>all 80 spaces</strong> with the IDs from Seed.
+  </dd>
+</dl>
+
+<h3>The same as configuration</h3>
+<p>
+  You never have to write this by hand. The setup pages write it, and you can see it under “More”,
+  “Edit as JSON”.
+</p>
+<kronos-copy-block
+  title="Kronos configuration of “Reserve a space”. This is not an HTTP message"
+  [text]="reservePart()"
+  [collapsed]="true"
+/>
+<kronos-copy-block
+  title="Kronos configuration of “Reserve a space”, with results in the response body"
+  [text]="customPart()"
+  [collapsed]="true"
+/>
+<h4>All values and their names in the configuration</h4>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Name</th>
+      <th scope="col">Value</th>
+      <th scope="col">Available in</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (value of values; track value.name) {
+      <tr>
+        <th scope="row">
+          <code>{{ value.name }}</code>
+        </th>
+        <td>{{ value.meaning }}</td>
+        <td>{{ value.where }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+<p>
+  A field that contains only such a name keeps its type: the space ID is sent as the number
+  <code>12</code>, not as the text <code>"12"</code>. Inside a longer text, it becomes text.
+</p>

@@ -31,16 +31,6 @@
   margin-top: 1rem;
 }
 
-.need {
-  font: var(--mat-sys-label-medium);
-  color: var(--mat-sys-on-surface-variant);
-
-  &[data-need='required'] {
-    color: var(--mat-sys-on-surface);
-    font-weight: 600;
-  }
-}
-
 .pill {
   padding: 0.125rem 0.5rem;
   border-radius: 1rem;

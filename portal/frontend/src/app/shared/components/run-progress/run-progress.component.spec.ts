@@ -61,7 +61,7 @@ describe('RunProgressComponent', () => {
 
     const { text } = show({ ...RUNNING, run, detail: 'Cancelled before it started' });
 
-    expect(text).toContain('Nothing was sent. Cancelled before it started');
+    expect(text).toContain('No load was sent. Cancelled before it started');
     expect(text).not.toContain('Open report');
   });
 });

@@ -1,0 +1,185 @@
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Kind</th>
+      <th scope="col">Question that it answers</th>
+      <th scope="col">Settings</th>
+      <th scope="col">Official</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/trial">Integration trial</a></th>
+      <td>Does my setup fit my application?</td>
+      <td>Fixed and small</td>
+      <td>No</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Official race</strong></th>
+      <td>Is each space given to only one user when everybody wants one at the same moment?</td>
+      <td>Fixed</td>
+      <td><strong>Yes</strong></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Official sustained load</strong></th>
+      <td>Does the application keep up, and stay correct, under a constant high load?</td>
+      <td>Requirements, and recommendations that you may change</td>
+      <td><strong>Yes</strong></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Full benchmark</strong></th>
+      <td>Both, one after the other</td>
+      <td>As above</td>
+      <td><strong>Yes</strong></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Custom benchmark</strong></th>
+      <td>Whatever you want to find out</td>
+      <td>Free, within the limits of the runner</td>
+      <td><strong>Never</strong>, also with the official numbers</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Three words that are easy to mix up</h3>
+<dl class="terms">
+  <dt>Test users</dt>
+  <dd>
+    Different people with an own account, created by your Seed API. They decide <strong>who</strong>
+    sends a request.
+  </dd>
+  <dt>Operations per second</dt>
+  <dd>
+    How many requests start each second. They decide <strong>how much</strong> is sent. Kronos keeps
+    the pace even when your application becomes slower.
+  </dd>
+  <dt>Virtual users (VUs)</dt>
+  <dd>
+    The senders inside the load tool k6. One sender waits for one response at a time. They decide
+    <strong>whether the tool can keep the pace</strong>. They are not your test users.
+  </dd>
+</dl>
+<p>
+  Example: 1,500 requests per second, and each response takes 2 seconds. Then about 3,000 requests
+  are open at any moment, so about 3,000 virtual users are needed.
+  <strong>1,500 virtual users do not guarantee 1,500 requests per second.</strong>
+</p>
+
+@if (settings(); as settings) {
+  <h3>Official race</h3>
+  <p>
+    {{ settings.official.raceUsers | number }} different users want one of
+    {{ settings.official.spaces }} spaces at the same moment. Each user has one virtual user and
+    sends one reservation. Everything is <span class="need" data-need="required">Required</span>;
+    there is nothing to set.
+  </p>
+  <ul>
+    <li>
+      Expected: <strong>{{ settings.official.spaces }} reservations</strong> and
+      <strong>{{ settings.official.raceUsers - settings.official.spaces | number }} refusals</strong
+      >. The refusals are correct, not errors.
+    </li>
+    <li>Your price must be USD 10 for a reservation.</li>
+    <li>
+      The report shows how close together the requests started. Kronos does not check who was first:
+      “first come, first served” is never reported as verified.
+    </li>
+  </ul>
+
+  <h3>Official sustained load</h3>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th scope="col">Setting</th>
+        <th scope="col"><span class="need" data-need="required">Required</span></th>
+        <th scope="col">
+          <span class="need" data-need="default">Default</span>, recommended, can be changed
+        </th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <th scope="row">Operations per second</th>
+        <td>{{ settings.official.ratePerSecond | number }}</td>
+        <td>–</td>
+      </tr>
+      <tr>
+        <th scope="row">Duration</th>
+        <td>{{ settings.official.durationSeconds }} seconds</td>
+        <td>–</td>
+      </tr>
+      <tr>
+        <th scope="row">Operations in each execution</th>
+        <td>{{ settings.official.operationsPerExecution | number }}</td>
+        <td>–</td>
+      </tr>
+      <tr>
+        <th scope="row">Test users</th>
+        <td>{{ settings.official.sustainedUsers | number }}</td>
+        <td>–</td>
+      </tr>
+      <tr>
+        <th scope="row">Pre-allocated virtual users</th>
+        <td>At least {{ settings.official.minPreAllocatedVUs | number }}</td>
+        <td>{{ settings.recommended.preAllocatedVUs | number }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Largest number of virtual users</th>
+        <td>At least the pre-allocated number</td>
+        <td>{{ settings.recommended.maxVUs | number }}</td>
+      </tr>
+      <tr>
+        <th scope="row">Share of reservations</th>
+        <td>At least {{ settings.official.minReservePercent }}%</td>
+        <td>{{ settings.recommended.mix.reserve }}%</td>
+      </tr>
+      <tr>
+        <th scope="row">Reading the spaces and deposits</th>
+        <td>All shares together 100%</td>
+        <td>{{ settings.recommended.mix.spaces }}% and {{ settings.recommended.mix.deposit }}%</td>
+      </tr>
+      <tr>
+        <th scope="row">Executions, one after the other</th>
+        <td>At least 1</td>
+        <td>{{ settings.recommended.executions }}</td>
+      </tr>
+    </tbody>
+  </table>
+  <kronos-message kind="warning">
+    The default numbers of virtual users have not been tested with a full official load yet. The
+    report always shows whether Kronos delivered the agreed load.
+  </kronos-message>
+  <p>
+    Each execution has its own test data, audit, cleanup and result. Nothing is averaged, and the
+    worst execution decides.
+  </p>
+
+  <h3>Custom benchmark</h3>
+  <p>
+    Choose a race with your own number of users, or a constant load with your own users, rate, time,
+    virtual users, mix and executions. There is no smallest share of reservations: you may measure
+    only deposits. A mix describes <strong>only the measured requests</strong>; Seed, reading the
+    spaces, Audit and Cleanup always happen too.
+  </p>
+
+  <h3>Limits of the runner</h3>
+  <p>
+    These numbers protect the computer that sends the load.
+    <strong>They are no requirements</strong> and no goals:
+    {{ settings.limits.users | number }} users,
+    {{ settings.limits.ratePerSecond | number }} operations per second,
+    {{ settings.limits.durationSeconds }} seconds,
+    {{ settings.limits.operationsPerExecution | number }} operations in an execution,
+    {{ settings.limits.virtualUsers | number }} virtual users and
+    {{ settings.limits.executions }} executions.
+  </p>
+} @else if (settings() === null) {
+  <kronos-message kind="error">The numbers cannot be loaded. Reload the page.</kronos-message>
+}
+
+<h3>Official in Kronos is not a final approval</h3>
+<p>
+  “Official” means that a run used the required settings. A qualification outside Kronos may ask for
+  more, for example the same settings for all teams, a certain mix, or several executions. Ask its
+  organiser, and never rank applications that were measured with different settings.
+</p>

@@ -1,0 +1,68 @@
+@if (problem()) {
+  <kronos-message kind="error">{{ problem() }}</kronos-message>
+}
+@if (call() === 'audit' && show() !== 'request') {
+  <div>
+    <mat-button-toggle-group
+      aria-label="Section of the audit"
+      hideSingleSelectionIndicator
+      [value]="section()"
+      (change)="section.set($event.value)"
+    >
+      @for (name of sections; track name) {
+        <mat-button-toggle [value]="name">{{ name }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+  </div>
+}
+
+@if (show() !== 'response') {
+  <kronos-copy-block title="HTTP request: address and headers" [text]="head()" />
+  @if (!store.needsKey()) {
+    <p>
+      Your application has no management authentication, so no header carries a key. The other
+      headers stay.
+    </p>
+  }
+  @if (example(); as example) {
+    <kronos-copy-block title="JSON request body" [text]="example.request" />
+  }
+  @if (explained()) {
+    <kronos-field-table label="Fields of the request body" [fields]="requestFields()" />
+  }
+}
+
+@if (show() !== 'request') {
+  @if (variants().length > 0) {
+    <div>
+      <mat-button-toggle-group
+        aria-label="Case of the response"
+        hideSingleSelectionIndicator
+        [value]="variant()"
+        (change)="choose($event.value)"
+      >
+        @for (option of variants(); track option.id) {
+          <mat-button-toggle [value]="option.id">{{ option.label }}</mat-button-toggle>
+        }
+      </mat-button-toggle-group>
+    </div>
+  }
+  @if (example(); as example) {
+    @if (example.completeAnswer; as complete) {
+      <kronos-copy-block
+        title="JSON response body, HTTP 200. Shortened: one user and one space"
+        [text]="example.answer"
+      />
+      <kronos-copy-block
+        title="Complete, valid response to this request: 50 users and 80 spaces"
+        [text]="complete"
+        [collapsed]="true"
+      />
+    } @else {
+      <kronos-copy-block title="JSON response body, HTTP 200" [text]="example.answer" />
+    }
+  }
+  @if (explained()) {
+    <kronos-field-table label="Fields of the response body" [fields]="responseFields()" />
+  }
+}

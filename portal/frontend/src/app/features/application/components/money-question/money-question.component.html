@@ -1,10 +1,10 @@
 <div class="flex flex-col gap-2">
-  <p id="money-question" class="font-medium">
-    How does your Seed API write an amount of {{ currency() }} 10?
-  </p>
-  <p class="muted">
-    Look at a price or a balance in one of your responses. Kronos never guesses this, because a
-    wrong answer changes every financial result.
+  <h4 id="money-question">How does your Seed API write {{ currency() }} 10?</h4>
+  <p>
+    Look at a price or a balance in one of your Seed responses.
+    <strong>Kronos never guesses this</strong>: with the wrong choice, a price of 10 becomes 10
+    cents, and every check of money is wrong. Audit does not depend on it. It always uses whole
+    cents.
   </p>
   <mat-radio-group
     class="flex flex-col"
@@ -12,9 +12,12 @@
     [value]="store.textAt(UNIT)"
     (change)="store.set(UNIT, $event.value)"
   >
-    <mat-radio-button value="MAJOR"><code>10</code> or <code>10.00</code></mat-radio-button>
+    <mat-radio-button value="MAJOR"
+      ><code>10</code> or <code>10.00</code>: whole currency units, such as
+      dollars</mat-radio-button
+    >
     <mat-radio-button value="MINOR">
-      <code>{{ smallest() }}</code>, in the smallest unit such as cents
+      <code>{{ smallest() }}</code>: the smallest unit, such as cents
     </mat-radio-button>
   </mat-radio-group>
   <mat-expansion-panel class="mat-elevation-z0" [expanded]="otherCurrency()">

@@ -1,0 +1,18 @@
+.walk {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  li::marker {
+    font-weight: 700;
+  }
+
+  h4 {
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  p {
+    margin: 0;
+  }
+}

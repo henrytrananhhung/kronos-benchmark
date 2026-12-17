@@ -1,0 +1,23 @@
+<div class="head">
+  <h2>{{ heading() }}</h2>
+  <div class="links">
+    @for (section of guide(); track section) {
+      <kronos-guide-link [section]="section" />
+    }
+  </div>
+</div>
+<p class="purpose"><ng-content /></p>
+<dl>
+  <div>
+    <dt>What you need</dt>
+    <dd>{{ need() }}</dd>
+  </div>
+  <div>
+    <dt>What your application must do</dt>
+    <dd>{{ application() }}</dd>
+  </div>
+  <div>
+    <dt>Finished when</dt>
+    <dd>{{ done() }}</dd>
+  </div>
+</dl>

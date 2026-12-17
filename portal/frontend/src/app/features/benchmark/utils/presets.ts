@@ -13,20 +13,21 @@ export const PRESETS: PresetDescription[] = [
     id: 'trial',
     name: 'Integration trial',
     category: 'TRIAL',
-    summary: 'Small and fixed. Shows whether the configuration works, nothing about performance.',
+    summary:
+      'Does the setup fit the application? Small and fixed. It says nothing about performance.',
   },
   {
     id: 'race',
     name: 'Race',
     category: 'OFFICIAL',
-    summary: 'Everybody wants a space in the same moment. Fixed.',
+    summary: 'Is each space given only once when everybody wants one at the same moment? Fixed.',
   },
   {
     id: 'sustained',
     name: 'Sustained load',
     category: 'OFFICIAL',
     summary:
-      'Constant load over minutes. Rate and duration are fixed; executions and mix can change.',
+      'Does the application keep up over minutes? Rate and duration are fixed, some settings can change.',
   },
   {
     id: 'full',
@@ -43,7 +44,7 @@ export const PRESETS: PresetDescription[] = [
 ];
 
 export const CATEGORY_LABELS: Record<RunCategory, string> = {
-  TRIAL: 'integration trial, for checking',
+  TRIAL: 'not official',
   OFFICIAL: 'official',
   CUSTOM: 'custom, never official',
 };

@@ -1,0 +1,112 @@
+<p>
+  There are <strong>two separate settings</strong>. They protect different APIs, and you can combine
+  them freely.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col"></th>
+      <th scope="col">Management authentication</th>
+      <th scope="col">Login of the test users</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Protects</strong></th>
+      <td>Seed, Audit and Cleanup</td>
+      <td>Reserve a space, View the spaces, Deposit money</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Who logs in</strong></th>
+      <td>Kronos, with <strong>one key</strong> for all three</td>
+      <td>Each test user, with <strong>an own login</strong></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Where it comes from</strong></th>
+      <td>Your team chooses it and enters it once in Kronos</td>
+      <td>Your Seed API creates it and returns it with each user</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Set in the step</strong></th>
+      <td><strong>Connection</strong>, “Authentication of Seed, Audit and Cleanup”</td>
+      <td><strong>Test data</strong>, “Login of your business APIs”</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Choices</strong></th>
+      <td>Bearer, a header that you name, or None</td>
+      <td>Any header: Bearer, Basic, API key, session header, or None</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Management authentication</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Choice</th>
+      <th scope="col">Kronos sends</th>
+      <th scope="col">Your application</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">
+        <strong>Bearer</strong>&ngsp;<span class="need" data-need="default">Default</span>
+      </th>
+      <td><code>Authorization: Bearer &lt;management key&gt;</code></td>
+      <td>Compares the key in every call. Answers 401 when it is wrong</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Custom header</strong></th>
+      <td><code>X-Benchmark-Key: &lt;management key&gt;</code>, with your own header name</td>
+      <td>The same</td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>None</strong></th>
+      <td>
+        No header with a key. <code>X-Kronos-Contract-Version: 1</code> and
+        <code>Content-Type</code> are still sent
+      </td>
+      <td>Checks no key. Seed, Audit and Cleanup must still exist and work</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  The <strong>management key</strong> is any long, random text that your team makes up. Put the same
+  text into your application and into the step “Connection”. Kronos stores it apart from your setup
+  and never shows or exports it. After a change of the base URL, you enter it again.
+</p>
+<kronos-message kind="warning">
+  <strong>None is allowed, but it is not a recommendation.</strong> These APIs create and delete
+  data and return facts about accounts. Without a key, something else has to protect them: an
+  isolated test environment, a private network, or a gateway that lets only Kronos through. Never
+  leave them open on a public address.
+</kronos-message>
+
+<h3>Login of the test users</h3>
+<p>
+  <strong>With a login:</strong> Seed returns the complete header of each user, and Kronos sends it
+  unchanged with every request of this user. You do not enter any login in Kronos. Examples of
+  <code>headers</code> in the Seed response:
+</p>
+<kronos-copy-block title="Bearer token" [text]="bearer" />
+<kronos-copy-block title="Basic authentication: “user:password” in Base64" [text]="basic" />
+<kronos-copy-block title="Session header and a second header" [text]="several" />
+<p>
+  <strong>Without a login</strong> (None), leave out <code>headers</code> and
+  <code>credentialsExpireAt</code>. Kronos then sends no login.
+</p>
+<kronos-message>
+  <strong>No login does not mean no user.</strong> Every request still belongs to one of many
+  different test users, and Seed still returns a different <code>userId</code> for each. If your API
+  has to know who reserves, put the user ID or the vehicle ID into a header or into the body of the
+  request. You do this in the step “Business APIs”.
+</kronos-message>
+
+<h3>Not available yet: Google Cloud identities</h3>
+<p>
+  Kronos cannot yet call a Cloud Run service that accepts only Google Cloud identities. This is
+  planned for the shared cloud version: an attached service account with the role Cloud Run Invoker,
+  and a Google-signed ID token for the right audience in each request. Attaching a service account
+  alone does not authenticate a request.
+</p>

@@ -1,10 +1,4 @@
-import {
-  OperationCounts,
-  OperationMix,
-  Preset,
-  RunCategory,
-  WorkloadType,
-} from '../../../shared/models/run.model';
+import { OperationCounts, OperationMix, Preset, RunCategory, WorkloadType } from './run.model';
 
 /** One execution as the worker will plan it. Every number comes from Java. */
 export interface PlannedExecution {

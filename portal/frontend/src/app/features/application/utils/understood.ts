@@ -20,7 +20,8 @@ export function understood(
   const space = parseForDisplay(seed.space ?? '');
   const booking = parseForDisplay(seed.booking ?? '');
   const money = (value: JsonValue | undefined) => `${currency} ${majorUnits(value, decimals)}`;
-  const headers = getAt(user, ['headers']);
+  const headers = Object.entries(objectOrEmpty(getAt(user, ['headers'])));
+  const expiry = plain(getAt(booking, ['credentialsExpireAt']));
   return [
     {
       title: 'First user',
@@ -29,11 +30,10 @@ export function understood(
         { name: 'Opening balance', value: money(getAt(user, ['initialBalanceMinor'])) },
         {
           name: 'Login',
-          value: isObject(headers)
-            ? Object.entries(headers)
-                .map(([name, value]) => `${name}: ${plain(value).replace('[REDACTED]', '•••')}`)
-                .join(', ')
-            : '',
+          value:
+            headers
+              .map(([name, value]) => `${name}: ${plain(value).replace('[REDACTED]', '•••')}`)
+              .join(', ') || 'None',
         },
         ...further(user, 'initialBalance'),
       ],
@@ -52,17 +52,20 @@ export function understood(
         { name: 'Open', value: getAt(booking, ['open']) === true ? 'Yes' : 'No' },
         { name: 'Date', value: plain(getAt(booking, ['date'])) },
         { name: 'Price', value: money(getAt(booking, ['priceMinor'])) },
-        { name: 'Logins are valid until', value: plain(getAt(booking, ['credentialsExpireAt'])) },
+        ...(expiry === '' ? [] : [{ name: 'Logins are valid until', value: expiry }]),
       ],
     },
   ];
 }
 
 function further(item: JsonValue | undefined, known = ''): Fact[] {
-  const data = getAt(item, ['data']);
-  return Object.entries(isObject(data) ? data : {})
+  return Object.entries(objectOrEmpty(getAt(item, ['data'])))
     .filter(([name]) => name !== known)
     .map(([name, value]) => ({ name, value: shortText(value) }));
+}
+
+function objectOrEmpty(value: JsonValue | undefined) {
+  return isObject(value) ? value : {};
 }
 
 function plain(value: JsonValue | undefined): string {

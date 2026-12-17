@@ -1,0 +1,29 @@
+<table class="data-table">
+  <caption class="cdk-visually-hidden">
+    {{
+      label()
+    }}
+  </caption>
+  <thead>
+    <tr>
+      <th scope="col">Field</th>
+      <th scope="col">Type</th>
+      <th scope="col">Needed</th>
+      <th scope="col">Meaning</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (field of fields(); track field.name) {
+      <tr>
+        <th scope="row">
+          <code>{{ field.name }}</code>
+        </th>
+        <td>{{ field.type }}</td>
+        <td>
+          <span class="need" [attr.data-need]="field.need.toLowerCase()">{{ field.need }}</span>
+        </td>
+        <td>{{ field.meaning }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
