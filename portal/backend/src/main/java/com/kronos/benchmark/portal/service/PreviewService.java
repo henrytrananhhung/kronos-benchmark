@@ -169,6 +169,7 @@ public class PreviewService {
         headers.putAll(auth.headers(HIDDEN));
         headers.put("X-Kronos-Contract-Version", "1");
         headers.put("Content-Type", "application/json");
+        headers.put("Accept", "application/json");
         return headers;
     }
 

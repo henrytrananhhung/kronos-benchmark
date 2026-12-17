@@ -625,9 +625,11 @@ class PortalApiTest {
     void integrationExamples() {
         JsonNode examples = get("/api/integration-examples").json();
 
-        assertThat(examples).extracting(example -> example.path("call").asString() + " "
-                + example.path("section").asString("")).containsExactly("seed ", "audit status",
-                "audit reservations", "audit charges", "audit accounts", "cleanup ");
+        assertThat(examples).extracting(example -> String.join(" ", example.path("call").asString(),
+                example.path("section").asString("-"), example.path("variant").asString("-"))).containsExactly(
+                "seed - -", "seed - no-login", "audit status -", "audit reservations -", "audit charges -",
+                "audit accounts -", "audit operations -", "audit status after-cleanup",
+                "audit operations asynchronous", "cleanup - -", "cleanup - in-progress");
         for (JsonNode example : examples) {
             JsonNode request = JsonMappers.standard().readTree(example.path("request").asString());
             JsonNode answer = JsonMappers.standard().readTree(example.path("answer").asString());
@@ -640,11 +642,39 @@ class PortalApiTest {
             assertThat(schema.validate(answer)).isEmpty();
             assertThat(answer.path("batchId")).isEqualTo(request.path("batchId"));
             assertThat(answer.path("section")).isEqualTo(request.path("section"));
+            if (example.path("call").asString().equals("seed")) {
+                JsonNode complete = JsonMappers.standard().readTree(example.path("completeAnswer").asString());
+                assertThat(schema.validate(complete)).isEmpty();
+                assertThat(complete.path("users").size()).isEqualTo(request.path("count").asInt());
+                assertThat(complete.path("spaces").size()).isEqualTo(request.path("requiredSpaces").asInt());
+                assertThat(complete.path("users").get(0)).isEqualTo(answer.path("users").get(0));
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("the contract can be downloaded with every published file, in its own folders")
+    void contractArchive() throws IOException {
+        MvcTestResult answer = portal.get().uri("/api/contract").exchange();
+        List<String> names = new ArrayList<>();
+        try (ZipInputStream zip =
+                new ZipInputStream(new ByteArrayInputStream(answer.getResponse().getContentAsByteArray()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                assertThat(zip.readAllBytes()).isNotEmpty();
+                names.add(entry.getName());
+            }
+        }
+        Path contract = Path.of("../../contract");
+        try (Stream<Path> files = Files.walk(contract)) {
+            assertThat(names).containsExactlyInAnyOrderElementsOf(files.filter(Files::isRegularFile)
+                    .map(file -> contract.relativize(file).toString().replace('\\', '/'))
+                    .filter(name -> name.matches("README.md|(openapi|schemas|examples)/.*") && !name.contains("run-files"))
+                    .toList());
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/my-app", "/my-app/new", "/my-app/setup/test-data?app=team-x&part=request", "/run", "/reports/r1"})
+    @ValueSource(strings = {"/my-app", "/my-app/guide/seed", "/my-app/new", "/my-app/setup/test-data?app=team-x&part=request", "/run", "/reports/r1"})
     @DisplayName("every page of the portal can be opened by its address, for example after a reload")
     void pages(String address) {
         assertThat(portal.get().uri(address).exchange()).hasStatusOk().hasForwardedUrl("/index.html");

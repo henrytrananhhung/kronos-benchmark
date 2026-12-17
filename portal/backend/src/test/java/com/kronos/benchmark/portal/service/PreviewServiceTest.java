@@ -81,7 +81,7 @@ class PreviewServiceTest {
         assertThat(preview.issues()).isEmpty();
         assertThat(preview.management().values()).hasSize(3).allSatisfy(request -> assertThat(request.headers())
                 .containsOnly(Map.entry("X-Kronos-Contract-Version", "1"),
-                        Map.entry("Content-Type", "application/json")));
+                        Map.entry("Content-Type", "application/json"), Map.entry("Accept", "application/json")));
         assertThat(preview.operations().get("reserve").headers())
                 .containsOnly(Map.entry("X-User-Id", "1001"), Map.entry("Content-Type", "application/json"));
         assertThat(preview.toString()).doesNotContain("[REDACTED]");
@@ -118,7 +118,7 @@ class PreviewServiceTest {
 
         PreviewResponse preview = service.preview(
                 example.configuration().replace("Idempotency-Key", "X-Login"),
-                example.seedResponse().replace("\"Authorization\": \"Bearer example-token\"", "\"x-login\": \"t\""));
+                example.seedResponse().replace("\"Authorization\": \"Bearer example-token-1001\"", "\"x-login\": \"t\""));
 
         assertThat(preview.operations().get("deposit").problem()).contains("login header");
     }

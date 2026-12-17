@@ -87,6 +87,29 @@ class SeederTest {
         }
     }
 
+    /** Participants copy these files. A benchmark would accept each of them for the trial that the guide describes. */
+    @ParameterizedTest(name = "{0} with {1}")
+    @CsvSource({"standard-seed,complete-standard,true", "custom-seed,complete-custom,true",
+        "no-login,complete-no-login,false", "no-authentication,complete-no-login,false"})
+    @DisplayName("the published complete seed answers pass every check of a real trial")
+    void completeExamples(String configuration, String seedAnswer, boolean login) {
+        application.answer(200, TestData.text("seed-responses/" + seedAnswer));
+        Workload trial = Workload.trial(50, 20, 15, 20, 40);
+        RunSpec spec = new RunSpec("1", "20261216-101500-a1b2c3", Instant.EPOCH, Preset.TRIAL, 1, 10_000,
+                Limits.PROPOSED, List.of(trial), JsonMappers.standard().createObjectNode());
+
+        SeededBatch batch = new Seeder(Participant.connect(
+                TestData.configuration(configuration, application.baseUrl()), TestData.key(), true).management(),
+                new Cancellation()).seed(spec, trial, LOGIN_UNTIL);
+
+        assertThat(batch.users()).hasSize(50).allSatisfy(user -> {
+            assertThat(user.headers().isEmpty()).isEqualTo(!login);
+            assertThat(user.data().path("vehicleId").asInt()).isBetween(2001, 2050);
+        });
+        assertThat(batch.spaces()).hasSize(80);
+        assertThat(batch.booking().priceMinor()).isEqualTo(1_000);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"9.99", "10.01", "12", "1000"})
     @DisplayName("an official preset refuses another price than USD 10, before more users are created")

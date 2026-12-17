@@ -12,25 +12,24 @@ import org.springframework.stereotype.Service;
 @Service
 public class IntegrationExampleService {
 
+    private static final ManagementPaths PATHS = ManagementPaths.STANDARD;
+
     private final List<IntegrationExampleResponse> examples;
 
     IntegrationExampleService(ExampleService configurations, PreviewService previews) {
-        ManagementPaths paths = ManagementPaths.STANDARD;
         ExampleResponse standard = configurations.findAll().getFirst();
-        String seedRequest = previews.preview(standard.configuration(), standard.seedResponse())
+        String request = previews.preview(standard.configuration(), standard.seedResponse())
                 .management().get("seed").body();
         List<IntegrationExampleResponse> all = new ArrayList<>();
-        all.add(new IntegrationExampleResponse("seed", null, paths.seed(), seedRequest, standard.seedResponse()));
-        for (String section : List.of("status", "reservations", "charges", "accounts")) {
-            all.add(new IntegrationExampleResponse("audit", section, paths.audit(),
-                    PreviewService.pretty(ManagementRequests.audit(
-                            PreviewService.RUN_ID, PreviewService.BATCH_ID, section, null)),
-                    answer("audit-" + section)));
+        all.add(seed(null, request, "standard"));
+        all.add(seed("no-login", request, "no-login"));
+        for (String section : List.of("status", "reservations", "charges", "accounts", "operations")) {
+            all.add(audit(section, null, "audit-" + section));
         }
-        all.add(new IntegrationExampleResponse("cleanup", null, paths.cleanup(),
-                PreviewService.pretty(
-                        ManagementRequests.cleanup(PreviewService.RUN_ID, PreviewService.BATCH_ID)),
-                answer("cleanup")));
+        all.add(audit("status", "after-cleanup", "audit-status-after-cleanup"));
+        all.add(audit("operations", "asynchronous", "audit-operations-asynchronous"));
+        all.add(cleanup(null, "cleanup"));
+        all.add(cleanup("in-progress", "cleanup-in-progress"));
         this.examples = List.copyOf(all);
     }
 
@@ -38,7 +37,22 @@ public class IntegrationExampleService {
         return examples;
     }
 
-    private static String answer(String name) {
-        return ExampleService.resource("management-answers/" + name);
+    private static IntegrationExampleResponse seed(String variant, String request, String answer) {
+        return new IntegrationExampleResponse("seed", null, variant, PATHS.seed(), request,
+                ExampleService.resource("seed-responses/" + answer),
+                ExampleService.resource("seed-responses/complete-" + answer));
+    }
+
+    private static IntegrationExampleResponse audit(String section, String variant, String answer) {
+        return new IntegrationExampleResponse("audit", section, variant, PATHS.audit(),
+                PreviewService.pretty(
+                        ManagementRequests.audit(PreviewService.RUN_ID, PreviewService.BATCH_ID, section, null)),
+                ExampleService.resource("management-answers/" + answer), null);
+    }
+
+    private static IntegrationExampleResponse cleanup(String variant, String answer) {
+        return new IntegrationExampleResponse("cleanup", null, variant, PATHS.cleanup(),
+                PreviewService.pretty(ManagementRequests.cleanup(PreviewService.RUN_ID, PreviewService.BATCH_ID)),
+                ExampleService.resource("management-answers/" + answer), null);
     }
 }

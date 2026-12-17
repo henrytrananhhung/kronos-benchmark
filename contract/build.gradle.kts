@@ -11,4 +11,5 @@ tasks.processResources {
     from("openapi") { into("kronos/openapi") }
     from("schemas") { into("kronos/schemas") }
     from("examples") { into("kronos/examples") }
+    from("README.md") { into("kronos") }
 }

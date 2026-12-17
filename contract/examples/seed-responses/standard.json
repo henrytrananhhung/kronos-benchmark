@@ -6,7 +6,7 @@
   "users": [
     {
       "userId": "1001",
-      "headers": { "Authorization": "Bearer example-token" },
+      "headers": { "Authorization": "Bearer example-token-1001" },
       "data": { "vehicleId": 2001, "initialBalance": 100 }
     }
   ]

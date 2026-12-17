@@ -34,7 +34,7 @@ paths:
         - The same batch and offset always return the same users. Fresh login data is allowed.
         - Send all parking spaces and the booking information with every page. Space IDs may be any text or number.
           The logical numbers are 1 to 80, each exactly once.
-        - The official presets need a price of USD 10. A trial accepts any price.
+        - The official presets need a price of USD 10. A trial and a custom benchmark accept any price.
         - Open booking for this batch, whatever the time of day.
         - Never delete data of another batch. Answer 409 SPACES_NOT_FREE when other reservations are in the way.
 
