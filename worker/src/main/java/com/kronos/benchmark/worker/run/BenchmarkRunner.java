@@ -12,6 +12,7 @@ import com.kronos.benchmark.worker.load.K6Runner;
 import com.kronos.benchmark.worker.lock.LoadLock;
 import com.kronos.benchmark.worker.lock.WorkerLock;
 import com.kronos.benchmark.worker.model.RunSpec;
+import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
 import com.kronos.benchmark.worker.state.ActiveRun;
@@ -59,7 +60,7 @@ public final class BenchmarkRunner {
             K6Runner k6 = new K6Runner(environment.k6Directory(), loadLock, cancellation);
             ExecutionRunner runner = new ExecutionRunner(spec, participant, state, files,
                     environment.runtimeDirectory(), k6, loadLock, cancellation);
-            RunResult result = RunResults.publish(files, runAll(spec, configuration, runner, files));
+            RunResult result = RunResults.publish(files, runAll(spec, participant, state, runner, files));
             state.end();
             return result;
         }
@@ -68,7 +69,7 @@ public final class BenchmarkRunner {
     private static Duration longest(RunSpec spec) {
         return spec.workloads().stream()
                 .map(workload -> ExecutionRunner.longest(spec, workload))
-                .reduce(Duration.ZERO, Duration::plus);
+                .reduce(AuthenticationRunner.LONGEST, Duration::plus);
     }
 
     private void recoverEarlierBatches(StateStore state, ParticipantConfiguration configuration) {
@@ -88,7 +89,7 @@ public final class BenchmarkRunner {
     }
 
     private RunResult runAll(
-            RunSpec spec, ParticipantConfiguration configuration, ExecutionRunner runner, RunDirectory files) {
+            RunSpec spec, Participant participant, StateStore state, ExecutionRunner runner, RunDirectory files) {
         List<ExecutionResult> executions = new ArrayList<>();
         for (Workload workload : spec.workloads()) {
             int number = executions.size() + 1;
@@ -101,8 +102,16 @@ public final class BenchmarkRunner {
                 break;
             }
         }
-        return RunResults.combine(
-                spec, configuration.application(), executions, cancellation.isRequested(), List.of());
+        Conformance conformance = null;
+        ExecutionResult last = executions.getLast();
+        // Without a load or with test data left over, these requests would only repeat the same problem.
+        if (!cancellation.isRequested() && last.metrics() != null && last.cleanup().confirmed()) {
+            LOG.info("Checking that the business APIs need a login");
+            files.writeStatus(status(spec, last.workload(), executions.size(), Stage.VERIFY));
+            conformance = new AuthenticationRunner(spec, participant, state, cancellation).run();
+        }
+        return RunResults.combine(spec, participant.configuration().application(), executions,
+                cancellation.isRequested(), List.of(), conformance);
     }
 
     private static RunStatus status(RunSpec spec, Workload workload, int number, Stage stage) {

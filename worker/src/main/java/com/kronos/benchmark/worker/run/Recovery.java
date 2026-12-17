@@ -64,13 +64,18 @@ public final class Recovery {
                     + batch.applicationId() + " stays blocked. " + cleanup.detail());
         }
         RunDirectory files = new RunDirectory(environment.runsDirectory(), batch.runId());
-        if (files.hasSpec() && !files.hasResult()) {
+        if (files.hasSpec() && !files.hasResult() && isWorkload(batch, files.readSpec())) {
             ExecutionResult execution = files.readExecution(batch.workload().id())
                     .orElseGet(() -> ExecutionResults.unfinished(batch.workload(), batch.batchId()));
             files.writeExecution(ExecutionResults.withCleanup(execution, cleanup));
         }
         state.close(batch.batchId());
         LOG.info("{} is clean", batch.batchId());
+    }
+
+    /** The batch of the login check belongs to no workload, so it has no result of its own. */
+    private static boolean isWorkload(OpenBatch batch, RunSpec spec) {
+        return spec.workloads().stream().anyMatch(workload -> workload.id().equals(batch.workload().id()));
     }
 
     private CleanupResult cleanUp(OpenBatch batch, ParticipantConfiguration configuration, KeySource keys) {
@@ -129,6 +134,6 @@ public final class Recovery {
                 .toList();
         RunResults.publish(files, RunResults.combine(spec, configuration.application(), executions, false,
                 List.of("The worker ended before it wrote the result. "
-                        + "The result was completed afterwards from the saved executions")));
+                        + "The result was completed afterwards from the saved executions"), null));
     }
 }

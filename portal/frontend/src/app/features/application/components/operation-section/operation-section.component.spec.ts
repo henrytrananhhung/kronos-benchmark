@@ -1,0 +1,50 @@
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { ConfigurationStore } from '../../services/configuration.store';
+import { OperationSectionComponent } from './operation-section.component';
+
+const SPACES = { method: 'GET', path: '/api/spaces', outcomes: [], board: {} };
+
+describe('OperationSectionComponent', () => {
+  function create(applicationAuth?: object) {
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    });
+    const store = TestBed.inject(ConfigurationStore);
+    store.start(
+      JSON.stringify({
+        application: { id: 'x', name: 'X' },
+        ...(applicationAuth ? { applicationAuth } : {}),
+        operations: { spaces: SPACES },
+      }),
+    );
+    const fixture = TestBed.createComponent(OperationSectionComponent);
+    fixture.componentRef.setInput('operation', 'spaces');
+    fixture.componentRef.setInput('part', 'request');
+    fixture.detectChanges();
+    const box = () =>
+      (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('mat-checkbox input');
+    const value = () => store.valueAt(['operations', 'spaces', 'publicAccess']);
+    return { fixture, store, box, value };
+  }
+
+  it('marks an API as open on purpose, and writes nothing when it is not', () => {
+    const { fixture, box, value } = create();
+    expect(box()!.checked).toBe(false);
+
+    box()!.click();
+    fixture.detectChanges();
+    expect(value()).toBe(true);
+    expect(box()!.checked).toBe(true);
+
+    box()!.click();
+    expect(value()).toBeUndefined();
+  });
+
+  it('does not ask when no business API needs a login', () => {
+    expect(create({ type: 'NONE' }).box()).toBeNull();
+  });
+});

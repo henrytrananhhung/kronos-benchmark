@@ -9,6 +9,7 @@ const GROUPS: { group: CheckGroup; title: string }[] = [
   { group: 'RECONCILIATION', title: 'Evidence' },
   { group: 'PERFORMANCE', title: 'Load and performance' },
   { group: 'CLEANUP', title: 'Cleanup' },
+  { group: 'AUTHENTICATION', title: 'Login' },
 ];
 const EVIDENCE: Record<Check['evidence'], string> = {
   OBSERVED: 'Measured by Kronos',

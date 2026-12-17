@@ -27,6 +27,7 @@ import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.CleanupResult;
+import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.GeneratorUsage;
@@ -251,6 +252,43 @@ class RecoveryTest {
         assertThat(result.executions().getFirst().checks()).isEqualTo(race.checks());
         assertThat(result.executions().get(1)).isEqualTo(healthy);
         assertThat(result.problems()).anyMatch(problem -> problem.startsWith("race: ") && problem.contains("numbers"));
+    }
+
+    @Test
+    @DisplayName("death during the login check: its batch is cleaned, and the finished executions are the result")
+    void duringTheLoginCheck() {
+        for (Workload workload : spec.workloads()) {
+            files.writeExecution(ExecutionResults.withCleanup(execution(workload, Check.Status.PASS), CLEAN));
+        }
+        Workload login = new Workload(AuthenticationRunner.ID, Workload.Type.RACE, 9, 80, null, null, 0, null, 9, 9, null);
+        open(login);
+        applicationCleans(login);
+
+        RunResult result = recover();
+
+        assertThat(result.executions()).hasSize(3);
+        assertThat(result.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(result.conformance()).isNull();
+        assertThat(files.readExecution(AuthenticationRunner.ID)).isEmpty();
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the login check never changes the verdict, but data that it left over is a problem")
+    void conformance() {
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN);
+        RunSpec one = new RunSpec("1", spec.benchmark(), RUN, Instant.EPOCH, Preset.RACE, 1, 10_000, Limits.PROPOSED,
+                List.of(RACE), spec.configuration());
+        Check failed = new Check.Rule("authentication.reserve", CheckGroup.AUTHENTICATION, "A rule", "401",
+                EvidenceSource.OBSERVED).result(Check.Status.FAIL, "200", List.of("x"), "hint");
+
+        RunResult result = RunResults.publish(files, RunResults.combine(one,
+                TestData.configuration("standard-seed").application(), List.of(race), false, List.of(),
+                Conformance.of(List.of(failed), new CleanupResult(false, "No answer"))));
+
+        assertThat(result.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(files.readResult().conformance().status()).isEqualTo(Check.Status.FAIL);
+        assertThat(result.problems()).singleElement().asString().contains("login check is not removed", "No answer");
     }
 
     @Test

@@ -39,7 +39,7 @@ without searching for them. Nothing here is a plug-in system: a second project s
 | Requirements | `BenchmarkDefinition` (ID and version in every run), `BenchmarkOperation(s)`, `OperationMix`, `OperationCounts`. Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark` with the list of its operations; the names in `RejectionReason` |
 | Load | All k6 scripts, `OperationPlanner` and `PlanWriter`, for any number of operations | The two values that an operation can need, a space and an amount, and how they are chosen |
 | Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
-| Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete`, `operations-match` and `excluded-untouched` |
+| Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, `AuthenticationVerifier.noTrace`, and in `ReconciliationVerifier` the checks `audit-complete`, `operations-match` and `excluded-untouched` |
 | Pages | Editors for requests, responses, fields and conditions, the JSON editor, the report tables | `shared/models/operations.ts` (names, texts and properties of the operations), the cases in `response-cases.ts`, the spaces board, the guide, sentences such as "three APIs" |
 | Integration | Paths, login, placeholders, response rules, batches and pages | The records of Seed and the sections of Audit |
 
@@ -104,6 +104,7 @@ parking runs do today.
 | Audit | Wait until the application has settled, then read its facts | INCOMPLETE |
 | Verify | Compare plan, records and audit | |
 | Clean up | Always. Delete the marker only when the batch is confirmed empty | The application stays blocked |
+| Login check | After the last execution: a few requests without a valid login, with a batch of their own | The check is INCOMPLETE. The verdict stays |
 | Publish | Write `result.json` | |
 
 ## Locks and recovery

@@ -1,7 +1,7 @@
 // Runs the real worker image against the real mock image, with and without deliberate mistakes, and compares verdicts
 // and checks with the expectation below. Needs the images: docker compose build mock worker
 //
-//   node worker/src/test/scenarios/scenarios.mjs                 all scenarios, about 6 minutes
+//   node worker/src/test/scenarios/scenarios.mjs                 all scenarios, about 7 minutes
 //   node worker/src/test/scenarios/scenarios.mjs async hybrid    only these
 //   ... --worker kronos-worker:before   another worker image     --out <folder>   keep result.json and log of each
 //
@@ -26,12 +26,20 @@ const SETTLED = 'reconciliation.settled';
 const SERVED = 'performance.served';
 const PACE = 'performance.keeps-pace';
 const RACE = 'reservation.race-total';
+const NO_TRACE = 'authentication.no-trace';
 
-/** name: application, mistakes and settings of the mock, worker options, expected verdict and checks. */
+/**
+ * name: application, mistakes and settings of the mock, worker options, expected verdict and checks.
+ * login: what the separate login check says, as a whole and for single checks. It never changes the verdict.
+ */
 const SCENARIOS = {
-  'synchronous': { app: 'standard-seed', verdict: 'PASS', checks: { [PENDING]: 'NOT_APPLICABLE' } },
-  'async': { app: 'mock-async', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' } },
-  'hybrid': { app: 'mock-hybrid', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' } },
+  'synchronous': { app: 'standard-seed', verdict: 'PASS', checks: { [PENDING]: 'NOT_APPLICABLE' }, login: { status: 'PASS' } },
+  'async': {
+    app: 'mock-async', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' }, login: { status: 'PASS' },
+  },
+  'hybrid': {
+    app: 'mock-hybrid', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' }, login: { status: 'PASS' },
+  },
   'async-race': { app: 'mock-async', run: '--preset race', verdict: 'PASS', checks: { [RACE]: 'PASS' } },
   'hybrid-race': { app: 'mock-hybrid', run: '--preset race', verdict: 'PASS', checks: { [RACE]: 'PASS' } },
   'async-steady': { app: 'mock-async', run: LONG, verdict: 'PASS', checks: { [PACE]: 'PASS' } },
@@ -94,9 +102,32 @@ const SCENARIOS = {
   'lost-deposit': {
     app: 'mock-async', faults: 'LOST_DEPOSIT', verdict: 'FAIL', checks: { 'financial.deposits': 'FAIL' },
   },
+  // Mistakes with the login. The load has valid logins only, so the verdict stays a pass.
+  'no-login-check': {
+    app: 'standard-seed', faults: 'NO_LOGIN_CHECK', verdict: 'PASS', checks: {},
+    login: { status: 'FAIL', 'authentication.deposit': 'FAIL', 'authentication.spaces': 'FAIL', [NO_TRACE]: 'FAIL' },
+  },
+  'no-login-check-async': {
+    app: 'mock-async', faults: 'NO_LOGIN_CHECK', verdict: 'PASS', checks: {},
+    login: { status: 'FAIL', 'authentication.reserve': 'FAIL', 'authentication.deposit': 'FAIL', [NO_TRACE]: 'FAIL' },
+  },
+  'token-not-checked': {
+    app: 'standard-seed', faults: 'TOKEN_NOT_CHECKED', verdict: 'PASS', checks: {},
+    login: { status: 'FAIL', 'authentication.deposit': 'FAIL', 'authentication.spaces': 'FAIL' },
+  },
+  'unclear-refusal': {
+    app: 'standard-seed', faults: 'UNCLEAR_REFUSAL', verdict: 'PASS', checks: {},
+    login: { status: 'INCOMPLETE', 'authentication.reserve': 'INCOMPLETE', [NO_TRACE]: 'PASS' },
+  },
+  'refused-but-stored': {
+    app: 'standard-seed', faults: 'REFUSED_BUT_STORED', verdict: 'PASS', checks: {},
+    login: { status: 'FAIL', 'authentication.deposit': 'PASS', [NO_TRACE]: 'FAIL' },
+  },
+  'no-login': { app: 'no-login', verdict: 'PASS', checks: {}, login: { status: 'NOT_APPLICABLE' } },
 };
 
-const PROFILES = { 'standard-seed': ['mock', ''], 'mock-async': ['mock-async', 'async'], 'mock-hybrid': ['mock-hybrid', 'hybrid'] };
+const PROFILES = { 'standard-seed': ['mock', ''], 'mock-async': ['mock-async', 'async'], 'mock-hybrid': ['mock-hybrid', 'hybrid'],
+  'no-login': ['mock-no-login', 'no-login'] };
 const run = promisify(execFile);
 const docker = (args, variables = {}) =>
   run('docker', args, { env: { ...process.env, ...variables, MSYS_NO_PATHCONV: '1' }, maxBuffer: 1e8 });
@@ -166,6 +197,12 @@ function judge(scenario, status, text) {
     const check = found[id];
     if (check?.status !== expected) problems.push(`${id} ${check?.status ?? 'missing'} instead of ${expected}`);
   }
+  const login = Object.fromEntries((result.conformance?.checks ?? []).map((check) => [check.id, check.status]));
+  login.status = result.conformance?.status;
+  for (const [id, expected] of Object.entries(scenario.login ?? {})) {
+    if (login[id] !== expected) problems.push(`login check: ${id} ${login[id] ?? 'missing'} instead of ${expected}`);
+  }
+  if (result.problems.length > 0) problems.push(...result.problems);
   const negative = (execution.metrics?.series ?? []).filter((second) => second.outstanding < 0);
   if (negative.length > 0) problems.push('open operations are negative');
   if (!execution.cleanup.confirmed) problems.push('the test data was not removed');

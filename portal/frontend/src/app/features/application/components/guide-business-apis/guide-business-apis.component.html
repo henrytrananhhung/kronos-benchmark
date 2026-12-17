@@ -158,6 +158,26 @@
   reservation ID.
 </p>
 
+<h3>Requests without a valid login</h3>
+<p>
+  After each load, Kronos sends every API a few more requests, with test data of their own:
+  <strong>without a login</strong>, with a <strong>changed login</strong> and with a
+  <strong>valid one</strong>. Nothing has to be described for this.
+</p>
+<ul>
+  <li>
+    Answer <strong>401</strong> or <strong>403</strong>, and store nothing. Another refusal, such as
+    400, does not show that the login was the reason.
+  </li>
+  <li>
+    An API works without a login on purpose, for example a public list of spaces? Tick “This API
+    works without a login on purpose” in its request.
+  </li>
+  <li>
+    The report shows this as “Login check”. It is not part of the result and in none of its numbers.
+  </li>
+</ul>
+
 <h3>Two more answers</h3>
 <dl class="terms">
   <dt>

@@ -54,6 +54,12 @@ public class ParkingRepository {
         return userId == null ? null : accountsById.get(userId);
     }
 
+    /** Only for deliberate mistakes: the first user of a batch, or null without one. */
+    public Account anyAccount() {
+        return inTransaction(() -> batches.values().stream()
+                .flatMap(batch -> batch.accounts().values().stream()).findFirst().orElse(null));
+    }
+
     public void addAccount(Account account) {
         requireTransaction();
         accountsByToken.put(account.token(), account);

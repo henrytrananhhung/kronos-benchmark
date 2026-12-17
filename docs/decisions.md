@@ -84,8 +84,14 @@ and choices made while building. Newest last.
 | 77 | `reconciliation.operations-match` appears only when requests were accepted for later and the audit lists operations. Types have separate number ranges, because an application may number reservations and deposits separately | Results of applications that answer at once stay exactly as they were |
 | 78 | Version 2 of `parking-reservation`, because correctness rules changed. Official numbers, operations and all rules for applications that answer at once are the same as in version 1 | The rule of decision 68 |
 | 79 | **Phase 5, owner's brief:** "Report HTTP response latency and business completion latency separately … Do not invent completion times or silently treat unfinished operations as completed." Optional `metrics.completion`, only when something was accepted for later. Response latency keeps its place and meaning. No new limit | Accepted work took 2 s while the report said "95% answered within 3 ms" |
+| 80 | **Phase 5, owner's brief:** "Treat 401 or 403 as PASS, confirmed unauthorized success or acceptance as FAIL, and inconclusive responses as INCOMPLETE … Keep authentication conformance distinguishable from the existing official acceptance criteria until the mentor confirms it as an official requirement." The login check is in `conformance` of `result.json`, apart from the executions. It never changes the verdict. Data that it leaves over is a problem of the run and blocks the application like every batch | One run answers both questions, and no earlier or later verdict depends on it |
+| 81 | For each API one request without a login, one with a changed one and one with a valid one, each from a user of its own, after the load and with a batch of its own. The valid one shows that the request itself is right. The audit then has to show nothing of the others | A refusal of a wrong request proves nothing. After the load, because an application may block a sender after refused logins. An own user names the request that left a record |
+| 82 | A changed login keeps its form: letters and digits are replaced, of a JWT only the signature | An application that checks only the form, or reads a JWT without its signature, must be found |
+| 83 | Optional `publicAccess: true` for an API that needs no login on purpose. It only turns off its login check: the load still sends the login | A public list of spaces is a decision of the participant and not a mistake. Kronos must not guess it |
 
 ## Waiting for the mentor
+
+**The login check:** is it an official requirement, so that it decides the verdict? Until then it is reported apart (decision 80).
 
 Until these are approved, results that use them are marked `provisional`:
 loss tolerance (proposed 1% per 10 s block) · backlog growth rule · request timeout (proposed 30 s, affects the score) ·

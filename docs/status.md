@@ -59,6 +59,7 @@ Phase 6, Playwright tests and Gradle checksum verification come before Phase 7.
 
 **Done:** step 1. `mock-async` and `mock-hybrid` (profile `async`), their example configurations and nine deliberate faults for background work. Step 2. The three corrections, see [architecture](architecture.md#work-that-is-finished-later). Before them, 25 of the new unit tests
 failed and 13 of the 23 scenarios in `worker/src/test/scenarios` ended wrongly. Step 3. Completion metrics in `result.json` and in the report.
+Step 4. The login check: `conformance` in `result.json`, apart from the verdict, with four deliberate login faults in the mock.
 
 ## Running system on the owner's computer
 
@@ -85,7 +86,7 @@ to keep them and all earlier runs for now. No test application or container is w
   `docker inspect` shows it to anyone who controls Docker on this computer.
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
-- Authentication conformance (does every business API check the login?) is not checked yet. Phase 5.
+- The login check changes a login itself. It does not try an expired login, or the login of one user for the data of another.
 - Gradle checksum verification is missing. Planned before Phase 7.
 - A sample answer is kept only in its browser tab. In a new tab it has to be pasted again to see previews.
 - A run that never started shows no application or workload in the history.

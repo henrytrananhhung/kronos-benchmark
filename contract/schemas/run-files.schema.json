@@ -151,7 +151,7 @@
       "required": ["id", "group", "status", "description", "expected", "actual", "evidence", "offenders", "offenderCount"],
       "properties": {
         "id": { "type": "string" },
-        "group": { "enum": ["RESERVATION", "FINANCIAL", "RECONCILIATION", "PERFORMANCE", "CLEANUP"] },
+        "group": { "enum": ["RESERVATION", "FINANCIAL", "RECONCILIATION", "PERFORMANCE", "CLEANUP", "AUTHENTICATION"] },
         "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "INVALID", "NOT_APPLICABLE", "NOT_VERIFIED"] },
         "description": { "type": "string" },
         "expected": { "type": "string" },
@@ -345,6 +345,28 @@
         "notes": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "Conformance": {
+      "description": "Whether the business APIs refuse requests without a valid login. Not part of the verdict, because it is no confirmed requirement. Missing when the check was not reached, and in results written before Phase 5.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "checks", "cleanup"],
+      "properties": {
+        "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "NOT_APPLICABLE"], "description": "The worst of the checks." },
+        "checks": { "type": "array", "items": { "$ref": "#/$defs/Check" } },
+        "cleanup": {
+          "anyOf": [
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["confirmed", "detail"],
+              "properties": { "confirmed": { "type": "boolean" }, "detail": { "type": "string" } }
+            },
+            { "type": "null" }
+          ],
+          "description": "Of the test data of these requests. Null when nothing was sent."
+        }
+      }
+    },
     "Result": {
       "type": "object",
       "additionalProperties": false,
@@ -370,7 +392,8 @@
         "cancelled": { "type": "boolean" },
         "limits": { "$ref": "#/$defs/Limits" },
         "executions": { "type": "array", "items": { "$ref": "#/$defs/Execution" } },
-        "problems": { "type": "array", "items": { "type": "string" }, "description": "What went wrong with the run, for example that a worker ended and the result was completed afterwards." }
+        "problems": { "type": "array", "items": { "type": "string" }, "description": "What went wrong with the run, for example that a worker ended and the result was completed afterwards." },
+        "conformance": { "$ref": "#/$defs/Conformance" }
       }
     }
   }

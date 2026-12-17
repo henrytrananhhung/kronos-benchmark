@@ -27,6 +27,11 @@ final class Output {
         out.println();
         out.println("Run " + result.runId() + " of " + result.application().name());
         result.executions().forEach(execution -> print(execution, out));
+        if (result.conformance() != null) {
+            out.println();
+            out.println("Login check, not part of the result: " + result.conformance().status());
+            result.conformance().checks().forEach(check -> print(check, out));
+        }
         result.problems().forEach(problem -> out.println("Problem: " + problem));
         out.println();
         out.println("RESULT: " + result.verdict() + (result.cancelled() ? " (cancelled)" : "")
@@ -47,14 +52,16 @@ final class Output {
             out.println("  Reservations matched: " + describe(execution.matching().reservations()));
             out.println("  Deposits matched:     " + describe(execution.matching().deposits()));
         }
-        for (Check check : execution.checks()) {
-            out.println(String.format(Locale.ROOT, "  %-14s %-38s %s", check.status(), check.id(), check.actual()));
-            check.offenders().stream().limit(SHOWN_OFFENDERS).forEach(offender -> out.println("      " + offender));
-            if (check.offenderCount() > SHOWN_OFFENDERS) {
-                out.println("      ... " + (check.offenderCount() - SHOWN_OFFENDERS) + " more");
-            }
-        }
+        execution.checks().forEach(check -> print(check, out));
         execution.notes().forEach(note -> out.println("  Note: " + note));
+    }
+
+    private static void print(Check check, PrintWriter out) {
+        out.println(String.format(Locale.ROOT, "  %-14s %-38s %s", check.status(), check.id(), check.actual()));
+        check.offenders().stream().limit(SHOWN_OFFENDERS).forEach(offender -> out.println("      " + offender));
+        if (check.offenderCount() > SHOWN_OFFENDERS) {
+            out.println("      ... " + (check.offenderCount() - SHOWN_OFFENDERS) + " more");
+        }
     }
 
     private static String describe(Matching matching) {

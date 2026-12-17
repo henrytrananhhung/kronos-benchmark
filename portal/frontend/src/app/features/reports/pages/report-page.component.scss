@@ -25,7 +25,8 @@
   font: var(--mat-sys-title-large);
 }
 
-.execution + .execution {
+.execution + .execution,
+.login-check {
   margin-top: 2.5rem;
   padding-top: 2rem;
   border-top: 1px solid var(--mat-sys-outline-variant);

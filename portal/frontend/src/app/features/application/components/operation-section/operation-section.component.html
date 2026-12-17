@@ -172,6 +172,21 @@
       />
     }
   </div>
+
+  @if (described() && store.needsLogin()) {
+    <div>
+      <mat-checkbox [checked]="isPublic()" (change)="setPublic($event.checked)">
+        This API works without a login on purpose
+      </mat-checkbox>
+      <p class="muted">
+        @if (isPublic()) {
+          Kronos does not test whether this API refuses requests without a login.
+        } @else {
+          After each load, Kronos tests that this API refuses a request without a valid login.
+        }
+      </p>
+    </div>
+  }
 </kronos-setup-panel>
 
 <kronos-setup-panel

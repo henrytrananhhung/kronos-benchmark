@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.worker.model.RunSpec;
+import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
 import com.kronos.benchmark.worker.state.RunDirectory;
@@ -33,10 +34,13 @@ final class RunResults {
     private RunResults() {
     }
 
-    /** @param events what happened to the run itself, as opposed to one of its executions */
+    /**
+     * @param events      what happened to the run itself, as opposed to one of its executions
+     * @param conformance null when it was not reached. It never changes the verdict
+     */
     static RunResult combine(
             RunSpec spec, Application application, List<ExecutionResult> executions, boolean cancelled,
-            List<String> events) {
+            List<String> events, Conformance conformance) {
         List<String> problems = new ArrayList<>(events);
         for (ExecutionResult execution : executions) {
             String name = execution.workload().id() + ": ";
@@ -47,6 +51,10 @@ final class RunResults {
                 problems.add(name + "the test data is not removed. " + execution.cleanup().detail());
             }
         }
+        if (conformance != null && conformance.cleanup() != null && !conformance.cleanup().confirmed()) {
+            problems.add("The test data of the login check is not removed, so new runs of this application are blocked. "
+                    + conformance.cleanup().detail());
+        }
         List<Verdict> verdicts = new ArrayList<>(executions.stream().map(ExecutionResult::verdict).toList());
         if (executions.size() < spec.workloads().size()) {
             problems.add("Only " + executions.size() + " of " + spec.workloads().size() + " workloads have a result");
@@ -54,7 +62,7 @@ final class RunResults {
         }
         return new RunResult("1", spec.benchmark(), spec.runId(), application, spec.preset(), spec.createdAt(),
                 Instant.now(), Verdict.worstOf(verdicts), true, provisionalReasons(spec), cancelled, spec.limits(),
-                executions, problems);
+                executions, problems, conformance);
     }
 
     private static List<String> provisionalReasons(RunSpec spec) {
@@ -113,7 +121,7 @@ final class RunResults {
         return new RunResult(result.schemaVersion(), result.benchmark(), result.runId(), result.application(),
                 result.preset(), result.startedAt(), result.finishedAt(), Verdict.worstOf(verdicts),
                 result.provisional(), result.provisionalReasons(), result.cancelled(), result.limits(), executions,
-                problems);
+                problems, result.conformance());
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

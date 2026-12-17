@@ -12,6 +12,7 @@ import { StatusIndicatorComponent } from '../../../shared/components/status-indi
 import { MIX_INITIALS } from '../../../shared/models/operations';
 import { Verdict } from '../../../shared/models/run.model';
 import { MixPipe } from '../../../shared/pipes/mix.pipe';
+import { ChecksTableComponent } from '../components/checks-table/checks-table.component';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
@@ -27,6 +28,7 @@ const MEANINGS: Record<Verdict, string> = {
 @Component({
   selector: 'kronos-report-page',
   imports: [
+    ChecksTableComponent,
     DatePipe,
     DecimalPipe,
     ExecutionReportComponent,

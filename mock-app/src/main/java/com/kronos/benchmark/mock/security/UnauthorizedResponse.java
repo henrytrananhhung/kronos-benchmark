@@ -9,8 +9,9 @@ public final class UnauthorizedResponse {
     private UnauthorizedResponse() {
     }
 
-    public static void write(HttpServletResponse response) throws IOException {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+    /** @param status 401, or another one for a deliberate mistake */
+    public static void write(HttpServletResponse response, int status) throws IOException {
+        response.setStatus(status);
         response.setContentType("application/json");
         response.getWriter().write("{\"code\":\"UNAUTHORIZED\",\"message\":\"Login data is missing or not valid\"}");
     }

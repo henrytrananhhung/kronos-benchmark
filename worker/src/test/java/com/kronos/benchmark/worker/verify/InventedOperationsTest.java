@@ -208,7 +208,7 @@ class InventedOperationsTest {
                 new CleanupResult(true, "Nothing was created"), List.of());
         RunResult result = new RunResult("1", spec.benchmark(), spec.runId(),
                 configuration(example.operations()).application(), spec.preset(), Instant.EPOCH, Instant.EPOCH,
-                Verdict.PASS, true, List.of("Invented"), false, spec.limits(), List.of(execution), List.of());
+                Verdict.PASS, true, List.of("Invented"), false, spec.limits(), List.of(execution), List.of(), null);
 
         JsonNode written = JsonMappers.standard().valueToTree(result);
         assertThat(ContractSchema.RUN_RESULT.validate(written)).isEmpty();

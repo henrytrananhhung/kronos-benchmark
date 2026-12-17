@@ -356,6 +356,14 @@ Complete configurations: [`standard-seed.json`](../contract/examples/standard-se
 - **View the spaces** also needs `board`: where the list is, which field is the space ID, and how a reserved space looks. One
   response has to list all 80 spaces with the IDs from Seed.
 
+**Requests without a valid login.** After each load, Kronos sends every API a few more requests, with a batch of their own:
+without a login, with a changed one and with a valid one. Nothing has to be described for this.
+
+- Answer 401 or 403, and store nothing. Another refusal, such as 400, does not show that the login was the reason.
+- An API works without a login on purpose, for example a public list of spaces? Then add `"publicAccess": true` to it.
+- The report shows this as "Login check". It is not part of the result and in none of its numbers. With `applicationAuth`
+  `NONE`, nothing is sent.
+
 ## 8. Test it
 
 1. **Integration trial** (recommended, not required): 50 users, 20 requests per second for 15 seconds, 300 requests. It shows

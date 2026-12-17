@@ -58,6 +58,47 @@ describe('ReportPageComponent', () => {
     expect(links).toEqual(['/api/runs/r1/result', '/api/runs/r1/evidence']);
   });
 
+  it('shows the login check apart from the result, and only when there is one', () => {
+    const { fixture, request, element } = create();
+    request.flush({
+      ...RESULT,
+      verdict: 'PASS',
+      problems: [],
+      conformance: {
+        status: 'FAIL',
+        checks: [
+          {
+            id: 'authentication.spaces',
+            group: 'AUTHENTICATION',
+            status: 'FAIL',
+            description: 'The API for views refuses a request without a valid login',
+            expected: 'HTTP 401 or 403',
+            actual: 'without a login: HTTP 200, successful',
+            evidence: 'OBSERVED',
+            offenders: ['without a login: HTTP 200, successful'],
+            offenderCount: 1,
+            hint: 'Check the login',
+          },
+        ],
+        cleanup: { confirmed: true, detail: 'clean' },
+      },
+    });
+    fixture.detectChanges();
+
+    const section = element.querySelector('.login-check');
+    expect(section?.querySelector('h2')?.textContent).toContain('not part of the result');
+    expect(section?.textContent).toContain('HTTP 200, successful');
+    expect(element.querySelector('.verdict')?.getAttribute('data-verdict')).toBe('PASS');
+  });
+
+  it('shows no login check for older results', () => {
+    const { fixture, request, element } = create();
+    request.flush(RESULT);
+    fixture.detectChanges();
+
+    expect(element.querySelector('.login-check')).toBeNull();
+  });
+
   it('leads to the state of the run when there is no result', () => {
     const { fixture, request, element } = create();
     request.flush(

@@ -5,5 +5,7 @@ public enum CheckGroup {
     FINANCIAL,
     RECONCILIATION,
     PERFORMANCE,
-    CLEANUP
+    CLEANUP,
+    /** Only in the conformance of a run, never in an execution. */
+    AUTHENTICATION
 }

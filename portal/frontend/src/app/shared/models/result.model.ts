@@ -19,6 +19,15 @@ export interface RunResult {
   };
   executions: ExecutionResult[];
   problems: string[];
+  /** The login check. It never changes the verdict. Missing when it was not reached, and in older results. */
+  conformance?: Conformance;
+}
+
+export interface Conformance {
+  status: Check['status'];
+  checks: Check[];
+  /** Null when nothing was sent. */
+  cleanup: { confirmed: boolean; detail: string } | null;
 }
 
 /** Parts that were not reached are null. */
@@ -136,7 +145,8 @@ export interface Matches {
   MISSING: number;
 }
 
-export type CheckGroup = 'RESERVATION' | 'FINANCIAL' | 'RECONCILIATION' | 'PERFORMANCE' | 'CLEANUP';
+export type CheckGroup =
+  'RESERVATION' | 'FINANCIAL' | 'RECONCILIATION' | 'PERFORMANCE' | 'CLEANUP' | 'AUTHENTICATION';
 
 export interface Check {
   id: string;

@@ -68,6 +68,7 @@ class ContractSchemasTest {
             /operations/reserve/outcomes/0/as        | "OK"                                  | /operations/reserve/outcomes/0/as
             /operations/reserve/correlation          | {"from":"response.body"}              | /operations/reserve/correlation
             /operations/reserve/correlation/path     | "reservationId"                       | /operations/reserve/correlation/path
+            /operations/reserve/publicAccess         | "true"                                | /operations/reserve/publicAccess
             /operations/reserve/script               | "return 1"                            | /operations/reserve
             /operations/spaces/board                 | null                                  | /operations/spaces/board
             """)

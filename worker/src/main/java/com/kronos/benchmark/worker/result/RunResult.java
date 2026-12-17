@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.result;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration.Application;
 import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
 import com.kronos.benchmark.core.model.run.Preset;
@@ -11,7 +12,9 @@ import java.util.List;
 /**
  * Content of result.json, the authoritative result.
  *
- * @param benchmark copied from the run specification. Null only in results written before it was recorded
+ * @param benchmark   copied from the run specification. Null only in results written before it was recorded
+ * @param conformance whether the APIs check the login. Not part of the verdict. Null when it was not reached, and in
+ *                    results written before Phase 5
  */
 public record RunResult(
         String schemaVersion,
@@ -27,7 +30,8 @@ public record RunResult(
         boolean cancelled,
         Limits limits,
         List<ExecutionResult> executions,
-        List<String> problems) {
+        List<String> problems,
+        @JsonInclude(JsonInclude.Include.NON_NULL) Conformance conformance) {
 
     public RunResult {
         provisionalReasons = List.copyOf(provisionalReasons);

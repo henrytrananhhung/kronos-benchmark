@@ -138,4 +138,20 @@
   } @empty {
     <p>No workload was reached.</p>
   }
+
+  @if (report.conformance; as login) {
+    <section class="login-check">
+      <h2 class="mb-1">Login check: not part of the result</h2>
+      <p class="flex flex-wrap items-center gap-3">
+        <kronos-status-indicator [status]="login.status" />
+        Do your APIs refuse requests without a valid login?
+      </p>
+      <p class="muted mb-2">
+        After the load, Kronos sent a few more requests with test data of their own: without a
+        login, with a changed one and with a valid one. They are in none of the numbers above. This
+        is no official requirement, so it does not change the result.
+      </p>
+      <kronos-checks-table [checks]="login.checks" />
+    </section>
+  }
 }

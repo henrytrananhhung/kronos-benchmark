@@ -54,6 +54,7 @@ class ConfigurationValidatorTest {
             /managementPaths/seed                   | "/a<b"                        | /managementPaths/seed                          | not allowed
             /managementPaths/seed                   | "/a%zz"                       | /managementPaths/seed                          | not allowed
             /managementPaths/seed                   | "/api/audit"                  | none                                           | none
+            /operations/spaces/publicAccess         | true                          | none                                           | none
             /seed/request/body/batch                | "fixed"                       | /seed/request/body                             | batch.id
             /seed/request/body/extra                | "{{user.userId}}"             | /seed/request/body                             | not a known variable
             /seed/response/users/headers/Host       | {"path":"/id"}                | /seed/response/users/headers/Host              | protected

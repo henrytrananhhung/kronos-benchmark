@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { OperationName, operationOf } from '../../../../shared/models/operations';
@@ -39,6 +40,7 @@ import { TemplateTextComponent } from '../template-text/template-text.component'
   imports: [
     FieldMappingComponent,
     MatButtonModule,
+    MatCheckboxModule,
     MatFormFieldModule,
     MatSelectModule,
     PasteRequestComponent,
@@ -150,6 +152,10 @@ export class OperationSectionComponent {
     return isObject(headers) ? Object.keys(headers).length : 0;
   });
 
+  protected readonly isPublic = computed(
+    () => this.store.valueAt(this.at('publicAccess')) === true,
+  );
+
   protected readonly requestSummary = computed(() => {
     if (this.hasPasted() && this.showPasting()) {
       return 'Pasted, not used yet';
@@ -234,6 +240,15 @@ export class OperationSectionComponent {
 
   protected at(...names: string[]): string[] {
     return [...this.root(), ...names];
+  }
+
+  /** Missing means that a login is needed, so false is never written. */
+  protected setPublic(isPublic: boolean): void {
+    if (isPublic) {
+      this.store.set(this.at('publicAccess'), true);
+    } else {
+      this.store.remove(this.at('publicAccess'));
+    }
   }
 
   protected replaceRequest(): void {

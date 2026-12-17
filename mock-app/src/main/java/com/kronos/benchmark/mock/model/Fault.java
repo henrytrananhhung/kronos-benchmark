@@ -27,5 +27,13 @@ public enum Fault {
     /** The audit reports two different outcomes for one accepted request. */
     CONTRADICTING_OPERATION,
     /** One accepted request is reported as completed an hour before it was sent. */
-    IMPOSSIBLE_COMPLETION
+    IMPOSSIBLE_COMPLETION,
+    /** A request without a valid login is done for some user. */
+    NO_LOGIN_CHECK,
+    /** Any token is enough. A request without one is refused. */
+    TOKEN_NOT_CHECKED,
+    /** A request without a valid login is answered with 400 instead of 401. */
+    UNCLEAR_REFUSAL,
+    /** A request without a valid login is refused with 401, but money is stored before. */
+    REFUSED_BUT_STORED
 }
