@@ -3,7 +3,8 @@
 Kronos benchmarks parking reservation applications built in any language. It sends the same workload to each one, checks
 the outcome against facts the application reports, and writes one consistent result.
 
-**Status:** local prototype. See [docs/status.md](docs/status.md) for what works and what has been tested.
+**Status:** local prototype. See [docs/status.md](docs/status.md) for the current state and
+[docs/verification-history.md](docs/verification-history.md) for what has been tested.
 
 ## Parts
 

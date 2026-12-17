@@ -8,13 +8,13 @@ and choices made while building. Newest last.
 | 1 | `result.json` replaces the HTML report made in Java; Angular presents it | Owner's brief. One report implementation |
 | 2 | `core` is separate from `contract` | Worker and portal must share one request builder |
 | 3 | The official worker will run on a Compute Engine VM | Owner's brief. Closes the "VM or Cloud Run Job" question |
-| 4 | One global worker lock, plus one marker per batch | A full benchmark uses three batches under one lock |
+| 4 | One global worker lock, plus one marker per batch | A full benchmark uses one batch per execution under one lock. It had three until decision 51 |
 | 5 | Only a released operating-system lock proves that a worker stopped. No `--force`, and deadlines never override it | Owner's correction |
 | 6 | k6 holds its own lock | When a process dies, Linux can release its file locks shortly before it ends the child processes |
 | 7 | Users may repeat spaces and deposit amounts. Match quality is reported | Owner's correction. Realistic load without hidden requirements |
 | 8 | Operation index and arrival slot are separate | Iterations can be dropped at any time; an index is taken only when an iteration starts |
 | 9 | The mock does not depend on `core` | Participants cannot either. The boundary is HTTP and JSON |
-| 10 | Each execution has its own evidence folder | A full benchmark has three executions |
+| 10 | Each execution has its own evidence folder | A full benchmark has the race and one or more sustained executions. It had three until decision 51 |
 | 11 | Spring Boot 4.1.3 instead of 4.2.0 | 4.2.0 is the first release of its line. Both use Jackson 3.1.8, the version networknt 3.0.9 is built with |
 | 12 | TypeScript stays at 6.0 | Angular 22.3 supports 6.0 only |
 | 13 | Tailwind without Preflight | Preflight resets borders and headings that Angular Material needs |
@@ -67,6 +67,9 @@ and choices made while building. Newest last.
 | 60 | One Integration Guide with 16 sections, each with an address, inside the portal. Its examples are read from the published contract and built by the Java code, and tests compare its field tables with the JSON Schema | A copy of the contract in words becomes outdated. A test finds it |
 | 61 | Published Seed examples exist twice: shortened for reading, and complete with 50 users and 80 spaces. Every page and file says which one it shows | A shortened response looked valid, but Kronos would refuse it |
 | 62 | Every setup step begins with the same four answers: what it is for, what you need, what your application must do, when it is finished | New users did not know why a step exists or whether it was done |
+| 63 | **Phase 4.4, owner's brief:** `docs/status.md` holds only the current checkpoint. Results of approved phases are in `docs/verification-history.md`, unchanged | Every new session had to read the results of all phases to find the next task |
+| 64 | Shared `.claude/settings.json`: refuses removal of Docker volumes and forced pushes, asks before a push, destructive Git commands and cloud tools, hides `.env` from the file tools, and allows nothing in advance | A safeguard for the usual spellings of these commands. No security boundary: scripts and other spellings pass |
+| 65 | `/kronos-review` gives one order of work for checking, recording, committing and packing a checkpoint, and stops before the push. One small Node script checks for secrets and writes the archive with its checksum | These steps were repeated by hand, and one earlier archive has no checksum. Node is already needed for the frontend and the k6 tests |
 
 ## Waiting for the mentor
 
