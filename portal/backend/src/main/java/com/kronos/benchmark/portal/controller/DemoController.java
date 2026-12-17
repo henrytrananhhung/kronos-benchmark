@@ -2,10 +2,12 @@ package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.response.DemoResponse;
+import com.kronos.benchmark.portal.model.DemoMode;
 import com.kronos.benchmark.portal.service.DemoService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -20,12 +22,12 @@ class DemoController {
 
     @GetMapping
     DemoResponse find() {
-        return new DemoResponse(demo.isAvailable(), DemoService.ID);
+        return DemoResponse.of(demo.isAvailable());
     }
 
-    /** Creates the demo application, or returns the one that exists. Nothing is started. */
+    /** Creates the demo application of a mode, or returns the one that exists. Nothing is started. */
     @PostMapping
-    ApplicationResponse open() {
-        return demo.open();
+    ApplicationResponse open(@RequestParam(defaultValue = "SYNCHRONOUS") DemoMode mode) {
+        return demo.open(mode);
     }
 }

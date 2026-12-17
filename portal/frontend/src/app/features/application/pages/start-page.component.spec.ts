@@ -6,6 +6,7 @@ import { of } from 'rxjs';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
 import { ApplicationSummary } from '../../../shared/models/application.model';
 import { ValidationIssue } from '../../../shared/models/validation-issue.model';
+import { demoAvailability } from '../../../shared/testing/demo-availability';
 import { summaryOf } from '../../../shared/testing/application-summary';
 import { ConfigurationStore } from '../services/configuration.store';
 import { StartPageComponent } from './start-page.component';
@@ -43,10 +44,11 @@ describe('StartPageComponent', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
-  function show(saved: ApplicationSummary[]): void {
+  function show(saved: ApplicationSummary[], available = false): void {
     fixture = TestBed.createComponent(StartPageComponent);
     element = fixture.nativeElement as HTMLElement;
     http.expectOne('/api/applications').flush(saved);
+    http.match('/api/demo').forEach((question) => question.flush(demoAvailability(available)));
     fixture.detectChanges();
   }
 
@@ -57,6 +59,14 @@ describe('StartPageComponent', () => {
         (control) =>
           control.getAttribute('aria-label') === label || control.textContent.trim() === label,
       )!
+      .click();
+    fixture.detectChanges();
+  }
+
+  function choose(label: string): void {
+    [...element.querySelectorAll('mat-radio-button')]
+      .find((option) => option.textContent.trim() === label)!
+      .querySelector('input')!
       .click();
     fixture.detectChanges();
   }
@@ -98,8 +108,8 @@ describe('StartPageComponent', () => {
 
   it('without the demo of the portal, opens the saved example or the published one', () => {
     show([summaryOf({ id: 'mock-standard' })]);
+    expect(element.querySelector('mat-radio-group')).toBeNull();
     click('Open the demo');
-    http.expectOne('/api/demo').flush({ available: false, id: 'demo' });
     expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'connection'], {
       queryParams: { app: 'mock-standard' },
     });
@@ -107,25 +117,41 @@ describe('StartPageComponent', () => {
 
     show([]);
     click('Open the demo');
-    http.expectOne('/api/demo').flush({ available: false, id: 'demo' });
     http
       .expectOne('/api/examples')
       .flush([{ id: 'standard-seed', name: '', configuration: '{"demo":1}', seedResponse: '' }]);
     expect(store.text()).toBe('{"demo":1}');
   });
 
-  it('lets the portal create the demo with its key, and opens it at the review', () => {
-    show([]);
+  it.each([
+    ['Synchronous', 'SYNCHRONOUS', 'demo'],
+    ['Asynchronous', 'ASYNCHRONOUS', 'demo-async'],
+    ['Hybrid', 'HYBRID', 'demo-hybrid'],
+  ])('lets the portal create the %s demo with its key, and opens it', (label, mode, id) => {
+    show([], true);
+    choose(label);
     click('Open the demo');
-    http.expectOne('/api/demo').flush({ available: true, id: 'demo' });
-    const created = http.expectOne({ method: 'POST', url: '/api/demo' });
+    const created = http.expectOne({ method: 'POST', url: `/api/demo?mode=${mode}` });
     expect(created.request.body).toBeNull();
-    created.flush({ summary: summaryOf({ id: 'demo' }), configuration: '{}' });
+    created.flush({ summary: summaryOf({ id }), configuration: '{}' });
 
     expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'review'], {
-      queryParams: { app: 'demo' },
+      queryParams: { app: id },
     });
     http.expectNone('/api/runs');
+  });
+
+  it('shows how to start the application of a demo only when it does not run by itself', () => {
+    show([], true);
+    expect(element.querySelector('pre')).toBeNull();
+
+    choose('Asynchronous');
+    expect(element.querySelector('pre')!.textContent).toBe('start demo-async');
+    expect(element.textContent).toContain('Reservations and deposits are accepted first');
+
+    choose('Synchronous');
+    expect(element.querySelector('pre')).toBeNull();
+    http.expectNone(({ method }) => method !== 'GET');
   });
 
   it('asks before unsaved work is lost', () => {

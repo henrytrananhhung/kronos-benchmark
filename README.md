@@ -45,8 +45,10 @@ Only Windows on amd64 has been tested.
 ## Run a benchmark in the browser
 
 1. **My App:** choose *Connect an application*. Five steps lead from the address to a small integration trial. You can stop
-   and continue later. New to Kronos? Read the *Integration Guide* at the top of every page. *Explore a working demo* shows a finished setup with the
-   mock. Its management key is the one in your `.env`.
+   and continue later. New to Kronos? Read the *Integration Guide* at the top of every page. *Explore a working demo* opens a finished setup with the
+   mock, with its key and without an import. Choose whether it answers synchronously, asynchronously or as a mixture (hybrid).
+   The last two need an application that does not start by itself:
+   `docker compose --profile async up -d --wait mock-async mock-hybrid`.
 2. **Run Benchmark:** choose the integration trial, an official benchmark or a custom one, and start. The page shows each
    step, and you can cancel.
 3. **Reports:** read, print or download the result.

@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
+import { demoAvailability } from '../../../../shared/testing/demo-availability';
 import { summaryOf } from '../../../../shared/testing/application-summary';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { TrialSectionComponent } from './trial-section.component';
@@ -112,6 +113,20 @@ describe('TrialSectionComponent', () => {
     expect(navigate).toHaveBeenCalledWith(['/my-app/setup', 'trial'], {
       queryParams: { app: 'team-x', trial: 't1' },
     });
+  });
+
+  it('shows how to start the application of a demo before its trial', () => {
+    store.open('demo-async').subscribe();
+    http
+      .expectOne('/api/applications/demo-async')
+      .flush({ summary: summaryOf({ id: 'demo-async' }), configuration: CONFIGURATION });
+    show();
+    http.expectOne('/api/demo').flush(demoAvailability(true));
+    fixture.detectChanges();
+
+    expect(element.querySelector('kronos-demo-start pre')!.textContent).toBe('start demo-async');
+    expect(button('Start the trial')!.disabled).toBe(false);
+    http.expectNone({ method: 'POST', url: '/api/runs' });
   });
 
   it('cannot start while changes are not saved', () => {

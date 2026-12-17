@@ -6,8 +6,11 @@ import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.run.StoredKey;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.config.PortalProperties;
+import com.kronos.benchmark.portal.model.DemoMode;
 import jakarta.servlet.Filter;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -18,6 +21,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
@@ -28,8 +33,9 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.context.WebApplicationContext;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
-/** The demo with one click. Its key comes from a secret file and never leaves the portal. */
+/** The demos with one click. Their key comes from a secret file and never leaves the portal. */
 class DemoApiTest {
 
     private static final String KEY = "demo-secret-management-key";
@@ -78,7 +84,11 @@ class DemoApiTest {
         }
 
         Path keyFile() {
-            return directory().resolve("secrets").resolve("demo.json");
+            return keyFile("demo");
+        }
+
+        Path keyFile(String id) {
+            return directory().resolve("secrets").resolve(id + ".json");
         }
     }
 
@@ -106,9 +116,11 @@ class DemoApiTest {
         void isOffByDefaultAndCreatesNothing() {
             assertThat(send(HttpMethod.GET, "/api/demo", null).json().path("available").asBoolean()).isFalse();
 
-            assertThat(send(HttpMethod.POST, "/api/demo", null).status()).isEqualTo(404);
+            for (DemoMode mode : DemoMode.values()) {
+                assertThat(send(HttpMethod.POST, "/api/demo?mode=" + mode, null).status()).isEqualTo(404);
+                assertThat(keyFile(mode.id())).doesNotExist();
+            }
             assertThat(send(HttpMethod.GET, "/api/applications", null).json()).isEmpty();
-            assertThat(keyFile()).doesNotExist();
         }
     }
 
@@ -152,6 +164,90 @@ class DemoApiTest {
             assertThat(JsonFiles.read(keyFile(), StoredKey.class)).isEqualTo(new StoredKey("http://mock:8080", KEY));
             assertThat(send(HttpMethod.GET, "/api/applications", null).text()).doesNotContain(KEY);
             assertThat(send(HttpMethod.GET, "/api/runs", null).json()).isEmpty();
+        }
+
+        @ParameterizedTest
+        @CsvSource({
+            "SYNCHRONOUS, demo, standard-seed, http://mock:8080",
+            "ASYNCHRONOUS, demo-async, mock-async, http://mock-async:8080",
+            "HYBRID, demo-hybrid, mock-hybrid, http://mock-hybrid:8080"})
+        void everyModeIsItsPublishedExampleReadyToRun(String mode, String id, String example, String address) {
+            Answer created = send(HttpMethod.POST, "/api/demo?mode=" + mode, null);
+
+            assertThat(created.status()).isEqualTo(200);
+            assertThat(created.json().at("/summary/id").asString()).isEqualTo(id);
+            assertThat(created.json().at("/summary/valid").asBoolean()).isTrue();
+            assertThat(created.json().at("/summary/keySaved").asBoolean()).isTrue();
+            assertThat(created.json().at("/summary/issues")).isEmpty();
+            // Requests, response cases and IDs are those of the example. Only the ID and the name differ.
+            ObjectNode published = published(example);
+            ObjectNode configuration = (ObjectNode) JsonMappers.standard()
+                    .readTree(created.json().path("configuration").asString());
+            assertThat(configuration.at("/application/baseUrl").asString()).isEqualTo(address);
+            published.remove("application");
+            configuration.remove("application");
+            assertThat(configuration).isEqualTo(published);
+            assertThat(JsonFiles.read(keyFile(id), StoredKey.class)).isEqualTo(new StoredKey(address, KEY));
+            assertThat(send(HttpMethod.GET, "/api/runs", null).json()).isEmpty();
+        }
+
+        @Test
+        void acceptedRequestsHaveTheirCaseAndTheirId() {
+            JsonNode asynchronous = operations("ASYNCHRONOUS");
+            JsonNode hybrid = operations("HYBRID");
+
+            for (JsonNode accepting : List.of(asynchronous.path("reserve"), asynchronous.path("deposit"),
+                    hybrid.path("reserve"))) {
+                assertThat(accepting.at("/outcomes/0/as").asString()).isEqualTo("PENDING");
+                assertThat(accepting.has("correlation")).isTrue();
+            }
+            assertThat(hybrid.at("/deposit/outcomes/0/as").asString()).isEqualTo("SUCCESS");
+        }
+
+        @Test
+        void saysHowToStartAMockThatIsNotRunningByItself() throws IOException {
+            JsonNode modes = send(HttpMethod.GET, "/api/demo", null).json().path("modes");
+
+            assertThat(modes).extracting(mode -> mode.path("mode").asString())
+                    .containsExactly("SYNCHRONOUS", "ASYNCHRONOUS", "HYBRID");
+            assertThat(modes.get(0).path("startCommand").isNull()).isTrue();
+            String compose = Files.readString(Path.of("../../compose.yaml"));
+            for (JsonNode mode : List.of(modes.get(1), modes.get(2))) {
+                String command = mode.path("startCommand").asString();
+                assertThat(command).startsWith("docker compose --profile async up -d --wait ");
+                String service = command.substring(command.lastIndexOf(' ') + 1);
+                assertThat(compose).contains("\n  " + service + ":\n    <<: *mock\n    profiles: [async]\n");
+            }
+        }
+
+        @Test
+        void neverShowsTheKeyOfAnyMode() {
+            for (DemoMode mode : DemoMode.values()) {
+                assertThat(send(HttpMethod.POST, "/api/demo?mode=" + mode, null).text()).doesNotContain(KEY);
+            }
+            for (String path : List.of("/api/demo", "/api/applications", "/api/applications/demo",
+                    "/api/applications/demo-async", "/api/applications/demo-hybrid", "/api/examples")) {
+                assertThat(send(HttpMethod.GET, path, null).text()).as(path).doesNotContain(KEY);
+            }
+        }
+
+        @Test
+        void refusesAModeThatDoesNotExist() {
+            assertThat(send(HttpMethod.POST, "/api/demo?mode=OTHER", null).status()).isEqualTo(400);
+            assertThat(send(HttpMethod.GET, "/api/applications", null).json()).isEmpty();
+        }
+
+        private JsonNode operations(String mode) {
+            return JsonMappers.standard().readTree(send(HttpMethod.POST, "/api/demo?mode=" + mode, null)
+                    .json().path("configuration").asString()).path("operations");
+        }
+
+        private static ObjectNode published(String example) {
+            try (InputStream stream = DemoApiTest.class.getResourceAsStream("/kronos/examples/" + example + ".json")) {
+                return (ObjectNode) JsonMappers.standard().readTree(stream);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
         }
 
         @Test

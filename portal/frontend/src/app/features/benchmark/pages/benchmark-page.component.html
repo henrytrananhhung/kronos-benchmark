@@ -22,6 +22,9 @@
 @if (run()) {
   @if (progress(); as current) {
     <kronos-run-progress [progress]="current" (cancelled)="cancel()" (closed)="open(null)" />
+    @if (current.run.state === 'NOT_STARTED') {
+      <kronos-demo-start class="mt-4 block" [applicationId]="current.run.applicationId" />
+    }
   }
 } @else if (applications()?.length === 0) {
   <p>There is no application yet. <a routerLink="/my-app">Describe your application first</a>.</p>
@@ -93,6 +96,7 @@
       </kronos-message>
     }
 
+    <kronos-demo-start [applicationId]="application.id" />
     <kronos-run-form
       [applicationId]="application.id"
       [obstacle]="obstacle()"

@@ -30,6 +30,7 @@ import { keyReady } from '../../../../shared/models/application.model';
 import { RunsService } from '../../../../core/services/runs.service';
 import { WorkloadsService } from '../../../../core/services/workloads.service';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
+import { DemoStartComponent } from '../../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
@@ -59,6 +60,7 @@ const WORDS = {
   selector: 'kronos-trial-section',
   imports: [
     DatePipe,
+    DemoStartComponent,
     GuideLinkComponent,
     MatButtonModule,
     MatCardModule,

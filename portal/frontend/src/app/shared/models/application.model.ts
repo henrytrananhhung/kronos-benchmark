@@ -58,7 +58,16 @@ export interface IntegrationExample {
   completeAnswer: string | null;
 }
 
+/** How a demo application answers. */
+export type DemoMode = 'SYNCHRONOUS' | 'ASYNCHRONOUS' | 'HYBRID';
+
 export interface DemoAvailability {
   available: boolean;
-  id: string;
+  modes: {
+    mode: DemoMode;
+    /** The application ID of this demo. */
+    id: string;
+    /** How to start its application, or null when it always runs. */
+    startCommand: string | null;
+  }[];
 }

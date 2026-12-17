@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { SETTINGS } from '../../../shared/testing/workload-settings';
+import { demoAvailability } from '../../../shared/testing/demo-availability';
 import { BenchmarkPageComponent } from './benchmark-page.component';
 
 const APPLICATION = {
@@ -65,6 +66,31 @@ describe('BenchmarkPageComponent', () => {
     expect(element.textContent).toContain(reason);
     expect(element.textContent).toContain('Test data of an earlier benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  });
+
+  it('shows how to start the application of a demo, before a run and after one that sent nothing', () => {
+    const command = () =>
+      (fixture.nativeElement as HTMLElement).querySelector('kronos-demo-start pre')?.textContent;
+    pass(0);
+    http.expectOne('/api/applications').flush([{ ...APPLICATION, id: 'demo-hybrid' }]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, blockedApplications: [] });
+    fixture.detectChanges();
+    http.expectOne('/api/demo').flush(demoAvailability(true));
+    fixture.detectChanges();
+    expect(command()).toBe('start demo-hybrid');
+
+    fixture.componentRef.setInput('run', 'r1');
+    pass(0);
+    const answer = progress('NOT_STARTED');
+    http
+      .expectOne('/api/runs/r1')
+      .flush({ ...answer, run: { ...answer.run, applicationId: 'demo-hybrid' } });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('No load was sent');
+    expect(command()).toBe('start demo-hybrid');
   });
 
   it('needs no management key when the application was set up without one', () => {

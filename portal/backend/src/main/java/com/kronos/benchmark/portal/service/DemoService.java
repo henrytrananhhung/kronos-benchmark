@@ -5,6 +5,7 @@ import com.kronos.benchmark.core.validator.HeaderRules;
 import com.kronos.benchmark.portal.config.PortalProperties;
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.model.DemoMode;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
 import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
 import java.util.Optional;
@@ -12,16 +13,12 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * The demo with one click: the standard example against the local mock, with the mock's management key. The key
- * comes from the settings of the portal, is stored only for the mock's address and never reaches the browser. The demo
- * never replaces an application or a key, and it starts nothing.
+ * The demos with one click: a published example against its local mock, with the mocks' management key. The key comes
+ * from the settings of the portal, is stored only for the address of that mock and never reaches the browser. A demo
+ * never replaces an application or a key, and it starts nothing: neither a benchmark nor a mock.
  */
 @Service
 public class DemoService {
-
-    public static final String ID = "demo";
-    private static final String NAME = "Demo: Kronos mock";
-    private static final String EXAMPLE = "standard-seed";
 
     private final PortalProperties.Demo settings;
     private final ApplicationRepository applications;
@@ -36,29 +33,28 @@ public class DemoService {
         this.service = service;
     }
 
-    /** Whether the demo can be created: it is switched on and its key can be read. */
+    /** Whether the demos can be created: they are switched on and their key can be read. */
     public boolean isAvailable() {
         return key().isPresent();
     }
 
-    /** Creates the demo. One that exists is returned as it is, even when it was changed. */
-    public synchronized ApplicationResponse open() {
-        if (applications.find(ID).isPresent()) {
-            return service.find(ID);
+    /** Creates a demo. One that exists is returned as it is, even when it was changed. */
+    public synchronized ApplicationResponse open(DemoMode mode) {
+        String id = mode.id();
+        if (applications.find(id).isPresent()) {
+            return service.find(id);
         }
         String key = key().orElseThrow(() -> PortalException.notFound("The demo with one click"));
-        if (keys.exists(ID)) {
+        if (keys.exists(id)) {
             throw PortalException.conflict("DEMO_KEY_EXISTS",
-                    "A management key for the application ID \"demo\" exists already. It was not replaced");
+                    "A management key for the application ID \"" + id + "\" exists already. It was not replaced");
         }
-        ObjectNode configuration = (ObjectNode) JsonMappers.standard().readTree(ExampleService.resource(EXAMPLE));
-        ((ObjectNode) configuration.path("application"))
-                .put("id", ID)
-                .put("name", NAME)
-                .put("baseUrl", settings.baseUrl());
-        service.save(ID, JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(configuration));
-        keys.save(ID, settings.baseUrl(), key);
-        return service.find(ID);
+        ObjectNode configuration = (ObjectNode) JsonMappers.standard().readTree(ExampleService.resource(mode.example()));
+        ObjectNode application = (ObjectNode) configuration.path("application");
+        application.put("id", id).put("name", mode.displayName());
+        service.save(id, JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(configuration));
+        keys.save(id, application.path("baseUrl").asString(), key);
+        return service.find(id);
     }
 
     private Optional<String> key() {

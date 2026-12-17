@@ -1,9 +1,10 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { Observable, shareReplay } from 'rxjs';
 import {
   ApplicationSummary,
   DemoAvailability,
+  DemoMode,
   ExampleConfiguration,
   IntegrationExample,
   SavedApplication,
@@ -12,6 +13,8 @@ import {
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
   private readonly http = inject(HttpClient);
+  /** A setting of the portal, so it is asked once. A failed question is asked again. */
+  private readonly demos = this.http.get<DemoAvailability>('/api/demo').pipe(shareReplay(1));
 
   findAll(): Observable<ApplicationSummary[]> {
     return this.http.get<ApplicationSummary[]>('/api/applications');
@@ -41,14 +44,14 @@ export class ApplicationsService {
     return this.http.get<ExampleConfiguration[]>('/api/examples');
   }
 
-  /** Whether the portal can create the demo with the mock's key. The key never reaches the browser. */
+  /** Whether the portal can create the demos with their key. The key never reaches the browser. */
   demo(): Observable<DemoAvailability> {
-    return this.http.get<DemoAvailability>('/api/demo');
+    return this.demos;
   }
 
-  /** Creates the demo application, or returns the one that exists. Starts nothing. */
-  openDemo(): Observable<SavedApplication> {
-    return this.http.post<SavedApplication>('/api/demo', null);
+  /** Creates the demo application of a mode, or returns the one that exists. Starts nothing. */
+  openDemo(mode: DemoMode): Observable<SavedApplication> {
+    return this.http.post<SavedApplication>('/api/demo', null, { params: { mode } });
   }
 
   private url(id: string): string {

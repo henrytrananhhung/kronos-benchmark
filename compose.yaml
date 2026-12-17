@@ -103,8 +103,8 @@ services:
     volumes:
       - kronos-data:/data
       - kronos-secrets:/secrets
-    # The demo with one click, for this computer only. The portal stores the mock's key for http://mock:8080 and
-    # never sends it to the browser. Like the mock, it gets the key as a variable: Compose cannot place a secret from
+    # The demos with one click, for this computer only. The portal stores the mocks' key for mock, mock-async and
+    # mock-hybrid, and never sends it to the browser. Like the mock, it gets the key as a variable: Compose cannot place a secret from
     # a variable in a read-only container. Switch it off for any shared deployment.
     environment:
       KRONOS_DEMO_ENABLED: "true"

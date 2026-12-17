@@ -26,6 +26,7 @@ import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { RunsService } from '../../../core/services/runs.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
+import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
@@ -49,6 +50,7 @@ const POLL_MILLIS = 2_000;
 @Component({
   selector: 'kronos-benchmark-page',
   imports: [
+    DemoStartComponent,
     GuideLinkComponent,
     IssueListComponent,
     MatFormFieldModule,

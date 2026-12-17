@@ -53,7 +53,30 @@
           A finished setup of a small parking application that runs on this computer. Look at each
           step. Nothing is sent until you start a trial.
         </p>
-        <button mat-stroked-button type="button" (click)="openDemo()">Open the demo</button>
+        @if (demo()?.available) {
+          <div class="w-full">
+            <mat-radio-group
+              class="flex flex-wrap gap-x-4"
+              aria-label="How the demo application answers"
+              [value]="mode()"
+              (change)="mode.set($event.value)"
+            >
+              @for (choice of modes; track choice.mode) {
+                <mat-radio-button [value]="choice.mode">{{ choice.label }}</mat-radio-button>
+              }
+            </mat-radio-group>
+            <div class="mt-1">{{ chosen().explanation }}</div>
+          </div>
+          <kronos-demo-start class="w-full" [applicationId]="chosenId()" />
+        }
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="demo() === undefined"
+          (click)="openDemo()"
+        >
+          Open the demo
+        </button>
       </mat-card-content>
     </mat-card>
     <mat-card appearance="outlined">
