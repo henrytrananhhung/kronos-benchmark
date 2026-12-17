@@ -30,8 +30,6 @@ public record Workload(
         SUSTAINED
     }
 
-    /** The parking contract: always 80 spaces, numbered 1 to 80. */
-    public static final int SPACES = 80;
     /** From this rate on, a constant load warms up like the official one: 20 s at 100 reads per second. */
     private static final int LARGE_RATE = 100;
 
@@ -43,7 +41,7 @@ public record Workload(
 
     /** Every user has one virtual user and sends one reservation, all at the same moment. */
     public static Workload race(int users) {
-        return new Workload("race", Type.RACE, users, SPACES, null, null, 20, null, users, users,
+        return new Workload("race", Type.RACE, users, ParkingBenchmark.SPACES, null, null, 20, null, users, users,
                 OperationMix.RESERVATIONS_ONLY);
     }
 
@@ -54,7 +52,7 @@ public record Workload(
     public static Workload sustained(
             String id, int users, int rate, int seconds, int preAllocated, int max, OperationMix mix) {
         boolean large = rate >= LARGE_RATE;
-        return new Workload(id, Type.SUSTAINED, users, SPACES, rate, seconds, large ? 20 : 3,
+        return new Workload(id, Type.SUSTAINED, users, ParkingBenchmark.SPACES, rate, seconds, large ? 20 : 3,
                 large ? LARGE_RATE : Math.min(rate, 10), preAllocated, max, mix);
     }
 

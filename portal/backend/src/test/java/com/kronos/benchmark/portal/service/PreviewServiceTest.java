@@ -72,6 +72,19 @@ class PreviewServiceTest {
     }
 
     @Test
+    @DisplayName("the request for test data shows the numbers of a trial: 50 users, 80 spaces and USD 100")
+    void trialNumbers() {
+        ExampleResponse example = example("standard-seed");
+
+        JsonNode seed = json(service.preview(example.configuration(), example.seedResponse())
+                .management().get("seed").body());
+
+        assertThat(seed.path("totalUsers").asInt()).isEqualTo(50);
+        assertThat(seed.path("requiredSpaces").asInt()).isEqualTo(80);
+        assertThat(seed.path("initialBalance").asInt()).isEqualTo(100);
+    }
+
+    @Test
     @DisplayName("without management authentication, the requests show no header for a key, only the fixed ones")
     void noManagementKey() {
         ExampleResponse example = example("no-authentication");

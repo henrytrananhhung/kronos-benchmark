@@ -16,6 +16,7 @@ import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
@@ -25,7 +26,6 @@ import com.kronos.benchmark.portal.dto.response.PreviewResponse;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse.Normalized;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse.Request;
 import com.kronos.benchmark.portal.dto.response.PreviewResponse.Variable;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -51,10 +51,6 @@ public class PreviewService {
     static final String RUN_ID = "20261216-101500-a1b2c3";
     static final String BATCH_ID = RUN_ID + "-trial";
     private static final UUID OPERATION_ID = UUID.fromString("0b9f8a52-6c1e-4d8f-9f43-2a7d5e1c0b11");
-    /** The defaults of a trial. */
-    private static final int USERS = 50;
-    private static final int SPACES = 80;
-    private static final BigDecimal OPENING_BALANCE = BigDecimal.valueOf(100);
 
     private final ConfigurationReader reader = new ConfigurationReader();
 
@@ -139,9 +135,11 @@ public class PreviewService {
             return new Request("POST", null, Map.of(), null,
                     variables(KnownVariables.ofSeedRequest(), name -> null), FIRST.get("/money"));
         }
-        long balance = OPENING_BALANCE.movePointRight(configuration.money().decimals()).longValueExact();
-        SeedPageRequest page = new SeedPageRequest(RUN_ID, BATCH_ID, 0, USERS, USERS, balance, SPACES,
-                Instant.parse("2026-12-16T11:15:00Z"));
+        // The sample request is the one of a trial.
+        long balance =
+                ParkingBenchmark.OPENING_BALANCE.movePointRight(configuration.money().decimals()).longValueExact();
+        SeedPageRequest page = new SeedPageRequest(RUN_ID, BATCH_ID, 0, ParkingBenchmark.TRIAL_USERS,
+                ParkingBenchmark.TRIAL_USERS, balance, ParkingBenchmark.SPACES, Instant.parse("2026-12-16T11:15:00Z"));
         SeedRequestBuilder builder = new SeedRequestBuilder(configuration);
         List<Variable> variables =
                 variables(KnownVariables.ofSeedRequest(), name -> builder.value(page, name));

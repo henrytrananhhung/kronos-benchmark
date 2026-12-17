@@ -98,7 +98,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is ad
 
 ## Benchmark workload
 
-`docs/workloads.md` is the authority, and `Workloads` in `core` implements it. In short:
+`docs/workloads.md` is the authority. In `core`, `ParkingBenchmark` holds the official numbers and `Workloads` plans with them. In short:
 
 | Preset | Definition |
 |---|---|

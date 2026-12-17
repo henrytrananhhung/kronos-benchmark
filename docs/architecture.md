@@ -29,6 +29,30 @@ worker, portal/backend ◄── HTTP ── portal/frontend
 
 The mock does not depend on `core`. If it did, it could pass because of shared code rather than because of the contract.
 
+## Generic and parking parts
+
+Kronos has one benchmark project, Parking Reservation. This is where its rules are, so that a second project can be added
+without searching for them. Nothing here is a plug-in system: a second project starts with a brief of the owner.
+
+| Part | Generic | Only parking |
+|---|---|---|
+| Requirements | Planning, recommended settings and limits in `Workloads` | `ParkingBenchmark`; the names in `OperationType`, `RejectionReason`, `OperationMix` |
+| Load | All k6 scripts. They find an operation by its name | Which values an operation needs, in `OperationPlanner` and `KnownVariables` |
+| Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
+| Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete` and `excluded-untouched` |
+| Integration | Paths, login, placeholders, response rules, batches and pages | The records of Seed and the sections of Audit |
+
+Two links between performance and parking are wanted: an answer counts as served when its refusal reason was expected
+(`Attempt.servedCorrectly`), and PENDING work ends when the audit says so.
+
+**Rules for new code:** ask mix and counts with `percentOf(type)` and `of(type)` instead of a fixed field. A check of a new kind
+gets a verification class of its own and is not added to the parking classes. Check IDs are in stored results and never change.
+
+**Deferred until a second project has a brief:** operation definitions instead of the enums, generic Seed and Audit records, a
+rule language, definitions loaded from files, API journeys with several steps, pages for administrators, and neutral names for
+check groups. `VerificationOutputTest` and the plan fingerprints in `OperationPlannerTest` notice when such a change alters what
+parking runs do today.
+
 ## Portal
 
 - **The configuration text is the only state of the editor.** The forms and the JSON editor change the same text, so a

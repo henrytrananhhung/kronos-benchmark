@@ -3,6 +3,7 @@ package com.kronos.benchmark.core.validator;
 import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.SeedResponseException;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,10 +14,6 @@ import java.util.List;
  */
 public final class OfficialPrice {
 
-    private static final String CURRENCY = "USD";
-    private static final int DECIMALS = 2;
-    private static final long MINOR = 1_000;
-
     private OfficialPrice() {
     }
 
@@ -26,12 +23,14 @@ public final class OfficialPrice {
             return;
         }
         List<ValidationIssue> issues = new ArrayList<>();
-        if (!money.currency().equals(CURRENCY)) {
-            issues.add(ValidationIssue.error("/money/currency", "The official presets need " + CURRENCY,
+        if (!money.currency().equals(ParkingBenchmark.CURRENCY)) {
+            issues.add(ValidationIssue.error("/money/currency",
+                    "The official presets need " + ParkingBenchmark.CURRENCY,
                     "Only the trial preset allows other currencies"));
         }
-        if (money.decimals() != DECIMALS) {
-            issues.add(ValidationIssue.error("/money/decimals", "The official presets need " + DECIMALS + " decimals",
+        if (money.decimals() != ParkingBenchmark.DECIMALS) {
+            issues.add(ValidationIssue.error("/money/decimals",
+                    "The official presets need " + ParkingBenchmark.DECIMALS + " decimals",
                     "One US dollar has 100 minor units"));
         }
         if (!issues.isEmpty()) {
@@ -41,9 +40,9 @@ public final class OfficialPrice {
 
     /** Checks the price that the application announces in its seed answer. */
     public static void check(Preset preset, long priceMinor) {
-        if (preset.isOfficial() && priceMinor != MINOR) {
-            throw new SeedResponseException("The official presets need a price of USD 10.00 (" + MINOR
-                    + " minor units), but the seed has " + priceMinor + " minor units");
+        if (preset.isOfficial() && priceMinor != ParkingBenchmark.PRICE_MINOR) {
+            throw new SeedResponseException("The official presets need a price of USD 10.00 ("
+                    + ParkingBenchmark.PRICE_MINOR + " minor units), but the seed has " + priceMinor + " minor units");
         }
     }
 }

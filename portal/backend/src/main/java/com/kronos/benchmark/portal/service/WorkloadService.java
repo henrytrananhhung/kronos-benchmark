@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.service;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -19,10 +20,10 @@ public class WorkloadService {
     public WorkloadSettings settings() {
         Workload sustained = Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS).getFirst();
         return new WorkloadSettings(
-                new WorkloadSettings.Official(Workloads.OFFICIAL_RACE_USERS, Workload.SPACES, Workloads.OFFICIAL_RATE,
-                        Workloads.OFFICIAL_SECONDS, sustained.scheduledOperations(),
-                        Workloads.OFFICIAL_SUSTAINED_USERS, Workloads.OFFICIAL_MIN_PRE_ALLOCATED_VUS,
-                        Workloads.OFFICIAL_MIN_RESERVE_PERCENT),
+                new WorkloadSettings.Official(ParkingBenchmark.RACE_USERS, ParkingBenchmark.SPACES,
+                        ParkingBenchmark.SUSTAINED_RATE, ParkingBenchmark.SUSTAINED_SECONDS,
+                        sustained.scheduledOperations(), ParkingBenchmark.SUSTAINED_USERS,
+                        ParkingBenchmark.MIN_PRE_ALLOCATED_VUS, ParkingBenchmark.MIN_RESERVE_PERCENT),
                 new WorkloadSettings.Recommended(Workloads.RECOMMENDED_EXECUTIONS, sustained.preAllocatedVUs(),
                         sustained.maxVUs(), Workloads.RECOMMENDED_MIX),
                 Workloads.LIMITS,

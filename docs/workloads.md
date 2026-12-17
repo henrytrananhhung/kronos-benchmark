@@ -1,7 +1,7 @@
 # Workloads
 
-Three kinds of benchmark exist. Java plans each of them (`Workloads`, `OperationMix`), and the portal shows the plan of the
-same code before the start.
+Three kinds of benchmark exist. Java plans each of them (`Workloads`, `OperationMix`) with the official numbers in
+`ParkingBenchmark`, and the portal shows the plan of the same code before the start.
 
 | Category | Presets | What its result says |
 |---|---|---|

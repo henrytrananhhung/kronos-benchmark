@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.model;
 
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.Workloads;
@@ -12,14 +13,13 @@ import java.math.BigDecimal;
 /** Turns what was asked for, in the portal or on the command line, into the exact workloads of a run. */
 public final class RunSpecs {
 
-    private static final BigDecimal OPENING_BALANCE = BigDecimal.valueOf(100);
-
     private RunSpecs() {
     }
 
     public static RunSpec create(RunRequest request, MoneySettings money, long randomSeed) {
         RunOptions options = request.options() == null ? RunOptions.DEFAULTS : request.options();
-        BigDecimal balance = options.openingBalance() == null ? OPENING_BALANCE : options.openingBalance();
+        BigDecimal balance =
+                options.openingBalance() == null ? ParkingBenchmark.OPENING_BALANCE : options.openingBalance();
         MoneyConverter converter =
                 new MoneyConverter(new MoneySettings(money.currency(), money.decimals(), MoneySettings.Unit.MAJOR));
         return new RunSpec("1", request.runId(), request.requestedAt(), request.preset(), randomSeed,

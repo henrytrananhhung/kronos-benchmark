@@ -39,7 +39,7 @@ public record RunOptions(
         checkValues();
         switch (preset) {
             case TRIAL -> onlyBalance("The integration trial is fixed. Choose a custom benchmark to change the load");
-            case RACE -> onlyBalance("The official race is fixed: " + Workloads.OFFICIAL_RACE_USERS
+            case RACE -> onlyBalance("The official race is fixed: " + ParkingBenchmark.RACE_USERS
                     + " users, one virtual user and one reservation each");
             case SUSTAINED, FULL -> checkOfficialSustained();
             case CUSTOM -> checkCustom();
@@ -82,11 +82,11 @@ public record RunOptions(
     private void checkOfficialSustained() {
         if (users != null || ratePerSecond != null || durationSeconds != null || shape != null) {
             throw new InvalidOptionsException("The official sustained benchmark always sends "
-                    + Workloads.OFFICIAL_RATE + " operations per second for " + Workloads.OFFICIAL_SECONDS
-                    + " s with " + Workloads.OFFICIAL_SUSTAINED_USERS
+                    + ParkingBenchmark.SUSTAINED_RATE + " operations per second for "
+                    + ParkingBenchmark.SUSTAINED_SECONDS + " s with " + ParkingBenchmark.SUSTAINED_USERS
                     + " test users. Choose a custom benchmark to change them");
         }
-        int smallest = Workloads.OFFICIAL_MIN_PRE_ALLOCATED_VUS;
+        int smallest = ParkingBenchmark.MIN_PRE_ALLOCATED_VUS;
         if (preAllocatedVUs != null && preAllocatedVUs < smallest) {
             throw new InvalidOptionsException("An official sustained benchmark needs at least " + smallest
                     + " pre-allocated virtual users");
@@ -95,9 +95,9 @@ public record RunOptions(
             throw new InvalidOptionsException("An official sustained benchmark needs at least " + smallest
                     + " virtual users, and the largest number may not be smaller than the pre-allocated ones");
         }
-        if (mix != null && mix.reserve() < Workloads.OFFICIAL_MIN_RESERVE_PERCENT) {
+        if (mix != null && mix.reserve() < ParkingBenchmark.MIN_RESERVE_PERCENT) {
             throw new InvalidOptionsException("An official sustained benchmark needs at least "
-                    + Workloads.OFFICIAL_MIN_RESERVE_PERCENT + "% reservations. Choose a custom benchmark for "
+                    + ParkingBenchmark.MIN_RESERVE_PERCENT + "% reservations. Choose a custom benchmark for "
                     + mix.reserve() + "%");
         }
     }
