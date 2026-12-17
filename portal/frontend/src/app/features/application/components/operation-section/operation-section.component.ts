@@ -20,7 +20,7 @@ import { fieldName } from '../../utils/answer-fields';
 import { METHODS } from '../../utils/api-request';
 import { isObject } from '../../utils/json-document';
 import { describeValue, valuesIn } from '../../utils/pasted-request';
-import { CASES, caseIndex } from '../../utils/response-cases';
+import { CASES, caseIndex, missingCases } from '../../utils/response-cases';
 import { ApiPart, apiStates, inWords, StepState } from '../../utils/setup';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
 import { PasteRequestComponent } from '../paste-request/paste-request.component';
@@ -100,7 +100,7 @@ export class OperationSectionComponent {
     return this.described() ? this.states().request : { kind: 'open', label: '1 to do' };
   });
   protected readonly responsesState = computed<StepState>(() => {
-    const required = this.missingCases();
+    const required = missingCases(this.operation(), this.rules()).length;
     const state = this.states().responses;
     return state.kind === 'done' && required > 0
       ? { kind: 'open', label: `${required} to do` }
@@ -109,13 +109,6 @@ export class OperationSectionComponent {
   protected readonly idState = computed(() => this.states().id);
   protected readonly boardState = computed(() => this.states().board);
 
-  /** Required cases that are not described yet. */
-  private readonly missingCases = computed(() => {
-    const rules = this.rules();
-    return CASES[this.operation()].filter(
-      ({ need, meaning }) => need === 'required' && caseIndex(rules, meaning) < 0,
-    ).length;
-  });
   private readonly rules = computed(() => {
     const value = this.store.valueAt(this.at('outcomes'));
     return Array.isArray(value) ? value : [];

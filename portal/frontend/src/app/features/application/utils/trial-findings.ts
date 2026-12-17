@@ -1,4 +1,10 @@
-import { Check, OperationMetrics, RunResult } from '../../../shared/models/result.model';
+import {
+  Check,
+  CompletionPart,
+  OperationMetrics,
+  Outcome,
+  RunResult,
+} from '../../../shared/models/result.model';
 import { RunCases } from '../../../shared/models/run.model';
 import { OperationName, operationOf, OPERATIONS } from '../../../shared/models/operations';
 import { JsonValue } from './json-document';
@@ -53,8 +59,9 @@ const BAD = ['FAIL', 'INCOMPLETE', 'INVALID'];
 export function trialFindings(result: RunResult, cases: RunCases | null): TrialFindings {
   const execution = result.executions[0];
   const byOperation = execution?.metrics?.byOperation ?? {};
+  const decidedLater = execution?.metrics?.completion?.byOperation ?? {};
   const operations = OPERATIONS.map(({ name, label }) =>
-    operationFindings(name, label, byOperation[name], rulesOf(cases, name)),
+    operationFindings(name, label, byOperation[name], decidedLater[name], rulesOf(cases, name)),
   );
   const problems: TrialProblem[] = [];
   for (const operation of operations) {
@@ -92,12 +99,13 @@ function operationFindings(
   name: OperationName,
   label: string,
   metrics: OperationMetrics | undefined,
+  later: CompletionPart | undefined,
   rules: JsonValue[],
 ): TrialOperation {
   const meanings = [...new Set(rules.map(meaningOf).filter((meaning) => meaning !== ''))];
   const cases = meanings.map((meaning) => ({
     label: CASES[name].find((kind) => kind.meaning === meaning)?.label ?? meaning,
-    count: metrics ? countOf(metrics, meaning) : 0,
+    count: metrics ? countOf(metrics, later, meaning) : 0,
   }));
   return {
     name,
@@ -105,17 +113,29 @@ function operationFindings(
     sent: metrics?.submitted ?? 0,
     observed: cases.filter(({ count }) => count > 0),
     unobserved: cases.filter(({ count }) => count === 0).map(({ label }) => label),
-    unmatched: metrics?.outcomes.TECHNICAL_ERROR ?? 0,
+    unmatched: metrics ? countOf(metrics, later, 'TECHNICAL_ERROR') : 0,
     unanswered: metrics?.outcomes.UNKNOWN ?? 0,
   };
 }
 
-function countOf(metrics: OperationMetrics, meaning: string): number {
+/**
+ * How often the API answered with a case. The metrics count final outcomes, so accepted requests are there under the
+ * result that followed later. They are taken out again. Results that do not have these numbers yet keep the total.
+ */
+function countOf(
+  metrics: OperationMetrics,
+  later: CompletionPart | undefined,
+  meaning: string,
+): number {
+  if (meaning === 'PENDING') {
+    return later?.accepted ?? 0;
+  }
   const [outcome, reason] = meaning.split(':');
   if (reason !== undefined) {
-    return metrics.rejectionReasons[reason] ?? 0;
+    return (metrics.rejectionReasons[reason] ?? 0) - (later?.rejectionReasons?.[reason] ?? 0);
   }
-  return metrics.outcomes[outcome as keyof OperationMetrics['outcomes']] ?? 0;
+  const name = outcome as Outcome;
+  return (metrics.outcomes[name] ?? 0) - (later?.outcomes?.[name] ?? 0);
 }
 
 function rulesOf(cases: RunCases | null, name: OperationName): JsonValue[] {

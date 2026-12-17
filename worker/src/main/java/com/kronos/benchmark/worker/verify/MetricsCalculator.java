@@ -83,7 +83,7 @@ final class MetricsCalculator {
         double[] times = completed.stream().filter(item -> item.finalMillis() != null)
                 .mapToDouble(item -> item.finalMillis() - item.record().sentMillis()).toArray();
         return new Completion.Part(accepted.size(), completed.size(), accepted.size() - completed.size(),
-                completed.size() - times.length, Latency.of(times));
+                completed.size() - times.length, Latency.of(times), outcomes(accepted), reasons(accepted));
     }
 
     private static long openAt(List<Attempt> accepted, long millis) {
@@ -98,18 +98,23 @@ final class MetricsCalculator {
     }
 
     private static OperationMetrics operationMetrics(List<Attempt> attempts) {
+        return new OperationMetrics(attempts.size(), outcomes(attempts), reasons(attempts), latency(attempts));
+    }
+
+    private static Map<Outcome, Long> outcomes(List<Attempt> attempts) {
         Map<Outcome, Long> outcomes = new EnumMap<>(Outcome.class);
         for (Outcome outcome : Outcome.values()) {
             outcomes.put(outcome, 0L);
         }
+        attempts.forEach(attempt -> outcomes.merge(attempt.outcome(), 1L, Long::sum));
+        return outcomes;
+    }
+
+    private static Map<String, Long> reasons(List<Attempt> attempts) {
         Map<String, Long> reasons = new TreeMap<>();
-        for (Attempt attempt : attempts) {
-            outcomes.merge(attempt.outcome(), 1L, Long::sum);
-            if (attempt.reason() != null) {
-                reasons.merge(attempt.reason().name(), 1L, Long::sum);
-            }
-        }
-        return new OperationMetrics(attempts.size(), outcomes, reasons, latency(attempts));
+        attempts.stream().filter(attempt -> attempt.reason() != null)
+                .forEach(attempt -> reasons.merge(attempt.reason().name(), 1L, Long::sum));
+        return reasons;
     }
 
     private static Latency latency(List<Attempt> attempts) {

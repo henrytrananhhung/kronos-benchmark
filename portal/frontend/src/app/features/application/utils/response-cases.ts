@@ -96,6 +96,26 @@ export const CASES: Record<OperationName, ResponseCase[]> = {
   ],
 };
 
+/**
+ * The cases of an API with this setup. When it accepts requests for later, every final answer may come in the audit
+ * instead, so none of them has to be described. The backend judges such a setup in the same way.
+ */
+export function casesOf(operation: OperationName, rules: JsonValue[]): ResponseCase[] {
+  if (caseIndex(rules, LATER.meaning) < 0) {
+    return CASES[operation];
+  }
+  return CASES[operation].map((kind) =>
+    kind.need === 'required' || kind.need === 'recommended' ? { ...kind, need: 'optional' } : kind,
+  );
+}
+
+/** Required cases that are not described yet. */
+export function missingCases(operation: OperationName, rules: JsonValue[]): ResponseCase[] {
+  return casesOf(operation, rules).filter(
+    ({ need, meaning }) => need === 'required' && caseIndex(rules, meaning) < 0,
+  );
+}
+
 /** What a successful response of an API means. */
 export function successLabel(operation: OperationName): string {
   return CASES[operation].find(({ meaning }) => meaning === 'SUCCESS')!.label;

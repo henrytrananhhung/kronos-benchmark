@@ -1,4 +1,4 @@
-import { RunResult } from '../../../shared/models/result.model';
+import { Completion, RunResult } from '../../../shared/models/result.model';
 import { RunCases } from '../../../shared/models/run.model';
 import { trialFindings } from './trial-findings';
 
@@ -138,5 +138,77 @@ describe('trialFindings', () => {
 
     expect(findings.operations.every(({ observed }) => observed.length === 0)).toBe(true);
     expect(findings.operations[0].unobserved).toHaveLength(4);
+  });
+
+  /** An application that accepted 210 reservations, decided them later, and whose audit explained every one. */
+  const LATER: RunCases = {
+    ...CASES,
+    operations: {
+      reserve: [
+        { as: 'PENDING', reason: null },
+        { as: 'CAPACITY_ERROR', reason: null },
+      ],
+    },
+  };
+
+  it('counts accepted requests as observed, also when their results are known by now', () => {
+    const trial = result({
+      reserve: metrics(210, { SUCCESS: 45, REJECTED: 165 }, { SPACE_TAKEN: 165 }),
+    });
+    trial.executions[0].metrics!.completion = {
+      byOperation: { reserve: { accepted: 210, completed: 210 } },
+    } as unknown as Completion;
+
+    const [reserve] = trialFindings(trial, LATER).operations;
+
+    expect(reserve.observed).toEqual([{ label: 'Accepted, the result follows later', count: 210 }]);
+    expect(reserve.unobserved).toEqual(['Too much load']);
+  });
+
+  it('lists accepted requests as not tested when every answer was final', () => {
+    const trial = result({ reserve: metrics(210, { SUCCESS: 210 }) });
+
+    expect(trialFindings(trial, LATER).operations[0].unobserved).toEqual([
+      'Accepted, the result follows later',
+      'Too much load',
+    ]);
+  });
+
+  it('tells direct refusals from those that followed later, and a failed job from an answer that fits no case', () => {
+    const hybrid: RunCases = {
+      ...CASES,
+      operations: {
+        reserve: [
+          { as: 'PENDING', reason: null },
+          { as: 'REJECTED', reason: 'SPACE_TAKEN' },
+          { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE' },
+        ],
+      },
+    };
+    const trial = result({
+      reserve: metrics(
+        210,
+        { SUCCESS: 47, REJECTED: 162, TECHNICAL_ERROR: 1 },
+        { SPACE_TAKEN: 4, ALREADY_HAS_SPACE: 158 },
+      ),
+    });
+    trial.executions[0].metrics!.completion = {
+      byOperation: {
+        reserve: {
+          accepted: 52,
+          outcomes: { SUCCESS: 47, REJECTED: 4, TECHNICAL_ERROR: 1 },
+          rejectionReasons: { SPACE_TAKEN: 4 },
+        },
+      },
+    } as unknown as Completion;
+
+    const [reserve] = trialFindings(trial, hybrid).operations;
+
+    expect(reserve.observed).toEqual([
+      { label: 'Accepted, the result follows later', count: 52 },
+      { label: 'User or vehicle already has a reservation', count: 158 },
+    ]);
+    expect(reserve.unobserved).toEqual(['Space already taken']);
+    expect(reserve.unmatched).toBe(0);
   });
 });

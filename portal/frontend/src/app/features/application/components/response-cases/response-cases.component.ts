@@ -32,8 +32,10 @@ import {
 import {
   CASES,
   caseIndex,
+  casesOf,
   describeRule,
   meaningOf,
+  missingCases,
   moveBefore,
   NEEDS,
   removeCase,
@@ -88,19 +90,14 @@ export class ResponseCasesComponent {
   protected readonly opened = linkedSignal<OperationName, string | null>({
     source: this.operation,
     computation: (operation) =>
-      untracked(
-        () =>
-          CASES[operation].find(
-            ({ need, meaning }) => need === 'required' && caseIndex(this.rules(), meaning) < 0,
-          )?.meaning ?? null,
-      ),
+      untracked(() => missingCases(operation, this.rules())[0]?.meaning ?? null),
   });
   /** Examples that are being edited, by case. */
   private readonly editing = signal<Record<string, boolean>>({});
 
   readonly cards = computed(() => {
     const rules = this.rules();
-    return CASES[this.operation()]
+    return casesOf(this.operation(), rules)
       .filter(
         ({ need, meaning }) =>
           need !== 'optional' || caseIndex(rules, meaning) >= 0 || this.opened() === meaning,
@@ -109,7 +106,7 @@ export class ResponseCasesComponent {
   });
   /** Rare cases that can be added. */
   protected readonly more = computed(() =>
-    CASES[this.operation()].filter(
+    casesOf(this.operation(), this.rules()).filter(
       ({ need, meaning }) =>
         need === 'optional' && caseIndex(this.rules(), meaning) < 0 && this.opened() !== meaning,
     ),

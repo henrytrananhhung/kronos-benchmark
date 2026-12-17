@@ -146,4 +146,24 @@ describe('ResponseCasesComponent', () => {
 
     expect(store.valueAt(OUTCOMES)).toEqual([{ as: 'SUCCESS', status: [201] }]);
   });
+
+  it('needs no final answer when the API accepts requests for later, and still offers to add one', async () => {
+    await show([
+      { as: 'PENDING', status: [202] },
+      { as: 'CAPACITY_ERROR', status: [429, 503] },
+    ]);
+
+    expect(element.textContent).not.toContain('Needs your input');
+    expect([...element.querySelectorAll('.case strong')].map((label) => label.textContent)).toEqual(
+      ['Too much load', 'Accepted, the result follows later'],
+    );
+    expect(element.querySelector('.case.open')).toBeNull();
+    expect(element.textContent).toContain('Add another case');
+  });
+
+  it('needs the final answers again when the API no longer accepts requests for later', async () => {
+    await show([{ as: 'CAPACITY_ERROR', status: [429, 503] }]);
+
+    expect(element.textContent.match(/Needs your input/g)).toHaveLength(2);
+  });
 });

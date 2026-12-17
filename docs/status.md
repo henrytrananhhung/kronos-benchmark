@@ -59,13 +59,9 @@ INCOMPLETE. A proven wrong association is now a FAIL. The benchmark definition i
 of an existing test is that version. `EvidenceBuilderTest` had audit entries of a wrong user, which the old code accepted: its data now
 names the right one. Other edits of existing tests follow changed constructors.
 
-**Found afterwards, when the owner asked for a [walkthrough of the three modes](evidence/phase5/walkthrough/README.md). Not corrected yet:**
-
-1. For an application that accepts requests for later, the page of an API says "2 to do" and "Needs your input", because `response-cases.ts`
-   always requires "Reserved", "Space already taken" and "Deposited". The steps, the backend and the run treat the setup as complete.
-2. The trial page lists "Accepted, the result follows later" under "did not occur". `trial-findings.ts` counts operations whose final
-   outcome is PENDING, and finished ones are no longer. The accepted ones are in `metrics.completion`.
-3. "Open the demo" offers only the synchronous application. The other two need Docker, an import and the key.
+**Found afterwards, when the owner asked for a [walkthrough of the three modes](evidence/phase5/walkthrough/README.md), and corrected
+(decision 84):** the page of an API asked for "Reserved" and "Deposited" although the application only accepts requests for later, and the
+trial page listed these accepted requests under "did not occur".
 
 ## Running system on the owner's computer
 

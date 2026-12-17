@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { OperationName, OPERATIONS } from '../../../../shared/models/operations';
+import { OPERATIONS } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
-import { CASES, caseIndex } from '../../utils/response-cases';
+import { missingCases } from '../../utils/response-cases';
 import { apiPartOf, apiStates, inWords, StepState } from '../../utils/setup';
 import { OperationSectionComponent } from '../operation-section/operation-section.component';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
@@ -41,11 +41,12 @@ export class ApisSectionComponent {
       const request: StepState = described
         ? states.request
         : { kind: 'open', label: 'Not described yet' };
-      const missingCases = this.missingCases(name);
+      const rules = this.store.valueAt(['operations', name, 'outcomes']);
+      const missing = missingCases(name, Array.isArray(rules) ? rules : []).length;
       const responses: StepState = !described
         ? { kind: 'open', label: 'Not described yet' }
-        : states.responses.kind === 'done' && missingCases > 0
-          ? { kind: 'open', label: `${missingCases} to do` }
+        : states.responses.kind === 'done' && missing > 0
+          ? { kind: 'open', label: `${missing} to do` }
           : states.responses;
       const extra = hasBoard ? states.board : states.id;
       const done = [request, responses, extra].every(({ kind }) => kind === 'done');
@@ -91,13 +92,5 @@ export class ApisSectionComponent {
   protected goNext(): void {
     const next = this.nextApi();
     this.flow.saveAndGo('apis', { api: next?.name });
-  }
-
-  private missingCases(name: OperationName): number {
-    const rules = this.store.valueAt(['operations', name, 'outcomes']);
-    const list = Array.isArray(rules) ? rules : [];
-    return CASES[name].filter(
-      ({ need, meaning }) => need === 'required' && caseIndex(list, meaning) < 0,
-    ).length;
   }
 }

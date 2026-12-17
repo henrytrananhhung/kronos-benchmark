@@ -47,4 +47,27 @@ describe('OperationSectionComponent', () => {
   it('does not ask when no business API needs a login', () => {
     expect(create({ type: 'NONE' }).box()).toBeNull();
   });
+
+  it('shows the responses of an API that accepts requests for later as complete', () => {
+    const { fixture, store } = create();
+    const responses = () =>
+      [...(fixture.nativeElement as HTMLElement).querySelectorAll('kronos-setup-panel')]
+        .find((panel) => panel.textContent.includes('Responses: what they mean'))!
+        .textContent.replace(/\s+/g, ' ');
+    const deposit = (as: string) => ({
+      method: 'POST',
+      path: '/deposits',
+      correlation: { from: 'request' },
+      outcomes: [{ as, status: [202] }],
+    });
+    fixture.componentRef.setInput('operation', 'deposit');
+
+    store.set(['operations', 'deposit'], deposit('PENDING'));
+    fixture.detectChanges();
+    expect(responses()).toContain('Complete');
+
+    store.set(['operations', 'deposit'], deposit('CAPACITY_ERROR'));
+    fixture.detectChanges();
+    expect(responses()).toContain('1 to do');
+  });
 });

@@ -1,5 +1,7 @@
 package com.kronos.benchmark.worker.result;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import com.kronos.benchmark.core.model.operation.Outcome;
 import java.util.Map;
 
 /**
@@ -31,7 +33,12 @@ public record Completion(
      * @param outstanding those without one, so accepted = completed + outstanding
      * @param withoutTime completed ones whose completion time cannot be true. They have no sample in the latency
      * @param latency     from sending the request until the application had finished the work
+     * @param outcomes    what became of the accepted operations. PENDING are those that are outstanding. Null in the
+     *                    first results with this part
+     * @param rejectionReasons of the refused ones, or null as well
      */
-    public record Part(long accepted, long completed, long outstanding, long withoutTime, Latency latency) {
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record Part(long accepted, long completed, long outstanding, long withoutTime, Latency latency,
+            Map<Outcome, Long> outcomes, Map<String, Long> rejectionReasons) {
     }
 }

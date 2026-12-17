@@ -262,7 +262,9 @@
         "completed": { "$ref": "#/$defs/Count", "description": "Of these, with a final outcome in the audit." },
         "outstanding": { "$ref": "#/$defs/Count", "description": "Without a final outcome." },
         "withoutTime": { "$ref": "#/$defs/Count", "description": "Completed, but with a completion time that cannot be true. Not in the latency." },
-        "latency": { "$ref": "#/$defs/Latency", "description": "From sending the request until the work was finished." }
+        "latency": { "$ref": "#/$defs/Latency", "description": "From sending the request until the work was finished." },
+        "outcomes": { "$ref": "#/$defs/Outcomes", "description": "What became of the accepted operations. Missing in the first results with this part." },
+        "rejectionReasons": { "type": "object", "additionalProperties": { "$ref": "#/$defs/Count" }, "description": "Of the refused ones." }
       }
     },
     "Matching": {

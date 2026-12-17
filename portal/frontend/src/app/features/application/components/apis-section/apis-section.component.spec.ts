@@ -77,4 +77,43 @@ describe('ApisSectionComponent', () => {
     expect(store.text()).toBe(before);
     expect(store.dirty()).toBe(dirty);
   });
+
+  const LOAD = { as: 'CAPACITY_ERROR', status: [429, 503] };
+  const LATER = { as: 'PENDING', status: [202] };
+  const TAKEN = { as: 'REJECTED', reason: 'SPACE_TAKEN', status: [409] };
+
+  function responses(outcomes: { reserve: unknown[]; deposit: unknown[] }): string[] {
+    const api = { method: 'POST', path: '/x', correlation: { from: 'request' } };
+    store.start(
+      JSON.stringify({
+        operations: {
+          reserve: { ...api, outcomes: outcomes.reserve },
+          deposit: { ...api, outcomes: outcomes.deposit },
+        },
+      }),
+    );
+    show();
+    const [reserve, , deposit] = [...element.querySelectorAll('.api')];
+    return [reserve, deposit].map(
+      (card) => /Responses\s*(✓\s*)?(\d+ to do|Complete)/.exec(card.textContent)?.[2] ?? 'unknown',
+    );
+  }
+
+  it('asks an application that only accepts requests for no final answers', () => {
+    expect(responses({ reserve: [LATER, LOAD], deposit: [LATER, LOAD] })).toEqual([
+      'Complete',
+      'Complete',
+    ]);
+  });
+
+  it('asks only the API that answers at once for its final answers', () => {
+    expect(responses({ reserve: [LATER, TAKEN, LOAD], deposit: [LOAD] })).toEqual([
+      'Complete',
+      '1 to do',
+    ]);
+  });
+
+  it('still asks a synchronous application for every required case', () => {
+    expect(responses({ reserve: [LOAD], deposit: [LOAD] })).toEqual(['2 to do', '1 to do']);
+  });
 });

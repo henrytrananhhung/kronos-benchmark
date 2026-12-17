@@ -10,6 +10,9 @@ import com.kronos.benchmark.worker.result.Completion;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.time.Duration;
+import java.util.Arrays;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -25,6 +28,11 @@ class CompletionTest {
         run.acceptReservation(1, "u2", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, 60_000L);
         run.acceptReservation(2, "u1", "s2", Outcome.SUCCESS, null, null);
         run.acceptReservation(3, "u2", "s2", Outcome.PENDING, null, null);
+    }
+
+    private static Map<Outcome, Long> outcomes(Map<Outcome, Long> found) {
+        return Arrays.stream(Outcome.values())
+                .collect(Collectors.toMap(outcome -> outcome, outcome -> found.getOrDefault(outcome, 0L)));
     }
 
     private Metrics metrics() {
@@ -46,7 +54,9 @@ class CompletionTest {
         Completion.Part total = metrics().completion().total();
 
         assertThat(total).isEqualTo(new Completion.Part(
-                4, 3, 1, 1, new Latency(2, 2_000.0, 2_000.0, 60_000.0, 60_000.0, 60_000.0)));
+                4, 3, 1, 1, new Latency(2, 2_000.0, 2_000.0, 60_000.0, 60_000.0, 60_000.0),
+                outcomes(Map.of(Outcome.SUCCESS, 2L, Outcome.REJECTED, 1L, Outcome.PENDING, 1L)),
+                Map.of("SPACE_TAKEN", 1L)));
         assertThat(metrics().completion().byOperation()).containsOnlyKeys("reserve").containsValue(total);
     }
 
@@ -76,7 +86,8 @@ class CompletionTest {
         Completion completion = metrics().completion();
 
         assertThat(completion.total()).isEqualTo(
-                new Completion.Part(1, 0, 1, 0, new Latency(0, null, null, null, null, null)));
+                new Completion.Part(1, 0, 1, 0, new Latency(0, null, null, null, null, null),
+                        outcomes(Map.of(Outcome.PENDING, 1L)), Map.of()));
         assertThat(completion.settled()).isFalse();
         assertThat(completion.settlementMillis()).isNull();
         assertThat(completion.clockUncertaintyMillis()).isNull();
@@ -117,5 +128,17 @@ class CompletionTest {
 
         run.acceptReservation(7, "u1", "s1", Outcome.PENDING, null, null);
         assertThat(metrics().completion().backlogGrowthPerSecond()).as("one unknown time").isNull();
+    }
+
+    @Test
+    @DisplayName("an earlier result without the later outcomes is read and written as it was")
+    void earlierResult() {
+        String earlier = "{\"accepted\":1,\"completed\":1,\"outstanding\":0,\"withoutTime\":0,\"latency\":"
+                + "{\"samples\":0,\"min\":null,\"p50\":null,\"p95\":null,\"p99\":null,\"max\":null}}";
+
+        Completion.Part part = JsonMappers.standard().readValue(earlier, Completion.Part.class);
+
+        assertThat(part.outcomes()).isNull();
+        assertThat(JsonMappers.standard().writeValueAsString(part)).isEqualTo(earlier);
     }
 }

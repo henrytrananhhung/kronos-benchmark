@@ -4,6 +4,8 @@ import { OperationCounts, OperationMix, Preset, Verdict } from './run.model';
 export interface RunResult {
   schemaVersion: string;
   runId: string;
+  /** The definition that judged this run. Missing means version 1, see decision 68. */
+  benchmark?: { id: string; version: string };
   application: { id: string; name: string; baseUrl: string };
   preset: Preset;
   startedAt: string;
@@ -97,6 +99,9 @@ export interface CompletionPart {
   outstanding: number;
   withoutTime: number;
   latency: Latency;
+  /** What became of the accepted operations. Missing in the first results with this part. */
+  outcomes?: Partial<Record<Outcome, number>>;
+  rejectionReasons?: Record<string, number>;
 }
 
 /** Milliseconds. Null without samples. */

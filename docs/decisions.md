@@ -88,6 +88,7 @@ and choices made while building. Newest last.
 | 81 | For each API one request without a login, one with a changed one and one with a valid one, each from a user of its own, after the load and with a batch of its own. The valid one shows that the request itself is right. The audit then has to show nothing of the others | A refusal of a wrong request proves nothing. After the load, because an application may block a sender after refused logins. An own user names the request that left a record |
 | 82 | A changed login keeps its form: letters and digits are replaced, of a JWT only the signature | An application that checks only the form, or reads a JWT without its signature, must be found |
 | 83 | Optional `publicAccess: true` for an API that needs no login on purpose. It only turns off its login check: the load still sends the login | A public list of spaces is a decision of the participant and not a mistake. Kronos must not guess it |
+| 84 | An API with a rule for "Accepted, the result follows later" needs no case for an immediate success or refusal. The portal then shows these cases as optional. `metrics.completion` has optional `outcomes` and `rejectionReasons` of the accepted work, so that the trial page can tell an answer at once from a result that followed later. The benchmark definition stays version 2 | The backend never asked for these cases. Final results alone cannot show which answer the application gave |
 
 ## Waiting for the mentor
 
