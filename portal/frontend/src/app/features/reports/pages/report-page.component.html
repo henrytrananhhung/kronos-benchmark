@@ -29,7 +29,8 @@
       <p class="muted">
         {{ report.preset }} · {{ report.startedAt | date: 'd MMM y, HH:mm:ss' }} to
         {{ report.finishedAt | date: 'HH:mm:ss' }} · {{ report.application.baseUrl }} ·
-        <code>{{ report.runId }}</code>
+        <code>{{ report.runId }}</code> · Benchmark definition version
+        {{ report.benchmark?.version ?? '1' }}
       </p>
     </div>
     <div class="flex flex-wrap gap-2 print:hidden">

@@ -58,6 +58,20 @@ describe('ReportPageComponent', () => {
     expect(links).toEqual(['/api/runs/r1/result', '/api/runs/r1/evidence']);
   });
 
+  it.each([
+    ['1', 'an older result that does not name it', {}],
+    ['1', 'a result of version 1', { benchmark: { id: 'parking-reservation', version: '1' } }],
+    ['2', 'a result of version 2', { benchmark: { id: 'parking-reservation', version: '2' } }],
+  ])('shows benchmark definition version %s for %s', (version, _, recorded) => {
+    const { fixture, request, element } = create();
+    request.flush({ ...RESULT, ...recorded });
+    fixture.detectChanges();
+
+    expect(element.querySelector('header .muted')!.textContent).toContain(
+      `Benchmark definition version ${version}`,
+    );
+  });
+
   it('shows the login check apart from the result, and only when there is one', () => {
     const { fixture, request, element } = create();
     request.flush({
