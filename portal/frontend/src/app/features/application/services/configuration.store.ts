@@ -4,7 +4,8 @@ import { catchError, debounceTime, map, Observable, of, switchMap, tap } from 'r
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { ApplicationSummary, SavedApplication } from '../../../shared/models/application.model';
-import { ConfigurationPreview, OperationName, PreviewVariable } from '../models/preview.model';
+import { OperationName, operationOf } from '../../../shared/models/operations';
+import { ConfigurationPreview, PreviewVariable } from '../models/preview.model';
 import { exampleAnswer, standardAnswer } from '../utils/example-values';
 import {
   freeName,
@@ -276,7 +277,7 @@ export class ConfigurationStore {
           ...Object.values(users.headers).map(({ path }) => path),
         ],
       },
-      ...(operation === 'reserve'
+      ...(operationOf(operation).usesSpace
         ? [
             {
               list: 'spaces' as const,

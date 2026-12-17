@@ -4,8 +4,9 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
+import { OperationName } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
-import { OperationName, PreviewVariable } from '../../models/preview.model';
+import { PreviewVariable } from '../../models/preview.model';
 import { freeName, isContainer, isObject, JsonPath, JsonValue } from '../../utils/json-document';
 import {
   Origin,

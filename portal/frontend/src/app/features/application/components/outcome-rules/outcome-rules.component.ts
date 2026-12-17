@@ -3,10 +3,11 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName } from '../../models/preview.model';
+import { OperationName, operationOf, REFUSAL_REASONS } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { AnswerField } from '../../utils/answer-fields';
 import { isObject, JsonObject, JsonPath, JsonValue } from '../../utils/json-document';
+import { successLabel } from '../../utils/response-cases';
 import { ConditionsComponent } from '../conditions/conditions.component';
 
 interface Meaning {
@@ -14,18 +15,10 @@ interface Meaning {
   label: string;
 }
 
-const SUCCESS: Record<OperationName, string> = {
-  reserve: 'Reserved',
-  deposit: 'Deposited',
-  spaces: 'Spaces returned',
-};
-const REFUSALS: Meaning[] = [
-  { value: 'REJECTED:SPACE_TAKEN', label: 'Refused: the space is taken' },
-  { value: 'REJECTED:ALREADY_HAS_SPACE', label: 'Refused: already has a space' },
-  { value: 'REJECTED:INSUFFICIENT_BALANCE', label: 'Refused: not enough money' },
-  { value: 'REJECTED:BOOKING_CLOSED', label: 'Refused: booking is closed' },
-  { value: 'REJECTED:OTHER', label: 'Refused: another reason' },
-];
+const REFUSALS: Meaning[] = REFUSAL_REASONS.map(({ reason, rule }) => ({
+  value: `REJECTED:${reason}`,
+  label: rule,
+}));
 
 /** Says what the answers of the application mean. The first rule that fits decides. */
 @Component({
@@ -56,8 +49,9 @@ export class OutcomeRulesComponent {
   });
 
   protected readonly meanings = computed<Meaning[]>(() => [
-    { value: 'SUCCESS', label: SUCCESS[this.operation()] },
-    ...(this.operation() === 'spaces'
+    { value: 'SUCCESS', label: successLabel(this.operation()) },
+    // An operation that only reads is neither refused for a business reason nor finished later.
+    ...(operationOf(this.operation()).record === null
       ? []
       : [{ value: 'PENDING', label: 'Accepted, the final result follows later' }, ...REFUSALS]),
     { value: 'CAPACITY_ERROR', label: 'Too much load' },

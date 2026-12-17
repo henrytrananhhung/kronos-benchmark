@@ -61,6 +61,50 @@ describe('OutcomeRulesComponent', () => {
     });
   });
 
+  it.each([
+    [
+      'reserve',
+      [
+        'Reserved',
+        'Accepted, the final result follows later',
+        'Refused: the space is taken',
+        'Refused: already has a space',
+        'Refused: not enough money',
+        'Refused: booking is closed',
+        'Refused: another reason',
+        'Too much load',
+      ],
+    ],
+    ['spaces', ['Spaces returned', 'Too much load']],
+    [
+      'deposit',
+      [
+        'Deposited',
+        'Accepted, the final result follows later',
+        'Refused: the space is taken',
+        'Refused: already has a space',
+        'Refused: not enough money',
+        'Refused: booking is closed',
+        'Refused: another reason',
+        'Too much load',
+      ],
+    ],
+  ])('offers the meanings that a response of "%s" can have', async (operation, meanings) => {
+    store.start(
+      JSON.stringify({
+        operations: { [operation]: { outcomes: [{ as: 'SUCCESS', status: [200] }] } },
+      }),
+    );
+    fixture.componentRef.setInput('operation', operation);
+    const select = await TestbedHarnessEnvironment.loader(fixture).getHarness(
+      MatSelectHarness.with({ selector: '[aria-label="Meaning of rule 1"]' }),
+    );
+    await select.open();
+
+    const texts = (await select.getOptions()).map((option) => option.getText());
+    expect((await Promise.all(texts)).filter((text) => text !== '')).toEqual(meanings);
+  });
+
   it('changes the order, because the first fitting rule decides', () => {
     control('Move rule 2 up').click();
 

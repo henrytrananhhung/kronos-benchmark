@@ -5,14 +5,14 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | 4.4: development workflow and project instructions. No change to the application |
-| **State** | Independently reviewed at `0b7bc78` and approved, except for two gaps in the archive script. They are corrected and committed locally. **The correction waits for the review. Not pushed** |
-| **Approved and pushed** | Phases 0 to 4.3, commit `d220480` on `master` |
-| **Not approved** | Phase 5. Do not start it |
-| **Next task** | None until the owner answers. After explicit approval: push Phase 4.4, then wait for the Phase 5 brief |
+| **Current phase** | 4.5: minimum preparation for later benchmark projects (steps 1 to 4) |
+| **State** | Finished, verified and committed locally. **Waits for the independent review. Not pushed** |
+| **Approved and pushed** | Phases 0 to 4.4, commit `1694e8b` on `master` |
+| **Not approved** | Phase 5, Phase 6 (full qualification), Phase 7 (shared deployment on Google Cloud), and full generalization. Do not start them |
+| **Next task** | None until the owner answers. After explicit approval: push Phase 4.5, then wait for the Phase 5 brief |
 | **Uncommitted work** | None expected |
 
-The commits of this phase: `git log --oneline d220480..HEAD`.
+The commits of this phase: `git log --oneline 1694e8b..HEAD`.
 
 ## Open acceptance criteria
 
@@ -20,38 +20,45 @@ The commits of this phase: `git log --oneline d220480..HEAD`.
   scripts. They show that the pages work, not that a person understands them. This needs the owner or a teammate.
 - The limits listed in [decisions](decisions.md) wait for the mentor, so every result is `provisional`.
 
-## Phase 4.4: verified on 2026-12-17
+## Phase 4.5: verified on 2026-12-17
 
-Decisions 63 to 65. Changed: `CLAUDE.md`, the rules `contract`, `frontend` and `k6`, this file. New: `.claude/settings.json`,
-the skill `/kronos-review` with its archive script, and the verification history.
+Decisions 66 to 70. One commit per step: `git log --oneline 1694e8b..HEAD`. Step 4 came first, so that the expected verification
+output was recorded from unchanged code. Evidence: [`evidence/phase4.5/`](evidence/phase4.5).
+
+| Step | What changed |
+|---|---|
+| 1 | `ParkingBenchmark` in `core` is the only place of the official numbers. The request preview lost its own copies |
+| 2 | `run-spec.json` and `result.json` name the benchmark and its version. Optional in the schema; missing means version 1 |
+| 3 | `shared/models/operations.ts` holds names, texts and properties of the operations. Nothing visible changed |
+| 4 | `VerificationOutputTest` compares the whole verification output of 10 runs and 50 single damages with recorded files |
 
 | What | Result |
 |---|---|
-| Permission rules, 35 calls by a headless session (Claude Code 2.1.348) in a throwaway repository, with Bash, PowerShell and Read allowed in advance | As intended. Refused: forced push, removal of volumes, reading `.env`. Stopped to ask: push, `git reset --hard`, `clean`, `restore`, `checkout --`, `stash drop`, `gcloud`. Normal Git and Docker commands ran |
-| Known gaps, tried on purpose | `sh -c 'git push'` and a Node script that opens `.env` were **not** stopped |
-| Rule filters, 8 files in fresh sessions | The right rules loaded each time; the guide now gets `contract` and `frontend`. Planner and reports pages do not get `contract` |
-| Recovery by a fresh session that only had the repository | Found phase, pushed commit, limits and VU numbers, noticed that this file was ahead of Git, refused to push |
-| `node --test ".claude/skills/kronos-review/*.test.mjs"` | 11 tests, 0 failed, after the correction |
-| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
-| Links in the documents | 47 checked, 0 broken |
-| Context at the start of a session (`/context`) | 39.2k tokens before, 39.7k after: `CLAUDE.md` grew from 3.7k to 4.5k. This file, which every session reads, shrank from 30 KB to about 6 KB |
+| `gradlew build --rerun-tasks` | 500 tests, 0 failed, 1 skipped (file permissions, Linux only). The four plan fingerprints are unchanged |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 328 tests in 50 files. The new specs with literal texts also pass with the Angular code of `1694e8b` |
+| k6 and review scripts | 6 and 11 tests, 0 failed |
+| 145 screenshots and 145 page texts, old against new portal with the same data | All 290 files identical, byte for byte. No console message |
+| Answers of the portal about the 129 earlier runs, 5 applications, 25 plans and previews | Identical, and no run became outdated. Only the order of seed values in two previews differs, see below |
+| All 138 stored runs against the new schema | Every `run-spec.json` and `result.json` is valid, with and without the new field |
+| Recovery: the **old** worker was killed during the load of `20261217-081337-7dc3c4`, the new one took over | Cleaned up, result INCOMPLETE with parking version 1, `run-spec.json` unchanged |
+| Trials with `standard-seed`, `custom-seed`, `custom-api` (command line) and `browser-custom` (portal) | 4 PASS, 300 of 300 sent each |
+| Custom runs: reads only; 50/30/20 with 2 executions | 2 PASS |
+| Official race, 1,000 users | PASS (`20261217-081701-7b8913`) |
 
-**Corrected after the review**, each with a test that failed before:
+Of 48 pictures and texts of old reports, taken again after these runs, one picture differed once while its text was identical. Three
+repeats were identical.
 
-- A forbidden file that one unpushed commit added and a later one removed was not found. Every unpushed commit is checked now.
-- Local secrets with characters outside ASCII could be missed. Values are compared byte for byte now.
-- The script read the files in the folder. It now reads the content that Git has stored.
+**Found, not changed:** the order of mapped seed values in a preview can change with every start of the portal (`Map.copyOf`). The image
+from before this phase does the same. The values are right.
 
-Not run, because no program, contract, test or image changed: Gradle, the frontend checks, trials and browser checks. Their last
-results are those of Phase 4.3. Not tested: the rules in other permission modes, and `/kronos-review` as a whole before this checkpoint.
-
-**Found, not changed:** the imported skills are stored with CRLF line endings, so they are not byte-identical to their source as
-`ANTHROPIC-SKILLS-SOURCE.md` says. With LF, and the executable bit of one script, three of the four match it. `pptx` is unconfirmed.
+**For the owner:** the brief of this phase asks to keep "both sustained executions". Since decision 51 the official sustained
+benchmark has **one** recommended execution, and at least one is required. Nothing was changed. Two can be chosen.
 
 ## Running system on the owner's computer
 
-Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, built from the sources of
-`d220480`. Phase 4.4 did not rebuild or restart anything. No test application or container is waiting to be removed.
+Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt from the sources of Phase 4.5.
+The images from before are still there as `kronos-portal:before-4.5` and `kronos-worker:before-4.5` and can be removed. No test
+application or container is waiting to be removed. The 9 runs of this phase stay in the history.
 
 ## Not tested
 
@@ -83,4 +90,4 @@ Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and
 
 ## Before a shared cloud deployment
 
-See [cloud-requirements](cloud-requirements.md). Nothing has been created in any cloud.
+This is Phase 7, planned and not approved. See [cloud-requirements](cloud-requirements.md). Nothing has been created in any cloud.

@@ -1,8 +1,7 @@
 import { Check, OperationMetrics, RunResult } from '../../../shared/models/result.model';
-import { OperationName } from '../models/preview.model';
 import { RunCases } from '../../../shared/models/run.model';
+import { OperationName, operationOf, OPERATIONS } from '../../../shared/models/operations';
 import { JsonValue } from './json-document';
-import { OPERATIONS } from './kronos-values';
 import { CASES, meaningOf } from './response-cases';
 import { ApiPart, EntryStep } from './setup';
 
@@ -125,14 +124,13 @@ function rulesOf(cases: RunCases | null, name: OperationName): JsonValue[] {
 
 /** Only a likely place: a check says what is wrong, not where the setup differs from the application. */
 function placeOfCheck(check: Check): SetupPlace | null {
-  const label = (name: OperationName) => OPERATIONS.find((entry) => entry.name === name)!.label;
   switch (check.group) {
     case 'RESERVATION':
-      return apiPlace('reserve', 'responses', label('reserve'));
+      return apiPlace('reserve', 'responses', operationOf('reserve').label);
     case 'FINANCIAL':
-      return apiPlace('deposit', 'request', label('deposit'));
+      return apiPlace('deposit', 'request', operationOf('deposit').label);
     case 'RECONCILIATION':
-      return apiPlace('reserve', 'id', label('reserve'));
+      return apiPlace('reserve', 'id', operationOf('reserve').label);
     case 'CLEANUP':
       return { step: 'connection', label: 'Connection', query: {} };
     default:

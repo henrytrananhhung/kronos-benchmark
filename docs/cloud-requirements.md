@@ -4,6 +4,9 @@ The local prototype is safe because only its owner can reach it: no login, ports
 A shared service accepts addresses from other people and sends credentials and load to them. Nothing below is built yet
 unless it says so. **All of it must be done and tested before anyone else can use a shared deployment.**
 
+The shared deployment is planned as **Phase 7**, after the full qualification of Phase 6. It is not approved, nothing has been
+created in any cloud, and it needs a brief of its own. Single points below may be done earlier where they say so.
+
 ## 1. Target validation
 
 | Requirement | Today |

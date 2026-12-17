@@ -106,6 +106,28 @@ describe('ExecutionReportComponent', () => {
     expect(text).toContain('Not confirmed');
   });
 
+  it('names every refusal reason and operation, and shows an unknown one as it is', () => {
+    const total = {
+      ...RESERVE,
+      rejectionReasons: {
+        SPACE_TAKEN: 6,
+        ALREADY_HAS_SPACE: 5,
+        INSUFFICIENT_BALANCE: 4,
+        BOOKING_CLOSED: 3,
+        OTHER: 2,
+        SOMETHING_NEW: 1,
+      },
+    };
+    const byOperation = { reserve: RESERVE, spaces: RESERVE, deposit: RESERVE, refund: RESERVE };
+    const element = show({ ...RESULT, metrics: { ...RESULT.metrics!, total, byOperation } });
+
+    expect(element.textContent.replace(/\s+/g, ' ')).toContain(
+      'Refused because: space taken 6, already has a space 5, not enough money 4, booking closed 3, other reason 2, SOMETHING_NEW 1',
+    );
+    const names = [...element.querySelectorAll('tbody th')].map((cell) => cell.textContent.trim());
+    expect(names.join('|')).toContain('Reservations|Reading spaces|Deposits|refund|All');
+  });
+
   it('shows charts only for a load over time', () => {
     expect(show(RESULT).querySelector('kronos-time-chart')).toBeNull();
     TestBed.resetTestingModule();

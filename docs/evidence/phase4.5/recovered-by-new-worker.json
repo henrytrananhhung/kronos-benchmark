@@ -1,0 +1,73 @@
+{
+  "schemaVersion" : "1",
+  "benchmark" : {
+    "id" : "parking-reservation",
+    "version" : "1"
+  },
+  "runId" : "20261217-081337-7dc3c4",
+  "application" : {
+    "id" : "mock-standard",
+    "name" : "Kronos mock, standard seed",
+    "baseUrl" : "http://mock:8080"
+  },
+  "preset" : "trial",
+  "startedAt" : "2026-12-17T08:13:37.829339637Z",
+  "finishedAt" : "2026-12-17T08:14:45.848035915Z",
+  "verdict" : "INCOMPLETE",
+  "provisional" : true,
+  "provisionalReasons" : [ "The loss tolerance is a proposal and not approved yet", "The request timeout is a proposal and not approved yet", "The rule for open work and the settlement time are proposals and not approved yet", "The minimum financial evidence is a proposal and not approved yet" ],
+  "cancelled" : false,
+  "limits" : {
+    "requestTimeoutMillis" : 30000,
+    "settlementTimeoutSeconds" : 120,
+    "lossTolerancePercent" : 1
+  },
+  "executions" : [ {
+    "workload" : {
+      "id" : "trial",
+      "type" : "SUSTAINED",
+      "users" : 50,
+      "spaces" : 80,
+      "ratePerSecond" : 20,
+      "durationSeconds" : 15,
+      "warmUpSeconds" : 3,
+      "warmUpRatePerSecond" : 10,
+      "preAllocatedVUs" : 20,
+      "maxVUs" : 40,
+      "mix" : {
+        "reserve" : 70,
+        "spaces" : 20,
+        "deposit" : 10
+      }
+    },
+    "planned" : {
+      "reserve" : 210,
+      "spaces" : 60,
+      "deposit" : 30
+    },
+    "batchId" : "20261217-081337-7dc3c4-trial",
+    "verdict" : "INCOMPLETE",
+    "metrics" : null,
+    "matching" : null,
+    "checks" : [ {
+      "id" : "cleanup.confirmed",
+      "group" : "CLEANUP",
+      "status" : "PASS",
+      "description" : "The test data was removed",
+      "expected" : "Cleanup answers CLEAN, and the audit shows nothing",
+      "actual" : "The application confirmed the cleanup, and the audit shows nothing left",
+      "evidence" : "PARTICIPANT_REPORTED",
+      "offenders" : [ ],
+      "offenderCount" : 0,
+      "hint" : null
+    } ],
+    "preparation" : null,
+    "generator" : null,
+    "cleanup" : {
+      "confirmed" : true,
+      "detail" : "The application confirmed the cleanup, and the audit shows nothing left"
+    },
+    "notes" : [ "The worker ended before the test was finished" ]
+  } ],
+  "problems" : [ "The worker ended before it wrote the result. The result was completed afterwards from the saved executions", "trial: The worker ended before the test was finished" ]
+}

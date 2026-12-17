@@ -1,21 +1,14 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { OperationName } from '../../models/preview.model';
+import { OperationName, OPERATIONS } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
-import { OPERATIONS } from '../../utils/kronos-values';
 import { CASES, caseIndex } from '../../utils/response-cases';
 import { apiPartOf, apiStates, inWords, StepState } from '../../utils/setup';
 import { OperationSectionComponent } from '../operation-section/operation-section.component';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
-
-const PURPOSES: Record<OperationName, string> = {
-  reserve: 'A user reserves one parking space. It is part of every official benchmark.',
-  spaces: 'A user looks at all parking spaces. Kronos also reads them before and after each test.',
-  deposit: 'A user adds money to the account.',
-};
 
 /** Step 3: the three APIs that the benchmark calls like a user. */
 @Component({
@@ -42,7 +35,7 @@ export class ApisSectionComponent {
 
   protected readonly opened = computed(() => OPERATIONS.find(({ name }) => name === this.api()));
   protected readonly cards = computed(() =>
-    OPERATIONS.map(({ name, label }) => {
+    OPERATIONS.map(({ name, label, purpose, hasBoard }) => {
       const described = this.store.valueAt(['operations', name, 'path']) !== undefined;
       const states = apiStates(this.store.openPoints(), name);
       const request: StepState = described
@@ -54,7 +47,7 @@ export class ApisSectionComponent {
         : states.responses.kind === 'done' && missingCases > 0
           ? { kind: 'open', label: `${missingCases} to do` }
           : states.responses;
-      const extra = name === 'spaces' ? states.board : states.id;
+      const extra = hasBoard ? states.board : states.id;
       const done = [request, responses, extra].every(({ kind }) => kind === 'done');
       const problems = this.store
         .openPoints()
@@ -67,7 +60,7 @@ export class ApisSectionComponent {
       return {
         name,
         label,
-        purpose: PURPOSES[name],
+        purpose,
         described,
         done,
         request,

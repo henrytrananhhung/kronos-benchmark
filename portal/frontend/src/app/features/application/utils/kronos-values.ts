@@ -1,4 +1,4 @@
-import { OperationName } from '../models/preview.model';
+import { OperationName, OPERATIONS } from '../../../shared/models/operations';
 import { fieldName } from './answer-fields';
 import { getAt, isContainer, isObject, JsonValue, pathOf, toPointer } from './json-document';
 
@@ -23,12 +23,6 @@ export interface Usage {
   operation: OperationName;
   place: string;
 }
-
-export const OPERATIONS: { name: OperationName; label: string }[] = [
-  { name: 'reserve', label: 'Reserve a space' },
-  { name: 'spaces', label: 'View the spaces' },
-  { name: 'deposit', label: 'Deposit money' },
-];
 
 const LABELS: Record<string, string> = {
   'user.userId': 'User ID',

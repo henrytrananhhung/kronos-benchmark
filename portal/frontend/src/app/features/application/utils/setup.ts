@@ -1,8 +1,8 @@
 import { ValidationIssue } from '../../../shared/models/validation-issue.model';
-import { OperationName } from '../models/preview.model';
+import { OperationName, OPERATIONS } from '../../../shared/models/operations';
 import { fieldName } from './answer-fields';
 import { pathOf, toPointer } from './json-document';
-import { OPERATIONS, valueLabel } from './kronos-values';
+import { valueLabel } from './kronos-values';
 
 export type StepId = 'connection' | 'test-data' | 'apis' | 'review' | 'trial';
 

@@ -1,3 +1,4 @@
+import { OperationName } from '../../../shared/models/operations';
 import { ValidationIssue } from '../../../shared/models/validation-issue.model';
 
 /** A value that a template may use. The sample is JSON text, because a browser would round large numbers. */
@@ -24,7 +25,6 @@ export interface NormalizedSeed {
 }
 
 export type ManagementCall = 'seed' | 'audit' | 'cleanup';
-export type OperationName = 'reserve' | 'deposit' | 'spaces';
 
 export interface ConfigurationPreview {
   issues: ValidationIssue[];

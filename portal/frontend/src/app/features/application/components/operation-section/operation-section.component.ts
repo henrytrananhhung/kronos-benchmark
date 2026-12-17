@@ -12,7 +12,7 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName } from '../../models/preview.model';
+import { OperationName, operationOf } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
 import { fieldName } from '../../utils/answer-fields';
@@ -29,19 +29,6 @@ import { ResponseCasesComponent } from '../response-cases/response-cases.compone
 import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { SpacesBoardComponent } from '../spaces-board/spaces-board.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
-
-const EXPLANATIONS: Record<OperationName, string> = {
-  reserve:
-    'A test user reserves one parking space and pays the price. Vehicle ID and space ID come from your Seed response.',
-  spaces:
-    'A test user looks at all parking spaces. Kronos also calls this API before the test, when all spaces must be free, and after it, to compare the spaces with your Audit.',
-  deposit: 'A test user adds money to the account. Kronos chooses the amount.',
-};
-const ID_HEADINGS: Record<OperationName, string> = {
-  reserve: 'Reservation ID',
-  deposit: 'Deposit ID',
-  spaces: '',
-};
 
 /**
  * One business API in sections: the request, what the responses mean, and the ID of a reservation or how the spaces are
@@ -76,8 +63,11 @@ export class OperationSectionComponent {
   readonly part = input<string>();
 
   protected readonly methods = METHODS;
-  protected readonly explanation = computed(() => EXPLANATIONS[this.operation()]);
-  protected readonly idHeading = computed(() => ID_HEADINGS[this.operation()]);
+  protected readonly explanation = computed(() => operationOf(this.operation()).explanation);
+  protected readonly idHeading = computed(
+    () => operationOf(this.operation()).record?.idHeading ?? '',
+  );
+  protected readonly hasBoard = computed(() => operationOf(this.operation()).hasBoard);
   protected readonly root = computed(() => ['operations', this.operation()]);
   protected readonly method = computed(() => this.store.textAt(this.at('method')));
   protected readonly variables = computed(() => this.store.variables(this.operation()));
@@ -219,7 +209,7 @@ export class OperationSectionComponent {
         if (part === 'request' || part === 'responses' || part === 'id') {
           return part;
         }
-        if (part === 'board' && operation === 'spaces') {
+        if (part === 'board' && operationOf(operation).hasBoard) {
           return 'board';
         }
         if (this.requestState().kind !== 'done') {
@@ -228,7 +218,9 @@ export class OperationSectionComponent {
         if (this.responsesState().kind !== 'done') {
           return 'responses';
         }
-        return operation === 'spaces' && this.boardState().kind !== 'done' ? 'board' : null;
+        return operationOf(operation).hasBoard && this.boardState().kind !== 'done'
+          ? 'board'
+          : null;
       }),
   });
 

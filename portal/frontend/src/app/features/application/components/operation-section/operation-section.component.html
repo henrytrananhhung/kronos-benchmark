@@ -185,7 +185,7 @@
   <kronos-response-cases [operation]="operation()" />
 </kronos-setup-panel>
 
-@if (operation() === 'spaces') {
+@if (hasBoard()) {
   <kronos-setup-panel
     heading="Reading the spaces"
     [summary]="boardSummary()"

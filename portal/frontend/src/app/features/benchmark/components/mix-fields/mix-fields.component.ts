@@ -11,8 +11,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { switchMap } from 'rxjs';
+import { OPERATIONS } from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
-import { OPERATION_COLOURS } from '../../utils/presets';
 
 export type MixForm = FormGroup<{
   reserve: FormControl<number | null>;
@@ -27,18 +27,11 @@ export function totalOfHundred(group: AbstractControl): ValidationErrors | null 
   return total === 100 ? null : { total };
 }
 
-const PARTS = [
-  { name: 'reserve', label: 'Reservations', colour: OPERATION_COLOURS.reserve },
-  { name: 'spaces', label: 'Reading spaces', colour: OPERATION_COLOURS.spaces },
-  { name: 'deposit', label: 'Deposits', colour: OPERATION_COLOURS.deposit },
-] as const;
-
 /** Single operations, for a custom benchmark that tests only one API. */
-const SINGLE: { label: string; mix: OperationMix }[] = [
-  { label: 'Reservations only', mix: { reserve: 100, spaces: 0, deposit: 0 } },
-  { label: 'Reading spaces only', mix: { reserve: 0, spaces: 100, deposit: 0 } },
-  { label: 'Deposits only', mix: { reserve: 0, spaces: 0, deposit: 100 } },
-];
+const SINGLE: { label: string; mix: OperationMix }[] = OPERATIONS.map(({ name, plural }) => ({
+  label: `${plural} only`,
+  mix: { reserve: 0, spaces: 0, deposit: 0, [name]: 100 },
+}));
 
 /** What the users do, in percent of the measured operations. */
 @Component({
@@ -54,7 +47,7 @@ export class MixFieldsComponent {
   /** Whether to offer the single operations. */
   readonly single = input(false);
 
-  protected readonly parts = PARTS;
+  protected readonly parts = OPERATIONS;
   protected readonly singles = SINGLE;
   private readonly value = toSignal(
     toObservable(this.group).pipe(switchMap((group) => group.valueChanges)),
@@ -67,7 +60,11 @@ export class MixFieldsComponent {
   protected readonly shares = computed(() => {
     this.value();
     const value = this.group().value;
-    return PARTS.map((part) => ({ ...part, share: Math.max(0, value[part.name] ?? 0) }));
+    return OPERATIONS.map(({ name, colour }) => ({
+      name,
+      colour,
+      share: Math.max(0, value[name] ?? 0),
+    }));
   });
 
   protected use(mix: OperationMix): void {

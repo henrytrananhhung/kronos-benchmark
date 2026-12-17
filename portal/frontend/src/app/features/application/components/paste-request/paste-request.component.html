@@ -95,7 +95,7 @@
           Parts of the address without digits, such as <code>/v2/lots</code>, are sent as they are.
         }
       </p>
-      @if (operation() === 'deposit') {
+      @if (usesAmount()) {
         <kronos-message>
           Kronos never guesses whether an amount is in dollars or in cents. Choose the deposit
           amount in the form that your API expects. Each choice shows the value that Kronos sends.

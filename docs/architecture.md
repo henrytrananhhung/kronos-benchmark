@@ -40,13 +40,15 @@ without searching for them. Nothing here is a plug-in system: a second project s
 | Load | All k6 scripts. They find an operation by its name | Which values an operation needs, in `OperationPlanner` and `KnownVariables` |
 | Run | Locks, cancellation, recovery, run files, cleanup | The check of a free board in `ExecutionRunner`, and `BoardReader` |
 | Verification | `PerformanceVerifier`, `MetricsCalculator`, `Verifier.verdict`, and in `ReconciliationVerifier` the checks `records`, `settled` and `pending` | `ReservationVerifier`, `FinancialVerifier`, `Matcher`, and in `ReconciliationVerifier` the checks `audit-complete` and `excluded-untouched` |
+| Pages | Editors for requests, responses, fields and conditions, the JSON editor, the report tables | `shared/models/operations.ts` (names, texts and properties of the operations), the cases in `response-cases.ts`, the spaces board, the fields of the mix, the plan table, the guide |
 | Integration | Paths, login, placeholders, response rules, batches and pages | The records of Seed and the sections of Audit |
 
 Two links between performance and parking are wanted: an answer counts as served when its refusal reason was expected
 (`Attempt.servedCorrectly`), and PENDING work ends when the audit says so.
 
 **Rules for new code:** ask mix and counts with `percentOf(type)` and `of(type)` instead of a fixed field. A check of a new kind
-gets a verification class of its own and is not added to the parking classes. Check IDs are in stored results and never change.
+gets a verification class of its own and is not added to the parking classes. A component asks for a property of an operation,
+such as `hasBoard` or `usesAmount`, instead of comparing its name. Check IDs are in stored results and never change.
 
 **Deferred until a second project has a brief:** operation definitions instead of the enums, generic Seed and Audit records, a
 rule language, definitions loaded from files, API journeys with several steps, pages for administrators, and neutral names for

@@ -6,6 +6,34 @@ Read this file only when you need earlier results.
 
 When a phase is approved, move its results from `status.md` to the top of this file.
 
+## Phase 4.4: verified on 2026-12-17
+
+Decisions 63 to 65. Changed: `CLAUDE.md`, the rules `contract`, `frontend` and `k6`, this file. New: `.claude/settings.json`,
+the skill `/kronos-review` with its archive script, and the verification history.
+
+| What | Result |
+|---|---|
+| Permission rules, 35 calls by a headless session (Claude Code 2.1.348) in a throwaway repository, with Bash, PowerShell and Read allowed in advance | As intended. Refused: forced push, removal of volumes, reading `.env`. Stopped to ask: push, `git reset --hard`, `clean`, `restore`, `checkout --`, `stash drop`, `gcloud`. Normal Git and Docker commands ran |
+| Known gaps, tried on purpose | `sh -c 'git push'` and a Node script that opens `.env` were **not** stopped |
+| Rule filters, 8 files in fresh sessions | The right rules loaded each time; the guide now gets `contract` and `frontend`. Planner and reports pages do not get `contract` |
+| Recovery by a fresh session that only had the repository | Found phase, pushed commit, limits and VU numbers, noticed that this file was ahead of Git, refused to push |
+| `node --test ".claude/skills/kronos-review/*.test.mjs"` | 11 tests, 0 failed, after the correction |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+| Links in the documents | 47 checked, 0 broken |
+| Context at the start of a session (`/context`) | 39.2k tokens before, 39.7k after: `CLAUDE.md` grew from 3.7k to 4.5k. This file, which every session reads, shrank from 30 KB to about 6 KB |
+
+**Corrected after the review**, each with a test that failed before:
+
+- A forbidden file that one unpushed commit added and a later one removed was not found. Every unpushed commit is checked now.
+- Local secrets with characters outside ASCII could be missed. Values are compared byte for byte now.
+- The script read the files in the folder. It now reads the content that Git has stored.
+
+Not run, because no program, contract, test or image changed: Gradle, the frontend checks, trials and browser checks. Their last
+results are those of Phase 4.3. Not tested: the rules in other permission modes, and `/kronos-review` as a whole before this checkpoint.
+
+**Found, not changed:** the imported skills are stored with CRLF line endings, so they are not byte-identical to their source as
+`ANTHROPIC-SKILLS-SOURCE.md` says. With LF, and the executable bit of one script, three of the four match it. `pptx` is unconfirmed.
+
 ## Phase 4.3: verified on 2026-12-17
 
 Decisions 58 to 62. Desktop screenshots of the rebuilt portal at 1440 pixels: [`evidence/phase4.3/`](evidence/phase4.3).

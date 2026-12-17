@@ -2,23 +2,11 @@ import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { ExecutionResult, Outcome } from '../../../../shared/models/result.model';
+import { OPERATIONS, REFUSAL_REASONS } from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 
-const OPERATIONS: Record<string, string> = {
-  reserve: 'Reservations',
-  spaces: 'Reading spaces',
-  deposit: 'Deposits',
-};
-const REASONS: Record<string, string> = {
-  SPACE_TAKEN: 'space taken',
-  ALREADY_HAS_SPACE: 'already has a space',
-  INSUFFICIENT_BALANCE: 'not enough money',
-  BOOKING_CLOSED: 'booking closed',
-  OTHER: 'other reason',
-};
-const KINDS = ['reserve', 'spaces', 'deposit'] as const;
 const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
 const HISTORICAL_RACE_MIX: OperationMix = { reserve: 100, spaces: 0, deposit: 0 };
 const STATUS_WORDS = [
@@ -66,8 +54,8 @@ export class ExecutionReportComponent {
   protected readonly delivery = computed(() => {
     const result = this.execution();
     const mix = this.mix().value;
-    return KINDS.map((name) => ({
-      label: OPERATIONS[name],
+    return OPERATIONS.map(({ name, plural }) => ({
+      label: plural,
       planned: result.planned?.[name] ?? null,
       sent: result.metrics ? (result.metrics.byOperation[name]?.submitted ?? 0) : null,
       excluded: mix[name] === 0,
@@ -96,7 +84,8 @@ export class ExecutionReportComponent {
       return [];
     }
     const rows = Object.entries(metrics.byOperation).map(([name, value]) => ({
-      label: OPERATIONS[name] ?? name,
+      // A name that this version does not know is shown as it is.
+      label: OPERATIONS.find((operation) => operation.name === name)?.plural ?? name,
       ...value,
     }));
     return rows.length > 1 ? [...rows, { label: 'All', ...metrics.total }] : rows;
@@ -104,7 +93,10 @@ export class ExecutionReportComponent {
   protected readonly refusals = computed(() =>
     Object.entries(this.execution().metrics?.total.rejectionReasons ?? {})
       .sort(([, a], [, b]) => b - a)
-      .map(([reason, count]) => ({ label: REASONS[reason] ?? reason, count })),
+      .map(([reason, count]) => ({
+        label: REFUSAL_REASONS.find((known) => known.reason === reason)?.report ?? reason,
+        count,
+      })),
   );
 
   protected readonly series = computed(() => this.execution().metrics?.series ?? []);

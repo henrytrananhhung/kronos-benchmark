@@ -1,3 +1,5 @@
+import { OperationName } from './operations';
+
 export type Preset = 'trial' | 'race' | 'sustained' | 'full' | 'custom';
 /** Java decides the category of a preset. A custom benchmark is never official. */
 export type RunCategory = 'TRIAL' | 'OFFICIAL' | 'CUSTOM';
@@ -43,18 +45,10 @@ export interface WorkerStatus {
 }
 
 /** Shares of the measured operations in percent. Together 100. */
-export interface OperationMix {
-  reserve: number;
-  spaces: number;
-  deposit: number;
-}
+export type OperationMix = Record<OperationName, number>;
 
 /** Numbers of operations of each kind. */
-export interface OperationCounts {
-  reserve: number;
-  spaces: number;
-  deposit: number;
-}
+export type OperationCounts = Record<OperationName, number>;
 
 /** Missing values mean the default of the worker. Which ones a preset allows, Java decides. */
 export interface RunOptions {
@@ -74,9 +68,7 @@ export interface RunCases {
   runId: string;
   /** Whether the saved setup or the management key has changed since the run. */
   outdated: boolean;
-  operations: Partial<
-    Record<'reserve' | 'spaces' | 'deposit', { as: string | null; reason: string | null }[]>
-  >;
+  operations: Partial<Record<OperationName, { as: string | null; reason: string | null }[]>>;
 }
 
 export interface StartRun {

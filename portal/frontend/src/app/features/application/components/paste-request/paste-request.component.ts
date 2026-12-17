@@ -18,7 +18,7 @@ import { toApiError } from '../../../../core/services/api-error';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { OperationName } from '../../models/preview.model';
+import { OperationName, operationOf } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { fieldName, shortText } from '../../utils/answer-fields';
 import {
@@ -33,7 +33,6 @@ import {
 import { isObject, JsonObject, JsonPath, JsonValue, toPointer } from '../../utils/json-document';
 import {
   groupValues,
-  OPERATIONS,
   placeholder,
   valueLabel,
   variableOf,
@@ -72,20 +71,6 @@ const SEED_EXAMPLE = `For example:
   "page": { "from": 0, "size": 50 },
   "loginUntil": "2026-12-16T11:15:00Z"
 }`;
-const EXAMPLES: Record<OperationName, { line: string; body: string }> = {
-  reserve: {
-    line: 'PUT http://localhost:9000/v2/lots/12/claim',
-    body: 'For example:\n{ "car": { "id": 2001 }, "day": "2026-12-17" }',
-  },
-  spaces: {
-    line: 'GET http://localhost:9000/v2/lots?day=2026-12-17',
-    body: 'A GET request has no body. Leave this empty.',
-  },
-  deposit: {
-    line: 'POST http://localhost:9000/v2/balance/top-ups',
-    body: 'For example:\n{ "requestId": "6f1c2c1e-0a53-4c7e-9d0b-6a1f5f0e7b11", "cents": 2000 }',
-  },
-};
 const KINDS: Record<RequestValue['kind'], string> = {
   path: 'part of the path',
   query: 'URL parameter',
@@ -142,10 +127,14 @@ export class PasteRequestComponent {
     return operation ? 'this API' : 'your Seed API';
   });
   /** Seed requests have fields, business requests also parts of the address and URL parameters. */
+  protected readonly usesAmount = computed(() => {
+    const operation = this.operation();
+    return operation !== null && operationOf(operation).usesAmount;
+  });
   protected readonly noun = computed(() => (this.operation() ? 'values' : 'fields'));
   protected readonly examples = computed(() => {
     const operation = this.operation();
-    return operation ? EXAMPLES[operation] : { line: '', body: SEED_EXAMPLE };
+    return operation ? operationOf(operation).example : { line: '', body: SEED_EXAMPLE };
   });
 
   /** Texts that somebody is writing. They count only after "Use this text". */
@@ -394,12 +383,11 @@ export class PasteRequestComponent {
       write();
       return;
     }
-    const label = OPERATIONS.find(({ name }) => name === operation)?.label;
     this.confirmation
       .ask(
         operation
           ? {
-              title: `Replace the request of “${label}”?`,
+              title: `Replace the request of “${operationOf(operation).label}”?`,
               text: 'Method, address, URL parameters and body are replaced by the pasted ones. Your own headers, the responses and the reservation ID stay as they are.',
               action: 'Replace it',
               keep: 'Keep the old one',

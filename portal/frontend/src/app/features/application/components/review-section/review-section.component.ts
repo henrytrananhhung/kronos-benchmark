@@ -11,9 +11,9 @@ import {
   Statement,
   trialSummary,
 } from '../../../../shared/utils/statements';
+import { OPERATIONS } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
-import { OPERATIONS } from '../../utils/kronos-values';
 import { ENTRY_STEPS, STEPS, stepState, StepId, withKey } from '../../utils/setup';
 import { DataFlowComponent } from '../data-flow/data-flow.component';
 import { OpenPointsComponent } from '../open-points/open-points.component';

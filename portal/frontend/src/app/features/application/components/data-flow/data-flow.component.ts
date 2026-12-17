@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { OPERATIONS } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
-import { OPERATIONS, originOf, seedField, valueLabel } from '../../utils/kronos-values';
+import { originOf, seedField, valueLabel } from '../../utils/kronos-values';
 import { OriginChipComponent } from '../origin-chip/origin-chip.component';
 
 /** The way of every value: from the seed answer through Kronos into the business requests. */

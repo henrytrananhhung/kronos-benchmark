@@ -54,6 +54,3 @@ export const CATEGORY_NAMES: Record<RunCategory, string> = {
   OFFICIAL: 'Official benchmark',
   CUSTOM: 'Custom benchmark',
 };
-
-/** The colours of the operations, the same in the form and in the reports. */
-export const OPERATION_COLOURS = { reserve: '#257de0', spaces: '#f47230', deposit: '#00b894' };

@@ -1,4 +1,4 @@
-import { OperationName } from '../models/preview.model';
+import { OperationName } from '../../../shared/models/operations';
 import { fieldName } from './answer-fields';
 import { showValues } from './allowed-values';
 import { isObject, JsonObject, JsonValue } from './json-document';
@@ -95,6 +95,11 @@ export const CASES: Record<OperationName, ResponseCase[]> = {
     LATER,
   ],
 };
+
+/** What a successful response of an API means. */
+export function successLabel(operation: OperationName): string {
+  return CASES[operation].find(({ meaning }) => meaning === 'SUCCESS')!.label;
+}
 
 export const NEEDS: Record<ResponseCase['need'], string> = {
   required: 'Required',

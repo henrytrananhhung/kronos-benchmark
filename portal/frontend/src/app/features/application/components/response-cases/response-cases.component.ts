@@ -17,7 +17,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
 import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { OperationName } from '../../models/preview.model';
+import { OperationName } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { showValues } from '../../utils/allowed-values';
 import { fieldName, fieldsIn, shortText } from '../../utils/answer-fields';

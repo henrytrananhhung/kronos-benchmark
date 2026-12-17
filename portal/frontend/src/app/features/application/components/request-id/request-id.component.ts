@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName } from '../../models/preview.model';
+import { OperationName, operationOf } from '../../../../shared/models/operations';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { fieldsIn } from '../../utils/answer-fields';
 import { parseForDisplay } from '../../utils/json-document';
@@ -23,9 +23,7 @@ export class RequestIdComponent {
   readonly operation = input.required<OperationName>();
 
   protected readonly path = computed(() => ['operations', this.operation(), 'correlation']);
-  protected readonly noun = computed(() =>
-    this.operation() === 'reserve' ? 'reservation' : 'deposit',
-  );
+  protected readonly noun = computed(() => operationOf(this.operation()).record?.noun ?? '');
   protected readonly source = computed(() => this.store.textAt([...this.path(), 'from']) || 'none');
   /** Fields of the pasted example of a successful response. */
   protected readonly fields = computed(() =>
