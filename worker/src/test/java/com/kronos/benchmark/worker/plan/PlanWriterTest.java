@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.SeededUser;
@@ -31,8 +32,8 @@ class PlanWriterTest {
     private Path directory;
 
     private List<PlannedOperation> write(String example, SeededBatch batch) {
-        RunSpec spec = new RunSpec("1", "run-a", Instant.EPOCH, Preset.TRIAL, 1, 10_000, Limits.PROPOSED,
-                List.of(WORKLOAD), JsonMappers.standard().createObjectNode());
+        RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-a", Instant.EPOCH, Preset.TRIAL, 1, 10_000,
+                Limits.PROPOSED, List.of(WORKLOAD), JsonMappers.standard().createObjectNode());
         List<PlannedOperation> plan =
                 new OperationPlanner(spec.batchId(WORKLOAD), WORKLOAD, 1_000, spec.randomSeed()).plan();
         new PlanWriter(TestData.configuration(example), directory).write(spec, WORKLOAD, batch, plan);

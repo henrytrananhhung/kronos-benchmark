@@ -8,7 +8,9 @@ import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
 import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
@@ -79,8 +81,8 @@ class RecoveryTest {
         lock = WorkerLock.acquire(environment.stateDirectory());
         JsonNode configuration = JsonMappers.standard()
                 .valueToTree(TestData.configuration("standard-seed", application.baseUrl()));
-        spec = new RunSpec("1", RUN, Instant.EPOCH, Preset.FULL, 1, 10_000, Limits.PROPOSED,
-                List.of(RACE, FIRST, SECOND), configuration);
+        spec = new RunSpec("1", ParkingBenchmark.DEFINITION, RUN, Instant.EPOCH, Preset.FULL, 1, 10_000,
+                Limits.PROPOSED, List.of(RACE, FIRST, SECOND), configuration);
         files = new RunDirectory(environment.runsDirectory(), RUN);
         files.writeSpec(spec);
         files.writeStatus(status(RunStatus.State.RUNNING));
@@ -232,6 +234,35 @@ class RecoveryTest {
 
         assertThat(result.executions()).isEmpty();
         assertThat(result.verdict()).isEqualTo(Verdict.INCOMPLETE);
+    }
+
+    @Test
+    @DisplayName("the result names the benchmark that the run was planned with")
+    void benchmarkOfTheRun() {
+        spec = new RunSpec("1", new BenchmarkDefinition("parking-reservation", "7"), RUN, Instant.EPOCH, Preset.FULL, 1,
+                10_000, Limits.PROPOSED, spec.workloads(), spec.configuration());
+        files.writeSpec(spec);
+
+        assertThat(recover().benchmark()).isEqualTo(new BenchmarkDefinition("parking-reservation", "7"));
+    }
+
+    @Test
+    @DisplayName("a run from before the benchmark was recorded belongs to version 1, and its files stay as they are")
+    void runWithoutBenchmark() throws Exception {
+        Path file = environment.runsDirectory().resolve(RUN).resolve("run-spec.json");
+        ObjectNode old = (ObjectNode) JsonMappers.standard().readTree(Files.readString(file));
+        assertThat(old.remove("benchmark")).isNotNull();
+        Files.writeString(file, JsonMappers.standard().writeValueAsString(old));
+        byte[] before = Files.readAllBytes(file);
+        open(RACE);
+        applicationCleans(RACE);
+
+        RunResult result = recover();
+
+        assertThat(result.benchmark()).isEqualTo(new BenchmarkDefinition("parking-reservation", "1"));
+        assertThat(result.executions()).singleElement()
+                .satisfies(race -> assertThat(race.cleanup().confirmed()).isTrue());
+        assertThat(Files.readAllBytes(file)).isEqualTo(before);
     }
 
     @Test

@@ -22,8 +22,8 @@ public final class RunSpecs {
                 options.openingBalance() == null ? ParkingBenchmark.OPENING_BALANCE : options.openingBalance();
         MoneyConverter converter =
                 new MoneyConverter(new MoneySettings(money.currency(), money.decimals(), MoneySettings.Unit.MAJOR));
-        return new RunSpec("1", request.runId(), request.requestedAt(), request.preset(), randomSeed,
-                converter.toMinor(balance), Limits.PROPOSED, Workloads.of(request.preset(), options),
+        return new RunSpec("1", ParkingBenchmark.DEFINITION, request.runId(), request.requestedAt(), request.preset(),
+                randomSeed, converter.toMinor(balance), Limits.PROPOSED, Workloads.of(request.preset(), options),
                 request.configuration());
     }
 }

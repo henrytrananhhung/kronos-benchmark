@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
@@ -38,15 +39,15 @@ class SeederTest {
     }
 
     private SeededBatch seed(Preset preset, Workload workload) {
-        RunSpec spec = new RunSpec("1", "run-1", Instant.EPOCH, preset, 1, 10_000, Limits.PROPOSED, List.of(workload),
-                JsonMappers.standard().createObjectNode());
+        RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH, preset, 1, 10_000,
+                Limits.PROPOSED, List.of(workload), JsonMappers.standard().createObjectNode());
         return new Seeder(Participant.connect(TestData.configuration("standard-seed", application.baseUrl()),
                 TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
     }
 
     private SeededBatch seed(String example, Preset preset, Workload workload) {
-        RunSpec spec = new RunSpec("1", "run-1", Instant.EPOCH, preset, 1, 10_000, Limits.PROPOSED, List.of(workload),
-                JsonMappers.standard().createObjectNode());
+        RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH, preset, 1, 10_000,
+                Limits.PROPOSED, List.of(workload), JsonMappers.standard().createObjectNode());
         return new Seeder(Participant.connect(TestData.configuration(example, application.baseUrl()),
                 TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
     }
@@ -95,8 +96,8 @@ class SeederTest {
     void completeExamples(String configuration, String seedAnswer, boolean login) {
         application.answer(200, TestData.text("seed-responses/" + seedAnswer));
         Workload trial = Workload.trial(50, 20, 15, 20, 40);
-        RunSpec spec = new RunSpec("1", "20261216-101500-a1b2c3", Instant.EPOCH, Preset.TRIAL, 1, 10_000,
-                Limits.PROPOSED, List.of(trial), JsonMappers.standard().createObjectNode());
+        RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "20261216-101500-a1b2c3", Instant.EPOCH,
+                Preset.TRIAL, 1, 10_000, Limits.PROPOSED, List.of(trial), JsonMappers.standard().createObjectNode());
 
         SeededBatch batch = new Seeder(Participant.connect(
                 TestData.configuration(configuration, application.baseUrl()), TestData.key(), true).management(),
@@ -148,7 +149,8 @@ class SeederTest {
                         spaces(id, IntStream.rangeClosed(1, 80).map(i -> 81 - i)), 0, 5));
                 SeededBatch batch = new Seeder(Participant.connect(
                         TestData.configuration("standard-seed", other.baseUrl()), TestData.key(), true).management(),
-                        new Cancellation()).seed(new RunSpec("1", "run-1", Instant.EPOCH, Preset.TRIAL, 1, 10_000,
+                        new Cancellation()).seed(new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH,
+                                Preset.TRIAL, 1, 10_000,
                                 Limits.PROPOSED, List.of(), JsonMappers.standard().createObjectNode()),
                                 Workload.trial(5, 10, 5, 10, 10), LOGIN_UNTIL);
                 assertThat(batch.spaces()).extracting(SeededSpace::number)

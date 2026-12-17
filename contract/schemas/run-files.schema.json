@@ -68,12 +68,24 @@
       }
     },
 
+    "BenchmarkDefinition": {
+      "description": "The benchmark project whose requirements and rules apply. Files written before it was recorded have none: they belong to version 1 of parking-reservation.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "version"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "version": { "type": "string", "pattern": "^[1-9][0-9]*$", "description": "Increases when an operation, an official number or a correctness rule changes." }
+      }
+    },
+
     "RunSpec": {
       "type": "object",
       "additionalProperties": false,
       "required": ["schemaVersion", "runId", "createdAt", "preset", "randomSeed", "openingBalanceMinor", "limits", "workloads", "configuration"],
       "properties": {
         "schemaVersion": { "const": "1" },
+        "benchmark": { "$ref": "#/$defs/BenchmarkDefinition" },
         "runId": { "type": "string" },
         "createdAt": { "$ref": "#/$defs/Timestamp" },
         "preset": { "$ref": "#/$defs/Preset" },
@@ -319,6 +331,7 @@
       ],
       "properties": {
         "schemaVersion": { "const": "1" },
+        "benchmark": { "$ref": "#/$defs/BenchmarkDefinition" },
         "runId": { "type": "string" },
         "application": {
           "type": "object",

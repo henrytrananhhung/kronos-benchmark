@@ -11,6 +11,9 @@ import java.math.BigDecimal;
  */
 public final class ParkingBenchmark {
 
+    /** Written into every run. Increase the version when a requirement, an operation or a correctness rule changes. */
+    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "1");
+
     /** Always 80 spaces, numbered 1 to 80. */
     public static final int SPACES = 80;
 

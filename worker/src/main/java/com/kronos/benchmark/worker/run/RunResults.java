@@ -49,9 +49,9 @@ final class RunResults {
             problems.add("Only " + executions.size() + " of " + spec.workloads().size() + " workloads have a result");
             verdicts.add(Verdict.INCOMPLETE);
         }
-        return new RunResult("1", spec.runId(), application, spec.preset(), spec.createdAt(), Instant.now(),
-                Verdict.worstOf(verdicts), true, provisionalReasons(spec), cancelled, spec.limits(), executions,
-                problems);
+        return new RunResult("1", spec.benchmark(), spec.runId(), application, spec.preset(), spec.createdAt(),
+                Instant.now(), Verdict.worstOf(verdicts), true, provisionalReasons(spec), cancelled, spec.limits(),
+                executions, problems);
     }
 
     private static List<String> provisionalReasons(RunSpec spec) {
