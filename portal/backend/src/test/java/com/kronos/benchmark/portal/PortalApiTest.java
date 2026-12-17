@@ -346,6 +346,38 @@ class PortalApiTest {
                 .asString()).contains("270000");
     }
 
+    private Answer previewOfMix(String mix) {
+        return send(HttpMethod.POST, "/api/workloads/preview", JsonMappers.standard().readTree(
+                "{\"preset\":\"custom\",\"options\":{\"shape\":\"SUSTAINED\",\"mix\":" + mix + "}}"));
+    }
+
+    @Test
+    @DisplayName("a preview shows mix and counts in the order of the benchmark, whatever the order of the request")
+    void orderOfMix() {
+        String usual = previewOfMix("{\"reserve\":70,\"spaces\":20,\"deposit\":10}").text();
+
+        assertThat(usual).contains("\"mix\":{\"reserve\":70,\"spaces\":20,\"deposit\":10}",
+                "\"planned\":{\"reserve\":210,\"spaces\":60,\"deposit\":30}");
+        assertThat(previewOfMix("{\"deposit\":10,\"spaces\":20,\"reserve\":70}").text()).isEqualTo(usual);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"reserve\":70,\"spaces\":30}", "{\"reserve\":70,\"spaces\":20,\"refund\":10}",
+        "{\"reserve\":110,\"spaces\":0,\"deposit\":-10}", "{\"reserve\":70,\"spaces\":20,\"deposit\":9}",
+        "{\"reserve\":70,\"spaces\":20,\"deposit\":null}", "[70,20,10]"})
+    @DisplayName("the portal refuses a mix with missing or wrong shares")
+    void wrongMix(String mix) {
+        assertThat(previewOfMix(mix).status()).isIn(400, 422);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"reserve\":70,\"spaces\":20,\"deposit\":10,\"refund\":0}",
+        "{\"reserve\":70.5,\"spaces\":20,\"deposit\":10}", "{\"reserve\":70,\"spaces\":20,\"deposit\":\"10\"}"})
+    @DisplayName("the portal still accepts an unknown name, a fraction and a text, which the worker would refuse")
+    void looseMix(String mix) {
+        assertThat(previewOfMix(mix).status()).isEqualTo(200);
+    }
+
     @Test
     @DisplayName("a custom benchmark is never official, and the history shows its category and size")
     void customRun() throws IOException {

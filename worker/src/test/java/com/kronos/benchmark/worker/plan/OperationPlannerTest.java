@@ -2,6 +2,7 @@ package com.kronos.benchmark.worker.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.operation.OperationType;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
@@ -106,6 +107,33 @@ class OperationPlannerTest {
                 .isEqualTo("71b8ffa98b1e3798a05c67693e010c0561d1ff0b56fbd76bfc51c7457eecb3b6");
         assertThat(fingerprint(plan("run-a-trial", Workloads.trial(), 7)))
                 .isEqualTo("bde77f7fb642cb752a4ac86d3d7732bca19fcf8f0cdcccc0f19c90b7ea4e009f");
+    }
+
+    @Test
+    @DisplayName("a mix whose names arrive in another order gives exactly the same plan")
+    void orderOfNames() throws NoSuchAlgorithmException {
+        RunOptions options = JsonMappers.standard().readValue("""
+                {"shape":"SUSTAINED","mix":{"deposit":10,"spaces":20,"reserve":70}}""", RunOptions.class);
+        Workload other = Workloads.of(Preset.CUSTOM, options).getFirst();
+        Workload usual = Workloads.of(Preset.CUSTOM, new RunOptions(null, null, null, null, null, null,
+                Workload.Type.SUSTAINED, null, null)).getFirst();
+
+        assertThat(fingerprint(plan("run-a-sustained-1", other, 7)))
+                .isEqualTo(fingerprint(plan("run-a-sustained-1", usual, 7)))
+                // Captured at commit e410f53, when a mix still had three fixed fields.
+                .isEqualTo("17f78eaf57d392c89dc6c0075cf80740e7260382b622375ffbb934965971cba5");
+    }
+
+    @Test
+    @DisplayName("other mixes, with incomplete groups and excluded operations, keep their plans too")
+    void samePlansOfOtherMixes() throws NoSuchAlgorithmException {
+        // Captured at commit e410f53, when a mix still had three fixed fields.
+        assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 30, 7, 13, 10, 20,
+                new OperationMix(33, 33, 34)), 3))).isEqualTo("efac85f98267a4811a58e2337b5665c7fdf9ffc62a842d1460ad5ef295d6a921");
+        assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 100, 100, 10, 100, 200,
+                new OperationMix(75, 0, 25)), 5))).isEqualTo("e80cee493a7937a5212e24cfc465f58a02fda7197743e0d4a048c42b86c4768b");
+        assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 30, 7, 13, 10, 20,
+                new OperationMix(0, 100, 0)), 3))).isEqualTo("c499f244abc1007ccbd8b336ffa6e7da4bc55a45439340a63dfc894ae05524b4");
     }
 
     @Test
