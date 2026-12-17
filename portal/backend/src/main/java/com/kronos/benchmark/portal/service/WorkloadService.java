@@ -1,7 +1,6 @@
 package com.kronos.benchmark.portal.service;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
-import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunOptions;
@@ -29,7 +28,7 @@ public class WorkloadService {
                 Workloads.LIMITS,
                 WorkloadPreview.Execution.of(Workloads.trial()),
                 new WorkloadSettings.Custom(Workloads.CUSTOM_USERS, Workloads.CUSTOM_RATE, Workloads.CUSTOM_SECONDS,
-                        Workloads.CUSTOM_RACE_USERS, OperationMix.STANDARD));
+                        Workloads.CUSTOM_RACE_USERS, ParkingBenchmark.STANDARD_MIX));
     }
 
     /** The executions of a preset with these options, or INVALID_OPTIONS with the reason. */

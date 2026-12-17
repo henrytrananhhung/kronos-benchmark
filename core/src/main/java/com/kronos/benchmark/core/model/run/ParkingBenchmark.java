@@ -20,11 +20,14 @@ public final class ParkingBenchmark {
     public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "1");
 
     /** A user reserves one space for the fixed price. */
-    public static final BenchmarkOperation RESERVE = new BenchmarkOperation("reserve", Set.of(Input.SPACE));
+    public static final BenchmarkOperation RESERVE =
+            new BenchmarkOperation("reserve", "reservations", Set.of(Input.SPACE));
     /** A user looks at all spaces. */
-    public static final BenchmarkOperation READ_SPACES = new BenchmarkOperation("spaces", Set.of());
+    public static final BenchmarkOperation READ_SPACES =
+            new BenchmarkOperation("spaces", "spaces", Set.of());
     /** A user adds money to the account. */
-    public static final BenchmarkOperation DEPOSIT = new BenchmarkOperation("deposit", Set.of(Input.AMOUNT));
+    public static final BenchmarkOperation DEPOSIT =
+            new BenchmarkOperation("deposit", "deposits", Set.of(Input.AMOUNT));
     /** Never change this order: it decides the plan of a random seed. */
     public static final BenchmarkOperations OPERATIONS =
             new BenchmarkOperations(List.of(RESERVE, READ_SPACES, DEPOSIT), RESERVE, READ_SPACES);
@@ -53,6 +56,14 @@ public final class ParkingBenchmark {
     public static final int MIN_PRE_ALLOCATED_VUS = 1_500;
     /** Sustained benchmark: the smallest share of reservations. */
     public static final int MIN_RESERVE_PERCENT = 70;
+
+    /** Every race: reservations only. */
+    public static final OperationMix RACE_MIX = OperationMix.of(OPERATIONS, 100, 0, 0);
+    /**
+     * 70% reservations, 20% reads and 10% deposits. Fixed for the trial, recommended for the official sustained
+     * benchmark, and the meaning of a constant load without a stored mix, so it never changes.
+     */
+    public static final OperationMix STANDARD_MIX = OperationMix.of(OPERATIONS, 70, 20, 10);
 
     /** The fixed integration trial, which is never official. */
     public static final int TRIAL_USERS = 50;

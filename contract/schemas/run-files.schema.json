@@ -32,25 +32,20 @@
         }
       }
     },
+    "OperationName": { "type": "string", "pattern": "^[a-z][A-Za-z0-9]*$" },
     "Mix": {
+      "description": "Shares in whole percent by the name of the operation, for example reserve, spaces and deposit. Which names a benchmark has, and that the total is 100, is checked when a run is planned.",
       "type": "object",
-      "additionalProperties": false,
-      "required": ["reserve", "spaces", "deposit"],
-      "properties": {
-        "reserve": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "spaces": { "type": "integer", "minimum": 0, "maximum": 100 },
-        "deposit": { "type": "integer", "minimum": 0, "maximum": 100 }
-      }
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/OperationName" },
+      "additionalProperties": { "type": "integer", "minimum": 0, "maximum": 100 }
     },
     "OperationCounts": {
+      "description": "A number for each operation of the mix, by its name.",
       "type": "object",
-      "additionalProperties": false,
-      "required": ["reserve", "spaces", "deposit"],
-      "properties": {
-        "reserve": { "$ref": "#/$defs/Count" },
-        "spaces": { "$ref": "#/$defs/Count" },
-        "deposit": { "$ref": "#/$defs/Count" }
-      }
+      "minProperties": 1,
+      "propertyNames": { "$ref": "#/$defs/OperationName" },
+      "additionalProperties": { "$ref": "#/$defs/Count" }
     },
     "Preset": {
       "enum": ["trial", "race", "sustained", "full", "custom"],

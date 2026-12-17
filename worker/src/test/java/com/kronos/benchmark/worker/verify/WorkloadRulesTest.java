@@ -44,6 +44,10 @@ class WorkloadRulesTest {
         return check(scenario, id).status();
     }
 
+    static OperationMix mix(int... shares) {
+        return OperationMix.of(ParkingBenchmark.OPERATIONS, shares);
+    }
+
     /** A constant load of the scenario's three users with only the given operations, all of them confirmed. */
     static Scenario only(OperationMix mix, int operations) {
         Scenario scenario = new Scenario();
@@ -124,7 +128,7 @@ class WorkloadRulesTest {
     @Test
     @DisplayName("deposits only: reservation and charge checks are not applicable, never passed")
     void depositsOnly() {
-        Scenario scenario = only(new OperationMix(0, 0, 100), 2);
+        Scenario scenario = only(mix(0, 0, 100), 2);
         scenario.deposit(0, "u3", 2_000, Outcome.SUCCESS);
         scenario.deposit(1, "u1", 1_000, Outcome.SUCCESS);
         scenario.account("u1", 1, 1_000, 0);
@@ -147,7 +151,7 @@ class WorkloadRulesTest {
     @Test
     @DisplayName("deposits only: a reservation or charge that nobody requested fails")
     void depositsOnlyWithReservation() {
-        Scenario scenario = only(new OperationMix(0, 0, 100), 1);
+        Scenario scenario = only(mix(0, 0, 100), 1);
         scenario.deposit(0, "u3", 2_000, Outcome.SUCCESS);
         scenario.account("u3", 1, 2_000, 0);
         scenario.store("r9", "u1", "s1");
@@ -159,7 +163,7 @@ class WorkloadRulesTest {
                 .contains("reservation r9 of user u1, although no reservation was planned");
         assertThat(Verifier.verdict(verify(scenario).checks())).isEqualTo(Verdict.FAIL);
 
-        Scenario charged = only(new OperationMix(0, 0, 100), 1);
+        Scenario charged = only(mix(0, 0, 100), 1);
         charged.deposit(0, "u3", 2_000, Outcome.SUCCESS);
         charged.account("u3", 1, 2_000, 0);
         charged.account("u2", 0, 0, 1_000);
@@ -170,7 +174,7 @@ class WorkloadRulesTest {
     @Test
     @DisplayName("reservations only: the deposit check is not applicable, and a deposit that nobody requested fails")
     void reservationsOnly() {
-        Scenario scenario = only(OperationMix.RESERVATIONS_ONLY, 2);
+        Scenario scenario = only(ParkingBenchmark.RACE_MIX, 2);
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
         scenario.store("r1", "u1", "s1");
@@ -190,7 +194,7 @@ class WorkloadRulesTest {
     @Test
     @DisplayName("a double booking is still found when reservations were left out of the workload")
     void doubleBookingWithoutReservations() {
-        Scenario scenario = only(new OperationMix(0, 100, 0), 1);
+        Scenario scenario = only(mix(0, 100, 0), 1);
         scenario.attempts.add(read(0));
         scenario.store("r1", "u1", "s1");
         scenario.store("r2", "u2", "s1");
@@ -205,7 +209,7 @@ class WorkloadRulesTest {
     @Test
     @DisplayName("spaces only: every check of reservations, charges and deposits is not applicable")
     void spacesOnly() {
-        Scenario scenario = only(new OperationMix(0, 100, 0), 2);
+        Scenario scenario = only(mix(0, 100, 0), 2);
         scenario.attempts.add(read(0));
         scenario.attempts.add(read(1));
         List<Check> checks = verify(scenario).checks();

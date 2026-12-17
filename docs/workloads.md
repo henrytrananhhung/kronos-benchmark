@@ -64,6 +64,10 @@ execution decides the overall result. **Do not rank applications that were measu
 3. The operations left at the end are divided by the largest remainder. Equal remainders go to reservations first, then
    reads, then deposits. The three numbers always add up to the total: 200 operations with 33/33/34 are 66, 66 and 68.
 
+A mix names every operation of the benchmark, `reserve`, `spaces` and `deposit`, in any order. Portal and worker refuse a
+missing or unknown name, a fraction, a text, a share outside 0 to 100 and a total other than 100. The order in the benchmark
+decides the plan, not the order in the request.
+
 An operation with 0% is never planned. The same random seed gives the same plan, and plans with 70/20/10 are the same as
 before Phase 4.2.
 

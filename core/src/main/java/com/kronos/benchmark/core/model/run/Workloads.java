@@ -25,7 +25,7 @@ public final class Workloads {
     public static final int RECOMMENDED_PRE_ALLOCATED_VUS = ParkingBenchmark.MIN_PRE_ALLOCATED_VUS;
     public static final int RECOMMENDED_MAX_VUS = 4_000;
     /** Recommended, not required. */
-    public static final OperationMix RECOMMENDED_MIX = OperationMix.STANDARD;
+    public static final OperationMix RECOMMENDED_MIX = ParkingBenchmark.STANDARD_MIX;
 
     /** Defaults of a custom benchmark: the size of the trial, and the official race. */
     public static final int CUSTOM_USERS = ParkingBenchmark.TRIAL_USERS;
@@ -75,7 +75,7 @@ public final class Workloads {
             throw new InvalidOptionsException("An official sustained benchmark needs at least "
                     + ParkingBenchmark.MIN_PRE_ALLOCATED_VUS + " pre-allocated virtual users");
         }
-        OperationMix mix = options.mix() == null ? RECOMMENDED_MIX : options.mix();
+        OperationMix mix = mix(options, RECOMMENDED_MIX);
         return sustained(or(options.executions(), RECOMMENDED_EXECUTIONS), number -> Workload.sustained(
                 "sustained-" + number, ParkingBenchmark.SUSTAINED_USERS, ParkingBenchmark.SUSTAINED_RATE,
                 ParkingBenchmark.SUSTAINED_SECONDS, start, largest, mix));
@@ -89,7 +89,7 @@ public final class Workloads {
         Integer pre = options.preAllocatedVUs();
         int largest = options.maxVUs() != null ? options.maxVUs() : Math.max(2 * rate, pre == null ? 0 : pre);
         int start = pre != null ? pre : Math.min(largest, Math.max(10, rate));
-        OperationMix mix = options.mix() == null ? OperationMix.STANDARD : options.mix();
+        OperationMix mix = mix(options, ParkingBenchmark.STANDARD_MIX);
         int users = or(options.users(), CUSTOM_USERS);
         int seconds = or(options.durationSeconds(), CUSTOM_SECONDS);
         return sustained(or(options.executions(), 1),
@@ -98,6 +98,11 @@ public final class Workloads {
 
     private static List<Workload> sustained(int executions, IntFunction<Workload> execution) {
         return IntStream.rangeClosed(1, executions).mapToObj(execution).toList();
+    }
+
+    /** The only place where a chosen mix enters a plan, so every plan has the order of the benchmark. */
+    private static OperationMix mix(RunOptions options, OperationMix defaultMix) {
+        return options.mix() == null ? defaultMix : options.mix().checked(ParkingBenchmark.OPERATIONS);
     }
 
     private static int or(Integer value, int defaultValue) {

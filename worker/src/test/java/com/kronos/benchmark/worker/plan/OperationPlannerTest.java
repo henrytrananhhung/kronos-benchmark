@@ -31,6 +31,10 @@ class OperationPlannerTest {
         return new OperationPlanner(batchId, workload, ParkingBenchmark.OPERATIONS, 1_000, seed).plan();
     }
 
+    private static OperationMix mix(int... shares) {
+        return OperationMix.of(ParkingBenchmark.OPERATIONS, shares);
+    }
+
     private static <K> Map<K, Long> count(List<PlannedOperation> plan, Function<PlannedOperation, K> key) {
         return plan.stream().collect(Collectors.groupingBy(key, Collectors.counting()));
     }
@@ -44,7 +48,7 @@ class OperationPlannerTest {
     @Test
     @DisplayName("the official sustained plan has 270,000 operations, 70/20/10, and the same mix in every second")
     void sustained() {
-        Workload workload = Workload.sustained("sustained-1", 5_000, 1_500, 180, 4_000, 4_000, OperationMix.STANDARD);
+        Workload workload = Workload.sustained("sustained-1", 5_000, 1_500, 180, 4_000, 4_000, ParkingBenchmark.STANDARD_MIX);
         List<PlannedOperation> plan = plan("run-a-sustained-1", workload, 1);
 
         assertThat(workload.scheduledOperations()).isEqualTo(270_000);
@@ -109,7 +113,7 @@ class OperationPlannerTest {
         assertThat(fingerprint(plan("run-a-sustained-1", Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS)
                 .getFirst(), 1))).isEqualTo("5a2ea2f0c15e35e6912f859f8beb392730c9d3d594dd5f27dc59c0a2e5af7d41");
         assertThat(fingerprint(plan("run-a-sustained-2", Workload.sustained("sustained-2", 5_000, 1_500, 180, 4_000,
-                4_000, OperationMix.STANDARD), 42)))
+                4_000, ParkingBenchmark.STANDARD_MIX), 42)))
                 .isEqualTo("eddb937fcbfdf5b0d2ff3ce2c9e2d47bdf2af125c6ef82557516b49db2a8418a");
         assertThat(fingerprint(plan("run-a-race", Workloads.of(Preset.RACE, RunOptions.DEFAULTS).getFirst(), 1)))
                 .isEqualTo("71b8ffa98b1e3798a05c67693e010c0561d1ff0b56fbd76bfc51c7457eecb3b6");
@@ -137,19 +141,19 @@ class OperationPlannerTest {
     void samePlansOfOtherMixes() throws NoSuchAlgorithmException {
         // Captured at commit e410f53, when a mix still had three fixed fields.
         assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 30, 7, 13, 10, 20,
-                new OperationMix(33, 33, 34)), 3))).isEqualTo("efac85f98267a4811a58e2337b5665c7fdf9ffc62a842d1460ad5ef295d6a921");
+                mix(33, 33, 34)), 3))).isEqualTo("efac85f98267a4811a58e2337b5665c7fdf9ffc62a842d1460ad5ef295d6a921");
         assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 100, 100, 10, 100, 200,
-                new OperationMix(75, 0, 25)), 5))).isEqualTo("e80cee493a7937a5212e24cfc465f58a02fda7197743e0d4a048c42b86c4768b");
+                mix(75, 0, 25)), 5))).isEqualTo("e80cee493a7937a5212e24cfc465f58a02fda7197743e0d4a048c42b86c4768b");
         assertThat(fingerprint(plan("run-a-sustained-1", Workload.sustained("sustained-1", 30, 7, 13, 10, 20,
-                new OperationMix(0, 100, 0)), 3))).isEqualTo("c499f244abc1007ccbd8b336ffa6e7da4bc55a45439340a63dfc894ae05524b4");
+                mix(0, 100, 0)), 3))).isEqualTo("c499f244abc1007ccbd8b336ffa6e7da4bc55a45439340a63dfc894ae05524b4");
     }
 
     @Test
     @DisplayName("the plan has exactly the counts of the mix, also when they do not divide evenly")
     void mixes() {
-        for (OperationMix mix : List.of(OperationMix.RESERVATIONS_ONLY, new OperationMix(0, 100, 0),
-                new OperationMix(0, 0, 100), new OperationMix(50, 30, 20), new OperationMix(33, 33, 34),
-                new OperationMix(80, 10, 10))) {
+        for (OperationMix mix : List.of(ParkingBenchmark.RACE_MIX, mix(0, 100, 0),
+                mix(0, 0, 100), mix(50, 30, 20), mix(33, 33, 34),
+                mix(80, 10, 10))) {
             Workload workload = Workload.sustained("sustained-1", 30, 7, 13, 10, 20, mix);
             List<PlannedOperation> plan = plan("run-a-sustained-1", workload, 3);
             List<PlannedOperation> measured = plan.subList(workload.warmUpOperations(), plan.size());
@@ -168,7 +172,7 @@ class OperationPlannerTest {
     @Test
     @DisplayName("an excluded operation never appears in the measured part, and every complete group has the mix")
     void excluded() {
-        Workload workload = Workload.sustained("sustained-1", 100, 100, 10, 100, 200, new OperationMix(75, 0, 25));
+        Workload workload = Workload.sustained("sustained-1", 100, 100, 10, 100, 200, mix(75, 0, 25));
         List<PlannedOperation> measured = plan("run-a-sustained-1", workload, 5)
                 .subList(workload.warmUpOperations(), workload.warmUpOperations() + 1_000);
 

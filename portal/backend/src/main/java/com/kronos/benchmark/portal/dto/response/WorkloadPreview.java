@@ -35,16 +35,8 @@ public record WorkloadPreview(
 
     public static WorkloadPreview of(Preset preset, List<Workload> workloads) {
         List<Execution> executions = workloads.stream().map(Execution::of).toList();
-        int reserve = 0;
-        int spaces = 0;
-        int deposit = 0;
-        for (Execution execution : executions) {
-            reserve += execution.planned().reserve();
-            spaces += execution.planned().spaces();
-            deposit += execution.planned().deposit();
-        }
         return new WorkloadPreview(preset, preset.category(), preset.isOfficial(), executions,
                 executions.stream().mapToInt(Execution::scheduledOperations).sum(),
-                new OperationCounts(reserve, spaces, deposit));
+                OperationCounts.sum(executions.stream().map(Execution::planned).toList()));
     }
 }

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
-import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.worker.result.Check;
 import java.io.IOException;
 import java.io.InputStream;
@@ -110,14 +109,14 @@ class VerificationOutputTest {
     }
 
     private static Scenario readsOnly() {
-        Scenario scenario = WorkloadRulesTest.only(new OperationMix(0, 100, 0), 2);
+        Scenario scenario = WorkloadRulesTest.only(WorkloadRulesTest.mix(0, 100, 0), 2);
         scenario.attempts.add(WorkloadRulesTest.read(0));
         scenario.attempts.add(WorkloadRulesTest.read(1));
         return scenario;
     }
 
     private static Scenario depositsOnly() {
-        Scenario scenario = WorkloadRulesTest.only(new OperationMix(0, 0, 100), 1);
+        Scenario scenario = WorkloadRulesTest.only(WorkloadRulesTest.mix(0, 0, 100), 1);
         scenario.deposit(0, "u3", 2_000, Outcome.SUCCESS);
         scenario.account("u3", 1, 2_000, 0);
         scenario.store("r9", "u1", "s1");

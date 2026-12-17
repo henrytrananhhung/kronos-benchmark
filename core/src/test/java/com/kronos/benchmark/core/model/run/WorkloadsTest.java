@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import java.math.BigDecimal;
+import java.util.Arrays;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -29,8 +30,16 @@ class WorkloadsTest {
         return options(null, null, null, pre, max, null, null, null);
     }
 
-    private static RunOptions mix(int reserve, int spaces, int deposit) {
-        return options(null, null, null, null, null, null, null, new OperationMix(reserve, spaces, deposit));
+    private static OperationMix mix(int... shares) {
+        return OperationMix.of(ParkingBenchmark.OPERATIONS, shares);
+    }
+
+    private static OperationCounts counts(int... counts) {
+        return new OperationCounts(ParkingBenchmark.OPERATIONS.byId(counts));
+    }
+
+    private static RunOptions onlyMix(int... shares) {
+        return options(null, null, null, null, null, null, null, mix(shares));
     }
 
     private static RunOptions custom(Integer users, Integer rate, Integer seconds, OperationMix mix) {
@@ -59,8 +68,8 @@ class WorkloadsTest {
                 assertThat(race.maxVUs()).isEqualTo(1_000);
                 assertThat(race.spaces()).isEqualTo(80);
                 assertThat(race.scheduledOperations()).isEqualTo(1_000);
-                assertThat(race.mix()).isEqualTo(OperationMix.RESERVATIONS_ONLY);
-                assertThat(race.planned()).isEqualTo(new OperationCounts(1_000, 0, 0));
+                assertThat(race.mix()).isEqualTo(ParkingBenchmark.RACE_MIX);
+                assertThat(race.planned()).isEqualTo(counts(1_000, 0, 0));
             });
             assertThat(Preset.RACE.isOfficial()).isTrue();
         }
@@ -69,7 +78,7 @@ class WorkloadsTest {
         @DisplayName("accepts no load options, only the money of the test users")
         void nothingToChoose() {
             for (RunOptions options : List.of(options(10, null, null, null, null, null, null, null), vus(null, 2_000),
-                    vus(1_000, null), options(null, null, null, null, null, null, 2, null), mix(100, 0, 0),
+                    vus(1_000, null), options(null, null, null, null, null, null, 2, null), onlyMix(100, 0, 0),
                     options(null, null, null, null, null, RACE, null, null))) {
                 refused(Preset.RACE, options, "official race is fixed");
             }
@@ -96,8 +105,8 @@ class WorkloadsTest {
                 assertThat(execution.users()).isEqualTo(5_000);
                 assertThat(execution.preAllocatedVUs()).isEqualTo(1_500);
                 assertThat(execution.maxVUs()).isEqualTo(4_000);
-                assertThat(execution.mix()).isEqualTo(OperationMix.STANDARD);
-                assertThat(execution.planned()).isEqualTo(new OperationCounts(189_000, 54_000, 27_000));
+                assertThat(execution.mix()).isEqualTo(ParkingBenchmark.STANDARD_MIX);
+                assertThat(execution.planned()).isEqualTo(counts(189_000, 54_000, 27_000));
                 assertThat(execution.warmUpOperations()).isEqualTo(1_999);
             });
         }
@@ -125,10 +134,9 @@ class WorkloadsTest {
         @ValueSource(strings = {"70,20,10", "70,15,15", "75,15,10", "80,10,10", "90,5,5", "100,0,0"})
         @DisplayName("accepts every mix with at least 70% reservations")
         void mixes(String shares) {
-            String[] parts = shares.split(",");
-            OperationMix mix = new OperationMix(
-                    Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
-            List<Workload> workloads = Workloads.of(Preset.SUSTAINED, mix(mix.reserve(), mix.spaces(), mix.deposit()));
+            OperationMix mix = mix(Arrays.stream(shares.split(",")).mapToInt(Integer::parseInt).toArray());
+            List<Workload> workloads = Workloads.of(Preset.SUSTAINED,
+                    options(null, null, null, null, null, null, null, mix));
 
             assertThat(workloads.getFirst().mix()).isEqualTo(mix);
             assertThat(workloads.getFirst().planned().total()).isEqualTo(270_000);
@@ -137,9 +145,9 @@ class WorkloadsTest {
         @Test
         @DisplayName("refuses fewer than 70% reservations, wrong totals and fewer than 1,500 virtual users")
         void refusals() {
-            refused(Preset.SUSTAINED, mix(69, 21, 10), "at least 70% reservations");
-            refused(Preset.SUSTAINED, mix(70, 20, 9), "add up to 100%");
-            refused(Preset.SUSTAINED, mix(80, 30, -10), "from 0 to 100");
+            refused(Preset.SUSTAINED, onlyMix(69, 21, 10), "at least 70% reservations");
+            refused(Preset.SUSTAINED, onlyMix(70, 20, 9), "add up to 100%");
+            refused(Preset.SUSTAINED, onlyMix(80, 30, -10), "from 0 to 100");
             refused(Preset.SUSTAINED, vus(1_499, null), "at least 1500 pre-allocated");
             refused(Preset.SUSTAINED, vus(null, 1_499), "at least 1500 virtual users");
             refused(Preset.SUSTAINED, vus(3_000, 2_000), "more pre-allocated virtual users than the largest");
@@ -157,13 +165,13 @@ class WorkloadsTest {
         @DisplayName("the full benchmark is the official race, then the chosen sustained executions")
         void full() {
             List<Workload> workloads = Workloads.of(Preset.FULL,
-                    options(null, null, null, 2_000, 3_000, null, 2, new OperationMix(80, 10, 10)));
+                    options(null, null, null, 2_000, 3_000, null, 2, mix(80, 10, 10)));
 
             assertThat(workloads).extracting(Workload::id).containsExactly("race", "sustained-1", "sustained-2");
             assertThat(workloads.getFirst().users()).isEqualTo(1_000);
             assertThat(workloads.subList(1, 3)).allSatisfy(execution -> {
                 assertThat(execution.preAllocatedVUs()).isEqualTo(2_000);
-                assertThat(execution.mix()).isEqualTo(new OperationMix(80, 10, 10));
+                assertThat(execution.mix()).isEqualTo(mix(80, 10, 10));
             });
             assertThat(Workloads.of(Preset.FULL, RunOptions.DEFAULTS)).hasSize(2).last().satisfies(execution -> {
                 assertThat(execution.preAllocatedVUs()).isEqualTo(1_500);
@@ -185,12 +193,12 @@ class WorkloadsTest {
                 assertThat(trial.scheduledOperations()).isEqualTo(300);
                 assertThat(trial.preAllocatedVUs()).isEqualTo(20);
                 assertThat(trial.maxVUs()).isEqualTo(40);
-                assertThat(trial.mix()).isEqualTo(OperationMix.STANDARD);
+                assertThat(trial.mix()).isEqualTo(ParkingBenchmark.STANDARD_MIX);
             });
             assertThat(Preset.TRIAL.category()).isEqualTo(Preset.Category.TRIAL);
             for (RunOptions options : List.of(options(5, null, null, null, null, null, null, null),
                     options(null, 5, null, null, null, null, null, null), vus(5, null), vus(null, 5),
-                    mix(100, 0, 0), options(null, null, null, null, null, SUSTAINED, null, null))) {
+                    onlyMix(100, 0, 0), options(null, null, null, null, null, SUSTAINED, null, null))) {
                 refused(Preset.TRIAL, options, "integration trial is fixed");
             }
         }
@@ -212,7 +220,7 @@ class WorkloadsTest {
                 assertThat(race.users()).isEqualTo(users);
                 assertThat(race.preAllocatedVUs()).isEqualTo(users);
                 assertThat(race.maxVUs()).isEqualTo(users);
-                assertThat(race.planned()).isEqualTo(new OperationCounts(users, 0, 0));
+                assertThat(race.planned()).isEqualTo(counts(users, 0, 0));
             });
         }
 
@@ -221,7 +229,7 @@ class WorkloadsTest {
         void raceOptions() {
             refused(Preset.CUSTOM, options(100, 10, null, null, null, RACE, null, null), "only a number of users");
             refused(Preset.CUSTOM, options(100, null, null, null, 200, RACE, null, null), "only a number of users");
-            refused(Preset.CUSTOM, options(100, null, null, null, null, RACE, null, OperationMix.STANDARD),
+            refused(Preset.CUSTOM, options(100, null, null, null, null, RACE, null, ParkingBenchmark.STANDARD_MIX),
                     "only a number of users");
             refused(Preset.CUSTOM, options(100, null, null, null, null, null, null, null), "needs a shape");
         }
@@ -238,24 +246,22 @@ class WorkloadsTest {
             assertThat(Workloads.of(Preset.CUSTOM, custom(null, 1_500, 30, null)).getFirst().scheduledOperations())
                     .isEqualTo(45_000);
             Workload tuned = Workloads.of(Preset.CUSTOM,
-                    options(null, 100, 10, 50, 300, SUSTAINED, 3, new OperationMix(50, 30, 20))).getLast();
+                    options(null, 100, 10, 50, 300, SUSTAINED, 3, mix(50, 30, 20))).getLast();
             assertThat(tuned.id()).isEqualTo("sustained-3");
             assertThat(tuned.preAllocatedVUs()).isEqualTo(50);
             assertThat(tuned.maxVUs()).isEqualTo(300);
-            assertThat(tuned.planned()).isEqualTo(new OperationCounts(500, 300, 200));
+            assertThat(tuned.planned()).isEqualTo(counts(500, 300, 200));
 
             Workload small = Workloads.of(Preset.CUSTOM, custom(null, null, null, null)).getFirst();
             assertThat(small.scheduledOperations()).isEqualTo(300);
-            assertThat(small.mix()).isEqualTo(OperationMix.STANDARD);
+            assertThat(small.mix()).isEqualTo(ParkingBenchmark.STANDARD_MIX);
         }
 
         @ParameterizedTest
         @ValueSource(strings = {"100,0,0", "0,100,0", "0,0,100", "50,30,20", "33,33,34", "1,0,99"})
         @DisplayName("allows any mix with a total of 100, also single operations and less than 70% reservations")
         void mixes(String shares) {
-            String[] parts = shares.split(",");
-            OperationMix mix = new OperationMix(
-                    Integer.parseInt(parts[0]), Integer.parseInt(parts[1]), Integer.parseInt(parts[2]));
+            OperationMix mix = mix(Arrays.stream(shares.split(",")).mapToInt(Integer::parseInt).toArray());
             Workload workload = Workloads.of(Preset.CUSTOM, custom(null, 7, 13, mix)).getFirst();
 
             assertThat(workload.scheduledOperations()).isEqualTo(91);
@@ -282,7 +288,7 @@ class WorkloadsTest {
         @DisplayName("is never official, also with exactly the official settings")
         void neverOfficial() {
             List<Workload> same = Workloads.of(Preset.CUSTOM,
-                    options(5_000, 1_500, 180, 1_500, 4_000, SUSTAINED, 1, OperationMix.STANDARD));
+                    options(5_000, 1_500, 180, 1_500, 4_000, SUSTAINED, 1, ParkingBenchmark.STANDARD_MIX));
 
             assertThat(same).isEqualTo(Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS));
             assertThat(Preset.CUSTOM.isOfficial()).isFalse();

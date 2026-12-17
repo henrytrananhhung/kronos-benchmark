@@ -364,18 +364,22 @@ class PortalApiTest {
     @ParameterizedTest
     @ValueSource(strings = {"{}", "{\"reserve\":70,\"spaces\":30}", "{\"reserve\":70,\"spaces\":20,\"refund\":10}",
         "{\"reserve\":110,\"spaces\":0,\"deposit\":-10}", "{\"reserve\":70,\"spaces\":20,\"deposit\":9}",
-        "{\"reserve\":70,\"spaces\":20,\"deposit\":null}", "[70,20,10]"})
-    @DisplayName("the portal refuses a mix with missing or wrong shares")
+        "{\"reserve\":70,\"spaces\":20,\"deposit\":null}", "[70,20,10]",
+        "{\"reserve\":70,\"spaces\":20,\"deposit\":10,\"refund\":0}", "{\"reserve\":70.5,\"spaces\":20,\"deposit\":10}",
+        "{\"reserve\":70,\"spaces\":20,\"deposit\":\"10\"}"})
+    @DisplayName("the portal refuses a mix with missing, unknown, negative, fractional or otherwise wrong shares")
     void wrongMix(String mix) {
         assertThat(previewOfMix(mix).status()).isIn(400, 422);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"{\"reserve\":70,\"spaces\":20,\"deposit\":10,\"refund\":0}",
-        "{\"reserve\":70.5,\"spaces\":20,\"deposit\":10}", "{\"reserve\":70,\"spaces\":20,\"deposit\":\"10\"}"})
-    @DisplayName("the portal still accepts an unknown name, a fraction and a text, which the worker would refuse")
-    void looseMix(String mix) {
-        assertThat(previewOfMix(mix).status()).isEqualTo(200);
+    @Test
+    @DisplayName("an unknown or missing operation is named in the answer")
+    void unknownOperation() {
+        assertThat(previewOfMix("{\"reserve\":70,\"spaces\":20,\"deposit\":10,\"refund\":0}").json().path("message")
+                .asString()).isEqualTo(
+                        "This benchmark has no operation \"refund\". Its operations are reserve, spaces, deposit");
+        assertThat(previewOfMix("{\"reserve\":70,\"spaces\":30}").json().path("message").asString())
+                .isEqualTo("The share of deposit is missing. Use 0 to leave it out");
     }
 
     @Test

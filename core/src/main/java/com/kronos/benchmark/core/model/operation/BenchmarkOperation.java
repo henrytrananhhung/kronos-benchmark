@@ -7,9 +7,10 @@ import java.util.Set;
  * Kronos administrators do this in code, never a participant.
  *
  * @param id     name in configurations, plans and results
+ * @param plural many of them, in messages
  * @param inputs what Kronos chooses for each request, besides the user and the ID of the operation
  */
-public record BenchmarkOperation(String id, Set<Input> inputs) {
+public record BenchmarkOperation(String id, String plural, Set<Input> inputs) {
 
     /** The values that the planner can choose and that templates can use. A new kind of value needs code. */
     public enum Input {

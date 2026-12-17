@@ -35,14 +35,14 @@ public record Workload(
 
     public Workload {
         if (mix == null) {
-            mix = type == Type.RACE ? OperationMix.RESERVATIONS_ONLY : OperationMix.STANDARD;
+            mix = type == Type.RACE ? ParkingBenchmark.RACE_MIX : ParkingBenchmark.STANDARD_MIX;
         }
     }
 
     /** Every user has one virtual user and sends one reservation, all at the same moment. */
     public static Workload race(int users) {
         return new Workload("race", Type.RACE, users, ParkingBenchmark.SPACES, null, null, 20, null, users, users,
-                OperationMix.RESERVATIONS_ONLY);
+                ParkingBenchmark.RACE_MIX);
     }
 
     /**
@@ -58,7 +58,7 @@ public record Workload(
 
     /** A small constant load with the standard mix, the shape of the integration trial. */
     public static Workload trial(int users, int rate, int seconds, int preAllocated, int max) {
-        return sustained("trial", users, rate, seconds, preAllocated, max, OperationMix.STANDARD);
+        return sustained("trial", users, rate, seconds, preAllocated, max, ParkingBenchmark.STANDARD_MIX);
     }
 
     @JsonIgnore

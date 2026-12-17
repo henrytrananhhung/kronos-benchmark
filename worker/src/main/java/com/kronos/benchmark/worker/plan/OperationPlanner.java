@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.plan;
 
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.OperationMix;
@@ -70,7 +70,8 @@ public final class OperationPlanner {
 
     private void planSustained(List<PlannedOperation> plan) {
         int count = workload.scheduledOperations();
-        BenchmarkOperation[] group = workload.mix().group().toArray(BenchmarkOperation[]::new);
+        BenchmarkOperation[] group =
+                workload.mix().group().stream().map(operations::get).toArray(BenchmarkOperation[]::new);
         int complete = count - count % group.length;
         BenchmarkOperation[] rest = rest(count - complete);
         for (int i = 0; i < count; i++) {

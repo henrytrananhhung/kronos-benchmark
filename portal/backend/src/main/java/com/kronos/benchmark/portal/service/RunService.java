@@ -4,6 +4,7 @@ import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.run.Heartbeat;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
@@ -25,6 +26,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
@@ -177,8 +180,7 @@ public class RunService {
             JsonNode mix = workload.path("mix");
             String text = workload.path("users").asInt() + " users, " + workload.path("ratePerSecond").asInt()
                     + " per second for " + workload.path("durationSeconds").asInt() + " s, mix "
-                    + (mix.isObject() ? mix.path("reserve").asInt() + "/" + mix.path("spaces").asInt() + "/"
-                            + mix.path("deposit").asInt() : "70/20/10");
+                    + shares(mix);
             if (sustained != null && !sustained.equals(text)) {
                 parts.add(executions(executions, sustained));
                 executions = 0;
@@ -190,6 +192,13 @@ public class RunService {
             parts.add(executions(executions, sustained));
         }
         return String.join("; then ", parts);
+    }
+
+    /** In the order of the file, which the worker writes in the order of the benchmark. */
+    private static String shares(JsonNode mix) {
+        Stream<?> shares = mix.isObject() ? mix.values().stream()
+                : ParkingBenchmark.STANDARD_MIX.shares().values().stream();
+        return shares.map(String::valueOf).collect(Collectors.joining("/"));
     }
 
     private static String executions(int count, String size) {

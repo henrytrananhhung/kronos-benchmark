@@ -3,6 +3,7 @@ package com.kronos.benchmark.worker.cli;
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.run.OperationMix;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
@@ -19,12 +20,13 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
-import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
+import picocli.CommandLine;
 
 @Command(name = "run", mixinStandardHelpOptions = true, description = "Runs a benchmark and writes result.json.")
 final class RunCommand implements Callable<Integer> {
@@ -114,13 +116,13 @@ final class RunCommand implements Callable<Integer> {
         @Override
         public OperationMix convert(String value) {
             String[] parts = value.split(",", -1);
-            if (parts.length != 3) {
+            if (parts.length != ParkingBenchmark.OPERATIONS.all().size()) {
                 throw new CommandLine.TypeConversionException(
                         "Give three whole numbers for reservations, space reads and deposits, such as 70,20,10");
             }
             try {
-                return new OperationMix(Integer.parseInt(parts[0].strip()), Integer.parseInt(parts[1].strip()),
-                        Integer.parseInt(parts[2].strip()));
+                return OperationMix.of(ParkingBenchmark.OPERATIONS,
+                        Arrays.stream(parts).mapToInt(part -> Integer.parseInt(part.strip())).toArray());
             } catch (NumberFormatException e) {
                 throw new CommandLine.TypeConversionException("The shares must be whole numbers, such as 70,20,10");
             }

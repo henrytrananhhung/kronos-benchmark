@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.run.Heartbeat;
+import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.StoredKey;
+import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.core.validator.ContractSchema;
@@ -22,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -136,6 +139,17 @@ class RequestWatcherTest {
         request(runId, Instant.now(), Preset.TRIAL, RunOptions.DEFAULTS, wrong);
 
         assertThat(refused()).contains("/operations/reserve/body", "space.unknown");
+    }
+
+    @Test
+    @DisplayName("a mix with an operation that the benchmark does not have is refused by its name, also in a file")
+    void unknownOperation() {
+        OperationMix mix = new OperationMix(Map.of("reserve", 70, "spaces", 20, "deposit", 10, "refund", 0));
+        request(runId, Instant.now(), Preset.CUSTOM,
+                new RunOptions(null, null, null, null, null, null, Workload.Type.SUSTAINED, null, mix), configuration());
+        saveKey("http://127.0.0.1:1");
+
+        assertThat(refused()).contains("no operation \"refund\"");
     }
 
     @Test

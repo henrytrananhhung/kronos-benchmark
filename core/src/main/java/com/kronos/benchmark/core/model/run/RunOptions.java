@@ -67,7 +67,7 @@ public record RunOptions(
             throw new InvalidOptionsException("The opening balance must be positive");
         }
         if (mix != null) {
-            mix.check();
+            mix.checked(ParkingBenchmark.OPERATIONS);
         }
         Workloads.LIMITS.check(this);
     }
@@ -95,10 +95,10 @@ public record RunOptions(
             throw new InvalidOptionsException("An official sustained benchmark needs at least " + smallest
                     + " virtual users, and the largest number may not be smaller than the pre-allocated ones");
         }
-        if (mix != null && mix.reserve() < ParkingBenchmark.MIN_RESERVE_PERCENT) {
+        if (mix != null && mix.percentOf(ParkingBenchmark.RESERVE) < ParkingBenchmark.MIN_RESERVE_PERCENT) {
             throw new InvalidOptionsException("An official sustained benchmark needs at least "
                     + ParkingBenchmark.MIN_RESERVE_PERCENT + "% reservations. Choose a custom benchmark for "
-                    + mix.reserve() + "%");
+                    + mix.percentOf(ParkingBenchmark.RESERVE) + "%");
         }
     }
 
