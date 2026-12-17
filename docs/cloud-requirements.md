@@ -13,6 +13,7 @@ unless it says so. **All of it must be done and tested before anyone else can us
 | Also refuse carrier-grade NAT (100.64.0.0/10), other reserved ranges, and IPv4 addresses hidden in IPv6 | Missing |
 | Only allow targets that an administrator has approved for that participant, so that nobody can send load to a third party | Missing |
 | Only allow agreed ports | Missing |
+| Decide whether `managementAuth` `NONE` is allowed. Without a key, only the network or IAM protects Seed, Audit and Cleanup of a participant | Allowed; the portal explains the risk |
 | Network rules (VPC firewall, egress) that block internal ranges even if the program has an error | Missing |
 
 ## 2. DNS rebinding
@@ -48,8 +49,8 @@ Not built. Phase 5 at the earliest, and only with the owner's approval. A Cloud 
 request without a Google-signed ID token, before the application sees it.
 
 - **Two separate logins.** IAM decides whether Kronos may reach the service. The application's own login (`applicationAuth`)
-  and the management key decide what it may do there. Both must work in the same request. An IAM token never replaces
-  the management key, and `applicationAuth` `NONE` does not switch IAM off.
+  and its management authentication (`managementAuth`) decide what it may do there. Both must work in the same request.
+  Neither `applicationAuth` `NONE` nor `managementAuth` `NONE` switches IAM off.
 - **An attached service account is not enough.** It authenticates no request by itself. The worker has to ask the metadata
   server for an ID token whose audience is the URL of the service, and send it with every request of Java and k6.
 - **Permission:** the participant gives the worker's service account the role Cloud Run Invoker on that one service.

@@ -5,8 +5,8 @@
 Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
 to each one, then checks the outcome against facts the application reports, and produces one consistent result.
 
-Current scope: a local Docker prototype. **Phases 0 to 4 and 4.1 are approved. Phase 4.2 is built and waits
-for the owner's review. Do not start Phase 5 without the owner's approval.**
+Current scope: a local Docker prototype. **Phases 0 to 4, 4.1 and 4.2 are approved. Phase 4.3 is built and
+waits for the owner's review. Do not start Phase 5 without the owner's approval.**
 Live progress, real test results and open issues are in `docs/status.md`.
 
 ## Where to read more
@@ -18,7 +18,7 @@ Live progress, real test results and open issues are in `docs/status.md`.
 | Presets, requirements, custom loads, mix, CLI options | `docs/workloads.md` |
 | Progress, verification results, open issues | `docs/status.md`, `docs/feasibility-phase3.md` |
 | Requirements before a shared cloud deployment | `docs/cloud-requirements.md` |
-| What participants implement | `docs/integration-guide.md`, `contract/` |
+| What participants implement | `docs/integration-guide.md`, `contract/`, and the same guide in the portal (`guide-*` components) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 
 ## Architecture
@@ -54,7 +54,8 @@ Changing any of these needs the owner's approval:
 
 Endpoints, always POST: `/api/seed` (mappable request and response), `/api/audit` and `/api/cleanup` (fixed format). The three paths
 are configurable with `managementPaths`; these are the defaults.
-`applicationAuth` `NONE` means business APIs without login. The management key is always required.
+`applicationAuth` `NONE` means business APIs without login. `managementAuth` `NONE` means no key for Seed, Audit and Cleanup:
+none is needed, read or sent. Both are independent. Never switch a configuration to `NONE` on your own.
 One JSON configuration describes the business APIs: typed placeholders such as `{{user.data.vehicleId}}`, JSON Pointers
 and response rules. It allows no scripts or expressions.
 
@@ -83,7 +84,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is ad
 | Preset | Definition |
 |---|---|
 | Race | 1,000 users, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections |
-| Sustained | Required: 1,500 logical operations/s for 180 s = 270,000, at least 1,500 pre-allocated VUs and 70% reservations. Recommended, changeable: 1 execution, 4,000 VUs, 70/20/10 |
+| Sustained | Required: 1,500 logical operations/s for 180 s = 270,000, at least 1,500 pre-allocated VUs and 70% reservations. Recommended, changeable: 1 execution, 1,500 pre-allocated and at most 4,000 VUs (not yet proven under full load), 70/20/10 |
 | Full | The race, then the sustained executions |
 | Trial | Fixed small integration trial: 50 users, 20/s, 15 s. Never official |
 | Custom | Free within `Workloads.LIMITS`, race or constant load, any mix. Never official, even with official numbers |
@@ -117,7 +118,8 @@ docker compose run --rm worker run --config /configs/standard-seed.json --preset
 node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the Gradle build
 ```
 
-`runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`; `no-login.json` needs `mock-no-login` (profile `no-login`). Rebuild the images after a change; the containers do not see
+`runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`; `no-login.json` needs `mock-no-login` (profile `no-login`),
+`no-authentication.json` needs `mock-no-auth` (profile `no-auth`). Rebuild the images after a change; the containers do not see
 the source code. Never delete the volume `kronos_kronos-data`: it holds the evidence of earlier runs.
 
 ## Verification requirements

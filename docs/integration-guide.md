@@ -1,57 +1,127 @@
 # Integration guide for participants
 
-Kronos tests your parking application from outside, over HTTP with JSON. You can use any language, framework, database
-or message queue. You do not install or import anything from Kronos.
+Kronos tests parking applications from outside, over HTTP with JSON. It sends the requests of many users at the same
+time and then checks whether your application stored exactly what it answered: no space given twice, no charge too many,
+no deposit lost. You can use any language, framework and database. Nothing from Kronos is installed in your application,
+and Kronos never connects to your database.
 
-## What you provide
+The portal has the same guide with examples to copy: **Integration Guide** at the top of every page, or
+<http://localhost:8090/my-app/guide>.
 
-1. **Three endpoints** in your own application: seed, audit and cleanup.
-2. **One configuration file** that describes your existing business APIs.
-3. **The address** of an isolated benchmark environment, and a **management key** for the three endpoints.
+**Words:** *required* means that no test can start without it, or that the result cannot be a pass. *Recommended* is the
+best choice for most teams. *Conditional* is required only in the named case.
 
-Your business APIs stay as they are.
+## 1. What your application needs
 
-| What | Address | Format |
-|---|---|---|
-| Seed | `POST /api/seed`, or your own path | Request and answer are configurable |
-| Audit | `POST /api/audit`, or your own path | **Fixed** |
-| Cleanup | `POST /api/cleanup`, or your own path | **Fixed** |
-| Business APIs | Configurable | Configurable |
+| API | Who makes it | Format | Purpose |
+|---|---|---|---|
+| **Seed**, `POST /api/seed` | You add it | Standard (recommended), or your own format that you map | Creates test users and 80 free spaces, and returns them |
+| **Audit**, `POST /api/audit` | You add it | Standard, **required** | Reports what is stored |
+| **Cleanup**, `POST /api/cleanup` | You add it | Standard, **required** | Removes the test data |
+| **Reserve a space** | You have it | Your own | Reserves one space for one user and charges the price |
+| **View the spaces** | You have it | Your own | Lists all spaces in one response and shows which are reserved |
+| **Deposit money** | You have it | Your own | Adds money to the account of one user |
 
-All paths are below `application.baseUrl`. With the base URL `https://parking.example.com/bench`, Kronos calls
-`https://parking.example.com/bench/api/seed`.
+**Your team writes Seed, Audit and Cleanup.** Kronos does not create them, also not when you choose the standard format.
+Your business APIs, your database and your field names stay as they are.
 
-**Other paths for seed, audit and cleanup?** Name only those that differ:
+You also need an isolated test environment that Kronos can reach: no real customers, no real money, and nobody else uses
+it during a test. Kronos runs in a container, so an application on the same computer has the host name
+`host.docker.internal`, not `localhost`.
+
+### What happens in a test
+
+1. Kronos checks the configuration and the address.
+2. **Seed** creates the users and spaces. Kronos reads the spaces once; all must be free.
+3. Kronos prepares every request, and reads the spaces several more times to open connections.
+4. **The test users send their requests. Only this step is measured.** A workload such as "70% reservations, 20% reads,
+   10% deposits", or "only deposits", describes only this step.
+5. **Audit** reports the stored facts, and Kronos compares them with the answers.
+6. **Cleanup** removes the test data, always, also after a failed or cancelled test.
+
+Editing, saving and previews never call your application. Only "Start the trial" and "Start benchmark" do.
+
+| File | Use |
+|---|---|
+| [`contract/openapi/management-api.yaml`](../contract/openapi/management-api.yaml) | Exact definition of Seed, Audit and Cleanup |
+| [`contract/schemas/`](../contract/schemas) | JSON Schemas, to check your messages and your configuration automatically |
+| [`contract/examples/`](../contract/examples) | Responses and complete configurations. [`contract/README.md`](../contract/README.md) says which are shortened |
+
+The portal offers the same files as a ZIP, under "Technical references" of its guide.
+
+## 2. Rules for Seed, Audit and Cleanup
+
+**Address:** base URL + path. With the base URL `https://parking.example.com/bench`, Seed is
+`https://parking.example.com/bench/api/seed`. The method is always `POST`, also for Audit. Other paths are possible; name
+only those that differ. A path starts with `/`, has no host, query or placeholder, and the three are different:
 
 ```json
 "managementPaths": { "seed": "/internal/benchmark/prepare", "cleanup": "/internal/benchmark/reset" }
 ```
 
-The method is always `POST`. A path starts with `/`, has no host, query or placeholder, and all three are different.
+**Headers that Kronos sends**
 
-| File | Use |
+| Header | When |
 |---|---|
-| [`contract/openapi/management-api.yaml`](../contract/openapi/management-api.yaml) | Exact definition of the three endpoints |
-| [`contract/schemas/`](../contract/schemas) | JSON Schemas for checking your messages and your configuration |
-| [`contract/examples/`](../contract/examples) | Complete configurations to start from |
+| `X-Kronos-Contract-Version: 1` | Always |
+| `Content-Type: application/json` | Always |
+| `Accept: application/json` | Always |
+| `Authorization: Bearer <management key>`, or a header that you name, such as `X-Benchmark-Key: <management key>` | Only with management authentication. With `NONE`, there is no header with a key |
 
-## Rules for all three endpoints
+**Your response**
 
-- `POST`, JSON, only in the benchmark environment.
-- Check the management key on every call. Answer 401 if it is wrong.
-- Every call may arrive more than once. Repeating it must not change the result.
-- Answer within 60 seconds. Errors look like `{"code": "SPACES_NOT_FREE", "message": "..."}`.
-- A **batch** is the test data of one run. Everything you create belongs to its `batchId`.
+| You answer | Kronos |
+|---|---|
+| **200** with a JSON body | Reads it. **Only 200 means success**, not 201 or 204 |
+| 401 or 403 | Stops, and says that the key was refused or that a login is missing |
+| Another status from 300 to 499 | Stops and shows your error text. It does not try again and follows no redirect |
+| 429, or 500 and higher | Tries again: three attempts, with one and two seconds between them |
+| Nothing within 60 seconds, or no connection | Tries again in the same way |
 
-## 1. Seed: create test users
+- Errors look like `{"code": "SPACES_NOT_FREE", "message": "..."}`.
+- **Everything belongs to a batch.** `batchId` names the test data of one test. Store it with everything that Seed
+  creates. Audit and Cleanup use the same one.
+- **The same call can arrive twice.** Repeating it must not create or change anything more.
+- Ignore fields that you do not know. Never write the key or the logins of users into your logs.
 
-Kronos asks for users page by page:
+## 3. Authentication: two separate settings
+
+| | Management authentication | Login of the test users |
+|---|---|---|
+| Protects | Seed, Audit, Cleanup | Reserve a space, View the spaces, Deposit money |
+| Who logs in | Kronos, with one key for all three | Each test user, with an own login |
+| Comes from | Your team makes up a long, random text and enters it once in Kronos | Your Seed API returns it with each user |
+| Configuration | `managementAuth`: `BEARER`, `API_KEY` with a header name, or `NONE` | `applicationAuth`: `LOGIN_HEADERS` (the meaning when it is missing), or `NONE` |
+| In the portal | Step "Connection" | Step "Test data" |
+
+Both are independent: you can use one, both or none of them. One of these three lines belongs to your configuration:
+
+```json
+"managementAuth": { "type": "BEARER" }
+"managementAuth": { "type": "API_KEY", "header": "X-Benchmark-Key" }
+"managementAuth": { "type": "NONE" }
+```
+
+- **With a key:** compare it in every call, and answer 401 when it is missing or wrong. The key is never part of the
+  configuration. Kronos stores it apart, never shows it, and uses it only for the base URL it was entered for.
+- **`NONE`** is allowed, but it is not a recommendation. Kronos then needs no key and sends none, also not an old one.
+  All other headers and all three APIs stay required. Something else has to protect them: an isolated environment, a
+  private network, or a gateway. Never leave them open on a public address.
+- **No login does not mean no user.** With `applicationAuth` `NONE`, Seed still returns a different `userId` for each
+  user. If an API has to know who reserves, put `{{user.userId}}` or `{{user.data.*}}` into a header or the body of that
+  request. Example: [`no-login.json`](../contract/examples/no-login.json). Without both:
+  [`no-authentication.json`](../contract/examples/no-authentication.json).
+
+## 4. Seed: create test users and spaces
+
+Kronos calls Seed at the start of every trial and of every execution of a benchmark:
 
 ```http
 POST /api/seed
 Authorization: Bearer <management key>
 X-Kronos-Contract-Version: 1
 Content-Type: application/json
+Accept: application/json
 
 {
   "runId": "20261216-101500-a1b2c3",
@@ -66,6 +136,19 @@ Content-Type: application/json
 }
 ```
 
+| Field | Meaning |
+|---|---|
+| `batchId` | Store it with everything you create |
+| `offset`, `count` | How many users Kronos already has, and how many to return now: exactly this number, at most 250 |
+| `totalUsers`, `runId`, `currency` | Information. Do not create all users in one call |
+| `initialBalance` | Money of each new user, in the money format of your configuration |
+| `requiredSpaces` | Always 80 |
+| `credentialsValidUntil` | The logins must work at least until this time. Ignore it when you need no login |
+
+**Response, shortened to one user and one space.** A real one has every user of the page and all 80 spaces:
+[`complete-standard.json`](../contract/examples/seed-responses/complete-standard.json) is a complete, valid response to the
+request above.
+
 ```json
 {
   "batchId": "20261216-101500-a1b2c3-trial",
@@ -75,35 +158,48 @@ Content-Type: application/json
   "users": [
     {
       "userId": "1001",
-      "headers": { "Authorization": "Bearer example-token" },
+      "headers": { "Authorization": "Bearer example-token-1001" },
       "data": { "vehicleId": 2001, "initialBalance": 100 }
     }
   ]
 }
 ```
 
-(A real answer lists all 80 spaces and every user of the page.)
+| Field | Needed | Meaning |
+|---|---|---|
+| `booking.open` | Required | Must be `true`, at any time of day |
+| `booking.date` | Required | The day for which the users reserve. You choose it |
+| `booking.price` | Required | Official benchmarks need **USD 10**. A trial and a custom benchmark accept any price and currency |
+| `spaces` | Required | All 80, the same list in every call, all free on that day |
+| `spaces[].spaceId` | Required | Your own ID, any text or whole number |
+| `spaces[].number` | Required | 1 to 80, each exactly once. It may differ from your ID |
+| `spaces[].data` | Optional | Further fields that your reservation API needs |
+| `users[].userId` | Required | Your own ID, different for each user |
+| `users[].headers` | With a login | The complete login headers of this user, different for each user. Kronos sends them unchanged. Bearer, Basic, API keys, session headers and several headers together all work |
+| `credentialsExpireAt` | With a login | Not earlier than `credentialsValidUntil` |
+| `users[].data` | Required | What your business APIs need to know about the user, such as `vehicleId`. Add any field |
+| `users[].data.initialBalance` | Required | The money that is really in the account. At least the price of one reservation |
 
-- Each user has their own vehicle, a funded wallet and login data that works until `credentialsValidUntil`.
-- The same `batchId` and `offset` return the same users.
-- `headers` are complete: Kronos sends them unchanged with every request of that user. JWT, opaque tokens, Basic
-  authentication, API keys and several headers together all work.
-- **Your business APIs need no login?** Set `"applicationAuth": { "type": "NONE" }` in the configuration. Then leave out
-  `headers` and `credentialsExpireAt`; Kronos sends no login header. If a request has to name its user, put
-  `{{user.userId}}` or `{{user.data.*}}` into a header or the body of that request, as in
-  [`no-login.json`](../contract/examples/no-login.json). Seed, Audit and Cleanup still need the management key: it is
-  never switched off. Without `applicationAuth`, or with `"type": "LOGIN_HEADERS"`, every user needs `headers` and the
-  answer needs `credentialsExpireAt`, as before. Example answer:
-  [`seed-responses/no-login.json`](../contract/examples/seed-responses/no-login.json).
-- `data` is yours. Add whatever your business requests need.
-- Every page lists the same 80 spaces. `spaceId` is your own ID, any text or number. `number` is the logical number:
-  1 to 80, each exactly once.
-- The official presets need a price of **USD 10**. Kronos checks it before any load. A trial accepts any price and currency.
-- All spaces must be free on the booking date, and booking must be open for this batch at any time of day.
-- Never delete data of another batch. Answer 409 `SPACES_NOT_FREE` instead.
+**Your business APIs need no login?** Leave out `headers` and `credentialsExpireAt`. Shortened:
+[`no-login.json`](../contract/examples/seed-responses/no-login.json), complete:
+[`complete-no-login.json`](../contract/examples/seed-responses/complete-no-login.json).
 
-**Your format is different?** Describe it instead of changing it. This maps `/id`, `/car_id`, `/accessToken` and
-`/balance` of your answer to Kronos names:
+### More users than fit in one call
+
+Kronos asks for at most 250 users per call. For the race with 1,000 users, it calls Seed four times with the same
+`batchId` and the offsets 0, 250, 500 and 750.
+
+- Create only the users of the page. Create the 80 spaces once, and return the same list, date and price in every call.
+- If the same page is asked for again, return the same users and create nothing new. Fresh logins are allowed.
+- Never delete data of another batch. Answer 409 `SPACES_NOT_FREE` when other reservations are in the way.
+
+### Your Seed API already has another format
+
+Keep it and describe it. All information of the standard format is still needed: Kronos can rename a field, but it cannot
+invent a missing one. This example maps a response with `accounts` and `slots`
+([shortened](../contract/examples/seed-responses/custom.json),
+[complete](../contract/examples/seed-responses/complete-custom.json)). It is **configuration, not an HTTP message**; the
+setup pages write it for you:
 
 ```json
 "seed": {
@@ -122,10 +218,20 @@ Content-Type: application/json
 }
 ```
 
-## 2. Audit: report what is stored
+Say once whether your amounts are dollars (`10`, `"unit": "MAJOR"`) or whole cents (`1000`, `"unit": "MINOR"`). Kronos never
+guesses it.
 
-Kronos first asks for `"section": "status"` until `settled` is `true`. Then it reads `reservations`, `charges`,
-`accounts` and, if needed, `operations`, page by page with `cursor`.
+## 5. Audit: report what is stored
+
+After the load, Kronos asks for the section `status` once per second until `settled` is `true`, for at most 120 seconds.
+Then it reads `reservations`, `charges`, `accounts` and `operations`, page by page. It leaves out `charges` when you
+report that you do not store single charges. After Cleanup, it asks for `status` once more; all totals must be 0.
+
+```json
+{ "runId": "20261216-101500-a1b2c3", "batchId": "20261216-101500-a1b2c3-trial", "section": "status", "cursor": null, "limit": 1000 }
+```
+
+**`status`**
 
 ```json
 {
@@ -139,56 +245,65 @@ Kronos first asks for `"section": "status"` until `settled` is `true`. Then it r
   "targetDate": "2026-12-17",
   "priceMinor": 1000,
   "currency": "USD",
-  "totals": { "reservations": 44, "charges": 44, "accounts": 50, "operations": 0 },
+  "totals": { "reservations": 1, "charges": 1, "accounts": 1, "operations": 0 },
   "otherReservationsOnTargetDate": 0,
   "evidence": { "charges": "TRANSACTIONS", "balances": "AVAILABLE" }
 }
 ```
 
+**The lists.** Each response has `batchId`, `section`, `items` and `nextCursor`. The first request has `"cursor": null`. After
+that, Kronos sends your `nextCursor`, until it is `null`. Never return the same cursor twice.
+
+| Section | One record for each | Example of an entry in `items` |
+|---|---|---|
+| `reservations` | Stored reservation | `{"reservationId": "R-501", "userId": "1001", "vehicleRef": 2001, "spaceId": 12, "date": "2026-12-17"}` |
+| `charges` | Stored charge | `{"chargeId": "C-900", "userId": "1001", "reservationId": "R-501", "amountMinor": 1000}` |
+| `accounts` | User of the batch, also without a reservation | `{"userId": "1001", "vehicleRef": 2001, "openingMinor": 10000, "depositCount": 1, "depositMinor": 2500, "chargedMinor": 1000, "closingMinor": 11500}` |
+| `operations` | Accepted request of an asynchronous application. Otherwise an empty list | `{"correlationId": "Q-7001", "type": "RESERVE", "userId": "1001", "spaceId": 12, "outcome": "SUCCESS", "reservationId": "R-501", "completedAt": "2026-12-16T10:16:40Z"}` |
+
+Complete messages: [`contract/examples/management-answers/`](../contract/examples/management-answers).
+
+- **Report facts, not a verdict.** Read them from your database, never from a cache. If a space has two reservations, list
+  both. Read the closing balance; do not calculate it.
+- **Amounts are always whole cents**, whatever your Seed format is: 1000 means USD 10.00.
+- `settled: true` is a promise: no work of this batch is waiting or running, so the facts no longer change.
+- **You do not store something?** Say so in `evidence` (`charges`: `TRANSACTIONS`, `AGGREGATE` or `UNAVAILABLE`; `balances`:
+  `AVAILABLE` or `UNAVAILABLE`). Never invent records. Without any evidence about money, the result cannot be a pass.
+- **Unknown or cleaned batch:** no error. Answer `settled: true`, totals of 0, and `null` for date, price and currency.
+- **Asynchronous applications** report the final outcome of every request that they accepted, with the ID that connects it
+  to the request, and `settled: false` until the last one is decided. These rules are tested with prepared data only:
+  **no asynchronous application has been tested with Kronos from start to end yet.**
+
+## 6. Cleanup: remove the batch
+
+Request: `{"runId": "…", "batchId": "20261216-101500-a1b2c3-trial"}`. Response:
+
 ```json
 {
   "batchId": "20261216-101500-a1b2c3-trial",
-  "section": "accounts",
-  "items": [
-    {
-      "userId": "1001", "vehicleRef": 2001,
-      "openingMinor": 10000, "depositCount": 1, "depositMinor": 2500, "chargedMinor": 1000, "closingMinor": 11500
-    }
-  ],
-  "nextCursor": null
+  "status": "CLEAN",
+  "remaining": { "users": 0, "reservations": 0, "pendingOperations": 0 }
 }
 ```
 
-- Report facts, not a verdict. Read them from your database, never from a cache.
-- Audit amounts are always whole minor units: 1000 means 10.00 USD.
-- `settled: true` is a promise: no work of this batch is waiting, running or planned, so the facts no longer change.
-- **You do not store something?** Say so in `evidence`. Never invent records. The result then shows what could not be
-  checked; it cannot be a PASS if the money could not be checked at all.
-- Asynchronous applications also list, under `operations`, the final outcome of every operation they accepted.
-- For an unknown or cleaned batch, answer `settled: true` with all totals 0.
+- **Remove only this batch:** data, cache entries, queued messages and retries. Never reset the whole database.
+- After `CLEAN`, nothing of this batch may change anything again. A late message must do nothing.
+- Still working? Answer `IN_PROGRESS`. Kronos asks again, for up to 40 seconds.
+- An unknown batch is also `CLEAN`. Cleanup can be repeated.
+- If Cleanup fails, Kronos starts no new test of this application until the data is gone. It tries again by itself.
 
-## 3. Cleanup: remove the batch
+## 7. Describe your business APIs
 
-```json
-{ "batchId": "20261216-101500-a1b2c3-trial", "status": "CLEAN",
-  "remaining": { "users": 0, "reservations": 0, "pendingOperations": 0 } }
-```
-
-- Remove only this batch: data, cache entries, queued messages, retries and memory of every instance.
-- After `CLEAN`, nothing of this batch may ever change anything again. A late message must do nothing.
-- Still stopping work? Answer `IN_PROGRESS`; Kronos asks again.
-- An unknown batch is also `CLEAN`. Never reset the whole database or flush a shared cache.
-
-## 4. Describe your business APIs
-
-Start from [`standard-seed.json`](../contract/examples/standard-seed.json). An application with other paths, names, types,
-login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/examples/custom-api.json). Example:
+For each API you describe two things: what a request looks like, and what the responses mean. In the portal you paste a
+request that works today and connect its fields. Values come from your Seed response (vehicle ID, space ID, login), from
+Kronos (deposit amount, unique request ID) or are always the same. With the Seed response above, this configuration:
 
 ```json
 "reserve": {
   "method": "POST",
   "path": "/api/reservations",
   "body": { "vehicleId": "{{user.data.vehicleId}}", "spaceId": "{{space.spaceId}}" },
+  "correlation": { "from": "response.body", "path": "/reservationId" },
   "outcomes": [
     { "as": "SUCCESS", "status": [201] },
     { "as": "REJECTED", "reason": "SPACE_TAKEN", "status": [409], "where": { "/code": "SPACE_ALREADY_RESERVED" } },
@@ -197,47 +312,72 @@ login header and refusals inside HTTP 200 is in [`custom-api.json`](../contract/
 }
 ```
 
-**Variables**
+becomes this HTTP request of user 1001:
 
-| Variable | Meaning |
+```http
+POST /api/reservations
+Authorization: Bearer example-token-1001
+Content-Type: application/json
+
+{ "vehicleId": 2001, "spaceId": 12 }
+```
+
+Complete configurations: [`standard-seed.json`](../contract/examples/standard-seed.json), and
+[`custom-api.json`](../contract/examples/custom-api.json) with other paths, names, types and refusals inside HTTP 200.
+
+**Values**
+
+| Name | Meaning |
 |---|---|
 | `user.userId`, `user.data.*` | The user that sends the request |
 | `space.spaceId`, `space.number`, `space.data.*` | The space to reserve. Only for `reserve` |
 | `deposit.amount`, `deposit.amountMinor`, `deposit.amountText` | 25, 2500 or "25.00". Only for `deposit` |
-| `booking.date` | Booking date from your seed answer |
-| `operation.uuid` | A new ID for every operation, for example for an idempotency key |
+| `booking.date` | Booking date from your Seed response |
+| `operation.uuid` | A new ID for every request, for example for an idempotency key |
 | `batch.id`, `batch.runId`, `money.currency` | Run information |
 | `seed.offset`, `seed.count`, `seed.totalUsers`, `seed.requiredSpaces`, `seed.initialBalance`, `seed.initialBalanceMinor`, `seed.credentialsValidUntil` | Only in `seed.request.body` |
 
-- A value that is only a placeholder keeps its type: `"{{space.spaceId}}"` becomes the number `12`. Inside longer text it
-  becomes text. Values in `path` and `query` are encoded for you.
-- Kronos adds the user's login headers itself. Templates cannot set them. With `applicationAuth` `NONE` there are no
-  login headers, and your own headers, such as `X-User-Id: {{user.userId}}`, are sent as written.
+- A field that contains only a placeholder keeps its type: `"{{space.spaceId}}"` becomes the number `12`. Inside longer text
+  it becomes text. Values in `path` and `query` are encoded for you.
+- Kronos adds the login headers of the user itself. Placeholders cannot set them.
 
-**Response rules**
+**Meaning of the responses**
 
-| Class | Use it for |
-|---|---|
-| `SUCCESS` | Done and stored |
-| `REJECTED` + `reason` | A correct business "no": `SPACE_TAKEN`, `ALREADY_HAS_SPACE`, `INSUFFICIENT_BALANCE`, `BOOKING_CLOSED`, `OTHER` |
-| `PENDING` | Accepted, not finished. Needs `correlation`, so that the audit can be matched |
-| `CAPACITY_ERROR` | Overloaded |
+| Class | Needed | Use it for |
+|---|---|---|
+| `SUCCESS` | Required | Done and stored |
+| `REJECTED` + `reason` | For each reason your API has | A correct business "no": `SPACE_TAKEN`, `ALREADY_HAS_SPACE`, `INSUFFICIENT_BALANCE`, `BOOKING_CLOSED`, `OTHER` |
+| `CAPACITY_ERROR` | Recommended | Overloaded. 429 and 5xx can only be this class |
+| `PENDING` | Only for asynchronous applications | Accepted, not finished. Needs `correlation`, an ID that Audit reports later |
 
-- The first matching rule decides. An answer without a rule is a technical error.
-- 429 and 5xx can only be `CAPACITY_ERROR`.
-- `correlation` is optional for synchronous applications, but it makes the result more exact: point it at the
-  reservation ID in your answer.
+- The first matching rule decides. **A response without a rule is a technical error**, so describe "space taken".
+- If your API answers 200 also for a refusal, add fields of the body to the rule with `where`.
+- `correlation` is recommended: point it at the reservation ID, and Kronos connects each answer with one stored record.
+- **View the spaces** also needs `board`: where the list is, which field is the space ID, and how a reserved space looks. One
+  response has to list all 80 spaces with the IDs from Seed.
 
-## Checklist
+## 8. Test it
 
-- [ ] The same seed page returns the same users twice
-- [ ] Every user has a different login (unless your business APIs need none) and vehicle
-- [ ] A wrong management key gets 401
-- [ ] The audit totals equal the number of records in the pages
-- [ ] Cleanup can be repeated, and the audit then shows only zeros
+1. **Integration trial** (recommended, not required): 50 users, 20 requests per second for 15 seconds, 300 requests. It shows
+   whether the setup fits your application, and says nothing about performance. A case that did not occur is not an error.
+2. **Benchmarks:** official race, official sustained load, full, or custom. Requirements and recommended settings are in
+   [workloads](workloads.md).
+3. **Report:** `PASS`, `FAIL` (a broken rule is proven), `INCOMPLETE` (evidence is missing) or `INVALID` (Kronos did not deliver
+   the load; not your fault). A refusal such as "space taken" is correct behaviour, not an error.
+
+The guide in the portal lists the messages of Kronos with their likely cause under "Troubleshooting".
+
+### Checklist before the first trial
+
+- [ ] The same Seed page returns the same users twice
+- [ ] Every user has a different vehicle, and a different login unless your business APIs need none
+- [ ] With management authentication: a wrong key gets 401. Without it: something else protects the three APIs
+- [ ] The totals of Audit equal the number of records in its lists
+- [ ] Cleanup can be repeated, and Audit then shows only zeros
 - [ ] Other data in the environment is untouched
 
 ## Not supported yet
 
-Signed requests, login or token refresh during a run, cookies, mTLS, XML or form bodies, space lists that need several
-pages, and Cloud Run services protected by IAM (planned for the cloud phase: see `docs/cloud-requirements.md`).
+Signed requests, logins that must be renewed during a test, cookies, client certificates, XML or form bodies, lists of
+spaces with several pages, and services that only accept Google Cloud identities (planned for the cloud phase: see
+[cloud requirements](cloud-requirements.md)).

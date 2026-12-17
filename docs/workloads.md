@@ -30,11 +30,16 @@ come, first served is never claimed as verified.
 | Measured seconds | 180 | |
 | Operations per execution | 270,000 | |
 | Test users | 5,000 | |
-| Pre-allocated virtual users | At least 1,500 | 4,000 |
+| Pre-allocated virtual users | At least 1,500 | 1,500 |
 | Largest number of virtual users | At least the pre-allocated number | 4,000 |
 | Reservations | At least 70% | 70% |
 | Space reads and deposits | The rest, together 100% | 20% and 10% |
-| Executions | | 1 |
+| Executions | At least 1 | 1 |
+
+**The default numbers of virtual users are not proven yet.** They were chosen in Phase 4.3 and have not run under a full
+official load. The only complete run at 1,500 per second ([feasibility](feasibility-phase3.md)) used 4,000 from the start.
+k6 adds virtual users up to the largest number while it runs. If it is too slow, operations are dropped and the result is
+`INVALID`; then set a higher pre-allocated number. Runs before Phase 4.3 keep the 4,000 that they used.
 
 Valid mixes are, for example, 70/15/15, 80/10/10, 90/5/5 and 100/0/0. `full` is the race, followed by these executions.
 
@@ -85,7 +90,7 @@ mixes at that time. The report says that the mix was not recorded.
 W="docker compose run --rm worker run --config /configs/standard-seed.json"
 $W --preset trial
 $W --preset race
-$W --preset sustained                                          # 1 execution, 70/20/10
+$W --preset sustained                                          # 1 execution, 70/20/10, 1,500 to 4,000 virtual users
 $W --preset sustained --executions 2 --mix 80,10,10 --pre-allocated-vus 3000 --max-vus 5000
 $W --preset custom --shape race --users 100
 $W --preset custom --shape sustained --users 60 --rate 25 --duration 10 --mix 0,100,0
@@ -93,3 +98,6 @@ $W --preset custom --shape sustained --users 60 --rate 25 --duration 10 --mix 0,
 
 `--mix` is reservations, space reads, deposits. A setting that the preset does not allow ends with exit code 2 before
 anything is sent.
+
+The management key comes from `KRONOS_MANAGEMENT_KEY` in `.env`, never from the command. A configuration with
+`managementAuth` `NONE` needs no key and never sends one, also when one is set.

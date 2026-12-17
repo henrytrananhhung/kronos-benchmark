@@ -43,8 +43,8 @@ Only Windows on amd64 has been tested.
 
 ## Run a benchmark in the browser
 
-1. **My App:** choose *Connect an application*. Enter the address, then paste a request and an answer of your Seed API and
-   confirm what the fields mean. You can stop and continue later. *Explore a working demo* shows a finished setup with the
+1. **My App:** choose *Connect an application*. Five steps lead from the address to a small integration trial. You can stop
+   and continue later. New to Kronos? Read the *Integration Guide* at the top of every page. *Explore a working demo* shows a finished setup with the
    mock. Its management key is the one in your `.env`.
 2. **Run Benchmark:** choose the integration trial, an official benchmark or a custom one, and start. The page shows each
    step, and you can cancel.
@@ -72,6 +72,8 @@ docker compose run --rm worker recover       # after a worker ended unexpectedly
 - `/configs` is `contract/examples`. Set `KRONOS_CONFIG_DIR` in `.env` to use your own folder.
 - `custom-seed.json` and `custom-api.json` need the second mock: `docker compose up -d --wait mock-custom`.
 - `no-login.json` needs a third one: `docker compose --profile no-login up -d --wait mock-no-login`.
+- `no-authentication.json` needs a fourth one, which checks no key and no login:
+  `docker compose --profile no-auth up -d --wait mock-no-auth`.
 - In Git Bash on Windows, first run `export MSYS_NO_PATHCONV=1`. Otherwise it changes `/configs` to a Windows path.
 - Ctrl+C stops the load, removes the test data and writes an INCOMPLETE result.
 
@@ -106,5 +108,5 @@ cd portal/frontend && npm ci && npm run build && npm test
 - [Architecture](docs/architecture.md)
 - [Workloads: official, recommended and custom](docs/workloads.md)
 - [Decisions](docs/decisions.md)
-- [Integration guide for participants](docs/integration-guide.md)
+- [Integration guide for participants](docs/integration-guide.md), also in the portal at http://localhost:8090/my-app/guide
 - [Feasibility experiment](docs/feasibility-phase3.md)

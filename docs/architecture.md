@@ -47,7 +47,11 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 - **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
   code as the command line. Cancelling is a file too.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
-  address it was entered for.
+  address it was entered for. With `managementAuth` `NONE`, worker and portal need no key, and the worker does not even
+  read a stored one, so it cannot be sent by accident.
+- **The Integration Guide is part of the portal** (`/my-app/guide/<section>`). Its messages come from the published examples,
+  its requests from the code that the worker uses, its numbers from `GET /api/workloads`. `GET /api/contract` returns the
+  contract files as a ZIP. An open configuration with unsaved changes stays open while somebody reads.
 - **Reports show `result.json`.** Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.

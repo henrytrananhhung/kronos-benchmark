@@ -1,8 +1,68 @@
 # Status
 
-**Current phase:** 4.2 (flexible benchmarks, applications without login). Finished, and waits for the owner's review. Phase 4.1
-is approved, except that **its usability test with a person who does not know Kronos is still open**. Phase 5 is not
-approved yet.
+**Current phase:** 4.3 (Integration Guide, easier setup, management APIs without a key, new recommended virtual users). Built
+and verified, and waits for the owner's review. Phases 0 to 4, 4.1 and 4.2 are approved. Phase 5 is not approved yet.
+
+**Still open from Phase 4.1:** nobody who does not know Kronos has connected an application yet. The walkthroughs below were
+done by scripts. They show that the pages work, not that a person understands them.
+
+## Phase 4.3: verified on 2026-12-17
+
+Decisions 58 to 62. Desktop screenshots of the rebuilt portal at 1440 pixels: [`evidence/phase4.3/`](evidence/phase4.3).
+
+- **Integration Guide** in the portal (`/my-app/guide`): 16 sections from "What Kronos does" to the technical references. It can be
+  opened from every page and from the matching place of each setup step, and leads back without losing unsaved work.
+- **Requests and responses:** address, headers, body, every field and the required behaviour of Seed, Audit and Cleanup, all
+  with a copy button. Seed has a shortened and a complete response (50 users, 80 spaces), for the standard format, without a
+  login and for a custom format. The whole contract can be downloaded as a ZIP of 25 files.
+- **Setup:** each step says what it is for, what you need, what your application must do and when it is finished. Larger
+  text, clearer headings, and the same words in the guide, the setup and the documents.
+- **Management authentication `NONE`:** no key is needed, read or sent. It is independent of the login of the business
+  APIs. Nothing is switched to `NONE` automatically.
+- **Recommended sustained settings:** 1,500 pre-allocated and at most 4,000 virtual users. **Not proven under a full
+  official load**; Run Benchmark and the guide say so.
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 480 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 322 tests in 49 files |
+| `node --test "worker/src/test/k6/*.test.mjs"` | 6 tests, 0 failed |
+
+**Three walkthroughs in the browser**, each from an empty application to a passed integration trial, with scripts in Chrome (not part of the
+repository). No console message. Each trial sent 300 operations, and every PASS is provisional:
+
+| Application | Setup | Trial |
+|---|---|---|
+| Standard Seed, key as Bearer, users with a login (`mock`) | 6 of 6 previews | PASS: 45 reserved, 14 taken, 151 already had one, 60 reads, 30 deposits (`20261217-013837-fd01c4`) |
+| Custom Seed, paths and APIs, key in `X-Benchmark-Key`, login in `X-Session-Token` (`mock-custom`) | 8 request and 11 response values mapped, 6 of 6 previews | PASS: 44 / 15 / 151, 60, 30 (`20261217-014309-22a9b1`) |
+| No management key and no login, user named by `X-User-Id` (`mock-no-auth`) | No key field, no key stored, 6 of 6 previews | PASS: 47 / 27 / 136, 60, 30 (`20261217-014425-5026a5`) |
+
+**Further checks:**
+
+| What | Result |
+|---|---|
+| Command line: trials of `standard-seed`, `custom-seed`, `custom-api` and `no-authentication`; race of 100 users without authentication | 5 of 5 PASS. The race: 80 reservations, spread 2.0 ms |
+| Headers as received by a test server | `NONE`: no key header, although a key was available. Bearer and own header as configured. Bearer without a key: refused before sending |
+| Guide: contents, next and previous, every link, copied text against the published files, ZIP, way back, unsaved name, address and typed key | 34 of 34 |
+| Run Benchmark: defaults 1 / 1,500 / 4,000 and 70/20/10, limits and messages, Restore recommended, plans of all presets | 19 of 19. 1,499 pre-allocated users, a maximum below them, 69% reservations and a mix of 110% are refused |
+| Custom run with only space reads through the portal | PASS, 12 checks not applicable, "never official" (`20261217-014904-ad9edf`) |
+| All 128 finished reports, from Phase 3 until now | All open and show their stored verdict |
+| Demo | All five steps and Run Benchmark open, nothing written. Its trial of 12:59 (UTC) is outdated because the demo was saved at 14:23, before this phase |
+
+The only console message came from a plan that the check made invalid on purpose (422).
+
+**Preservation and secrets:** of the 832 files that `kronos-data` had before, none is missing and only the heartbeat of the
+runner changed. The five stored keys are identical. The management key is in none of the 904 files now, no log of the four
+services, no file of the repository and no unpushed commit. No login token was found either. The three
+synthetic applications and the container `mock-no-auth` are removed; their runs stay as evidence.
+
+**Defects found and fixed:** published Seed examples were shortened without saying so, and Kronos would have refused them ·
+previews did not show the `Accept` header that the worker sends · spaces between some words were missing on guide pages ·
+with no login, "Login" and "Logins are valid until" stood there without a value.
+
+**Not tested:** `sustained` and `full` with real load, so also not the new recommended virtual users. A person who does not know Kronos.
+Real participant applications. Browsers other than Chrome, screen readers, tablets and phones. An asynchronous application.
+Google Cloud identities, which are [planned](cloud-requirements.md) for Phase 5.
 
 ## Phase 4.2: verified on 2026-12-16
 
@@ -13,7 +73,7 @@ of the rebuilt portal at 1440 pixels: [`evidence/phase4.2/`](evidence/phase4.2).
   and custom benchmarks that are never official.
 - **Any mix**, including a single operation, with exact counts. Checks of excluded operations are not applicable, and a trace
   of an excluded operation is a violation. The k6 scripts did not change.
-- **Business APIs without login** (`applicationAuth` `NONE`). The management key stays required.
+- **Business APIs without login** (`applicationAuth` `NONE`). The management key stayed required until Phase 4.3.
 - **Trial findings** use the cases that the trial tested, also for older trials.
 - **Changed behaviour:** `sustained` and `full` now run one constant load by default, not two. `trial` no longer accepts
   its own numbers; use `custom`.
