@@ -153,6 +153,10 @@ export class TrialSectionComponent {
     const cases = this.cases();
     return result ? trialFindings(result, cases?.runId === result.runId ? cases : null) : null;
   });
+  /** Whether an older result lacks a number of the table. */
+  protected readonly incomplete = computed(
+    () => this.findings()?.operations.some(({ unavailable }) => unavailable.length > 0) ?? false,
+  );
 
   constructor() {
     const destroyed = inject(DestroyRef);

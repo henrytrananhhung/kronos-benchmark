@@ -1,6 +1,7 @@
 import {
   Check,
   CompletionPart,
+  ExecutionResult,
   OperationMetrics,
   Outcome,
   RunResult,
@@ -31,6 +32,8 @@ export interface TrialOperation {
   observed: ObservedCase[];
   /** Cases of the setup that did not occur. They were not tested. */
   unobserved: string[];
+  /** Cases of which an older result does not say how often the API answered with them, or whether at all. */
+  unavailable: string[];
   /** Answers that fit no case of the setup. */
   unmatched: number;
   /** Requests without an answer: no connection, or the time ran out. */
@@ -49,6 +52,15 @@ export interface TrialFindings {
 }
 
 const BAD = ['FAIL', 'INCOMPLETE', 'INVALID'];
+/** An answer that fits no case. Accepted work that failed ends with it too. */
+const NO_CASE = 'TECHNICAL_ERROR';
+/** The audit never reports these for accepted work. */
+const ALWAYS_AT_ONCE = ['CAPACITY_ERROR', 'UNKNOWN'];
+
+type Finals = {
+  outcomes: Partial<Record<Outcome, number>>;
+  rejectionReasons: Record<string, number>;
+};
 
 /**
  * What a trial says about each API, read from result.json. Nothing is decided again: the counts and checks are the
@@ -61,7 +73,14 @@ export function trialFindings(result: RunResult, cases: RunCases | null): TrialF
   const byOperation = execution?.metrics?.byOperation ?? {};
   const decidedLater = execution?.metrics?.completion?.byOperation ?? {};
   const operations = OPERATIONS.map(({ name, label }) =>
-    operationFindings(name, label, byOperation[name], decidedLater[name], rulesOf(cases, name)),
+    operationFindings(
+      name,
+      label,
+      byOperation[name],
+      acceptedBy(execution, name),
+      decidedLater[name],
+      rulesOf(cases, name),
+    ),
   );
   const problems: TrialProblem[] = [];
   for (const operation of operations) {
@@ -99,43 +118,93 @@ function operationFindings(
   name: OperationName,
   label: string,
   metrics: OperationMetrics | undefined,
+  acceptedOrUnknown: number | undefined,
   later: CompletionPart | undefined,
   rules: JsonValue[],
 ): TrialOperation {
   const meanings = [...new Set(rules.map(meaningOf).filter((meaning) => meaning !== ''))];
+  // An API without such a rule cannot have accepted anything.
+  const accepted = meanings.length > 0 && !meanings.includes('PENDING') ? 0 : acceptedOrUnknown;
+  const answered = (meaning: string) =>
+    metrics ? countOf(metrics, accepted, later, meaning, meanings) : 0;
   const cases = meanings.map((meaning) => ({
     label: CASES[name].find((kind) => kind.meaning === meaning)?.label ?? meaning,
-    count: metrics ? countOf(metrics, later, meaning) : 0,
+    count: answered(meaning),
   }));
+  const unmatched = answered(NO_CASE);
   return {
     name,
     label,
     sent: metrics?.submitted ?? 0,
-    observed: cases.filter(({ count }) => count > 0),
+    observed: cases.flatMap(({ label, count }) => (count ? [{ label, count }] : [])),
     unobserved: cases.filter(({ count }) => count === 0).map(({ label }) => label),
-    unmatched: metrics ? countOf(metrics, later, 'TECHNICAL_ERROR') : 0,
+    unavailable: [...cases, { label: 'Answers that fit no case', count: unmatched }]
+      .filter(({ count }) => count === undefined)
+      .map(({ label }) => label),
+    unmatched: unmatched ?? 0,
     unanswered: metrics?.outcomes.UNKNOWN ?? 0,
   };
 }
 
+/** How many requests each API accepted for later. Undefined when some were, but the result has no such number. */
+function acceptedBy(
+  execution: ExecutionResult | undefined,
+  name: OperationName,
+): number | undefined {
+  const completion = execution?.metrics?.completion;
+  if (completion) {
+    return completion.byOperation[name]?.accepted ?? 0;
+  }
+  const check = execution?.checks.find(({ id }) => id === 'reconciliation.pending');
+  return check && check.status !== 'NOT_APPLICABLE' ? undefined : 0;
+}
+
 /**
  * How often the API answered with a case. The metrics count final outcomes, so accepted requests are there under the
- * result that followed later. They are taken out again. Results that do not have these numbers yet keep the total.
+ * result that followed later, and are taken out again. Older results do not say what became of the accepted requests.
+ * For them, the number is given only when it follows from the others, and is undefined otherwise.
  */
 function countOf(
   metrics: OperationMetrics,
+  accepted: number | undefined,
   later: CompletionPart | undefined,
   meaning: string,
-): number {
+  meanings: string[],
+): number | undefined {
   if (meaning === 'PENDING') {
-    return later?.accepted ?? 0;
+    return accepted;
   }
+  const total = totalOf(metrics, meaning);
+  if (total === 0 || accepted === 0 || ALWAYS_AT_ONCE.includes(meaning)) {
+    return total;
+  }
+  if (later?.outcomes && later.rejectionReasons) {
+    return total - totalOf(later as Finals, meaning);
+  }
+  if (accepted === undefined) {
+    return undefined;
+  }
+  // What the API answered at once, without the cases that are known.
+  const atOnce = ALWAYS_AT_ONCE.reduce(
+    (rest, known) => rest - totalOf(metrics, known),
+    metrics.submitted - accepted,
+  );
+  if (atOnce === 0) {
+    return 0;
+  }
+  // Only an answer that fits no case is possible without a rule.
+  const possible = [...meanings, NO_CASE].filter(
+    (other) =>
+      other !== 'PENDING' && !ALWAYS_AT_ONCE.includes(other) && totalOf(metrics, other) > 0,
+  );
+  return meanings.length > 0 && possible.length === 1 && atOnce > 0 && atOnce <= total
+    ? atOnce
+    : undefined;
+}
+
+function totalOf({ outcomes, rejectionReasons }: Finals, meaning: string): number {
   const [outcome, reason] = meaning.split(':');
-  if (reason !== undefined) {
-    return (metrics.rejectionReasons[reason] ?? 0) - (later?.rejectionReasons?.[reason] ?? 0);
-  }
-  const name = outcome as Outcome;
-  return (metrics.outcomes[name] ?? 0) - (later?.outcomes?.[name] ?? 0);
+  return (reason === undefined ? outcomes[outcome as Outcome] : rejectionReasons[reason]) ?? 0;
 }
 
 function rulesOf(cases: RunCases | null, name: OperationName): JsonValue[] {

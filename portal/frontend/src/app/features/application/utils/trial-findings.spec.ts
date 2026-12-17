@@ -210,5 +210,130 @@ describe('trialFindings', () => {
     ]);
     expect(reserve.unobserved).toEqual(['Space already taken']);
     expect(reserve.unmatched).toBe(0);
+    expect(reserve.unavailable).toEqual([]);
+  });
+
+  describe('for a result that does not say what became of the accepted requests', () => {
+    const PENDING_CHECK = { group: 'RECONCILIATION', id: 'reconciliation.pending', status: 'PASS' };
+
+    function historical(reserve: unknown, accepted: number | null): RunResult {
+      const trial = result({ reserve }, [PENDING_CHECK]);
+      if (accepted !== null) {
+        trial.executions[0].metrics!.completion = {
+          byOperation: { reserve: { accepted, completed: accepted } },
+        } as unknown as Completion;
+      }
+      return trial;
+    }
+
+    function tested(...reserve: NonNullable<RunCases['operations']['reserve']>): RunCases {
+      return { ...CASES, operations: { reserve } };
+    }
+
+    const ACCEPTED = { as: 'PENDING', reason: null } as const;
+    const TAKEN = { as: 'REJECTED', reason: 'SPACE_TAKEN' } as const;
+    const HAS_SPACE = { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE' } as const;
+    const OVERLOAD = { as: 'CAPACITY_ERROR', reason: null } as const;
+
+    it('counts nothing twice when every request was accepted first', () => {
+      const [reserve] = trialFindings(
+        historical(
+          metrics(210, { SUCCESS: 45, REJECTED: 164, TECHNICAL_ERROR: 1 }, { SPACE_TAKEN: 164 }),
+          210,
+        ),
+        tested(ACCEPTED, { as: 'SUCCESS', reason: null }, TAKEN, OVERLOAD),
+      ).operations;
+
+      expect(reserve.observed).toEqual([
+        { label: 'Accepted, the result follows later', count: 210 },
+      ]);
+      expect(reserve.unobserved).toEqual(['Reserved', 'Space already taken', 'Too much load']);
+      expect(reserve.unmatched).toBe(0);
+      expect(reserve.unavailable).toEqual([]);
+    });
+
+    // The numbers of the stored hybrid trial 20261217-141514-6c840f.
+    it('says that the numbers are not available when refusals came at once and later', () => {
+      const findings = trialFindings(
+        historical(
+          metrics(210, { SUCCESS: 44, REJECTED: 166 }, { SPACE_TAKEN: 21, ALREADY_HAS_SPACE: 145 }),
+          54,
+        ),
+        tested(ACCEPTED, TAKEN, HAS_SPACE, OVERLOAD),
+      );
+      const [reserve] = findings.operations;
+
+      expect(reserve.observed).toEqual([
+        { label: 'Accepted, the result follows later', count: 54 },
+      ]);
+      expect(reserve.unavailable).toEqual([
+        'Space already taken',
+        'User or vehicle already has a reservation',
+      ]);
+      expect(reserve.unobserved).toEqual(['Too much load']);
+      expect(findings.problems).toEqual([]);
+    });
+
+    it('takes the number from the rest when only one case can have been answered at once', () => {
+      const [reserve] = trialFindings(
+        historical(
+          metrics(100, { SUCCESS: 40, REJECTED: 57, CAPACITY_ERROR: 3 }, { SPACE_TAKEN: 57 }),
+          50,
+        ),
+        tested(ACCEPTED, TAKEN, HAS_SPACE, OVERLOAD),
+      ).operations;
+
+      expect(reserve.observed).toEqual([
+        { label: 'Accepted, the result follows later', count: 50 },
+        { label: 'Space already taken', count: 47 },
+        { label: 'Too much load', count: 3 },
+      ]);
+      expect(reserve.unobserved).toEqual(['User or vehicle already has a reservation']);
+      expect(reserve.unavailable).toEqual([]);
+    });
+
+    it('does not call a failed job an answer that fits no case', () => {
+      const findings = trialFindings(
+        historical(
+          metrics(100, { SUCCESS: 40, REJECTED: 58, TECHNICAL_ERROR: 2 }, { SPACE_TAKEN: 58 }),
+          50,
+        ),
+        tested(ACCEPTED, TAKEN),
+      );
+
+      expect(findings.operations[0].unmatched).toBe(0);
+      expect(findings.operations[0].unavailable).toEqual([
+        'Space already taken',
+        'Answers that fit no case',
+      ]);
+      expect(findings.problems).toEqual([]);
+    });
+
+    it('does not say that nothing was accepted when the result has no such number at all', () => {
+      const [reserve] = trialFindings(
+        historical(metrics(100, { SUCCESS: 80, REJECTED: 20 }, { SPACE_TAKEN: 20 }), null),
+        tested(ACCEPTED, TAKEN, OVERLOAD),
+      ).operations;
+
+      expect(reserve.observed).toEqual([]);
+      expect(reserve.unavailable).toEqual([
+        'Accepted, the result follows later',
+        'Space already taken',
+      ]);
+      expect(reserve.unobserved).toEqual(['Too much load']);
+    });
+
+    it('still counts an API exactly that accepts nothing', () => {
+      const [reserve] = trialFindings(
+        historical(metrics(30, { SUCCESS: 20, REJECTED: 10 }, { SPACE_TAKEN: 10 }), null),
+        CASES,
+      ).operations;
+
+      expect(reserve.observed).toEqual([
+        { label: 'Reserved', count: 20 },
+        { label: 'Space already taken', count: 10 },
+      ]);
+      expect(reserve.unavailable).toEqual([]);
+    });
   });
 });

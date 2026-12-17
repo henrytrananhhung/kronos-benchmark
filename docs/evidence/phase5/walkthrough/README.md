@@ -50,6 +50,10 @@ Step **Integration trial**, **Start the trial**. About half a minute. The table 
 ![Asynchronous](07-trial-async.png)
 ![Hybrid](07-trial-hybrid.png)
 
+A hybrid trial of an earlier version does not record which refusals came at once, so the page says that they are not available:
+
+![Trial of an earlier version](12-trial-of-an-older-version.png)
+
 Then **Run Benchmark**, choose the application and a workload such as **Race**, and **Start benchmark**.
 
 ![Run Benchmark](08-run-benchmark.png)

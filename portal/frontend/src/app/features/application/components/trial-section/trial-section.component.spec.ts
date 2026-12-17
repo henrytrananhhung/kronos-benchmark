@@ -138,6 +138,63 @@ describe('TrialSectionComponent', () => {
     expect(button('Start the trial')).toBeUndefined();
   });
 
+  it.each([
+    ['an older result says what is not available', {}, true],
+    [
+      'a current result shows every number',
+      { outcomes: { SUCCESS: 4, REJECTED: 2 }, rejectionReasons: { SPACE_TAKEN: 2 } },
+      false,
+    ],
+  ])('of an application that also finishes work later, %s', (_, recorded, missing) => {
+    open();
+    show('t1');
+    http.expectOne('/api/runs/t1').flush({
+      run: { runId: 't1', state: 'FINISHED', verdict: 'PASS', preset: 'trial' },
+    });
+    http.expectOne('/api/runs/t1/result').flush({
+      runId: 't1',
+      verdict: 'PASS',
+      startedAt: '2026-12-16T10:00:00Z',
+      problems: [],
+      executions: [
+        {
+          checks: [],
+          metrics: {
+            byOperation: {
+              reserve: {
+                submitted: 10,
+                outcomes: { ...OUTCOMES, SUCCESS: 4, REJECTED: 6 },
+                rejectionReasons: { SPACE_TAKEN: 5, ALREADY_HAS_SPACE: 1 },
+              },
+            },
+            completion: { byOperation: { reserve: { accepted: 6, completed: 6, ...recorded } } },
+          },
+        },
+      ],
+    });
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf(), configuration: CONFIGURATION });
+    answerCases({
+      runId: 't1',
+      outdated: false,
+      operations: {
+        reserve: [
+          { as: 'PENDING', reason: null },
+          { as: 'REJECTED', reason: 'SPACE_TAKEN' },
+          { as: 'REJECTED', reason: 'ALREADY_HAS_SPACE' },
+        ],
+      },
+    });
+
+    const reserve = element.querySelector('tbody tr')!.textContent;
+    expect(reserve).toContain('✓ Accepted, the result follows later: 6');
+    expect(reserve.includes('? Space already taken: not available')).toBe(missing);
+    expect(reserve.includes('✓ Space already taken: 3')).toBe(!missing);
+    expect(reserve.includes('Every case occurred')).toBe(!missing);
+    expect(element.textContent.includes('an earlier version of Kronos')).toBe(missing);
+  });
+
   it('shows per API what occurred, what was not tested, and where to look', () => {
     open();
     show('t1');

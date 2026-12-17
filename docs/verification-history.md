@@ -6,6 +6,72 @@ Read this file only when you need earlier results.
 
 When a phase is approved, move its results from `status.md` to the top of this file.
 
+## After Phase 5: display corrections, demo modes, version label, verified on 2026-12-17
+
+Approved by the owner after the [walkthrough](evidence/phase5/walkthrough/README.md), which now has new pictures. Decisions 84 to 87. Commits:
+`git log --oneline 99e660a..cac524e`, and the correction for earlier results after it (decision 87).
+
+| What | Change |
+|---|---|
+| Page of an API | An API that accepts requests for later no longer asks for "Reserved" or "Deposited". Found during the verification and corrected too: the ID of such requests was shown as optional, although the backend requires it |
+| Trial page | Accepted requests are listed as having occurred. Immediate answers and later results are counted apart |
+| Demo | "Open the demo" offers synchronous, asynchronous and hybrid, each with its configuration and key. The start command is shown where the application may not run |
+| Trial page, earlier results | Accepted requests are no longer counted twice. What such a result does not say is shown as not available |
+| Report | Names the version of the benchmark definition, version 1 for results without one |
+
+| Check | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 642 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 376 tests in 55 files |
+| k6 and review scripts | 11 and 11 tests, 0 failed |
+| Regression tests before the corrections | Failed: 5 for the two display errors, 1 for the ID, 3 for the label, 1 for the start command after a run that sent nothing, 5 for trials of an earlier version |
+| All three demos in the browser, from the selection to the report | 3 trials and 3 races PASS, login check PASS. No wrong open point. Opening started no run |
+| Demo without its application, trial and race | No load sent, start command shown, application not blocked |
+| Search for the management key in browser storage, API answers, exports, logs, frontend files and `/data` | Not found. A control search found it |
+| 29 scenarios, real images | 29 as expected |
+| Answers of the portal about 179 earlier runs; 356 stored files | Identical; unchanged byte for byte |
+| 16 stored results with accepted work on the trial page, against the raw records of k6 | 12 from the earlier version: 8 exact, 4 show two refusals as not available. The 4 current ones show every number |
+| Version label | 151 earlier results show 1, 33 show 2 |
+| All stored files against the new schema | 184 `run-spec.json` and 184 `result.json` valid |
+
+## Phase 5: verified on 2026-12-17
+
+Decisions 75 to 83. One commit per step: `git log --oneline 59f0395..99e660a`. Evidence: [`evidence/phase5/`](evidence/phase5), with every
+[scenario before and after](evidence/phase5/scenarios.md).
+
+| Step | What changed |
+|---|---|
+| 1 | `mock-async` and `mock-hybrid` (profile `async`), their example configurations, nine deliberate faults, k6 tests for PENDING |
+| 2 | Missing evidence is INCOMPLETE and never a proven violation. Audit entries count only for the request they describe. Elapsed time is measured without a clock. A result always appears. See [architecture](architecture.md#work-that-is-finished-later) |
+| 3 | `metrics.completion` and the report: when accepted work was finished, apart from the answer times |
+| 4 | Login check: `conformance` in `result.json`, apart from the verdict. Optional `publicAccess`. Four deliberate login faults |
+| 5 | Verification below, corrected guides |
+
+| What | Result |
+|---|---|
+| `gradlew build --rerun-tasks` | 634 tests, 0 failed, 1 skipped (file permissions, Linux only) |
+| `npm run build`, `npm test`, `npm run format:check` | Successful, 345 tests in 54 files |
+| k6 and review scripts | 11 and 11 tests, 0 failed |
+| New tests of step 2 against the old code | 25 of 255 worker tests failed. With the corrections, none |
+| 29 scenarios, real images | 29 as expected. The worker before Phase 5 ended wrongly in 11 of the 23 about background work |
+| Trial and official race through the pages of the portal: `demo`, `mock-async`, `mock-hybrid` | 6 PASS, login check PASS. All 1,000 accepted operations of each race explained |
+| 50/s for 180 s through the portal, `mock-async` and `mock-hybrid` | 2 PASS. 7,200 of 7,200 and 95 of 95 accepted operations finished. Async: 95% answered within 1.9 ms, finished within 502 ms |
+| Faults through the portal | Wrong type and no login check: FAIL, login check FAIL (`20261217-135042-87c400`). Lost operation: INCOMPLETE (`20261217-135113-0ec0f1`) |
+| Cancelled during the load; runner killed during the load | Both INCOMPLETE with a result, test data removed |
+| Recovery: old worker killed, new one took over, and the reverse | Both INCOMPLETE, execution 1 kept its PASS. Each result keeps the definition of its own run, version 1 and 2 |
+| Command line: trials of `standard-seed`, `custom-seed`, `custom-api`, `no-authentication`, and a run with reads only | 5 PASS |
+| Plan fingerprints | All 8 unchanged, the test was not touched |
+| Recorded verification output | Unchanged except for one added line: the new completion numbers of the run with accepted work |
+| Answers of the portal about 151 earlier runs | Identical, old against new portal, and again after all new runs |
+| 33 plans and previews, old against new portal | Identical |
+| All stored files against the new schema | 169 `run-spec.json` and 169 `result.json` valid |
+| 145 page texts, old against new portal | Only the intended changes: login check in guide and setup, and one sentence in reports without measurements |
+
+**Changed on purpose, no regressions:** runs with missing or contradicting evidence that ended as FAIL, PASS or without a result now end as
+INCOMPLETE. A proven wrong association is now a FAIL. The benchmark definition is version 2 (decision 78). The only changed expectation
+of an existing test is that version. `EvidenceBuilderTest` had audit entries of a wrong user, which the old code accepted: its data now
+names the right one. Other edits of existing tests follow changed constructors.
+
 ## Phase 4.6: verified on 2026-12-17
 
 Decisions 71 to 74. One commit per step: `git log --oneline e410f53..6ea4907`. Evidence: [`evidence/phase4.6/`](evidence/phase4.6).

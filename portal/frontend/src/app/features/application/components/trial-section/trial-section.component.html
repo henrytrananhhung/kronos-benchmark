@@ -114,7 +114,12 @@
                 @for (seen of operation.observed; track seen.label) {
                   <div>✓ {{ seen.label }}: {{ seen.count }}</div>
                 } @empty {
-                  <span class="muted">None</span>
+                  @if (operation.unavailable.length === 0) {
+                    <span class="muted">None</span>
+                  }
+                }
+                @for (label of operation.unavailable; track label) {
+                  <div class="muted">? {{ label }}: not available</div>
                 }
                 @if (operation.unmatched > 0) {
                   <div class="field-problem">✕ Fit no case: {{ operation.unmatched }}</div>
@@ -127,7 +132,9 @@
                 @for (label of operation.unobserved; track label) {
                   <div>– {{ label }}</div>
                 } @empty {
-                  <span class="muted">Every case occurred</span>
+                  <span class="muted">{{
+                    operation.unavailable.length > 0 ? 'Not available' : 'Every case occurred'
+                  }}</span>
                 }
               </td>
             </tr>
@@ -138,6 +145,13 @@
         <strong>A case that did not occur is not an error.</strong> It was only not tested. Rare
         cases, such as too much load, usually do not occur in a trial.
       </p>
+
+      @if (incomplete()) {
+        <p>
+          <strong>Not available:</strong> this result comes from an earlier version of Kronos. It
+          does not record which of these answers came at once and which followed later.
+        </p>
+      }
 
       @if (found.problems.length > 0) {
         <h3>What to look at</h3>
