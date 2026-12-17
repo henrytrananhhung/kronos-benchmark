@@ -154,6 +154,10 @@ An application may answer "accepted" and decide later. The audit then names the 
 - **Clocks:** each audit status gives the time of the application. The status with the shortest round trip decides how far its clock is ahead,
   and half of that round trip is the uncertainty. Waiting is measured as elapsed time, not with a clock. A completion may lie up to one second
   before the request, because applications may store whole seconds; it then counts as the moment of sending.
+- **Two kinds of latency.** `latency` is the time until the HTTP answer, for every operation. `metrics.completion` is the time from sending
+  a request until the application had finished it, only for accepted operations and only with a usable time. It also has the numbers
+  of accepted, finished, unfinished and untimed operations, the open work at the end of the load, its growth and the settlement. It is
+  missing when every answer was final. There is no limit for these times.
 - **A result always appears.** If the numbers of an execution break the schema, they are left out, the run says so, and its verdict
   is at least INCOMPLETE. The checks stay.
 

@@ -111,7 +111,7 @@ class RecoveryTest {
         Metrics.OperationMetrics all =
                 new Metrics.OperationMetrics(1_000, outcomes, Map.of("SPACE_TAKEN", 920L), latency);
         Metrics metrics = new Metrics(1_000, 1_000, 0, 2_000, 35.0, all, Map.of("reserve", all),
-                List.of(new Metrics.Second(0, 1_000, 1_000, 1_000, 0, 0, 2.0, 3.0, null)));
+                List.of(new Metrics.Second(0, 1_000, 1_000, 1_000, 0, 0, 2.0, 3.0, null)), null);
         Check check = new Check.Rule("reservation.x", CheckGroup.RESERVATION, "A rule", "Something",
                 EvidenceSource.BOTH).result(status, "actual", List.of("space 7"), "hint");
         Matching matching = new Matching(80, 0, 0, 0);
@@ -236,7 +236,7 @@ class RecoveryTest {
         Metrics metrics = race.metrics();
         Metrics negative = new Metrics(metrics.scheduled(), metrics.submitted(), metrics.dropped(), metrics.httpRequests(),
                 metrics.launchSpreadMillis(), metrics.total(), metrics.byOperation(),
-                List.of(new Metrics.Second(0, 1_000, 1_000, 1_001, -1, 0, 2.0, 3.0, null)));
+                List.of(new Metrics.Second(0, 1_000, 1_000, 1_001, -1, 0, 2.0, 3.0, null)), null);
         files.writeExecution(new ExecutionResult(race.workload(), race.planned(), race.batchId(), race.verdict(),
                 negative, race.matching(), race.checks(), race.preparation(), race.generator(), race.cleanup(),
                 race.notes()));

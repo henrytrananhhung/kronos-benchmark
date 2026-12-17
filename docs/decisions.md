@@ -83,6 +83,7 @@ and choices made while building. Newest last.
 | 76 | **Phase 5, owner's brief:** "Do not automatically turn proven correctness violations into INCOMPLETE because reconciliation also failed. An unmatched audit entry must not count as a confirmed outcome." An entry under the ID of a request that names another operation is a proven violation; contradicting entries, shared IDs and impossible times are missing evidence. The table is in [architecture](architecture.md#work-that-is-finished-later) | Only the first case shows that the application is wrong. In the others we do not know |
 | 77 | `reconciliation.operations-match` appears only when requests were accepted for later and the audit lists operations. Types have separate number ranges, because an application may number reservations and deposits separately | Results of applications that answer at once stay exactly as they were |
 | 78 | Version 2 of `parking-reservation`, because correctness rules changed. Official numbers, operations and all rules for applications that answer at once are the same as in version 1 | The rule of decision 68 |
+| 79 | **Phase 5, owner's brief:** "Report HTTP response latency and business completion latency separately … Do not invent completion times or silently treat unfinished operations as completed." Optional `metrics.completion`, only when something was accepted for later. Response latency keeps its place and meaning. No new limit | Accepted work took 2 s while the report said "95% answered within 3 ms" |
 
 ## Waiting for the mentor
 

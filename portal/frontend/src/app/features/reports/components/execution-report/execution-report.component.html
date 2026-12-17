@@ -120,7 +120,7 @@
         <tr>
           <th scope="col">Operation</th>
           <th scope="col" class="number">Sent</th>
-          @for (column of outcomes; track column.outcome) {
+          @for (column of outcomes(); track column.outcome) {
             <th scope="col" class="number">{{ column.label }}</th>
           }
           <th scope="col" class="number">50% (ms)</th>
@@ -134,7 +134,7 @@
           <tr>
             <th scope="row">{{ row.label }}</th>
             <td class="number">{{ row.submitted | number }}</td>
-            @for (column of outcomes; track column.outcome) {
+            @for (column of outcomes(); track column.outcome) {
               <td class="number">{{ row.outcomes[column.outcome] | number }}</td>
             }
             <td class="number">{{ row.latency?.p50 | number: '1.0-1' }}</td>
@@ -153,6 +153,68 @@
         {{ refusal.label }} {{ refusal.count | number }}{{ last ? '' : ', ' }}
       }
     </p>
+  }
+
+  @if (completion(); as completion) {
+    <section class="print-together finished-later">
+      <h3 class="mt-6 mb-1">Work that was accepted first and finished later</h3>
+      <p class="mb-2">
+        The answer times above end when your application accepted a request. These times end when it
+        had finished the work, as your audit reports it.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col">Operation</th>
+              <th scope="col" class="number">Accepted</th>
+              <th scope="col" class="number">Finished</th>
+              <th scope="col" class="number">Not finished</th>
+              <th scope="col" class="number">Time not usable</th>
+              <th scope="col" class="number">50% (ms)</th>
+              <th scope="col" class="number">95% (ms)</th>
+              <th scope="col" class="number">99% (ms)</th>
+              <th scope="col" class="number">Slowest (ms)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of finishedLater(); track row.label) {
+              <tr>
+                <th scope="row">{{ row.label }}</th>
+                <td class="number">{{ row.accepted | number }}</td>
+                <td class="number">{{ row.completed | number }}</td>
+                <td class="number">{{ row.outstanding | number }}</td>
+                <td class="number">{{ row.withoutTime | number }}</td>
+                <td class="number">{{ (row.latency.p50 | number: '1.0-0') ?? '–' }}</td>
+                <td class="number">{{ (row.latency.p95 | number: '1.0-0') ?? '–' }}</td>
+                <td class="number">{{ (row.latency.p99 | number: '1.0-0') ?? '–' }}</td>
+                <td class="number">{{ (row.latency.max | number: '1.0-0') ?? '–' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-2">
+        @if (completion.openAtLoadEnd !== null) {
+          Open when the load ended: {{ completion.openAtLoadEnd | number }}.
+        }
+        @if (completion.backlogGrowthPerSecond !== null) {
+          Open work changed by
+          {{ completion.backlogGrowthPerSecond | number: '1.1-1' }} operations per second from
+          minute 2 to minute 3.
+        }
+        @if (completion.settlementMillis !== null) {
+          Your application reported that nothing is open
+          {{ completion.settlementMillis / 1000 | number: '1.1-1' }} s after the load.
+        } @else {
+          Your application never reported that nothing is open.
+        }
+        @if (completion.clockUncertaintyMillis !== null) {
+          The clocks were compared to within {{ completion.clockUncertaintyMillis | number }} ms.
+          The times are only as exact as the ones in your audit.
+        }
+      </p>
+    </section>
   }
 
   @if (!race() && series().length > 0) {
@@ -177,7 +239,7 @@
                   'Second',
                   'Planned',
                   'Sent',
-                  'Answered',
+                  completion() ? 'Finished' : 'Answered',
                   'Open',
                   'Errors',
                   '50% (ms)',
@@ -210,7 +272,7 @@
     </details>
   }
 } @else {
-  <p>The load was not finished, so there are no measurements.</p>
+  <p>The load was not finished, or its numbers could not be used, so there are no measurements.</p>
 }
 
 @if (result.checks.length > 0) {

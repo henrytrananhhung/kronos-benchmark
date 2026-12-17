@@ -5,10 +5,13 @@ import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.K6Summary;
+import com.kronos.benchmark.worker.model.AuditFacts;
+import com.kronos.benchmark.worker.result.Completion;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
 import com.kronos.benchmark.worker.result.Metrics.OperationMetrics;
 import com.kronos.benchmark.worker.result.Metrics.Second;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
@@ -35,6 +38,7 @@ final class MetricsCalculator {
         K6Summary summary = evidence.load().summary();
         Workload workload = evidence.workload();
         Long start = evidence.load().measuredStartMillis();
+        List<Second> series = start == null ? List.of() : series(workload, recorded, start);
         return new Metrics(
                 workload.scheduledOperations(),
                 recorded.size(),
@@ -43,7 +47,48 @@ final class MetricsCalculator {
                 workload.isRace() ? launchSpread(recorded) : null,
                 operationMetrics(recorded),
                 byOperation,
-                start == null ? List.of() : series(workload, recorded, start));
+                series,
+                completion(evidence, operations, recorded, series));
+    }
+
+    /** Returns null when every answer was final. */
+    private static Completion completion(
+            Evidence evidence, BenchmarkOperations operations, List<Attempt> recorded, List<Second> series) {
+        List<Attempt> accepted = recorded.stream().filter(Attempt::accepted).toList();
+        if (accepted.isEmpty()) {
+            return null;
+        }
+        Map<String, Completion.Part> byOperation = new LinkedHashMap<>();
+        for (BenchmarkOperation type : operations.all()) {
+            List<Attempt> own = accepted.stream().filter(item -> item.operation().type().equals(type)).toList();
+            if (!own.isEmpty()) {
+                byOperation.put(type.id(), part(own));
+            }
+        }
+        Workload workload = evidence.workload();
+        Long start = evidence.load().measuredStartMillis();
+        Long openAtLoadEnd = workload.isRace() || start == null ? null
+                : openAt(accepted, start + workload.durationSeconds() * 1_000L);
+        boolean allTimes = accepted.stream().noneMatch(item -> item.finalMillis() == null);
+        AuditFacts audit = evidence.audit();
+        Duration settlement = audit == null ? null : audit.settlement();
+        return new Completion(part(accepted), byOperation, openAtLoadEnd,
+                allTimes && PerformanceVerifier.judgesPace(workload) ? PerformanceVerifier.growth(series) : null,
+                settlement != null, settlement == null ? null : settlement.toMillis(),
+                audit == null ? null : audit.clockUncertainty().toMillis());
+    }
+
+    private static Completion.Part part(List<Attempt> accepted) {
+        List<Attempt> completed = accepted.stream().filter(item -> item.outcome() != Outcome.PENDING).toList();
+        double[] times = completed.stream().filter(item -> item.finalMillis() != null)
+                .mapToDouble(item -> item.finalMillis() - item.record().sentMillis()).toArray();
+        return new Completion.Part(accepted.size(), completed.size(), accepted.size() - completed.size(),
+                completed.size() - times.length, Latency.of(times));
+    }
+
+    private static long openAt(List<Attempt> accepted, long millis) {
+        return accepted.stream().filter(item -> item.outcome() == Outcome.PENDING || item.finalMillis() == null
+                || item.finalMillis() > millis).count();
     }
 
     private static Double launchSpread(List<Attempt> recorded) {

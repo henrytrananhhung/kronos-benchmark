@@ -21,6 +21,8 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Compares everything that the verification reports with files recorded at commit 1694e8b: check IDs, order, texts,
@@ -133,7 +135,13 @@ class VerificationOutputTest {
         lines.add("order " + findings.checks().stream().map(Check::id).collect(Collectors.joining(" ")));
         findings.checks().forEach(check -> lines.add("check " + JsonMappers.standard().writeValueAsString(check)));
         lines.add("matching " + JsonMappers.standard().writeValueAsString(findings.matching()));
-        lines.add("metrics " + JsonMappers.standard().writeValueAsString(findings.metrics()));
+        ObjectNode metrics = JsonMappers.standard().valueToTree(findings.metrics());
+        // A line of its own, so that the numbers recorded before Phase 5 can be compared unchanged.
+        JsonNode completion = metrics.remove("completion");
+        lines.add("metrics " + metrics);
+        if (completion != null) {
+            lines.add("completion " + completion);
+        }
         findings.notes().forEach(note -> lines.add("note " + note));
         return lines;
     }

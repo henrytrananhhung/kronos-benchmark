@@ -107,10 +107,10 @@ final class PerformanceVerifier {
     }
 
     private Check pace() {
-        if (workload.durationSeconds() < PACE_SECONDS) {
+        if (!judgesPace(workload)) {
             return PACE.result(Status.NOT_APPLICABLE, "Needs a test of at least " + PACE_SECONDS + " seconds");
         }
-        double growth = (averageOutstanding(120, 180) - averageOutstanding(60, 120)) / 60;
+        double growth = growth(metrics.series());
         double allowed = evidence.limits().lossTolerancePercent()
                 .multiply(BigDecimal.valueOf(workload.ratePerSecond())).doubleValue() / 100;
         String actual = String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
@@ -143,8 +143,18 @@ final class PerformanceVerifier {
         return seconds / 60.0 / 60.0;
     }
 
-    private double averageOutstanding(int from, int to) {
-        return metrics.series().stream()
+    /** A race and a short load have no growth of open work that could be judged. */
+    static boolean judgesPace(Workload workload) {
+        return !workload.isRace() && workload.durationSeconds() >= PACE_SECONDS;
+    }
+
+    /** How many open operations minute 3 has more than minute 2, per second. */
+    static double growth(List<Metrics.Second> series) {
+        return (averageOutstanding(series, 120, 180) - averageOutstanding(series, 60, 120)) / 60;
+    }
+
+    private static double averageOutstanding(List<Metrics.Second> series, int from, int to) {
+        return series.stream()
                 .filter(second -> second.second() >= from && second.second() < to)
                 .mapToLong(Metrics.Second::outstanding)
                 .average()

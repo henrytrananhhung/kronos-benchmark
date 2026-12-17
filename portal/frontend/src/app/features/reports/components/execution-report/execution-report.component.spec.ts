@@ -196,6 +196,73 @@ describe('ExecutionReportComponent', () => {
     expect(element.textContent).toContain('Not applicable');
   });
 
+  it('shows when accepted work was finished, apart from the answer times', () => {
+    const part = {
+      accepted: 7200,
+      completed: 7199,
+      outstanding: 1,
+      withoutTime: 2,
+      latency: { samples: 7197, min: 2000, p50: 2110, p95: 2250, p99: 2300, max: 2400 },
+    };
+    const nothing = { samples: 0, min: null, p50: null, p95: null, p99: null, max: null };
+    const completion = {
+      total: part,
+      byOperation: {
+        reserve: part,
+        deposit: { ...part, accepted: 1, completed: 0, outstanding: 1, latency: nothing },
+      },
+      openAtLoadEnd: 95,
+      backlogGrowthPerSecond: 8.04,
+      settled: true,
+      settlementMillis: 4200,
+      clockUncertaintyMillis: 3,
+    };
+    const element = show({ ...RESULT, metrics: { ...RESULT.metrics!, completion } });
+    const later = element.querySelector('.finished-later')!;
+    const rows = [...later.querySelectorAll('tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+    );
+
+    expect(rows[0]).toBe('Reservations 7,200 7,199 1 2 2,110 2,250 2,300 2,400');
+    expect(rows[1]).toBe('Deposits 1 0 1 2 – – – –');
+    expect(rows[2]).toContain('All 7,200');
+    const text = later.textContent!.replace(/\s+/g, ' ');
+    expect(text).toContain('Open when the load ended: 95.');
+    expect(text).toContain('changed by 8.0 operations per second');
+    expect(text).toContain('nothing is open 4.2 s after the load');
+    expect(element.textContent).toContain('Not finished');
+    expect(element.textContent!.replace(/\s+/g, ' ')).toMatch(/95% answered within\s*3.3 ms/);
+  });
+
+  it('says so when accepted work was never reported as finished, and shows no invented time', () => {
+    const latency = { samples: 0, min: null, p50: null, p95: null, p99: null, max: null };
+    const part = { accepted: 5, completed: 0, outstanding: 5, withoutTime: 0, latency };
+    const completion = {
+      total: part,
+      byOperation: { reserve: part },
+      openAtLoadEnd: null,
+      backlogGrowthPerSecond: null,
+      settled: false,
+      settlementMillis: null,
+      clockUncertaintyMillis: null,
+    };
+    const later = show({
+      ...RESULT,
+      metrics: { ...RESULT.metrics!, completion },
+    }).querySelector('.finished-later')!;
+
+    expect(later.querySelector('tbody tr')!.textContent).toContain('–');
+    expect(later.textContent).toContain('never reported that nothing is open');
+    expect(later.textContent).not.toContain('0 ms');
+  });
+
+  it('adds nothing to a result without accepted work', () => {
+    const element = show(RESULT);
+
+    expect(element.querySelector('.finished-later')).toBeNull();
+    expect(element.textContent).not.toContain('Not finished');
+  });
+
   it('does not invent numbers for a test that was not finished', () => {
     const element = show({ ...RESULT, metrics: null, checks: [], cleanup: null });
 

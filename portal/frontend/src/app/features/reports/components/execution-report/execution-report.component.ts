@@ -38,7 +38,27 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
 export class ExecutionReportComponent {
   readonly execution = input.required<ExecutionResult>();
 
-  protected readonly outcomes = OUTCOMES;
+  /** Present when the application accepted requests and finished them later. */
+  protected readonly completion = computed(() => this.execution().metrics?.completion ?? null);
+  /** With the times of the audit, an operation that is still "accepted" is one that was never finished. */
+  protected readonly outcomes = computed(() =>
+    OUTCOMES.map((column) =>
+      column.outcome === 'PENDING' && this.completion()
+        ? { ...column, label: 'Not finished' }
+        : column,
+    ),
+  );
+  protected readonly finishedLater = computed(() => {
+    const completion = this.completion();
+    if (!completion) {
+      return [];
+    }
+    const rows = Object.entries(completion.byOperation).map(([name, value]) => ({
+      label: OPERATIONS.find((operation) => operation.name === name)?.plural ?? name,
+      ...value,
+    }));
+    return rows.length > 1 ? [...rows, { label: 'All', ...completion.total }] : rows;
+  });
   protected readonly race = computed(() => this.execution().workload.type === 'RACE');
 
   /** The mix of the workload. Results written before Phase 4.2 have none, and only one mix existed then. */
@@ -109,7 +129,10 @@ export class ExecutionReportComponent {
   protected readonly throughput = computed(() => [
     { label: 'Planned', values: this.series().map((s) => s.scheduled), target: true },
     { label: 'Sent', values: this.series().map((s) => s.submitted) },
-    { label: 'Answered', values: this.series().map((s) => s.completed) },
+    {
+      label: this.completion() ? 'Finished' : 'Answered',
+      values: this.series().map((s) => s.completed),
+    },
   ]);
   protected readonly latency = computed(() => [
     { label: '50% answered within', values: this.series().map((s) => s.p50) },

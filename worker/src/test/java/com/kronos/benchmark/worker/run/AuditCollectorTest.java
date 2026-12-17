@@ -68,4 +68,41 @@ class AuditCollectorTest {
 
         assertThat(collect(Duration.ofSeconds(30)).status().outstanding()).isZero();
     }
+
+    @Test
+    @DisplayName("the settlement is the elapsed time until nothing was open")
+    void settlement() {
+        status(false, 3, Duration.ZERO);
+        status(true, 0, Duration.ZERO);
+        emptySections();
+
+        assertThat(collect(Duration.ofSeconds(30)).settlement()).isBetween(Duration.ofMillis(900), Duration.ofSeconds(5));
+    }
+
+    @Test
+    @DisplayName("an application that never finishes has no settlement, and waiting ends after the allowed time")
+    void neverSettled() {
+        status(false, 3, Duration.ZERO);
+
+        AuditFacts facts = collect(Duration.ofSeconds(1));
+
+        assertThat(facts.settlement()).isNull();
+        assertThat(facts.status().settled()).isFalse();
+        assertThat(participant.received()).hasSizeBetween(2, 3);
+    }
+
+    @Test
+    @DisplayName("a status that keeps contradicting itself is used, but never counts as settled")
+    void contradictionStays() {
+        for (int i = 0; i < 6; i++) {
+            status(true, 5, Duration.ZERO);
+        }
+        emptySections();
+
+        AuditFacts facts = collect(Duration.ofSeconds(60));
+
+        assertThat(facts.settlement()).isNull();
+        assertThat(facts.status().outstanding()).isEqualTo(5);
+        assertThat(participant.received()).hasSize(10);
+    }
 }

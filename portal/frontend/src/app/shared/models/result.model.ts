@@ -65,6 +65,39 @@ export interface Metrics {
   total: OperationMetrics;
   byOperation: Record<string, OperationMetrics>;
   series: Second[];
+  /** Only when the application accepted requests for later. Missing in all other and in older results. */
+  completion?: Completion;
+}
+
+/** When accepted work was finished, by the times in the audit. */
+export interface Completion {
+  total: CompletionPart;
+  byOperation: Record<string, CompletionPart>;
+  /** Null for a race. */
+  openAtLoadEnd: number | null;
+  /** Null for a short load, or when a completion time is missing. */
+  backlogGrowthPerSecond: number | null;
+  settled: boolean;
+  settlementMillis: number | null;
+  clockUncertaintyMillis: number | null;
+}
+
+export interface CompletionPart {
+  accepted: number;
+  completed: number;
+  outstanding: number;
+  withoutTime: number;
+  latency: Latency;
+}
+
+/** Milliseconds. Null without samples. */
+export interface Latency {
+  samples: number;
+  min: number | null;
+  p50: number | null;
+  p95: number | null;
+  p99: number | null;
+  max: number | null;
 }
 
 export type Outcome =

@@ -234,7 +234,35 @@
               "p99": { "type": ["number", "null"] }
             }
           }
-        }
+        },
+        "completion": { "$ref": "#/$defs/Completion" }
+      }
+    },
+    "Completion": {
+      "description": "When accepted work was finished, by the times in the audit. Only in results of applications that accept requests and decide later. Missing in all other results, and in results written before Phase 5. The latency in OperationMetrics stays the time until the HTTP answer.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "byOperation", "openAtLoadEnd", "backlogGrowthPerSecond", "settled", "settlementMillis", "clockUncertaintyMillis"],
+      "properties": {
+        "total": { "$ref": "#/$defs/CompletionPart" },
+        "byOperation": { "type": "object", "additionalProperties": { "$ref": "#/$defs/CompletionPart" } },
+        "openAtLoadEnd": { "type": ["integer", "null"], "minimum": 0, "description": "Accepted operations that were not proven to be finished when the measured part ended. Null for a race." },
+        "backlogGrowthPerSecond": { "type": ["number", "null"], "description": "Open operations, minute 3 compared with minute 2. Null for a shorter load, or when a completion time is missing." },
+        "settled": { "type": "boolean", "description": "Whether the application reported that nothing is open." },
+        "settlementMillis": { "type": ["integer", "null"], "minimum": 0, "description": "Elapsed time from the end of the load until the application reported that nothing is open. Asked once per second. Null when it never did." },
+        "clockUncertaintyMillis": { "type": ["integer", "null"], "minimum": 0, "description": "Half of the shortest round trip in which the clock of the application was read." }
+      }
+    },
+    "CompletionPart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["accepted", "completed", "outstanding", "withoutTime", "latency"],
+      "properties": {
+        "accepted": { "$ref": "#/$defs/Count", "description": "Answered with PENDING." },
+        "completed": { "$ref": "#/$defs/Count", "description": "Of these, with a final outcome in the audit." },
+        "outstanding": { "$ref": "#/$defs/Count", "description": "Without a final outcome." },
+        "withoutTime": { "$ref": "#/$defs/Count", "description": "Completed, but with a completion time that cannot be true. Not in the latency." },
+        "latency": { "$ref": "#/$defs/Latency", "description": "From sending the request until the work was finished." }
       }
     },
     "Matching": {
