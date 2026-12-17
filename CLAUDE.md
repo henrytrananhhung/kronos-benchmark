@@ -5,9 +5,16 @@
 Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
 to each one, then checks the outcome against facts the application reports, and produces one consistent result.
 
-Current scope: a local Docker prototype. **Phases 0 to 4, 4.1 and 4.2 are approved. Phase 4.3 is built and
-waits for the owner's review. Do not start Phase 5 without the owner's approval.**
-Live progress, real test results and open issues are in `docs/status.md`.
+Current scope: a local Docker prototype. The current phase, what is approved and the next task are in `docs/status.md`.
+**Never start a phase or a task that is not approved there or by the owner in this conversation.**
+
+## Starting or resuming work
+
+1. Read `docs/status.md`. Then compare it with `git status`, `git log --oneline origin/master..HEAD` and the relevant diffs. If they
+   disagree, Git is right: say so and correct the status.
+2. Read only the documents and rules that the task needs, from the table below.
+3. Continue with the first unfinished approved task. Never repeat finished work or restart a phase because the session is new.
+4. Check the running system only when the task needs it (`docker compose ps`).
 
 ## Where to read more
 
@@ -16,10 +23,20 @@ Live progress, real test results and open issues are in `docs/status.md`.
 | Architecture, run lifecycle, locking | `docs/architecture.md` |
 | Decisions and their reasons | `docs/decisions.md` |
 | Presets, requirements, custom loads, mix, CLI options | `docs/workloads.md` |
-| Progress, verification results, open issues | `docs/status.md`, `docs/feasibility-phase3.md` |
+| Current checkpoint, open issues, next task | `docs/status.md` |
+| Results of approved phases, only when needed | `docs/verification-history.md`, `docs/feasibility-phase3.md` |
 | Requirements before a shared cloud deployment | `docs/cloud-requirements.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/`, and the same guide in the portal (`guide-*` components) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
+
+Each fact has one home. Link to it instead of copying it.
+
+## Working principles
+
+- Build what was approved, and nothing more. No new architecture, dependency or abstraction without a current need.
+- Keep existing behaviour, saved configurations and old results working. Keep data and credentials of the owner untouched.
+- Keep documents, contract, guide and program in agreement, in the same commit.
+- Say whether a number is a requirement, a recommended default or a limit of the runner.
 
 ## Architecture
 
@@ -81,9 +98,11 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is ad
 
 ## Benchmark workload
 
+`docs/workloads.md` is the authority, and `Workloads` in `core` implements it. In short:
+
 | Preset | Definition |
 |---|---|
-| Race | 1,000 users, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections |
+| Race | Required: 1,000 distinct users on exactly 1,000 active VUs, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections |
 | Sustained | Required: 1,500 logical operations/s for 180 s = 270,000, at least 1,500 pre-allocated VUs and 70% reservations. Recommended, changeable: 1 execution, 1,500 pre-allocated and at most 4,000 VUs (not yet proven under full load), 70/20/10 |
 | Full | The race, then the sustained executions |
 | Trial | Fixed small integration trial: 50 users, 20/s, 15 s. Never official |
@@ -120,7 +139,8 @@ node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the 
 
 `runner` is the worker in `watch` mode, for the portal. `custom-seed.json` and `custom-api.json` need `mock-custom`; `no-login.json` needs `mock-no-login` (profile `no-login`),
 `no-authentication.json` needs `mock-no-auth` (profile `no-auth`). Rebuild the images after a change; the containers do not see
-the source code. Never delete the volume `kronos_kronos-data`: it holds the evidence of earlier runs.
+the source code. Never delete the volumes `kronos_kronos-data` (evidence of
+earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose down -v`.
 
 ## Verification requirements
 
@@ -131,25 +151,40 @@ the source code. Never delete the volume `kronos_kronos-data`: it holds the evid
 
 ## Git and deployment
 
-- Local commits after verified work are allowed. **Never push without the owner's approval. Never create cloud resources.**
-- Commit messages never mention Claude.
+- Local commits after verified work are allowed. Commit messages never mention Claude and have no co-author lines.
+- **Never push without the owner's approval for this checkpoint**, given after an independent review. `/kronos-review` prepares it.
+- Never create cloud resources. Never discard work or rewrite history without the owner's approval.
+- `.claude/settings.json` asks before or refuses the usual spellings of dangerous commands. It is a reminder, not a security
+  boundary: what it does not catch is still forbidden. Never work around it. Personal settings go to `.claude/settings.local.json`.
 - Keep every change inside this repository. Never modify the parking projects or participant repositories.
 
 ## Skills
 
-- `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks from Phase 4.
+- `/kronos-review`: verify, record, commit and pack a finished checkpoint. Only the owner starts it.
+- `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks.
+- `pptx` and `theme-factory` are for presentations, never for the portal, and start only with `/pptx` or `/theme-factory`.
+  `doc-coauthoring` only when the owner asks for it, not for normal updates of documents.
+- Never edit the imported skills; their source is in `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
 - Where a skill differs from this file, this file wins: no Lombok, no Testcontainers databases, no Kubernetes or
   Terraform, no Alpine runtime images, and `-Djarmode=tools` instead of `layertools`.
 
 ## Compact instructions
 
-When the conversation is compacted, keep:
-- the approved decisions above and any later approval or correction by the owner, in their words;
-- the current phase, what is finished, and the exact next step;
-- unresolved issues and workarounds, with file paths;
-- actual verification results (command, outcome, numbers), clearly separated from what is untested.
+`/compact` without further text is enough. Keep:
+- decisions, approvals and corrections of the owner that are not in the repository yet, in their words;
+- the approved scope, the last commit, whether it is pushed, and uncommitted changes with file paths;
+- what is finished, what is not, and the exact next step;
+- real results (command, outcome, numbers), separate from what is untested or older than the last change;
+- open issues, workarounds, running images, and test applications or containers that still have to be removed;
+- the limits on review, push, data and cloud.
 
-Drop file listings, long logs and superseded ideas. After compaction, read `docs/status.md` before continuing.
+Drop file listings, long logs, superseded plans and anything the repository already records. Compaction is no permission to
+start new work. Afterwards, follow "Starting or resuming work".
+
+## Keeping `docs/status.md` useful
+
+Update it at a checkpoint, and before you stop with substantial unfinished work, not after every edit. It must be enough for someone
+without this conversation. Decisions go to `docs/decisions.md`. Results of approved phases move to `docs/verification-history.md`.
 
 ## Keeping this file useful
 

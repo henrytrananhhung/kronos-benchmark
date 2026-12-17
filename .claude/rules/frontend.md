@@ -13,3 +13,15 @@ paths:
 - Never show sample data as if it were a real result.
 - The guide and the setup show the published contract examples that the backend serves. Never copy an example into a template.
 - Angular drops whitespace between two elements on separate lines. Use `&ngsp;` where a space has to stay.
+
+## Usability
+
+- Desktop is the primary target. Do not optimise for phones or redesign the mapping tables without a request.
+- Every step says what it is for, what you need, what your application must do, when it is finished and what comes next.
+- Use the same word for the same thing in the setup, the guide and the documents.
+- Say of every setting whether it is required, recommended, a default, optional or only needed in some cases.
+- Body text is readable and has enough contrast. Muted text is only for secondary information, and bold only for what matters.
+- A status colour has one meaning everywhere and never stands without a word or an icon.
+- Examples, request previews and results of real runs must never look alike. Each says what it is.
+- Link to the matching section of the Integration Guide. Opening it and coming back must keep unsaved configuration.
+- Check a meaningful change in a real desktop browser against the rebuilt portal, not only with unit tests.
