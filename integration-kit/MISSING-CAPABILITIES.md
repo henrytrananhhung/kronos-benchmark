@@ -9,11 +9,11 @@ Building a missing part is the team's work in their own application, after this 
 
 | Missing or different | Effect | Write into the configuration | What the team can do |
 |---|---|---|---|
-| **Seed, Audit or Cleanup** missing | No trial can start | Everything else. Leave `managementPaths` out unless the team has chosen paths | Build them as described in the guide, sections 2, 4, 5 and 6 |
+| **Seed, Audit or Cleanup** missing | No trial can start | Everything else. Leave out `managementAuth`, and `managementPaths` unless the team has chosen paths. The file then misses one required field, which Kronos shows at the import | Build them as described in the guide, sections 2, 4, 5 and 6, with a key check |
 | **Audit or Cleanup in another format** | Kronos cannot read them; their format is fixed | Their paths, if they exist | Change them to the contract |
 | **Seed in another format** | None, if all information is there | A `seed` mapping | Nothing, or add the missing fields |
 | **Seed lacks information**: no login per user although the business APIs need one, no 80 spaces numbered 1 to 80, no booking date or price, no balance | No trial can start | The mapping of what exists | Add the missing fields |
-| **No management key check** | Allowed only in an isolated environment | `"managementAuth": {"type": "NONE"}` only when the code checks no key | Add a key check, or protect the three APIs another way (guide, section 3) |
+| **No management key check** | Allowed only in an isolated environment | `"managementAuth": {"type": "NONE"}` only when Seed, Audit and Cleanup exist and the code checks no key | Add a key check, or protect the three APIs another way (guide, section 3) |
 | **Business API missing**: no reservation, list of spaces or deposit | No trial can start | The other operations. An operation without method, path and outcomes cannot be written | Build it, or explain why the application has none |
 | **No error for "space taken"** that can be told apart from other errors | Every refusal counts as a technical error | `reserve` without the rule; Kronos reports it as missing | Return a distinct status or code |
 | **Accepts first, finishes later, but returns no ID** | Accepted requests cannot be matched with Audit | The operation without `PENDING` and without `correlation` | Return an ID, or accept one from the request (`{{operation.uuid}}`) |

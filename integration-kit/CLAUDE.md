@@ -110,7 +110,10 @@ without finding it in the source.
 - `application.baseUrl`: the address that the team gives. Without one, use `http://host.docker.internal:<port>` with the
   port from the application's configuration, and say so in the findings. Kronos runs in a container, so `localhost` would
   be the container itself. Never put a login into the address.
-- `managementAuth`: `BEARER`, `API_KEY` with the header name, or `NONE` only when the code really checks no key.
+- `managementAuth`: `BEARER`, `API_KEY` with the header name, or `NONE` only when Seed, Audit and Cleanup exist and the
+  code really checks no key. When they do not exist yet, the team decides it when building them: leave the field out and
+  name it under "Settings the team must supply". Level 1 of the validation then reports this one missing field, and
+  Kronos shows it as missing in step **Connection** of the import. Never choose a value for the team.
 - `applicationAuth`: leave it out when users log in with headers that Seed returns. `NONE` only when the business APIs
   accept requests without a login.
 - `managementPaths`: only the paths that differ from `/api/seed`, `/api/audit` and `/api/cleanup`.

@@ -20,6 +20,8 @@ kit. Its `$id` is a name, not a download address: give the validator the local f
 
 - Use a validator that is already installed, for example the Python package `jsonschema` (`Draft202012Validator`) or the
   Node package `ajv` (`ajv/dist/2020`).
+- When Seed, Audit and Cleanup do not exist yet, the one expected error is the missing `managementAuth`
+  ([CLAUDE.md](CLAUDE.md), step 5). Every other error must be corrected.
 - Do not install anything without the team's permission. Without a validator, compare the file with the schema by reading
   it, property by property, and say in the findings that level 1 was checked by reading only.
 
