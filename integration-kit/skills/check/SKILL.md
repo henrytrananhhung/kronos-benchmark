@@ -1,0 +1,21 @@
+---
+description: Check the Kronos configuration in the configured output folder again, for example after a Kronos update. Changes nothing. Start it yourself with /kronos:check.
+disable-model-invocation: true
+allowed-tools: Read
+disallowed-tools: WebFetch WebSearch Agent NotebookEdit
+---
+
+# Kronos check
+
+Read `kronos-configuration.json` in `${user_config.output_dir}`. If this folder is empty or still reads as a placeholder,
+stop and tell the team to set it with `/plugin configure kronos@kronos-benchmark`.
+
+When the file has been read, the plugin may report a Kronos validation result. Report it to the team as it is, level by
+level as in [VALIDATION.md](../integrate/VALIDATION.md), and say what each finding means for the import and the
+integration trial.
+
+- If no validation result arrives, say that Kronos has not checked the file. Do not check it yourself and do not report a
+  result of your own.
+- Do not change the file. If it needs changes, tell the team to run `/kronos:integrate` again, which describes the
+  application from its source code.
+- Never write `kronos-validation.json`. Only the plugin writes it.

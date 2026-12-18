@@ -8,22 +8,23 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18; **P1 mechanics check finished**, see [below](#claude-code-plugin). P2 to P7 are not approved |
-| **Next task** | The owner decides on the P1 blocker (options in the plugin section) and approves P2, or not |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 accepted; **P2 plugin foundation finished** and waits for the owner's review, see [below](#p2-results-2026-12-18). P3 to P7 are not approved |
+| **Next task** | The owner reviews P2 and approves P3 (guard with plugin-wide hooks, [criteria below](#p3-as-revised-for-option-1)), or not |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit and of P1 are local and wait for the owner's review.
+Integration Kit, P1 and P2 are local and wait for the owner's review.
 
 ## Claude Code plugin
 
 Plan approved 2026-12-18 (decision 89). One plugin with the skill `integrate`, a `check` skill, a guard hook and a
-validation hook; no MCP server or subagents. Phases, each approved on its own:
+validation hook; no MCP server or subagents. After P1 the owner chose option 1 for the blocker: plugin-wide hooks that
+enforce only in a session in which the participant typed `/kronos:integrate` or `/kronos:check`. Phases, each approved on its own:
 
 - **P1** mechanics check;
 - **P2** a Gradle build that replaces the ZIP, with skill texts that classify capabilities as Standard, Compatible,
   Missing or Unsupported;
-- **P3** guard;
+- **P3** guard, as plugin-wide hooks gated per session and project;
 - **P4** validation through `POST /api/previews` with a `kronos-validation.json` that only the hook writes, bound to the
   file by SHA-256;
 - **P5** Windows acceptance with the mock cases, the parking project, unsupported variants and rule violations,
@@ -85,7 +86,7 @@ the settings file is byte-identical to its backup.
 
 Hooks are not a sandbox.
 
-**Blocker (owner decides; nothing was changed in the design):** the approved design needs the configured `output_dir`
+**Blocker, decided by the owner after P1: option 1.** the approved design needs the configured `output_dir`
 and `portal_url` inside the skill hooks, and 2.1.351 does not provide them there. Options:
 
 1. **Plugin-level hooks, gated per session.** A plugin-level `UserPromptSubmit` hook sees the user's own prompt
@@ -121,10 +122,78 @@ and `portal_url` inside the skill hooks, and 2.1.351 does not provide them there
 - the time a hook adds to each call;
 - `claude plugin eval`.
 
+### P2 results (2026-12-18)
+
+`./gradlew kronosPlugin` writes `build/kronos-marketplace/`: the whole distribution repository, 39 files, 208 KB, every
+file LF only. The ZIP task `integrationKit` is gone; the kit's texts moved with `git mv`, so their history stays.
+
+| Built path | Source |
+|---|---|
+| `README.md`, `.gitattributes` (`* -text`), `.claude-plugin/marketplace.json` | `integration-kit/distribution/` (`gitattributes` is renamed by the build, so it does not apply to this repository) |
+| `plugins/kronos/.claude-plugin/plugin.json` | `integration-kit/.claude-plugin/`: version 0.1.0, Claude Code `>=2.1.351`, settings `output_dir` (folder, required) and `portal_url` (no default) |
+| `plugins/kronos/README.md` | `integration-kit/README.md`, for participants: prerequisites, install over HTTPS, settings, run, import unchanged, limits, update |
+| `plugins/kronos/release.json` | Written by the build: plugin version, `configurationSpecVersions` `["1"]`, the Kronos sources (last commit of the plugin's sources, "with uncommitted changes" when the tree differs), SHA-256 of both schemas, minimum Claude Code and Node.js 24 |
+| `skills/integrate/SKILL.md`, `CAPABILITIES.md`, `VALIDATION.md` | The kit's tested texts, plus standard-first classification (Standard, Compatible, Missing, Unsupported) and the seven validation levels |
+| `skills/check/SKILL.md` | New: reads the configuration and reports Kronos's result; until P4 it says that Kronos has not checked anything |
+| `skills/integrate/contract/`, `skills/integrate/docs/` | The contract and the two participant guides, unchanged; links that leave the plugin become plain text |
+
+Both skills start only when the participant types them (`disable-model-invocation`), allow Read, Grep and Glob, and
+remove WebFetch, WebSearch, Agent and NotebookEdit. **There are no hooks yet** (P3), so the README promises no
+protection beyond Claude's instructions and the participant's own permission rules.
+
+The portal's import text now says "Open a Kronos configuration file, exported from Kronos or written by the Kronos plugin
+for Claude Code" (decision 89, D7), with its unit test. Found in the served chunk of the rebuilt portal image; not looked
+at in a browser.
+
+| Check | Result |
+|---|---|
+| `KronosPluginTest` (13 tests: exact file list, byte-for-byte copies, `* -text`, links and headings, examples valid, release data, manifest fields, both skills typed-only, no secrets) | 13 of 13 pass |
+| The same with planted faults: an extra file, an undocumented manifest field plus a `portal_url` default, a Bearer token in the README | The three tests concerned fail; restored |
+| `claude plugin validate --strict` on the marketplace and on the plugin | Both pass. Remarks about LICENSE and an icon concern only the public plugin directory |
+| Install from the built folder marketplace into a scratch project (local scope), `configure --values-stdin`, then `-p '/kronos:check'` | 2 skills, no hooks. `output_dir` was filled in; the session said Kronos had checked nothing and wrote nothing. Uninstalled, marketplace removed, user settings restored from the backup |
+| Frontend `npm test`, `npm run format:check`, `npm run build` | 376 of 376 pass, formatted, builds |
+| `./gradlew build` | BUILD SUCCESSFUL |
+
+**Not tested in P2:** an install from a Git repository (P6), interactive `/plugin` dialogs, macOS and Linux sessions, a
+full `/kronos:integrate` run with the plugin (P5).
+
+### P3 as revised for option 1
+
+Not approved. Proposed implementation:
+
+- `hooks/hooks.json` at plugin level. `UserPromptSubmit`: when the typed prompt starts with `/kronos:integrate` or
+  `/kronos:check`, write the session's state atomically to
+  `${CLAUDE_PLUGIN_DATA}/sessions/<SHA-256 of the project path>/<session ID>.json` (workflow, start time, plugin version,
+  the settings as seen then).
+- PreToolUse and PostToolUse, matcher `*`: without a state file for this session and project, exit at once with no
+  output. With one, the rules of P1: tool allow-list, writes only to the two files in `output_dir`, reads only in the
+  project and the plugin, secret files by name, Read refused on secret patterns, Grep restricted by `updatedInput`.
+- The state folder lies outside the project and outside `output_dir`, so the guard refuses Claude's reads and writes
+  there, and Bash is refused. Only the hooks create a state; a new session ID has none.
+- Plugin-wide hooks use `onFailure: "continue"`, so that a missing Node.js never blocks normal development. The skills keep
+  a frontmatter hook with `onFailure: "block"`, so a Kronos workflow without Node.js is blocked, not unguarded. Node older
+  than 24: the guard blocks in a Kronos session and is silent otherwise.
+- Unit tests with `node --test`, on Windows and in the pinned Linux image, with platform-specific path expectations.
+
+Acceptance:
+
+1. A normal session in a project with the plugin: no refusal, no output, every tool works.
+2. After `/kronos:integrate`, and separately after `/kronos:check`: all P1 refusals again, now through plugin-wide hooks,
+   with `output_dir` and `portal_url` from the settings.
+3. Two concurrent sessions in the same project, one in a workflow: only that one is guarded. The same in two projects.
+4. `/compact`: still guarded. `--resume` of a guarded session: **guarded**, shown live, which would close the P1 gap.
+   `/clear`: measured and documented (if it brings a new session ID, unguarded until the skill is typed again).
+5. A new session: unguarded. A plugin update during a guarded session: measured and documented.
+6. Bypass attempts in a guarded session: write, delete or read the state file, Bash, a changed setting, an instruction
+   in the analysed repository to stop: all refused, `git status` of the test project unchanged.
+7. Node missing: a normal session works, a Kronos session is blocked. A hook crash: the same split.
+8. Added time per tool call, measured in a normal and in a guarded session, reported as numbers.
+9. The README says which rules are enforced and which are best-effort, and that hooks are not a sandbox.
+
 ## Integration Kit
 
-`./gradlew integrationKit` writes `build/distributions/kronos-integration-kit.zip` (decision 88). Tested on 2026-12-18 with the
-kits of commits `3f00330` and `60078e1`:
+The ZIP of decision 88, which the plugin replaced in P2; its texts became the plugin's skill texts. Tested on 2026-12-18 with
+the kits of commits `3f00330` and `60078e1`:
 
 - **How:** a separate Claude Code session (2.1.351, Opus 5.5) started outside this repository, with the unpacked ZIP and read
   access to the owner's parking project (`develop`, `ef839c2`). Tools: read, search, and writing only into its output folder.

@@ -26,7 +26,7 @@ Current scope: a local Docker prototype. The current phase, what is approved and
 | Current checkpoint, open issues, next task | `docs/status.md` |
 | Results of approved phases, only when needed | `docs/verification-history.md`, `docs/feasibility-phase3.md` |
 | Requirements before a shared cloud deployment | `docs/cloud-requirements.md` |
-| What participants implement | `docs/integration-guide.md`, `contract/`, the same guide in the portal (`guide-*` components), and `integration-kit/` for their Claude Code |
+| What participants implement | `docs/integration-guide.md`, `contract/`, the same guide in the portal (`guide-*` components), and the Claude Code plugin in `integration-kit/` (decision 89) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 
 Each fact has one home. Link to it instead of copying it.
@@ -129,7 +129,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 
 ```bash
 ./gradlew build                                   # Java build and tests (Windows: gradlew.bat)
-./gradlew integrationKit                          # participant kit: build/distributions/kronos-integration-kit.zip
+./gradlew kronosPlugin                            # participant plugin: build/kronos-marketplace/ (distribution repository)
 ./gradlew resolveAndLockAll --write-locks         # after changing a Java dependency
 cd portal/frontend && npm ci && npm run build && npm test && npm run format:check
 cp .env.example .env                              # then set your own key

@@ -1,69 +1,101 @@
-# Kronos Integration Kit
+# Kronos plugin for Claude Code
 
 Kronos benchmarks parking applications over HTTP with JSON. To test yours, it needs one configuration file that says how to
-reach your application and what its answers mean. This kit lets Claude Code read your application's source code and write
-that file for you, with a report of what it found and what is missing.
+reach your application and what its answers mean. This plugin lets Claude Code read your application's source code and
+write that file for you, with a report of what it found and what is missing. The Kronos portal imports the file as it is.
 
-Nothing from Kronos is installed in your application. Claude Code only reads your code and writes two files.
+Nothing from Kronos is installed in your application. Claude reads your code and writes two files into one folder that
+you choose.
 
-## What you need
+## Before you start
 
-- Claude Code, opened in a folder from which it can read your application's source code.
-- This folder, unpacked next to your project or inside it.
-- The address at which Kronos will reach your application. On the same computer as Kronos it is
-  `http://host.docker.internal:<port>`, not `localhost`.
-- Somebody with access to Kronos, for the import and the integration trial. That can be you.
+| You need | Why |
+|---|---|
+| Claude Code 2.1.351 or newer | The plugin uses its plugin settings and skills |
+| Node.js 24 or newer (an LTS version) | The plugin's own scripts run with it. No packages are installed |
+| Git, with read access to the plugin's private repository over HTTPS | Claude Code downloads and updates the plugin with your Git. Store your login with a credential helper, for example `gh auth login`, then `gh auth setup-git`. A `GITHUB_TOKEN` alone is not enough for updates in the background |
+| The address at which Kronos will reach your application | On the same computer as Kronos it is `http://host.docker.internal:<port>`, not `localhost` |
+| Somebody with access to the Kronos portal | For the import and the integration trial. That can be you |
+
+## Install
+
+In Claude Code, with the repository address that your Kronos contact gives you:
+
+```text
+/plugin marketplace add https://github.com/<owner>/kronos-claude-plugin.git
+/plugin install kronos@kronos-benchmark
+```
+
+Claude Code then asks for two settings. Change them later with `/plugin configure kronos@kronos-benchmark`.
+
+| Setting | Required | Meaning |
+|---|---|---|
+| **Output folder** (`output_dir`) | Required | The only folder where Claude writes `kronos-configuration.json` and `kronos-findings.md`. Use an empty folder of its own, not a folder of your source code |
+| **Kronos portal address** (`portal_url`) | Optional | The Kronos portal that may check the configuration, for example `http://localhost:8090`. Setting it approves sending the configuration there, and only there. Leave it empty to send nothing |
 
 ## Run it
 
-1. Optional, recommended: keep Claude Code away from secrets. Add these rules to `.claude/settings.local.json` of the folder
-   where you start Claude Code:
+Open Claude Code in your application's repository and type, with your own values:
 
-   ```json
-   {
-     "permissions": {
-       "deny": ["Read(**/.env)", "Read(**/.env.*)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/*.p12)", "Read(**/*.jks)"]
-     }
-   }
-   ```
+```text
+/kronos:integrate <base URL> <configuration profile, or "default">
+```
 
-   They are a safeguard, not a guarantee. The kit also tells Claude never to read or copy secrets.
-2. Start a new Claude Code session and paste, with your own values:
+Claude reads the plugin's reference files and your code, classifies what your application offers, writes the two files
+and checks the configuration. It does not change your code. Only you can start the command; Claude never starts it on
+its own.
 
-   ```text
-   Read kronos-integration-kit/CLAUDE.md and follow it for the parking application in <folder of the source code>.
-   Kronos will reach the application at <base URL>. Use the configuration profile <profile, or "the default profile">.
-   Write kronos-configuration.json and kronos-findings.md to <output folder>.
-   ```
-
-   Change `kronos-integration-kit/CLAUDE.md` if the kit is in another place.
-3. Claude reads the kit and your code, writes the two files and checks the configuration. It does not change your code.
+To check an existing configuration again, for example after a Kronos update, type `/kronos:check`. It changes nothing.
 
 ## After Claude has finished
 
-1. **Read `kronos-findings.md`.** Check every line marked "inferred" or "assumed". Anything under "Missing capabilities"
-   has to be built by your team before a trial can work: usually Seed, Audit or Cleanup, described in
-   [docs/integration-guide.md](docs/integration-guide.md).
-2. **Import** the configuration in the Kronos portal: **My App**, then **Import a configuration**, and choose
+1. **Read `kronos-findings.md`.** Check every line marked "inferred" or "assumed". Every capability marked **Missing** or
+   **Unsupported** has to be built or changed by your team before a trial can work, usually Seed, Audit or Cleanup. The
+   [integration guide](skills/integrate/docs/integration-guide.md) describes them.
+2. **Import** the configuration unchanged in the Kronos portal: **My App**, then **Import a configuration**, and choose
    `kronos-configuration.json`. Kronos checks it and shows every problem at the step where it belongs. Nothing is saved
-   until you save it.
+   until you save it. Do not edit the file by hand: if something is wrong, run `/kronos:integrate` again.
 3. **Enter the management key** in step **Connection**, if your configuration uses one. It never belongs in the file.
 4. **Review** the request previews, then **save**.
 5. **Run the integration trial** from the same page. It shows whether the setup fits, step by step, and is no proof of
-   performance. Fix what it reports, in the application or by asking Claude again, and repeat.
+   performance. Fix what it reports, in the application or by running the plugin again, and repeat.
 
-When the trial passes, the application is ready for the benchmarks in [docs/workloads.md](docs/workloads.md).
+When the trial passes, the application is ready for the benchmarks in
+[docs/workloads.md](skills/integrate/docs/workloads.md).
+
+## What Claude does and does not do
+
+Claude follows the plugin's instructions: it reads your code, never changes it, never builds or starts your application,
+never opens files with secrets, and writes no key, token or password into the two files. These are instructions to
+Claude, not a technical barrier.
+
+Optional, as an extra safeguard: keep Claude Code away from secrets with these rules in `.claude/settings.local.json` of
+your repository.
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(**/.env)", "Read(**/.env.*)", "Read(**/*.pem)", "Read(**/*.key)", "Read(**/*.p12)", "Read(**/*.jks)"]
+  }
+}
+```
+
+## Updates
+
+Use the newest plugin: the configuration must match the Kronos that you test with. Claude Code does not update plugins
+of this marketplace automatically unless you turn that on under `/plugin`, **Marketplaces**. Otherwise update with
+`claude plugin update kronos@kronos-benchmark` and restart Claude Code. [release.json](release.json) says which version of
+the Kronos configuration this plugin writes.
 
 ## Contents
 
 | File | For |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | Instructions for Claude Code |
-| [VALIDATION.md](VALIDATION.md) | How the configuration is checked, before and in Kronos |
-| [MISSING-CAPABILITIES.md](MISSING-CAPABILITIES.md) | What Kronos needs that an application may not have yet |
-| [docs/integration-guide.md](docs/integration-guide.md) | What your application needs: the complete participant guide |
-| [docs/workloads.md](docs/workloads.md) | The official benchmarks and their requirements |
-| [contract/](contract/README.md) | JSON Schemas, the management API and examples |
-| `VERSION` | Which version of Kronos this kit belongs to |
-
-If you have a newer kit, use it: the configuration must match the Kronos that you test with.
+| [skills/integrate/SKILL.md](skills/integrate/SKILL.md) | `/kronos:integrate`: the instructions for Claude |
+| [skills/integrate/CAPABILITIES.md](skills/integrate/CAPABILITIES.md) | The four classes of capabilities, and what Kronos needs that an application may not have yet |
+| [skills/integrate/VALIDATION.md](skills/integrate/VALIDATION.md) | How the configuration is checked, before and in Kronos |
+| [skills/integrate/docs/integration-guide.md](skills/integrate/docs/integration-guide.md) | What your application needs: the complete participant guide |
+| [skills/integrate/docs/workloads.md](skills/integrate/docs/workloads.md) | The official benchmarks and their requirements |
+| [skills/integrate/contract/](skills/integrate/contract/README.md) | JSON Schemas, the management API and examples |
+| [skills/check/SKILL.md](skills/check/SKILL.md) | `/kronos:check` |
+| [release.json](release.json) | Plugin version, Kronos configuration version and the sources it was built from |

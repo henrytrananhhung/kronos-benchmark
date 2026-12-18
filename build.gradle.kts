@@ -3,64 +3,92 @@ plugins {
     alias(libs.plugins.spring.boot) apply false
 }
 
-// The participant kit: its own texts in integration-kit/, plus the contract and two guides copied unchanged.
-// Links that lead out of the kit become plain text. IntegrationKitTest in core checks the result.
-val kitName = "kronos-integration-kit"
-val kitDocs = listOf("integration-guide.md", "workloads.md")
-val kitSources = listOf("integration-kit", "contract/README.md", "contract/openapi", "contract/schemas", "contract/examples")
-    .plus(kitDocs.map { "docs/$it" })
-val kitCommit = providers.exec {
-    commandLine(listOf("git", "log", "-1", "--format=%h %cs", "--") + kitSources + "build.gradle.kts")
+// The Claude Code plugin for participants (decision 89): its own texts in integration-kit/, plus the contract and the two
+// participant guides, copied unchanged into skills/integrate/. Links that lead out of the plugin become plain text.
+// build/kronos-marketplace/ is exactly what the distribution repository holds. KronosPluginTest in core checks it.
+val pluginDocs = listOf("integration-guide.md", "workloads.md")
+val pluginSources = listOf("integration-kit", "contract/README.md", "contract/openapi", "contract/schemas", "contract/examples")
+    .plus(pluginDocs.map { "docs/$it" })
+val pluginSchemas = listOf("participant-configuration.schema.json", "management-api.schema.json")
+val pluginCommit = providers.exec {
+    commandLine(listOf("git", "log", "-1", "--format=%h %cs", "--") + pluginSources + "build.gradle.kts")
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
-val kitChanged = providers.exec {
-    commandLine(listOf("git", "status", "--porcelain", "--") + kitSources + "build.gradle.kts")
+val pluginChanged = providers.exec {
+    commandLine(listOf("git", "status", "--porcelain", "--") + pluginSources + "build.gradle.kts")
     isIgnoreExitValue = true
 }.standardOutput.asText.map { it.isNotBlank() }
 
-val integrationKitVersion = tasks.register("integrationKitVersion") {
-    val file = layout.buildDirectory.file("integration-kit/VERSION")
-    val commit = kitCommit
-    val changed = kitChanged
+// release.json: which plugin, for which version of the Kronos configuration, built from which sources.
+val kronosPluginRelease = tasks.register("kronosPluginRelease") {
+    val manifest = layout.projectDirectory.file("integration-kit/.claude-plugin/plugin.json")
+    val schemas = pluginSchemas.map { layout.projectDirectory.file("contract/schemas/$it") }
+    val file = layout.buildDirectory.file("kronos-plugin-release/release.json")
+    val commit = pluginCommit
+    val changed = pluginChanged
+    inputs.file(manifest)
+    inputs.files(schemas)
     inputs.property("commit", commit)
     inputs.property("changed", changed)
     outputs.file(file)
     doLast {
-        file.get().asFile.writeText(
-            "Kronos Integration Kit\n" +
-                "Configuration specVersion: 1\n" +
-                "Sources: commit ${commit.get()}" + (if (changed.get()) ", with uncommitted changes" else "") + "\n")
+        @Suppress("UNCHECKED_CAST")
+        fun read(path: java.io.File) = groovy.json.JsonSlurper().parse(path) as Map<String, Any?>
+        val plugin = read(manifest.asFile)
+        val participant = read(schemas.first().asFile)
+        @Suppress("UNCHECKED_CAST")
+        val specVersion = ((participant["properties"] as Map<String, Any?>)["specVersion"] as Map<String, Any?>)["const"]
+        @Suppress("UNCHECKED_CAST")
+        val engines = plugin["engines"] as Map<String, Any?>
+        val digest = { bytes: ByteArray ->
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        }
+        val release = linkedMapOf(
+            "pluginVersion" to plugin["version"],
+            "configurationSpecVersions" to listOf(specVersion),
+            "kronosSources" to commit.get() + (if (changed.get()) ", with uncommitted changes" else ""),
+            "schemas" to schemas.associate { it.asFile.name to digest(it.asFile.readBytes()) },
+            // Node 24 is the oldest LTS line still supported until 2028 (decision 89).
+            "requires" to linkedMapOf("claudeCode" to engines["claude-code"], "node" to ">=24"))
+        file.get().asFile.writeText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(release)) + "\n")
     }
 }
 
-tasks.register<Zip>("integrationKit") {
+tasks.register<Sync>("kronosPlugin") {
     group = "distribution"
-    description = "Packs the kit that a participant's Claude Code reads to write a Kronos configuration."
-    archiveFileName = "$kitName.zip"
-    destinationDirectory = layout.buildDirectory.dir("distributions")
-    isPreserveFileTimestamps = false
-    isReproducibleFileOrder = true
-    val inKit = Regex("^(contract/(README\\.md|openapi/.*|examples/.*|schemas/(participant-configuration|management-api)\\.schema\\.json)|docs/(" +
-        kitDocs.joinToString("|") { Regex.escape(it) } + ")|contract(/(openapi|schemas|examples(/[a-z-]+)?))?)$")
+    description = "Builds the Kronos plugin for Claude Code and its marketplace, as the distribution repository holds them."
+    into(layout.buildDirectory.dir("kronos-marketplace"))
+    val inPlugin = Regex("^(contract/(README\\.md|openapi/.*|examples/.*|schemas/(participant-configuration|management-api)\\.schema\\.json)|docs/(" +
+        pluginDocs.joinToString("|") { Regex.escape(it) } + ")|contract(/(openapi|schemas|examples(/[a-z-]+)?))?)$")
     val link = Regex("\\[([^\\]]+)]\\(([^)\\s]+)\\)")
-    into(kitName) {
-        from("integration-kit")
-        from(integrationKitVersion)
-        into("contract") {
+    from("integration-kit/distribution") {
+        include("README.md")
+    }
+    from("integration-kit/distribution") {
+        include("gitattributes")
+        rename { ".gitattributes" }
+    }
+    into(".claude-plugin") {
+        from("integration-kit/distribution") { include("marketplace.json") }
+    }
+    into("plugins/kronos") {
+        from("integration-kit") { include(".claude-plugin/plugin.json", "README.md", "skills/**") }
+        from(kronosPluginRelease)
+        into("skills/integrate/contract") {
             from("contract") {
                 include("README.md", "openapi/**", "examples/**")
-                include("schemas/participant-configuration.schema.json", "schemas/management-api.schema.json")
+                include(pluginSchemas.map { "schemas/$it" })
             }
         }
-        into("docs") {
-            from("docs") { include(kitDocs) }
+        into("skills/integrate/docs") {
+            from("docs") { include(pluginDocs) }
             filter { line ->
                 link.replace(line) { match ->
                     val target = match.groupValues[2]
                     val file = target.substringBefore('#')
                     val local = file.isNotEmpty() && !target.contains("://") && !target.startsWith("mailto:")
                     val path = if (local) java.io.File("docs/$file").normalize().invariantSeparatorsPath else ""
-                    if (!local || inKit.matches(path)) match.value
+                    if (!local || inPlugin.matches(path)) match.value
                     else match.groupValues[1]
                 }
             }

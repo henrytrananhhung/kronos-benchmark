@@ -82,7 +82,10 @@
     <mat-card appearance="outlined">
       <mat-card-content>
         <h2>Import a configuration</h2>
-        <p>Open a JSON file that was exported from Kronos. Nothing is saved before you say so.</p>
+        <p>
+          Open a Kronos configuration file, exported from Kronos or written by the Kronos plugin for
+          Claude Code. Nothing is saved before you say so.
+        </p>
         <button mat-stroked-button type="button" (click)="file.click()">Choose a file</button>
         <input
           #file

@@ -96,6 +96,9 @@ describe('StartPageComponent', () => {
   it('imports a file exactly as it is and saves nothing', async () => {
     const text = '{\n  "application": {"id":"x","unknown":1.50}\n}\n';
     show([]);
+    expect(element.textContent).toContain(
+      'Open a Kronos configuration file, exported from Kronos or written by the Kronos plugin for Claude Code.',
+    );
     const field = element.querySelector<HTMLInputElement>('input[type="file"]')!;
     Object.defineProperty(field, 'files', { value: [new File([text], 'x.json')] });
 

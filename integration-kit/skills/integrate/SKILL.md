@@ -1,15 +1,26 @@
-# Kronos Integration Kit: instructions for Claude Code
+---
+description: Connect a parking application to Kronos. Reads the application's source code and writes kronos-configuration.json and kronos-findings.md into the configured output folder. Start it yourself with /kronos:integrate.
+argument-hint: "[base URL] [configuration profile]"
+disable-model-invocation: true
+allowed-tools: Read Grep Glob
+disallowed-tools: WebFetch WebSearch Agent NotebookEdit
+---
+
+# Kronos integration
 
 You help a team connect its parking application to Kronos, a benchmark that tests the application from outside over HTTP
-with JSON. Your task is to read the application's source code and write two files:
+with JSON. Read the application's source code in the current project and write two files:
 
 | File | Content |
 |---|---|
-| `kronos-configuration.json` | A Kronos configuration, valid against [the schema](contract/schemas/participant-configuration.schema.json), that the team imports into Kronos |
-| `kronos-findings.md` | Where each value comes from, what is assumed, what is missing, and what the team must do next |
+| `kronos-configuration.json` | A Kronos configuration, valid against [the schema](contract/schemas/participant-configuration.schema.json), that the team imports into Kronos unchanged |
+| `kronos-findings.md` | Each capability with its class, where each value comes from, what is assumed, what is missing, and what the team must do next |
 
-Write both files into the folder that the team names. If they name none, use the current working folder. Never write them
-into this kit folder.
+**Output folder:** `${user_config.output_dir}`. Write both files there and nowhere else. If this folder is empty or still
+reads as a placeholder, stop and tell the team to set it with `/plugin configure kronos@kronos-benchmark`.
+
+**What the team gave:** $ARGUMENTS. Expected: the address at which Kronos reaches the application, and the
+configuration profile. Ask for anything missing, and for the application ID if the team wants a specific one.
 
 These instructions apply only to this task. The team's own instructions about their project stay valid.
 
@@ -24,19 +35,21 @@ These instructions apply only to this task. The team's own instructions about th
 3. **No secrets.** Follow [Secrets](#secrets). A configuration never contains a key, token, password or real user data.
 4. **Kronos decides the load.** The configuration describes only how to talk to the application. It has no field for
    users, rates, scripts or expressions. Do not invent fields: the schema refuses every unknown field.
-5. **Say what is uncertain.** An inferred or ambiguous mapping is labelled as such in the findings, with the reason.
+5. **Standard first.** Classify every capability as described in [CAPABILITIES.md](CAPABILITIES.md). Recommend the
+   standard form for what is missing. Keep a working mapping of what exists, also when it differs from the standard, and
+   never report it as a defect. Never write a workaround for what is unsupported.
+6. **Say what is uncertain.** An inferred or ambiguous mapping is labelled as such in the findings, with the reason.
 
 ## Steps
 
-### 1. Read the kit
+### 1. Read the reference files
 
-1. [README.md](README.md), to know what the team has been told.
-2. [docs/integration-guide.md](docs/integration-guide.md), completely. It is the authority on what the application needs.
-3. [contract/README.md](contract/README.md), then the schema of the configuration and the
+1. [docs/integration-guide.md](docs/integration-guide.md), completely. It is the authority on what the application needs.
+2. [contract/README.md](contract/README.md), then the schema of the configuration and the
    [management API](contract/openapi/management-api.yaml).
-4. [docs/workloads.md](docs/workloads.md), sections "Integration trial", "Official race" and "Official sustained load". They
+3. [docs/workloads.md](docs/workloads.md), sections "Integration trial", "Official race" and "Official sustained load". They
    are the official requirements.
-5. [MISSING-CAPABILITIES.md](MISSING-CAPABILITIES.md) and [VALIDATION.md](VALIDATION.md).
+4. [CAPABILITIES.md](CAPABILITIES.md) and [VALIDATION.md](VALIDATION.md).
 
 Read the examples when you know which ones fit, in step 4.
 
@@ -64,8 +77,8 @@ Search for endpoints that create test data for a batch, report stored facts and 
 All three share one authentication (`managementAuth`): find the header that the code compares with the key. Name the
 setting that holds the key, never its value.
 
-If an endpoint is missing or differs in a way the configuration cannot describe, continue with everything else and report
-it as described in [MISSING-CAPABILITIES.md](MISSING-CAPABILITIES.md).
+If an endpoint is missing or differs in a way the configuration cannot describe, continue with everything else and
+classify it as described in [CAPABILITIES.md](CAPABILITIES.md).
 
 ### 4. Describe the three business APIs
 
@@ -116,8 +129,8 @@ without finding it in the source.
   be the container itself. Never put a login into the address.
 - `managementAuth`: `BEARER`, `API_KEY` with the header name, or `NONE` only when Seed, Audit and Cleanup exist and the
   code really checks no key. When they do not exist yet, the team decides it when building them: leave the field out and
-  name it under "Settings the team must supply". Level 1 of the validation then reports this one missing field, and
-  Kronos shows it as missing in step **Connection** of the import. Never choose a value for the team.
+  name it under "Settings the team must supply". Kronos then shows this one missing field in step **Connection** of the
+  import. Never choose a value for the team.
 - `applicationAuth`: leave it out when users log in with headers that Seed returns. `NONE` only when the business APIs
   accept requests without a login.
 - `managementPaths`: only the paths that differ from `/api/seed`, `/api/audit` and `/api/cleanup`.
@@ -131,8 +144,14 @@ configuration and shows what is missing.
 
 ### 6. Validate
 
-Follow [VALIDATION.md](VALIDATION.md), levels 1 and 2. Correct the configuration and validate again until both levels
-pass, or until only parts remain that the code cannot answer.
+Follow [VALIDATION.md](VALIDATION.md). After each write of `kronos-configuration.json`, the plugin may report a Kronos
+validation result. Correct what it reports and write the file again, until nothing is left or only parts remain that the
+code cannot answer.
+
+- If no validation result arrives, Kronos has not checked the file. Then check it by reading against the schema and the
+  rules of [VALIDATION.md](VALIDATION.md), and write in the findings that it was checked by reading only.
+- `kronos-validation.json` is written only by the plugin. Never write it, and never report a validation result that the
+  plugin did not give.
 
 ### 7. Write `kronos-findings.md`
 
@@ -143,10 +162,14 @@ Use this outline:
 
 ## Summary
 Ready for an integration trial: yes / no, because ...
-Kit version: <content of the kit's VERSION file>
+Plugin version: <pluginVersion from the plugin's release.json>
+Validation by Kronos: <the plugin's result, or "not validated">
 
 ## Application
 Language, framework, profile used, port, base path. File references.
+
+## Capabilities
+| Capability | Class: Standard / Compatible / Missing / Unsupported | Evidence (file:line) | Recommendation |
 
 ## Mapping
 | Configuration field | Value | Source (file:line) | Certainty: found / inferred / assumed |
@@ -157,14 +180,8 @@ Per API: every answer the code can give, its class, and the source.
 ## Synchronous or asynchronous
 Per API, with the evidence.
 
-## Seed, Audit and Cleanup
-Per endpoint: found / differs / missing, with the differences.
-
-## Missing capabilities
-| Capability | Effect on Kronos | What the team can do |
-
 ## Validation
-Results of levels 1 and 2. Anything not checked, and why.
+Per level of VALIDATION.md: passed, failed, or not checked and why.
 
 ## Settings the team must supply
 Names of settings and where Kronos needs them, for example the management key. Never their values.
@@ -183,4 +200,5 @@ Names of settings and where Kronos needs them, for example the management key. N
 ## Finish
 
 Tell the team, in a few lines: whether the configuration is ready for an integration trial, what blocks it, and the next
-steps from [README.md](README.md), section "After Claude has finished".
+steps from the plugin's README, section "After Claude has finished": review the findings, import the file in the Kronos
+portal unchanged, enter the management key there, and run the integration trial.
