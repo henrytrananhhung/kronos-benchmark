@@ -216,17 +216,18 @@ class KronosPluginTest {
     }
 
     @Test
-    void guardsToolCallsWithHooksThatNeverBlockAnOrdinarySessionAndSkillHooksThatFailClosed() {
+    void guardsToolCallsWithHooksThatFailClosedAndLeaveOrdinaryPromptsAlone() {
         JsonNode hooks = json(PLUGIN + "hooks/hooks.json").path("hooks");
         assertThat(hooks.propertyNames()).containsExactlyInAnyOrder("UserPromptSubmit", "SessionStart", "PreToolUse");
         Map<String, String> modes = Map.of("UserPromptSubmit", "prompt", "SessionStart", "session", "PreToolUse", "pre");
+        // Decision 90, option 3: a tool hook that cannot run refuses the call; prompts and session starts never stop.
+        Map<String, String> onFailure = Map.of("UserPromptSubmit", "continue", "SessionStart", "continue", "PreToolUse", "block");
         for (String event : modes.keySet()) {
             JsonNode handler = hooks.path(event).get(0).path("hooks").get(0);
             assertThat(handler.path("command").asString()).as(event).isEqualTo("node");
             assertThat(handler.path("args").get(0).asString()).isEqualTo("${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs");
             assertThat(handler.path("args").get(1).asString()).isEqualTo(modes.get(event));
-            assertThat(handler.path("onFailure").asString()).as("a missing Node.js must not block ordinary work")
-                    .isEqualTo("continue");
+            assertThat(handler.path("onFailure").asString()).as(event).isEqualTo(onFailure.get(event));
         }
         assertThat(hooks.path("PreToolUse").get(0).path("matcher").asString()).isEqualTo("*");
         for (String skill : List.of("integrate", "check")) {

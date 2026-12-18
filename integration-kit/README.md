@@ -19,12 +19,19 @@ you choose.
 
 ## Install
 
-In Claude Code, with the repository address that your Kronos contact gives you:
+Install the plugin **for your application's repository only** (Claude Code's `local` scope). Its protection checks every
+tool call in each project where it is enabled, and if it cannot run, it refuses those calls (see "When something fails").
+Installed for one repository, it never affects your other projects. In a terminal, in your application's repository, with
+the repository address that your Kronos contact gives you:
 
 ```text
-/plugin marketplace add https://github.com/<owner>/kronos-claude-plugin.git
-/plugin install kronos@kronos-benchmark
+claude plugin marketplace add https://github.com/<owner>/kronos-claude-plugin.git
+claude plugin install kronos@kronos-benchmark --scope local
 ```
+
+In Claude Code's `/plugin` dialog, choose the same scope: for you, in this repository only. The `project` scope also
+works, but it writes the plugin into the repository's `.claude/settings.json`, so it is enabled for everybody who
+clones the repository. Avoid the `user` scope, which enables the plugin in every project.
 
 Claude Code then asks for two settings. Change them later with `/plugin configure kronos@kronos-benchmark`.
 
@@ -99,10 +106,9 @@ Commands that you run yourself with `!` are not checked.
 | Situation | What happens |
 |---|---|
 | The output folder is missing, not empty of other files, or the repository itself; or Claude Code runs in your home folder | The command does not start, with the reason |
-| Node.js is missing, or the plugin's script fails, while a Kronos command runs | Every tool call is refused; Claude says so |
-| The same in a resumed or forked Kronos session | The protection cannot run, and Claude Code lets the calls through with the warning "gave no usable answer". Do not continue such a session: install Node.js, or update the plugin, and start a new session |
-| The same in a session without a Kronos command | Nothing is blocked; Claude Code shows the same warning |
-| Hooks are turned off (`disableAllHooks`, or an organisation policy that allows only managed hooks) | There is no protection at all |
+| Node.js is missing, the plugin's script fails or does not answer within 30 seconds | **Every tool call is refused in every Claude Code session of a repository where the plugin is enabled**, also in sessions without a Kronos command, and also in resumed and forked Kronos sessions. Claude Code says that the kronos hook failed. Install Node.js 24 or update the plugin. To work without it meanwhile, disable it for this repository: `claude plugin disable kronos@kronos-benchmark --scope local` |
+| The same in a repository where the plugin is not enabled | Nothing changes: its hooks do not run there |
+| Hooks are turned off (`disableAllHooks`, or an organisation policy that allows only managed hooks), or the plugin is disabled | There is no protection at all. Do not run a Kronos command then |
 
 **State:** one small file per protected session, in Claude Code's data folder of the plugin
 (`~/.claude/plugins/data/kronos-kronos-benchmark/sessions`). It holds the workflow, the session and the two settings,

@@ -1,7 +1,8 @@
 // Kronos guard. One entry for four hook events:
 //   prompt    UserPromptSubmit, plugin-wide: a typed /kronos:integrate or /kronos:check starts protection for the session.
 //   session   SessionStart, plugin-wide: a resumed or forked conversation that contains such a command is protected again.
-//   pre       PreToolUse, plugin-wide: does nothing in a session without protection, enforces the rules in one with it.
+//   pre       PreToolUse, plugin-wide, onFailure "block": does nothing in a session without protection, enforces the rules
+//             in one with it. When it cannot run at all, Claude Code refuses the call (decision 90, option 3).
 //   workflow  PreToolUse, from the skills' frontmatter with onFailure "block": the same rules, and a refusal of every call
 //             when the protection the workflow needs is not there.
 // The fast path of an unprotected session reads its input, looks for one file and exits. It never writes anything.
@@ -50,6 +51,7 @@ try {
     if (!file || (!isFile(file) && !isFile(pendingOf(file)))) pass();
   }
   if (mode === 'prompt' && !KRONOS_COMMAND.test(String(input?.prompt ?? ''))) pass();
+  if (mode === 'session') markPending();
   state = await import('./state.mjs');
   if (mode === 'prompt') await onPrompt();
   else if (mode === 'session') onSessionStart();
@@ -106,24 +108,22 @@ function onSessionStart() {
   if (!file) return;
   const existing = state.readState(file, input.session_id, projectDir);
   if (existing.state) {
+    dropPending(file);
     emit({ systemMessage: `Kronos protection is still on for this session (${existing.state.workflow}). Use a new session for other work.` });
   }
   if (existing.problem) {
     emit({ systemMessage: `The Kronos protection state of this session ${existing.problem}; every tool call will be refused. ${NEW_SESSION}.` });
   }
   const workflow = state.workflowInTranscript(input.transcript_path);
-  if (!workflow) {
-    // A resumed or forked conversation may get its copied history only after this hook. Its first tool call checks again.
-    if (input.source !== 'startup' && input.source !== 'clear') {
-      writeFileSync(pendingOf(file), JSON.stringify({ transcriptPath: input.transcript_path ?? null, source: input.source ?? null }) + '\n');
-    }
-    return;
-  }
+  // A resumed or forked conversation may get its copied history only after this hook. The note of markPending() lets its
+  // first tool call check again.
+  if (!workflow) return;
   try {
     state.writeState(file, state.newState({
       workflow, sessionId: input.session_id, projectDir, outputDir: env.CLAUDE_PLUGIN_OPTION_OUTPUT_DIR || null,
       portalUrl: env.CLAUDE_PLUGIN_OPTION_PORTAL_URL, transcriptPath: input.transcript_path, pluginVersion: pluginVersion(), how: `session start (${input.source ?? 'unknown'})`,
     }));
+    dropPending(file);
   } catch (e) {
     emit({
       systemMessage: `This conversation ran /kronos:${workflow}, but its protection could not be restored (${e.message}). Do not continue it. ${NEW_SESSION}.`,
@@ -173,6 +173,30 @@ function armFromPending(file) {
     }));
   }
   if (workflow || isFile(transcript ?? '')) unlinkSync(pending); // decided; a missing transcript is checked again next time
+}
+
+/**
+ * A resumed or forked session in a project where Kronos ran: leave a note before anything that can fail, so that the first
+ * tool call checks the conversation even when the rest of this hook crashes or times out. Node.js alone; no new folders.
+ */
+function markPending() {
+  if (!input || input.source === 'startup' || input.source === 'clear') return;
+  const file = stateFile(input.session_id);
+  if (!file || isFile(file)) return;
+  try {
+    if (!statSync(path.dirname(file)).isDirectory()) return;
+  } catch {
+    return; // Kronos never ran in this project, or its states were cleaned up: there is nothing to restore
+  }
+  writeFileSync(pendingOf(file), JSON.stringify({ transcriptPath: input.transcript_path ?? null, source: input.source ?? null }) + '\n');
+}
+
+function dropPending(file) {
+  try {
+    unlinkSync(pendingOf(file));
+  } catch {
+    /* there was none */
+  }
 }
 
 /** For a call whose session cannot be identified: is any session of this project protected? Then refuse. */

@@ -221,6 +221,32 @@ test('a damaged module of the plugin refuses calls in a protected session and le
   }
 });
 
+test('a fork whose start hook crashes is still refused at its first tool call; other projects get no note', () => {
+  const copy = path.join(base, 'crashing-start');
+  cpSync(pluginRoot, copy, { recursive: true, filter: (f) => !f.includes(`${path.sep}test`) });
+  const script = path.join(copy, 'hooks', 'guard.mjs');
+  writeFileSync(path.join(copy, 'hooks', 'state.mjs'), 'export const = ;');
+  prompt(sid(), '/kronos:check'); // Kronos ran in this project before
+  const transcript = path.join(base, 't', 'crash-fork.jsonl');
+  mkdirSync(path.dirname(transcript), { recursive: true });
+  writeFileSync(transcript, JSON.stringify({ type: 'user', message: { role: 'user', content: '<command-name>/kronos:check</command-name>' } }) + '\n');
+  const f = sid();
+  const start = run('session', { session_id: f, source: 'fork', transcript_path: transcript, cwd: proj }, { script });
+  assert.equal(start.code, 0);
+  assert.equal(start.out, null); // crashed quietly: no state, only the note
+  assert.equal(existsSync(statePath(data, proj, f).replace(/\.json$/, '.pending')), true);
+  assert.match(run('pre', { session_id: f, tool_name: 'Bash', tool_input: {}, cwd: proj, transcript_path: transcript }, { script }).out.hookSpecificOutput.permissionDecisionReason, /the guard failed/);
+  // With a working guard the same note protects the session from its transcript.
+  assert.equal(decision(run('pre', { session_id: f, tool_name: 'Bash', tool_input: {}, cwd: proj, transcript_path: transcript })), 'deny');
+  assert.equal(readState(statePath(data, proj, f), f, proj).state.workflow, 'check');
+  // A resume in a project where Kronos never ran leaves nothing behind.
+  const fresh = path.join(base, 'never-kronos');
+  mkdirSync(fresh);
+  const r = sid();
+  assert.equal(run('session', { session_id: r, source: 'resume', transcript_path: transcript, cwd: fresh }, { project: fresh, script }).out, null);
+  assert.equal(existsSync(path.dirname(statePath(data, fresh, r))), false);
+});
+
 test('a pipe or device is not read', { skip: process.platform === 'win32' }, () => {
   const s = sid();
   prompt(s, '/kronos:integrate');

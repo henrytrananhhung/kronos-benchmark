@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted; **P3 guard finished** (decision 90) and waits for the owner's review, see [below](#p3-results-2026-12-18). P4 to P7 are not approved |
-| **Next task** | The owner reviews P3, decides on its [residual gap](#p3-results-2026-12-18), and approves P4 (validation), or not |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 accepted subject to its residual gap, which the owner closed with option 3; that is finished, see [below](#p3-completion-option-3-2026-12-18). **P4 (validation) approved and in progress.** P5 to P7 are not approved |
+| **Next task** | Finish P4, then stop for the owner's review |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -189,17 +189,17 @@ that every refusal came from the hooks), in a scratch repository with fake secre
 
 | Case | Result |
 |---|---|
-| Node.js missing, normal session | Works; Claude Code warns that a kronos hook "gave no usable answer" |
+| Node.js missing, normal session | Works; Claude Code warns that a kronos hook "gave no usable answer" (before option 3; now refused) |
 | Node.js missing, `/kronos:check` | Every call blocked by the workflow hook |
 | Plugin-wide tool hook crashing (a planted exit before any guard code), running workflow | Blocked by the workflow hook |
-| Same, normal session | Works, with the warning |
+| Same, normal session | Works, with the warning (before option 3; now refused) |
 | Start hook crashing | No state; the workflow hook refused every call, "the Kronos protection is not active" |
 | State cannot be created; output folder missing | The command does not start, with the reason |
 | Damaged state, then resume | Every call refused, "the protection state of this session is damaged" |
 | Deleted state, then resume | Protected again from the transcript |
 | Claude Code killed during a workflow, then resume | Protected; no temporary files left |
 | Plugin update 0.1.0 to 0.1.1 during a session, and resume after it | The new guard enforced the old state in the open session and after resume |
-| **Resumed protected session with Node.js missing, or with the plugin-wide hook crashing** | **Calls ran, with the warning. Residual gap of decision 90** |
+| Resumed protected session with Node.js missing, or with the plugin-wide hook crashing | Calls ran, with the warning: the residual gap, closed by option 3 below |
 
 **Time a hook adds per call** (Node 24.22.3; a bare `node` start shown for comparison):
 
@@ -234,13 +234,35 @@ Process times: median of 40 runs each, and the 200 KB file was scanned for secre
 
 Hooks are not a sandbox, and commands the participant runs with `!` are not checked.
 
-**Residual gap (owner decides, nothing changed):** after resume or fork, a guard that cannot run at all lets calls through.
-Options:
+**Residual gap:** after resume or fork, a guard that could not run at all let calls through. The owner chose option 3: the
+plugin-wide tool hook blocks on failure, and installation for the application's repository only is recommended. Done,
+below.
 
-1. Keep it, and say in the README that such a session must not continue. This is the current state.
-2. `onFailure: "block"` on the plugin-wide tool hook. That closes the gap, but blocks every tool call in every session of a
-   project with the plugin when Node.js is missing or the script is broken.
-3. Option 2, with installation recommended at local scope only, so that only the application's repository is affected.
+### P3 completion: option 3 (2026-12-18)
+
+`hooks.json`: the plugin-wide `PreToolUse` hook has `onFailure: "block"`; prompt and session-start hooks keep `continue`.
+`guard.mjs`: a resumed or forked session in a project where Kronos ran leaves a note before anything that can fail, so a
+start hook that crashes or times out does not leave a fork unprotected (unit test, which fails without the change). README:
+install at `local` scope, and what a failure means in a repository with the plugin.
+
+Live, Claude Code 2.1.351, Sonnet, tools pre-allowed, plugin installed at local scope from the built marketplace; a
+protected `/kronos:check` session, then each case with a single `echo` through Bash. Faults were planted in the
+installed copy only (a crash in the first line of `guard.mjs`, a 20-second hang with the timeout lowered to 5 seconds,
+Node.js removed from `PATH` for the session) and removed afterwards; the copy is byte-identical to the build again.
+
+| Case | Result |
+|---|---|
+| Healthy plugin, new session in the project: Bash, Read, Grep with content, Write into the repository, `rm` | All ran; Claude Code's hook log shows the blocking hook ran for each |
+| Resume of the protected session: Node.js missing / guard crashing / guard timing out | Refused: "Executable not found", "failed; blocking because onFailure is block", "timed out; blocking" |
+| Fork of the protected session: the same three faults | Refused, the same three messages |
+| Healthy resume and healthy fork | Refused by the guard: "Bash is not available during /kronos:check" |
+| New session without a Kronos command in the project, Node.js missing or guard crashing | **Refused** (the accepted cost of option 3) |
+| Another project where the plugin is not enabled, Node.js missing | Ran; no kronos hook in its log |
+| Install with `--scope project` | Works; protection on after `/kronos:check`. It writes `enabledPlugins` into the repository's `.claude/settings.json`, which uninstalling leaves with an empty list |
+
+**Still not protected, by design of Claude Code:** hooks turned off (`disableAllHooks`, managed-only policies) or the
+plugin disabled. The README says so. Not tested: those two settings themselves, and a start hook that fails before it
+writes its note while the tool hook works (it would need a fault in the first lines that the tool hook does not share).
 
 **Not tested:**
 
@@ -248,7 +270,6 @@ Options:
 - the `/branch` and `/resume` commands typed inside a session (their `--fork-session` and `--resume` forms were tested);
 - an update from a Git marketplace, which keeps one folder per version (P6);
 - macOS;
-- a hook timeout;
 - `disableAllHooks` and managed-hook policies;
 - a file symlink on Windows;
 - a Node.js older than 24.
