@@ -33,7 +33,19 @@ In Claude Code's `/plugin` dialog, choose the same scope: for you, in this repos
 works, but it writes the plugin into the repository's `.claude/settings.json`, so it is enabled for everybody who
 clones the repository. Avoid the `user` scope, which enables the plugin in every project.
 
-Claude Code then asks for two settings. Change them later with `/plugin configure kronos@kronos-benchmark`.
+While installing, Claude Code lists what the plugin's hooks may do: read every prompt you send, and approve or rewrite
+tool calls. That is the protection described under "Protection while a Kronos command runs". It reads a prompt only to
+recognise a Kronos command. In a protected session it refuses tool calls, and it approves only one kind by itself: a
+search, after changing it to return file names and counts instead of lines.
+
+The first command only records where the plugin comes from, in your user settings; it enables nothing. The `local`
+scope of the second writes `.claude/settings.local.json` into your repository. Keep that file out of Git, for example
+with a line `.claude/settings.local.json` in `.gitignore` or `.git/info/exclude`. Uninstalling leaves the file behind
+with an empty list; delete it if your repository had none before.
+
+**Set two settings before the first run.** Installing in a terminal does not ask for them. In Claude Code, type
+`/plugin configure kronos@kronos-benchmark`; in a terminal, `claude plugin configure kronos@kronos-benchmark` shows which
+are not set yet.
 
 | Setting | Required | Meaning |
 |---|---|---|

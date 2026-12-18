@@ -8,12 +8,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). **P5 (Windows acceptance) finished** and waits for the owner's review, see [below](#p5-results-2026-12-18). P6 and P7 are not approved |
-| **Next task** | The owner reviews P5 and approves P6 (the private distribution repository), or not |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). **P6 preparation finished**, verified locally without publishing anything, see [below](#p6-preparation-2026-12-18). P6 itself (the remote repository and the first push) and P7 are not approved |
+| **Next task** | The owner creates the private repository `kronos-claude-plugin` and approves the first push, or not. Nothing is pushed or published before that |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit and P1 to P5 are local and wait for the owner's review.
+Integration Kit, P1 to P5 and the P6 preparation are local and wait for the owner's review.
 
 ## Claude Code plugin
 
@@ -350,6 +350,7 @@ showed that the search finds it.
   written as it is without a `page` or `size` workaround, as `CAPABILITIES.md` says (Kronos stops before the load).
 - `no-auth`: `managementAuth` `NONE` **Compatible**, with the risk named. `no-login` and `no-auth`: business APIs without login
   classified **Standard**, as the accepted P2 text of `CAPABILITIES.md` says; the plan's section B had called it Compatible.
+  Resolved after P5: the contract lists it as Standard, so the plugin was right and the plan was corrected (decision 92).
 - No session wrote an unknown field (Kronos refuses them) or invented an API; every mapping of the six mock cases was proven by a
   passing trial.
 
@@ -381,6 +382,92 @@ portal, like those of the kit tests.
 other models than Sonnet; planted rule violations again (P3 covered them; the guard refused one real secret read here);
 a person reading the pages (the browser steps were scripted). **Bias:** the mock cases use the mock's own source, whose package
 is called `kronos`, and the plugin ships the contract examples written for these mocks.
+
+### P6 preparation (2026-12-18)
+
+The owner: "P5 accepted. Reconcile the no-login classification with the official Kronos integration contract and document
+the resolution. Proceed with P6 preparation. Verify the final marketplace artifact, reproducibility, repository contents,
+security checks, and installation instructions. … Do not push or publish anything until I explicitly approve." Nothing was
+pushed or published, and no remote repository was created or contacted.
+
+**No-login classification:** business APIs without a login are **Standard**, as the contract lists them; `managementAuth`
+`NONE` stays Compatible (decision 92). The plugin already said so; the plan and the P5 note were corrected. No plugin change.
+
+**The artifact** (`./gradlew kronosPlugin`): 45 files, 205 kB. At the top, the marketplace manifest, `.gitattributes`
+(`* -text`) and a README; in `plugins/kronos/`, the manifest, README, `release.json`, the skills `integrate` and `check`, the
+hooks, and copies of the contract's README, OpenAPI, the two schemas, the examples, the guide and the workloads. No test,
+harness, evidence, Java source, `.env` or key. `claude plugin validate --strict` passes for the marketplace and the plugin;
+`KronosPluginTest` passes; plugin unit tests 42 (Windows 39 pass, 3 Linux-only skipped), including the warning when Kronos
+has other schemas than the plugin.
+
+**Reproducibility:**
+
+- **Defect found and fixed:** 10 files in the working tree had CRLF line endings although Git stores them with LF
+  (`eol=lf`); edit scripts of P2 to P5 had written them so. Four of them ship (`hooks/guard.mjs`, `hooks.json`, `rules.mjs`,
+  `state.mjs`). Git showed no change, but the build copies the working tree, so the P5 build differed from what a clean
+  checkout builds; the P5 note "two builds identical" was true only for this working tree. The files were restored to LF
+  (the same Git objects, nothing committed changed). The artifact has no CR byte now.
+- A build in a fresh clone of the commit equals the build in the working tree, byte for byte.
+- `release.json` names the last commit that changed a plugin source, so a commit of only `docs/status.md` or
+  `docs/decisions.md` does not change the artifact.
+- A clone of a distribution repository made from the artifact, on this computer with `core.autocrlf=true`, has the same
+  bytes: `* -text` works.
+- Not tested: a build on Linux or macOS. Expected to be equal (Gradle's filter keeps line endings, and Java has used UTF-8 by
+  default since JDK 18), not shown.
+
+**Security checks of the artifact** (a scan script in the session's scratchpad, not committed):
+
+- no local or personal identifiers: user and folder names, drive paths, e-mail addresses, private IP addresses, the name of
+  the parking project, the acceptance ports, evidence folders and the Docker volume names;
+- secret patterns (private keys, JWTs, cloud and GitHub tokens, bearer tokens, user info in URLs, values of password,
+  secret, token or key settings): only the invented `example-token-1001` to `-1050` of the published custom Seed examples;
+- the management keys of the four running mocks are in no file; a key planted in a copy was found;
+- every relative link in the Markdown files exists and stays inside the plugin;
+- the scripts use no child process and no network module; the only network call is Node's `fetch` to the configured
+  portal (`GET /api/contract`, `POST /api/previews`), redirects not followed.
+
+**Install rehearsal.** A local Git repository stood in for `kronos-claude-plugin`. It was served read-only on 127.0.0.1
+through `git http-backend`, because Claude Code accepts no `file://` source and clones shallow, which Git's plain HTTP
+cannot do. Claude Code 2.1.351, Windows 11:
+
+- release: the artifact copied and committed, then `claude plugin tag plugins/kronos` created the tag `kronos--v0.1.0`;
+- `claude plugin marketplace add <URL>` cloned it and declared the marketplace in the user settings;
+  `claude plugin install kronos@kronos-benchmark --scope local` installed exactly the artifact's plugin folder (42 files,
+  same SHA-256), not the orphaned copy of P5 that Claude Code still keeps;
+- the install listed the hook permissions: "A hook reads every prompt you send", "A hook can approve or rewrite every tool
+  call before you're asked";
+- **the install did not ask for `output_dir` and `portal_url`**; `claude plugin configure` listed both as not set;
+- a change without a version bump: `marketplace update` and `plugin update` answered "already at the latest version
+  (0.1.0)", and the old text stayed; with 0.1.1 the change came, with "Restart to apply changes";
+- uninstall: the application's Git tree unchanged; `.claude/settings.local.json` stays with an empty `enabledPlugins`.
+  Without this computer's global gitignore, `git status` shows `.claude/` as untracked;
+- cleanup: marketplace removed; `installed_plugins.json` and `known_marketplaces.json` byte for byte as before; `settings.json`
+  as before after removing the empty `extraKnownMarketplaces` that Claude Code had added; the server stopped.
+
+**README corrections** (install section of `integration-kit/README.md`): set the two settings before the first run, because
+a terminal install does not ask; what the hook permissions that Claude Code lists mean; `marketplace add` records the
+source in the user settings and enables nothing; keep `.claude/settings.local.json` out of Git and delete it after
+uninstalling.
+
+**Release steps for P6** (plan section I, refined by the rehearsal):
+
+1. Raise `version` in `integration-kit/.claude-plugin/plugin.json`. Every change needs a new version, or participants never
+   receive it.
+2. Commit, then build in a **fresh clone of that commit**, never in a working tree: `./gradlew build kronosPlugin`.
+3. Replace everything except `.git` in a checkout of `kronos-claude-plugin` with `build/kronos-marketplace/`, and commit.
+4. Tag with `claude plugin tag plugins/kronos`: `kronos--v<version>`, Claude Code's own form (the plan said `v<version>`).
+5. Check that a fresh clone of the distribution repository has the same SHA-256 values as the build.
+6. Push the branch and the tag only after the owner approves.
+
+**Open before P6 (blocker B3):** the owner creates the private repository, decides who gets read access and approves the
+first push. The commits there carry the Git name and e-mail of whoever commits; choose them for a repository that
+participants read. Then, against the real repository on Windows, the checks of plan section I: install without access to
+`kronos-benchmark`, HTTPS login with `gh auth login` and `gh auth setup-git`, a background update without a credential
+helper, a clean user profile, the settings step, update with and without a new version, the auto-update switch, uninstall.
+
+**Not tested here:** GitHub itself (login, private access, background updates); the interactive `/plugin` dialog and
+whether it asks for the settings; a build on another operating system; the install rehearsal again after the README
+correction (only text changed).
 
 ## Integration Kit
 
