@@ -79,6 +79,10 @@ to one user's account), find:
 - Every answer the code can give, followed through controllers, services, exception handlers and the framework's default
   error format: status code, body fields and values. Map each one to a class of the guide, section 7 "Meaning of the
   responses". Rules match in order, so put specific rules (with `where`) before general ones.
+- `CAPACITY_ERROR` only for answers that the code, or the server in front of it, gives because it is overloaded: for
+  example 429 from a rate limiter, or 503 when a pool, queue or lock wait is exhausted. Cite where that happens. An
+  unexpected error, such as a 500 from an unhandled exception, gets no rule, so that Kronos counts it as a technical error
+  and it stays visible. If the code has no overload answer, write no `CAPACITY_ERROR` rule and say so in the findings.
 - Whether the request is finished when the answer is sent (synchronous), or only accepted and finished later
   (asynchronous: a queue, a scheduled job, an event, a background thread, a status that changes later). Decide per API
   and per answer; a mixture is possible. Only an accepted answer is `PENDING`, and it needs `correlation`.
