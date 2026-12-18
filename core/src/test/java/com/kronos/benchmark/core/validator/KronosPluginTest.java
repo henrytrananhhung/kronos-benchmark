@@ -36,7 +36,7 @@ class KronosPluginTest {
     /** Texts written for the plugin, under integration-kit/ with the same path. */
     private static final Set<String> OWN_TEXTS = Set.of(".claude-plugin/plugin.json", "README.md",
             "skills/integrate/SKILL.md", "skills/integrate/CAPABILITIES.md", "skills/integrate/VALIDATION.md",
-            "skills/check/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
+            "skills/check/SKILL.md", "skills/implement/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
             "hooks/validate.mjs", "hooks/validation.mjs");
     /** Files of the distribution repository's root, from integration-kit/distribution/. */
     private static final Map<String, String> DISTRIBUTION = Map.of(
@@ -205,8 +205,8 @@ class KronosPluginTest {
     }
 
     @Test
-    void bothSkillsStartOnlyWhenTheParticipantTypesThemAndUseTheConfiguredFolder() {
-        for (String skill : List.of("integrate", "check")) {
+    void everySkillStartsOnlyWhenTheParticipantTypesItAndUsesTheConfiguredFolder() {
+        for (String skill : List.of("integrate", "check", "implement")) {
             String text = text(PLUGIN + "skills/" + skill + "/SKILL.md");
             assertThat(frontmatter(text)).as(skill).contains("disable-model-invocation: true");
             assertThat(text).as(skill).contains("${user_config.output_dir}").contains("kronos-validation.json");
@@ -214,6 +214,9 @@ class KronosPluginTest {
         assertThat(text(SKILL + "SKILL.md")).contains("## Capabilities", "Standard / Compatible / Missing / Unsupported");
         assertThat(text(SKILL + "CAPABILITIES.md"))
                 .contains("**Standard**", "**Compatible**", "**Missing**", "**Unsupported**");
+        // Decision 98: the team chooses the management authentication; NONE is Compatible and never blocks.
+        assertThat(text(PLUGIN + "skills/implement/SKILL.md")).contains("--management-auth NONE|API_KEY|BEARER",
+                "Never choose `NONE`, `API_KEY` or `BEARER` yourself", "`NONE` as **Compatible**");
     }
 
     @Test
@@ -243,7 +246,7 @@ class KronosPluginTest {
         }
         assertThat(conditions).containsExactly("Read(//**/kronos-configuration.json)",
                 "Write(//**/kronos-configuration.json)", "Edit(//**/kronos-configuration.json)");
-        for (String skill : List.of("integrate", "check")) {
+        for (String skill : List.of("integrate", "check", "implement")) {
             String front = frontmatter(text(PLUGIN + "skills/" + skill + "/SKILL.md"));
             assertThat(front).as(skill).contains("- matcher: \"*\"", "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\", \"workflow\"",
                     "onFailure: block");

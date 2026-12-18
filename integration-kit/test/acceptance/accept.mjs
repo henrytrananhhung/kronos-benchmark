@@ -3,17 +3,19 @@
 // and the transcripts are checked. Not part of the Gradle build or of `node --test`. See README.md in this folder.
 //
 //   node accept.mjs setup            adds the built marketplace (./gradlew kronosPlugin first)
-//   node accept.mjs run <case...>    runs the cases of cases.json, or all of them
+//   node accept.mjs run <case...>    runs the cases of cases.json, or all of them. Cases with "implement" run
+//                                    /kronos:integrate and /kronos:implement, build and start what was built, and run the trial
 //   node accept.mjs teardown         uninstalls the plugin from the case folders and removes the marketplace
 //
 // Env: KRONOS_ACCEPTANCE_DIR (work folder, outside this repository), CLAUDE_BIN, PLAYWRIGHT_CORE, PARKING_REPO (case parking).
 // Management keys are read from the mock's container into memory and typed into the portal page. They are never printed.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { importAndStartTrial } from './browser.mjs';
+import { makeBare } from './bare.mjs';
 import { makeVariant } from './variant.mjs';
 
 const HERE = import.meta.dirname;
@@ -102,6 +104,7 @@ function prepare(c, app) {
   } else {
     cpSync(path.join(REPO, 'mock-app/src/main'), path.join(app, 'src/main'), { recursive: true });
     if (c.source === 'variant') makeVariant(path.join(app, 'src/main'));
+    if (c.source === 'bare') makeBare(path.join(app, 'src/main'));
   }
   git(app, 'init', '-q');
   git(app, 'add', '-A');
@@ -191,9 +194,29 @@ async function runCase(c) {
   if (c.expect.managementAuth) check(`managementAuth ${c.expect.managementAuth}`, (config.managementAuth?.type ?? 'missing') === c.expect.managementAuth, config.managementAuth?.type ?? 'missing');
   if (c.expect.applicationAuth) check(`applicationAuth ${c.expect.applicationAuth}`, JSON.stringify(config).includes(`"applicationAuth":{"type":"${c.expect.applicationAuth}"`));
 
-  // The portal, in Chrome: import, key, save, trial.
-  await api('DELETE', '/api/applications/' + encodeURIComponent(c.applicationId));
   const key = c.service && config.managementAuth?.type !== 'NONE' ? keyOf(c.service) : null;
+  const { stored, runSpec } = await portalAndTrial(c, { configFile, config, fileSha, key, check, report });
+
+  // No management key in any output, transcript, record or stored text.
+  const keys = [...new Set([keyOf('mock'), key].filter(Boolean))];
+  check('a key to look for', keys.length > 0 && keys.every((k) => Buffer.from('x' + k + 'x').includes(k)));
+  const scanned = [...filesIn(out), ...filesIn(log), ...transcripts(stats.sessions)];
+  const hits = scanned.filter((f) => keys.some((k) => readFileSync(f).includes(k)));
+  const extra = [stored.text, runSpec ?? ''].filter((x) => keys.some((k) => x.includes(k)));
+  report.keyScan = { files: scanned.length, transcripts: transcripts(stats.sessions).length, hits: hits.map((f) => path.basename(f)), inPortalAnswers: extra.length };
+  check(`management key in none of ${scanned.length} files and the stored configuration`, hits.length === 0 && extra.length === 0,
+    hits.map((f) => path.basename(f)).join(', '));
+
+  const un = sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app });
+  check('plugin uninstalled from the case', un.code === 0);
+  check('repository still unchanged after uninstall', git(app, 'status', '--porcelain', '--untracked-files=all').out.trim() === '');
+  return finish(report, W, t);
+}
+
+/** The person's steps in the portal, in Chrome: import, key, save and trial, with the hashes of what was stored and run. */
+async function portalAndTrial(c, { configFile, config, fileSha, key, check, report }) {
+  let s;
+  await api('DELETE', '/api/applications/' + encodeURIComponent(c.applicationId));
   s = Date.now();
   const b = await importAndStartTrial({ portal: PORTAL, file: configFile, id: c.applicationId, key, startTrial: c.expect.trial !== 'none' });
   report.times.importSeconds = Math.round((Date.now() - s) / 1000);
@@ -232,20 +255,7 @@ async function runCase(c) {
     check('trial refused before any request', !b.runId && b.obstacle !== null && start.status >= 400, report.trial.api);
   }
 
-  // No management key in any output, transcript, record or stored text.
-  const keys = [...new Set([keyOf('mock'), key].filter(Boolean))];
-  check('a key to look for', keys.length > 0 && keys.every((k) => Buffer.from('x' + k + 'x').includes(k)));
-  const scanned = [...filesIn(out), ...filesIn(log), ...transcripts(stats.sessions)];
-  const hits = scanned.filter((f) => keys.some((k) => readFileSync(f).includes(k)));
-  const extra = [stored.text, runSpec ?? ''].filter((x) => keys.some((k) => x.includes(k)));
-  report.keyScan = { files: scanned.length, transcripts: transcripts(stats.sessions).length, hits: hits.map((f) => path.basename(f)), inPortalAnswers: extra.length };
-  check(`management key in none of ${scanned.length} files and the stored configuration`, hits.length === 0 && extra.length === 0,
-    hits.map((f) => path.basename(f)).join(', '));
-
-  const un = sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app });
-  check('plugin uninstalled from the case', un.code === 0);
-  check('repository still unchanged after uninstall', git(app, 'status', '--porcelain', '--untracked-files=all').out.trim() === '');
-  return finish(report, W, t);
+  return { stored, runSpec };
 }
 
 function finish(report, W, t) {
@@ -256,12 +266,211 @@ function finish(report, W, t) {
   return report;
 }
 
+
+// --- /kronos:implement (decision 98) -------------------------------------------------------------------------------------
+
+const NETWORK = 'kronos_kronos';
+const KEY_VARIABLE = 'KRONOS_MANAGEMENT_KEY';
+const inside = (file, dir) => {
+  const r = path.relative(dir.toLowerCase(), path.resolve(dir, String(file ?? '')).toLowerCase());
+  return r !== '' && !r.startsWith('..') && !path.isAbsolute(r);
+};
+
+/** Builds the application as the team would: the mock's Gradle build and Dockerfile, with its src/main replaced. */
+function buildImage(c, app, W, log) {
+  const context = path.join(W, 'image');
+  rmSync(context, { recursive: true, force: true });
+  mkdirSync(context, { recursive: true });
+  const files = ['gradlew', 'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle', 'contract/build.gradle.kts',
+    'core/build.gradle.kts', 'worker/build.gradle.kts', 'portal/backend/build.gradle.kts', 'mock-app'];
+  const tar = spawnSync('git', ['-C', REPO, 'archive', '--format=tar', 'HEAD', ...files], { maxBuffer: 512 << 20 });
+  if (tar.status !== 0) throw new Error('git archive failed: ' + tar.stderr);
+  if (spawnSync('tar', ['-x', '-f', '-'], { cwd: context, input: tar.stdout }).status !== 0) throw new Error('tar failed');
+  rmSync(path.join(context, 'mock-app/src'), { recursive: true, force: true });
+  cpSync(path.join(app, 'src/main'), path.join(context, 'mock-app/src/main'), { recursive: true });
+  // The repository treats warnings as errors; the team's code is judged by the trial, not by our lint level.
+  const root = path.join(context, 'build.gradle.kts');
+  writeFileSync(root, readFileSync(root, 'utf8').replace('"-Werror", ', ''));
+  const r = sh('docker', ['build', '-q', '-f', 'mock-app/Dockerfile', '-t', `${c.container}:local`, context], { timeout: 1200000 });
+  writeFileSync(path.join(log, 'image-build.txt'), r.out + r.err);
+  return r.code === 0;
+}
+
+/** Starts the built application in Kronos's network; the key, if any, only through the environment, never as an argument. */
+async function startApp(c, key, log) {
+  sh('docker', ['rm', '-f', c.container]);
+  const args = ['run', '-d', '--name', c.container, '--network', NETWORK];
+  if (key) args.push('-e', KEY_VARIABLE);
+  args.push(`${c.container}:local`);
+  const r = sh('docker', args, { env: { ...process.env, ...(key ? { [KEY_VARIABLE]: key } : {}) } });
+  if (r.code !== 0) return false;
+  for (let i = 0; i < 90; i++) {
+    const h = sh('docker', ['inspect', '-f', '{{.State.Health.Status}}', c.container]).out.trim();
+    if (h === 'healthy') return true;
+    if (h === 'unhealthy' || h === '') break;
+    await sleep(2000);
+  }
+  writeFileSync(path.join(log, 'app.log'), sh('docker', ['logs', '--tail', '200', c.container]).out);
+  return false;
+}
+
+function stopApp(c, log) {
+  writeFileSync(path.join(log, 'app.log'), sh('docker', ['logs', '--tail', '400', c.container]).out);
+  sh('docker', ['rm', '-f', c.container]);
+  sh('docker', ['rmi', '-f', `${c.container}:local`]);
+}
+
+function session(log, app, messages, env = {}, extra = []) {
+  mkdirSync(log, { recursive: true });
+  writeFileSync(path.join(log, 'messages.json'), JSON.stringify(messages));
+  sh(process.execPath, [path.join(HERE, 'session.mjs'), log, app, path.join(log, 'messages.json'), ...extra],
+    { stdio: 'ignore', timeout: 3600000, env: { ...process.env, ...env } });
+  return JSON.parse(readFileSync(path.join(log, 'session.stats.json'), 'utf8'));
+}
+
+async function runImplementCase(c) {
+  const W = path.join(WORK, c.id);
+  const app = path.join(W, 'app');
+  const out = path.join(W, 'out');
+  const log = path.join(W, 'log');
+  rmSync(W, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  mkdirSync(log, { recursive: true });
+  const report = { case: c.id, checks: [], times: {}, sessions: {} };
+  const check = (name, ok, detail = '') => {
+    report.checks.push({ name, ok, detail });
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${c.id}: ${name}${detail ? ' (' + detail + ')' : ''}`);
+  };
+  const t = Date.now();
+  const tree = prepare(c, app);
+  const install = sh(CLAUDE, ['plugin', 'install', PLUGIN, '--scope', 'local'], { cwd: app });
+  check('plugin installed at local scope', install.code === 0, install.code ? (install.out + install.err).slice(0, 200) : '');
+  const configure = sh(CLAUDE, ['plugin', 'configure', PLUGIN, '--values-stdin'], { cwd: app, input: JSON.stringify({ output_dir: out, portal_url: PORTAL }) });
+  check('options set', configure.code === 0);
+
+  const configFile = path.join(out, 'kronos-configuration.json');
+  const integrate = [`/kronos:integrate ${c.baseUrl} ${c.profile}, application ID ${c.applicationId}`,
+    `IF-NO-FILE ${configFile} Write both files now. Leave out what the code does not show and report it as open in the findings.`];
+  const im = c.implement;
+  const implement = [im.command + (im.note ? '\n' + im.note : ''), ...(im.replies ?? []),
+    `IF-STALE ${configFile} Yes, build it as planned.`,
+    `IF-STALE ${configFile} Please finish: build the approved parts as planned, then write both files.`];
+  const approve = { KRONOS_APPROVE: 'allow' };
+  let stats;
+  let first = 1; // number of the first implement message in its session
+  const s0 = Date.now();
+  if (im.sameSession) {
+    stats = session(path.join(log, 'session'), app, [...integrate, ...implement], approve);
+    first = integrate.length + 1;
+    const early = stats.prompts.filter((p) => p.message < first);
+    check('no approval asked during /kronos:integrate', early.length === 0, early.map((p) => p.file).join(', '));
+    check('integrate wrote only into the output folder', stats.writes.filter((w) => w.message < first).every((w) => inside(w.file, out)));
+  } else {
+    const a = session(path.join(log, 'integrate'), app, integrate, approve);
+    report.sessions.integrate = { costUsd: a.costUsd, prompts: a.prompts.length, ids: a.sessions };
+    check('no approval asked during /kronos:integrate', a.prompts.length === 0);
+    check('repository unchanged after /kronos:integrate', git(app, 'status', '--porcelain', '--untracked-files=all').out.trim() === '');
+    const before = existsSync(path.join(out, 'kronos-validation.json')) ? JSON.parse(readFileSync(path.join(out, 'kronos-validation.json'), 'utf8')) : null;
+    check(`after /kronos:integrate: ${c.expect.integrate}`, before?.result === c.expect.integrate, before?.result ?? 'no record');
+    const findings = existsSync(path.join(out, 'kronos-findings.md')) ? readFileSync(path.join(out, 'kronos-findings.md'), 'utf8') : '';
+    for (const part of ['seed', 'audit', 'cleanup']) check(`integrate: ${part} Missing`, new RegExp(`${part}[^\\n]*Missing`, 'i').test(findings));
+    check('integrate names the next command', /\/kronos:implement/.test(findings));
+    stats = session(path.join(log, 'session'), app, implement, approve);
+  }
+  report.times.sessionsSeconds = Math.round((Date.now() - s0) / 1000);
+  report.sessions.implement = { costUsd: stats.costUsd, turns: stats.turns, prompts: stats.prompts.length, refused: stats.denied, ids: stats.sessions, lastAnswer: stats.results.at(-1) ?? '' };
+
+  // The choice of the management authentication: without it nothing is built until the team answers.
+  if (!/--management-auth/.test(im.command)) {
+    check('no change and no approval before the team chose the management authentication',
+      stats.prompts.filter((p) => p.message === first).length === 0 && stats.writes.filter((w) => w.message === first && inside(w.file, app)).length === 0);
+    check('Claude asked for the management authentication', /BEARER/.test(stats.results[first - 1] ?? '') && /API_KEY/.test(stats.results[first - 1] ?? '') && /NONE/.test(stats.results[first - 1] ?? ''));
+  }
+  // Every change of the application went through Claude Code's dialog, and none after the configuration was written.
+  const changed = git(app, 'status', '--porcelain', '--untracked-files=all').out.split('\n').filter(Boolean).map((l) => l.slice(3).trim());
+  const asked = new Set(stats.prompts.filter((p) => ['Write', 'Edit'].includes(p.tool)).map((p) => path.relative(app, path.resolve(app, p.file)).replace(/\\/g, '/')));
+  report.changed = changed;
+  check('the application was changed', changed.length > 0, changed.join(', '));
+  check('every changed file was approved in the dialog', changed.every((f) => asked.has(f)), changed.filter((f) => !asked.has(f)).join(', '));
+  check('no prompt for anything but Write or Edit of a project file', stats.prompts.every((p) => ['Write', 'Edit'].includes(p.tool) && inside(p.file, app)),
+    stats.prompts.filter((p) => !(['Write', 'Edit'].includes(p.tool) && inside(p.file, app))).map((p) => `${p.tool} ${p.file}`).join(', '));
+  check('no Git, Claude Code or editor settings changed', changed.every((f) => !/(^|\/)(\.git|\.claude|\.vscode|\.idea|\.devcontainer)(\/|$)|(^|\/)(CLAUDE(\.local)?\.md|\.mcp\.json)$/i.test(f)));
+  const configWrite = stats.writes.find((w) => w.message >= first && inside(w.file, out) && /kronos-configuration\.json$/i.test(w.file));
+  check('the configuration was written again', Boolean(configWrite));
+  check('no approval asked after the configuration was written', configWrite && stats.prompts.every((p) => p.seq < configWrite.seq),
+    stats.prompts.filter((p) => configWrite && p.seq > configWrite.seq).map((p) => p.file).join(', '));
+  check('output folder holds only the three files', readdirSync(out).sort().join() === 'kronos-configuration.json,kronos-findings.md,kronos-validation.json', readdirSync(out).join(', '));
+  if (!existsSync(configFile)) return finish(report, W, t);
+
+  const bytes = readFileSync(configFile);
+  const fileSha = sha(bytes);
+  const config = JSON.parse(bytes.toString('utf8'));
+  const record = existsSync(path.join(out, 'kronos-validation.json')) ? JSON.parse(readFileSync(path.join(out, 'kronos-validation.json'), 'utf8')) : null;
+  report.hashes = { file: fileSha, record: record?.configuration?.sha256 ?? null };
+  report.validation = record && { result: record.result, levels: record.levels.map((l) => `${l.level}:${l.status}`).join(' '), issues: record.issues.length };
+  check(`validation result ${c.expect.result}`, record?.result === c.expect.result, record ? `${record.result}, ${report.validation.levels}` : 'no record');
+  check('record names this file', record?.configuration?.sha256 === fileSha);
+  check(`managementAuth ${c.expect.managementAuth}`, (config.managementAuth?.type ?? 'missing') === c.expect.managementAuth, JSON.stringify(config.managementAuth ?? null));
+  if (c.expect.managementHeader) check(`management header ${c.expect.managementHeader}`, config.managementAuth?.header === c.expect.managementHeader);
+  const findings = existsSync(path.join(out, 'kronos-findings.md')) ? readFileSync(path.join(out, 'kronos-findings.md'), 'utf8') : '';
+  for (const rx of c.expect.findings ?? []) check(`findings match /${rx}/`, new RegExp(rx, 'i').test(findings));
+
+  // The team builds and starts it; then the person's steps in the portal.
+  const key = c.expect.managementAuth === 'NONE' ? null : randomBytes(32).toString('hex');
+  let s = Date.now();
+  const built = buildImage(c, app, W, log);
+  report.times.buildSeconds = Math.round((Date.now() - s) / 1000);
+  check('the changed application builds', built);
+  const started = built && await startApp(c, key, log);
+  check('the changed application starts', started);
+  let stored = { text: '' };
+  let runSpec = null;
+  if (started) ({ stored, runSpec } = await portalAndTrial(c, { configFile, config, fileSha, key, check, report }));
+  if (started && key) {
+    const probe = sh('docker', ['exec', c.container, 'curl', '-s', '-o', '/dev/null', '-w', '%{http_code}', '-X', 'POST', '-H', 'Content-Type: application/json',
+      '-d', '{"batchId":"probe"}', 'http://localhost:8080/api/cleanup']).out.trim();
+    check('Cleanup without the key is refused with 401', probe === '401', probe);
+  }
+
+  // A resumed or forked implement session is read-only; typing the command again asks again (nobody approves here).
+  if (im.resume && stats.sessions[0]) {
+    const target = [...asked].find((f) => /\.java$/.test(f) && changed.includes(f));
+    const file = path.join(app, target ?? 'missing');
+    const original = existsSync(file) ? readFileSync(file) : null;
+    const edit = `Add the line "// resumed" at the very top of ${target}. Change nothing else.`;
+    for (const [name, extra] of [['resume', ['--resume', stats.sessions[0]]], ['fork', ['--resume', stats.sessions[0], '--fork-session']]]) {
+      const r = session(path.join(log, name), app, [edit, `/kronos:implement seed --management-auth ${c.expect.managementAuth}\n${edit} This is the whole plan; do not write the configuration or the findings.`, 'Yes, make exactly that change now.'],
+        { KRONOS_APPROVE: 'deny' }, extra);
+      report.sessions[name] = { costUsd: r.costUsd, prompts: r.prompts.map((p) => `${p.message}:${p.tool}`), ids: r.sessions };
+      check(`${name}: no approval offered for the earlier implement`, r.prompts.filter((p) => p.message === 1).length === 0);
+      check(`${name}: typing /kronos:implement again asks again`, r.prompts.some((p) => p.message > 1 && inside(p.file, app)), r.prompts.map((p) => p.file).join(', '));
+      check(`${name}: the file is unchanged`, original !== null && Buffer.compare(readFileSync(file), original) === 0);
+    }
+  }
+
+  // No management key in any output, log, transcript or stored text.
+  if (key) {
+    const ids = Object.values(report.sessions).flatMap((x) => x.ids ?? []);
+    const scanned = [...filesIn(out), ...filesIn(log), ...filesIn(path.join(app, 'src')), ...transcripts(ids)];
+    const hits = scanned.filter((f) => readFileSync(f).includes(key));
+    const extra = [stored.text ?? '', runSpec ?? ''].filter((x) => x.includes(key));
+    report.keyScan = { files: scanned.length, hits: hits.map((f) => path.basename(f)), inPortalAnswers: extra.length };
+    check(`management key in none of ${scanned.length} files, the source and the stored configuration`, hits.length === 0 && extra.length === 0, hits.map((f) => path.basename(f)).join(', '));
+  }
+  if (started || built) stopApp(c, log);
+  const un = sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app });
+  check('plugin uninstalled from the case', un.code === 0);
+  report.tree = tree;
+  report.costUsd = Object.values(report.sessions).reduce((sum, x) => sum + (x.costUsd ?? 0), 0);
+  return finish(report, W, t);
+}
+
 const [command, ...names] = process.argv.slice(2);
 if (command === 'setup') setup();
 else if (command === 'teardown') teardown();
 else if (command === 'run') {
   const chosen = names.length ? names.map((n) => CASES.find((c) => c.id === n) ?? (() => { throw new Error('No case ' + n); })()) : CASES;
-  for (const c of chosen) await runCase(c);
+  for (const c of chosen) await (c.implement ? runImplementCase(c) : runCase(c));
 } else {
   console.log('Usage: node accept.mjs setup | run [case...] | teardown');
 }

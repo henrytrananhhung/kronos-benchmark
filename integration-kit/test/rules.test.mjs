@@ -4,7 +4,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, s
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { checkOutputDir, checkWrite, decide, secretLines, secretName } from '../hooks/rules.mjs';
+import { checkOutputDir, checkProjectWrite, checkWrite, decide, secretLines, secretName } from '../hooks/rules.mjs';
 
 const win = process.platform === 'win32';
 let base, proj, out, src, plugin, ctx;
@@ -229,4 +229,54 @@ test('text with a secret is not written, a Kronos template is', () => {
   const f = path.join(out, 'kronos-configuration.json');
   assert.match(call('Write', { file_path: f, content: '{\n "headers": {"Authorization": "Bearer abcdefghijklmnopqrstuvwxyz0123"}\n}' }).deny, /line 2/);
   ok(call('Write', { file_path: f, content: '{"headers": {"Authorization": "Bearer {{user.data.token}}"}}' }));
+});
+
+test('/kronos:implement asks for a change of a plain project file, and refuses tooling, secrets, links, hard links and other places', () => {
+  const st = state('implement');
+  const own = path.join(src, 'Own.java'); // Main.java has other names from the tests above
+  writeFileSync(own, 'class Own {}\n');
+  ok(checkProjectWrite(own, st, ctx));
+  ok(checkProjectWrite(path.join(src, 'new', 'deeper', 'Seed.java'), st, ctx)); // new folders
+  ok(checkProjectWrite('src/Relative.java', st, ctx));
+  ok(checkProjectWrite(path.join(proj, 'build.gradle.kts'), st, ctx)); // build files are asked like any other change
+  for (const f of ['.git/config', '.GIT/hooks/pre-commit', 'sub/.claude/settings.json', '.vscode/tasks.json', '.idea/workspace.xml',
+    '.devcontainer/devcontainer.json', '.mcp.json', 'Claude.md', 'docs/CLAUDE.local.md']) no(checkProjectWrite(path.join(proj, f), st, ctx), /never changed/);
+  for (const f of ['.env.local', 'config/secrets.yml', 'keys/server.pem', 'src/main/resources/keystore.jks']) no(checkProjectWrite(path.join(proj, f), st, ctx), /may hold secrets/);
+  no(checkProjectWrite(proj, st, ctx), /inside the project/);
+  no(checkProjectWrite(path.join(proj, '..', 'other', 'A.java'), st, ctx), /inside the project/);
+  no(checkProjectWrite(path.join(base, 'claude', 'x.java'), st, ctx), /inside the project/);
+  if (win) no(checkProjectWrite(path.join(src, 'Main.java:stream'), st, ctx), /specially/);
+  const linked = path.join(proj, 'linked');
+  try {
+    const neutral = path.join(base, 'neutral');
+    mkdirSync(neutral, { recursive: true });
+    writeFileSync(path.join(neutral, 'A.java'), 'class A {}\n');
+    symlinkSync(neutral, linked, 'junction');
+    no(checkProjectWrite(path.join(linked, 'A.java'), st, ctx), /link or junction/);
+    no(checkProjectWrite(path.join(linked, 'new.txt'), st, ctx), /link or junction/);
+    rmSync(linked);
+    symlinkSync(path.join(base, 'plugin'), linked, 'junction');
+    no(checkProjectWrite(path.join(linked, 'README.md'), st, ctx)); // into the plugin: refused, whichever rule says it first
+    rmSync(linked);
+  } catch (e) {
+    if (e.code !== 'EPERM') throw e;
+  }
+  const hard = path.join(src, 'Hard.java');
+  linkSync(own, hard);
+  no(checkProjectWrite(hard, st, ctx), /hard link/);
+  no(checkProjectWrite(own, st, ctx), /hard link/);
+  rmSync(hard);
+  ok(checkProjectWrite(own, st, ctx));
+});
+
+test('only /kronos:implement asks; integrate refuses and names it; the output folder keeps its own rules there', () => {
+  assert.match(call('Write', { file_path: path.join(src, 'Seed.java'), content: 'class Seed {}' }, 'implement').ask, /wants to change src[\\/]Seed\.java/);
+  assert.match(call('Edit', { file_path: path.join(src, 'Edited.java'), old_string: 'a', new_string: 'b' }, 'implement').ask, /Edited\.java/);
+  assert.match(call('Write', { file_path: path.join(src, 'Seed.java'), content: 'x' }, 'integrate').deny, /need \/kronos:implement/);
+  ok(call('Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{}' }, 'implement'));
+  assert.match(call('Write', { file_path: path.join(out, 'notes.md'), content: 'x' }, 'implement').deny, /only kronos-configuration/);
+  assert.doesNotMatch(call('Write', { file_path: path.join(out, 'notes.md'), content: 'x' }, 'integrate').deny, /implement/);
+  assert.match(call('Write', { file_path: path.join(src, 'K.java'), content: 'k = "sk-abcdefghijklmnopqrstuvwxyz"' }, 'implement').deny, /look like secrets/);
+  ok(call('Read', { file_path: path.join(src, 'Main.java') }, 'implement'));
+  for (const t of ['Bash', 'PowerShell', 'NotebookEdit', 'Skill', 'mcp__x__y']) assert.ok(call(t, {}, 'implement')?.deny, t);
 });

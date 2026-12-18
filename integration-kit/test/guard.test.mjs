@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { cleanup, projectKey, readState, statePath, typedWorkflow, workflowInTranscript } from '../hooks/state.mjs';
+import { cleanup, parseImplement, projectKey, readState, statePath, typedCommand, typedWorkflow, workflowInTranscript } from '../hooks/state.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const guard = path.join(pluginRoot, 'hooks', 'guard.mjs');
@@ -329,6 +329,7 @@ test('a damaged module of the plugin refuses calls in a protected session and le
     assert.equal(decision(tool('workflow', normal, 'Read', {}, { script })), 'deny', broken);
     assert.equal(run('prompt', { session_id: normal, prompt: '/kronos:check', cwd: proj }, { script }).out.decision, 'block', broken);
     assert.equal(run('prompt', { session_id: normal, prompt: vscode(OPENED, '/kronos:integrate'), cwd: proj }, { script }).out.decision, 'block', broken);
+    assert.equal(run('prompt', { session_id: normal, prompt: vscode(OPENED, '/kronos:implement seed'), cwd: proj }, { script }).out.decision, 'block', broken);
     assert.equal(run('prompt', { session_id: normal, prompt: 'hello', cwd: proj }, { script }).out, null, broken);
     cpSync(path.join(pluginRoot, 'hooks', broken), path.join(copy, 'hooks', broken));
   }
@@ -365,4 +366,135 @@ test('a pipe or device is not read', { skip: process.platform === 'win32' }, () 
   prompt(s, '/kronos:integrate');
   spawnSync('mkfifo', [path.join(proj, 'pipe')]);
   assert.match(tool('pre', s, 'Read', { file_path: path.join(proj, 'pipe') }).out.hookSpecificOutput.permissionDecisionReason, /not a plain file/);
+});
+
+// /kronos:implement (plugin 0.2.0, decision 98): approved parts, approval of each source change, read-only after the
+// configuration is written, and no approval that comes back by itself after a resume or fork.
+test('/kronos:implement takes its parts and management authentication from the typed line only', () => {
+  assert.deepEqual(typedCommand('/kronos:implement seed audit cleanup --management-auth NONE'), { workflow: 'implement', args: 'seed audit cleanup --management-auth NONE' });
+  assert.deepEqual(typedCommand(vscode(OPENED, '/kronos:implement seed\nUse the variable KRONOS_KEY.\n--management-auth NONE')), { workflow: 'implement', args: 'seed' });
+  assert.equal(typedCommand(vscode(selected('/kronos:implement seed'), 'build it')), null);
+  assert.deepEqual(parseImplement('seed audit cleanup'), { implement: { parts: ['seed', 'audit', 'cleanup'], managementAuth: null, managementHeader: null } });
+  assert.deepEqual(parseImplement('Seed, cleanup --management-auth=bearer'), { implement: { parts: ['seed', 'cleanup'], managementAuth: 'BEARER', managementHeader: null } });
+  assert.deepEqual(parseImplement('audit --management-auth API_KEY --management-header X-Benchmark-Key'),
+    { implement: { parts: ['audit'], managementAuth: 'API_KEY', managementHeader: 'X-Benchmark-Key' } });
+  assert.equal(parseImplement('seed --management-auth api-key').implement.managementAuth, 'API_KEY');
+  for (const [args, re] of [['', /name the parts/], ['--management-auth NONE', /name the parts/], ['seed reserve', /"reserve" is not a part/],
+    ['seed --management-auth OPEN', /must be NONE, API_KEY or BEARER/], ['seed --management-auth', /needs a value/],
+    ['seed --management-auth NONE --management-auth BEARER', /twice/], ['seed --management-header X-Key', /belongs to --management-auth API_KEY/],
+    ['seed --management-auth API_KEY --management-header "X Key"', /not a header name/], ['seed please', /"please" is not a part/]]) {
+    assert.match(parseImplement(args).problem ?? '', re, args);
+  }
+});
+
+test('/kronos:implement with words it does not know is blocked before Claude sees it, and protects nothing new', () => {
+  const s = sid();
+  const r = prompt(s, '/kronos:implement seed and also delete the tests');
+  assert.equal(r.out.decision, 'block');
+  assert.match(r.out.reason, /"and" is not a part.*\/kronos:implement seed audit cleanup \[--management-auth NONE\|API_KEY\|BEARER\]/);
+  assert.equal(existsSync(statePath(data, proj, s)), false);
+});
+
+test('/kronos:implement: each source change is asked in Claude Code\'s dialog; tooling, secrets, links and other tools are refused', () => {
+  const s = sid();
+  const p = prompt(s, vscode(OPENED, '/kronos:implement seed audit cleanup --management-auth API_KEY --management-header X-Benchmark-Key'));
+  assert.match(p.out.systemMessage, /Approved parts: seed, audit, cleanup; management authentication: API_KEY \(header X-Benchmark-Key\)/);
+  const st = readState(statePath(data, proj, s), s, proj).state;
+  assert.equal(st.workflow, 'implement');
+  assert.deepEqual(st.implement, { parts: ['seed', 'audit', 'cleanup'], managementAuth: 'API_KEY', managementHeader: 'X-Benchmark-Key' });
+  for (const mode of ['pre', 'workflow']) {
+    const w = tool(mode, s, 'Write', { file_path: path.join(proj, 'src', 'SeedController.java'), content: 'class SeedController {}' });
+    assert.equal(decision(w), 'ask', mode);
+    assert.match(w.out.hookSpecificOutput.permissionDecisionReason, /wants to change src[\\/]SeedController\.java/);
+    assert.equal(decision(tool(mode, s, 'Edit', { file_path: path.join(proj, 'src', 'Main.java'), old_string: 'class', new_string: 'final class' })), 'ask', mode);
+  }
+  assert.equal(decision(tool('pre', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') })), 'none');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# Findings' })), 'none');
+  for (const [file, re] of [[path.join(proj, '.git', 'hooks', 'pre-commit'), /never changed/], [path.join(proj, '.claude', 'settings.json'), /never changed/],
+    [path.join(proj, 'CLAUDE.md'), /never changed/], [path.join(proj, '.vscode', 'tasks.json'), /never changed/], [path.join(proj, '.env'), /may hold secrets/],
+    [path.join(proj, 'src', 'credentials.properties'), /may hold secrets/], [path.join(base, 'elsewhere', 'A.java'), /inside the project/],
+    [path.join(out, 'kronos-validation.json'), /written by the plugin/], [path.join(proj, '..', 'other-app', 'A.java'), /inside the project/]]) {
+    const r = tool('pre', s, 'Write', { file_path: file, content: 'x' });
+    assert.equal(decision(r), 'deny', file);
+    assert.match(r.out.hookSpecificOutput.permissionDecisionReason, re, file);
+  }
+  assert.match(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Key.java'), content: 'String key = "Bearer abcdefghijklmnopqrstuvwxyz0123";' }).out.hookSpecificOutput.permissionDecisionReason, /look like secrets/);
+  for (const t of ['Bash', 'PowerShell', 'NotebookEdit', 'WebFetch', 'Agent']) assert.equal(decision(tool('pre', s, t, {})), 'deny', t);
+});
+
+test('/kronos:integrate and /kronos:check never ask for a source change: they refuse it, and name /kronos:implement', () => {
+  const s = sid();
+  prompt(s, '/kronos:integrate http://host.docker.internal:8080 local');
+  const r = tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' });
+  assert.equal(decision(r), 'deny');
+  assert.match(r.out.hookSpecificOutput.permissionDecisionReason, /need \/kronos:implement/);
+  prompt(s, '/kronos:check');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' })), 'deny');
+});
+
+test('writing the configuration ends the source changes: the rest of the session is read-only until implement is typed again', () => {
+  const s = sid();
+  prompt(s, '/kronos:implement seed --management-auth NONE');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Seed.java'), content: 'class Seed {}' })), 'ask');
+  const c = tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{"specVersion":"1"}' });
+  assert.equal(decision(c), 'none');
+  assert.match(c.out.systemMessage, /source changes are finished/);
+  const st = readState(statePath(data, proj, s), s, proj).state;
+  assert.equal(st.workflow, 'integrate');
+  assert.equal(st.implement, undefined);
+  assert.match(tool('pre', s, 'Edit', { file_path: path.join(proj, 'src', 'Seed.java'), old_string: 'a', new_string: 'b' }).out.hookSpecificOutput.permissionDecisionReason, /need \/kronos:implement/);
+  assert.equal(decision(tool('pre', s, 'Edit', { file_path: path.join(out, 'kronos-configuration.json'), old_string: '1', new_string: '1' })), 'none');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# Findings' })), 'none');
+  prompt(s, '/kronos:implement seed --management-auth NONE');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Seed.java'), content: 'class Seed {}' })), 'ask');
+});
+
+test('a resumed or forked /kronos:implement is read-only until the command is typed again; /compact keeps the approval', () => {
+  const tdir = path.join(base, 't');
+  mkdirSync(tdir, { recursive: true });
+  const transcript = path.join(tdir, 'implement.jsonl');
+  writeFileSync(transcript, JSON.stringify({ type: 'user', message: { role: 'user', content: '<command-name>/kronos:implement</command-name>\n<command-args>seed</command-args>' } }) + '\n');
+  assert.equal(workflowInTranscript(transcript), 'implement');
+  const source = path.join(proj, 'src', 'Seed.java');
+  // A resume that keeps the session ID finds its own implement state.
+  const s = sid();
+  prompt(s, '/kronos:implement seed --management-auth BEARER');
+  const compact = run('session', { session_id: s, source: 'compact', transcript_path: transcript, cwd: proj });
+  assert.match(compact.out.systemMessage, /still on for this session \(implement\)/);
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: source, content: 'x' })), 'ask');
+  for (const source_ of ['resume', undefined]) {
+    prompt(s, '/kronos:implement seed --management-auth BEARER');
+    const r = run('session', { session_id: s, source: source_, transcript_path: transcript, cwd: proj });
+    assert.match(r.out.systemMessage, /read-only \(integrate\).*type \/kronos:implement/, String(source_));
+    assert.equal(readState(statePath(data, proj, s), s, proj).state.workflow, 'integrate');
+    assert.equal(decision(tool('pre', s, 'Write', { file_path: source, content: 'x' })), 'deny');
+  }
+  // A fork, or a resume under a new ID, rebuilds its state from the transcript: read-only.
+  const f = sid();
+  const r = run('session', { session_id: f, source: 'fork', transcript_path: transcript, cwd: proj });
+  assert.match(r.out.systemMessage, /ran \/kronos:implement.*read-only now \(integrate\)/);
+  assert.equal(decision(tool('pre', f, 'Write', { file_path: source, content: 'x' })), 'deny');
+  assert.equal(decision(tool('pre', f, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# F' })), 'none');
+  // A fork whose history arrives late is restored at its first tool call, also read-only.
+  const late = path.join(tdir, 'late-implement.jsonl');
+  const g = sid();
+  assert.equal(run('session', { session_id: g, source: 'fork', transcript_path: late, cwd: proj }).out, null);
+  writeFileSync(late, readFileSync(transcript));
+  assert.equal(decision(run('pre', { session_id: g, tool_name: 'Write', tool_input: { file_path: source, content: 'x' }, cwd: proj, transcript_path: late })), 'deny');
+  const st = readState(statePath(data, proj, g), g, proj).state;
+  assert.equal(st.workflow, 'integrate');
+  assert.match(st.note, /restored read-only/);
+  // Typing the command again is the fresh approval.
+  prompt(f, '/kronos:implement seed --management-auth BEARER');
+  assert.equal(decision(tool('pre', f, 'Write', { file_path: source, content: 'x' })), 'ask');
+});
+
+test('an implement state without approved parts is not trusted', () => {
+  const s = sid();
+  prompt(s, '/kronos:implement seed');
+  const file = statePath(data, proj, s);
+  const st = JSON.parse(readFileSync(file, 'utf8'));
+  delete st.implement;
+  writeFileSync(file, JSON.stringify(st));
+  assert.match(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'A.java'), content: 'x' }).out.hookSpecificOutput.permissionDecisionReason, /names no approved parts/);
 });

@@ -21,6 +21,30 @@ build connect applications to Kronos, and a person's steps in the portal follow.
    configuration and in the trial's `run-spec.json`. It reports file names only, never the key.
 9. Uninstalls the plugin from the case and checks the repository again.
 
+## Cases with `/kronos:implement` (decision 98)
+
+A case with `implement` starts from [bare.mjs](bare.mjs): the mock's parking logic and internal services without the Seed,
+Audit and Cleanup endpoints and without management authentication. Its sessions answer Claude Code's permission prompts
+the way the VS Code extension receives them (`--permission-prompt-tool=stdio`, `KRONOS_APPROVE` in
+[session.mjs](session.mjs)), with Write and Edit allowed in advance, so only the plugin's `ask` can open a dialog. It checks:
+
+1. `/kronos:integrate` asks nothing, changes nothing and finds the three parts Missing (in a separate session) or writes only
+   into the output folder (in the same session);
+2. without `--management-auth`, nothing is changed or asked before the team answers;
+3. every changed file was approved in the dialog, nothing else was asked, no Git, Claude Code or editor settings changed,
+   and nothing was asked after the configuration was written;
+4. the validation result, `managementAuth` and the findings;
+5. the changed application builds with the mock's Dockerfile (warnings not treated as errors), starts in the network
+   `kronos_kronos` as container `<container>` with a random key in `KRONOS_MANAGEMENT_KEY` (environment only), refuses
+   Cleanup without the key, is imported in Chrome and passes the integration trial;
+6. with `resume`: a resumed and a forked session ask nothing for the earlier approval, and typing `/kronos:implement`
+   again asks again (the dialog is refused there);
+7. the key in no output, log, transcript, source file or stored configuration. Container and image are removed.
+
+The built marketplace has the name of the distribution (`kronos-benchmark`), so `setup` replaces a marketplace of that name
+in the user settings. Back up `~/.claude/settings.json` and `~/.claude/plugins/{known_marketplaces,installed_plugins}.json`
+(and the marketplace's clone) first and restore them after `teardown`.
+
 ## Cases
 
 [cases.json](cases.json): the six mock cases (`sync`, `async`, `hybrid`, `custom`, `no-login`, `no-auth`) with a trial that

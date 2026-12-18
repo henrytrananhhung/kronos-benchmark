@@ -78,6 +78,41 @@
       "expect": { "result": "saveable-with-findings", "trial": "refused", "lacks": ["deposit"], "asItIs": { "spaces": "page|size" },
         "findings": ["Audit[^\\n]*Missing|Missing[^\\n]*Audit", "XML[^\\n]*Unsupported|Unsupported[^\\n]*XML",
           "(pag(ed|es|ination)|page)[^\\n]*Unsupported|Unsupported[^\\n]*(pag(ed|es|ination)|page)"] }
+    },
+    {
+      "id": "implement-none",
+      "source": "bare",
+      "container": "kronos-impl-none",
+      "baseUrl": "http://kronos-impl-none:8080",
+      "profile": "default",
+      "applicationId": "p8-impl-none",
+      "implement": { "command": "/kronos:implement seed audit cleanup --management-auth NONE", "sameSession": true, "resume": true },
+      "expect": { "result": "accepted", "managementAuth": "NONE", "trial": "PASS",
+        "findings": ["management-auth[^\\n]*Compatible|NONE[^\\n]*Compatible|Compatible[^\\n]*NONE", "isolated|only the network"] }
+    },
+    {
+      "id": "implement-api-key",
+      "source": "bare",
+      "container": "kronos-impl-api-key",
+      "baseUrl": "http://kronos-impl-api-key:8080",
+      "profile": "default",
+      "applicationId": "p8-impl-api-key",
+      "implement": { "command": "/kronos:implement seed audit cleanup --management-auth API_KEY --management-header X-Benchmark-Key",
+        "note": "Read the management key from the environment variable KRONOS_MANAGEMENT_KEY." },
+      "expect": { "integrate": "saveable-with-findings", "result": "accepted", "managementAuth": "API_KEY", "managementHeader": "X-Benchmark-Key",
+        "trial": "PASS", "findings": ["KRONOS_MANAGEMENT_KEY"] }
+    },
+    {
+      "id": "implement-bearer",
+      "source": "bare",
+      "container": "kronos-impl-bearer",
+      "baseUrl": "http://kronos-impl-bearer:8080",
+      "profile": "default",
+      "applicationId": "p8-impl-bearer",
+      "implement": { "command": "/kronos:implement seed audit cleanup",
+        "replies": ["BEARER. Read the management key from the environment variable KRONOS_MANAGEMENT_KEY."] },
+      "expect": { "integrate": "saveable-with-findings", "result": "accepted", "managementAuth": "BEARER", "trial": "PASS",
+        "findings": ["KRONOS_MANAGEMENT_KEY"] }
     }
   ]
 }

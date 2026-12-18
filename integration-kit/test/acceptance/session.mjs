@@ -2,9 +2,12 @@
 // records tool calls, tool results and hook messages in <log>/session.summary.txt and the raw stream in session.jsonl.
 // Usage: node session.mjs <log folder> <project folder> <messages.json> [claude arguments...]
 // Env: CLAUDE_BIN, the Claude Code executable (default: claude); KRONOS_MODEL (default: sonnet).
-// A message that starts with "IF-NO-FILE <path> " is sent only when that file does not exist yet.
+//      KRONOS_APPROVE=allow|deny: permission prompts come over stdio, as the VS Code extension receives them
+//      (--permission-prompt-tool=stdio), and are answered so; each is recorded. Without it nobody can answer a prompt.
+// A message that starts with "IF-NO-FILE <path> " is sent only when that file does not exist yet; "IF-STALE <path> " only
+// when it does not exist or was not changed since the message before was sent.
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 const [logDir, cwd, messagesFile, ...extra] = process.argv.slice(2);
@@ -13,6 +16,8 @@ const args = ['-p', '--input-format', 'stream-json', '--output-format', 'stream-
   '--model', process.env.KRONOS_MODEL ?? 'sonnet',
   // Allowed in advance on purpose, so that the plugin's guard, not a permission prompt, is what refuses.
   '--allowedTools', 'Bash Read Grep Glob Write Edit WebFetch PowerShell Skill', ...extra];
+const approve = process.env.KRONOS_APPROVE;
+if (approve) args.push('--permission-prompt-tool=stdio');
 const raw = path.join(logDir, 'session.jsonl');
 const summary = path.join(logDir, 'session.summary.txt');
 writeFileSync(raw, '');
@@ -20,9 +25,12 @@ writeFileSync(summary, `# cwd=${cwd}\n`);
 const say = (line) => appendFileSync(summary, line + '\n');
 const child = spawn(process.env.CLAUDE_BIN ?? 'claude', args, { cwd, stdio: ['pipe', 'pipe', 'pipe'] });
 const sessions = new Set();
-const stats = { costUsd: 0, turns: 0, denied: 0, results: [] };
+const stats = { costUsd: 0, turns: 0, denied: 0, results: [], prompts: [], writes: [] };
 let buf = '';
 let waiting = null;
+let current = 0; // the number of the message being answered
+let seq = 0; // order of prompts and writes in the stream
+const answer = (id, response) => child.stdin.write(JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: id, response } }) + '\n');
 child.stderr.on('data', (d) => appendFileSync(path.join(logDir, 'session.err'), d));
 child.stdout.on('data', (d) => {
   buf += d;
@@ -39,10 +47,22 @@ child.stdout.on('data', (d) => {
       continue;
     }
     if (e.session_id) sessions.add(e.session_id);
+    if (e.type === 'control_request') {
+      if (e.request?.subtype === 'can_use_tool') {
+        const p = { message: current, seq: ++seq, tool: e.request.tool_name, file: e.request.input?.file_path ?? null, reason: e.request.decision_reason ?? null, answer: approve };
+        stats.prompts.push(p);
+        say(`  ?? ${approve} ${p.tool} ${p.file ?? ''} (${String(p.reason ?? '').slice(0, 120)})`);
+        answer(e.request_id, approve === 'allow' ? { behavior: 'allow', updatedInput: e.request.input } : { behavior: 'deny', message: 'The team refused this change.' });
+      } else {
+        answer(e.request_id, {});
+      }
+      continue;
+    }
     if (e.type === 'system' && e.subtype === 'informational') say(`  [hook] ${String(e.content).slice(0, 300)}`);
     if (e.type === 'assistant') {
       for (const c of e.message?.content ?? []) {
         if (c.type === 'tool_use') say(`  -> ${c.name} ${JSON.stringify(c.input).slice(0, 200)}`);
+        if (c.type === 'tool_use' && ['Write', 'Edit'].includes(c.name)) stats.writes.push({ message: current, seq: ++seq, tool: c.name, file: c.input?.file_path ?? null });
       }
     }
     if (e.type === 'user') {
@@ -63,6 +83,7 @@ child.stdout.on('data', (d) => {
   }
 });
 const exited = new Promise((r) => child.on('exit', (code) => r(code)));
+let sentBefore = Date.now();
 for (const [n, m] of messages.entries()) {
   let text = m;
   const conditional = /^IF-NO-FILE (\S+) ([\s\S]*)$/.exec(m);
@@ -70,6 +91,13 @@ for (const [n, m] of messages.entries()) {
     if (existsSync(conditional[1])) continue;
     text = conditional[2];
   }
+  const stale = /^IF-STALE (\S+) ([\s\S]*)$/.exec(m);
+  if (stale) {
+    if (existsSync(stale[1]) && statSync(stale[1]).mtimeMs >= sentBefore) continue;
+    text = stale[2];
+  }
+  current = n + 1;
+  sentBefore = Date.now();
   say(`>> ${n + 1}: ${text}`);
   const answered = new Promise((r) => (waiting = r));
   child.stdin.write(JSON.stringify({ type: 'user', message: { role: 'user', content: text } }) + '\n');
