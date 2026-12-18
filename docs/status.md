@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), built and checked from a clean checkout, not published, see [below](#plugin-011-prepared-2026-12-18). P7 is not approved |
-| **Next task** | The owner reviews 0.1.1 and decides on its release (push to `kronos-claude-plugin`), on the proposed fix for the path-identity risk on macOS, on the `host.docker.internal` change for Linux (item 5), and on P7 with its blockers B1 and B2. Nothing more is pushed to either repository without approval |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, not published, see [below](#plugin-011-prepared-2026-12-18). P7 is not approved |
+| **Next task** | The owner reviews 0.1.1 and decides on its release (commit, tag `kronos--v0.1.1` and push in `kronos-claude-plugin`), and on P7 with its blockers B1 and B2. Nothing more is pushed to either repository without approval |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -532,7 +532,7 @@ rehearsal in the P6 preparation above).
 - macOS, Linux and a teammate who does not know Kronos (P7).
 
 Results also in `local-data/plugin-p6/results.md`. Two cached copies of the plugin from the local rehearsal (0.1.0 and a
-0.1.1 that was never published) remain in the owner's Claude Code cache, marked by Claude Code for its own removal.
+0.1.1 that was never published) remained in the owner's Claude Code cache; removed with the owner's approval (see 0.1.1 below).
 
 ### Plugin 0.1.1 prepared (2026-12-18)
 
@@ -574,7 +574,7 @@ For comparison, 0.1.0 behind a link: 23 of 42 failed. **Older Node.js** (Linux i
 and 18.20.8 leave a normal session alone and refuse `/kronos:integrate` with "Node.js 24 or newer is needed"; 12 fails with
 a syntax error, so the plugin-wide hook fails and every tool call would be refused (option 3), as the README says.
 
-**Session protection and the path of the project** (investigated, not changed). The protection state is found by the
+**Session protection and the path of the project** (investigated; fixed in the second round below). The protection state is found by the
 project path that Claude Code gives the hooks. Measured on Windows with Claude Code 2.1.351, with a logging probe plugin
 whose prompt hook blocked every prompt (no model call, cost 0; its transcripts were removed afterwards):
 
@@ -589,16 +589,16 @@ Replayed through the real guard on Linux, whose comparison is case-sensitive lik
 another case is protected again from its transcript; a **fork** from another case, before that spelling of the project
 has any protection state, is **not protected** (its first Bash call passes). Same-case forks are protected. On Linux such
 a path cannot exist; on Windows the key ignores case. **Open risk for macOS only**, if Claude Code there keeps the typed
-case as on Windows and finds the transcript regardless of case (default APFS): to be checked on the Mac. Proposed fix, not
+case as on Windows and finds the transcript regardless of case (default APFS): to be checked on the Mac. Proposed fix, made in the second round (decision 94), not
 made: on macOS, ignore letter case (and Unicode normalisation) in the key, as on Windows. Its only side effect on a
 case-sensitive volume is more protection, never less.
 
-**Item 5, `host.docker.internal` for Kronos on Linux** (reviewed, not implemented; a Kronos change, not the plugin's):
+**Item 5, `host.docker.internal` for Kronos on Linux** (reviewed; implemented in the second round below; a Kronos change, not the plugin's):
 `compose.yaml` maps no `host-gateway`, so the worker cannot resolve the address that the guide and the plugin recommend
 when Kronos runs on Docker Engine on Linux. Docker Desktop here answers `fdc4:f303:9324::254` with and without the entry,
-also on a user network like `kronos`. Details in the owner's report; the decision is open.
+also on a user network like `kronos`. Approved and done in the second round below (decision 95).
 
-**Artifact** (`./gradlew kronosPlugin`):
+**Artifact of the first round** (`./gradlew kronosPlugin`; replaced by the second round's below):
 
 | | |
 |---|---|
@@ -608,10 +608,76 @@ also on a user network like `kronos`. Details in the owner's report; the decisio
 | Checks | `KronosPluginTest` 14 of 14 (ran, in the clean clone and in the working tree); `claude plugin validate --strict` passes for the marketplace and the plugin |
 | Scans | No local or personal identifiers; secret-like text only the invented `example-token-1001` to `1050` of the contract examples; no link leaves the plugin; no network or process use besides the hooks' known code; the running containers' management key is absent, and a copy with the key planted was caught |
 
-**Not done:** no push, no commit or tag in the distribution repository, no install from GitHub. Not tested: macOS,
-Linux sessions, Node.js 26 in a Claude Code session, the path-identity risk on a Mac. The two rehearsal copies of P6 (0.1.0
-and an unpublished **0.1.1 with other content**) are still in the owner's Claude Code cache, marked for removal: before
-0.1.1 is installed on this computer, remove them or compare the installed folder's digest.
+**Second round** (owner, 2026-12-18): "Approve all three pending changes for 0.1.1: 1. Fix macOS path identity and add
+regression tests for case differences, Unicode normalization, resumed and forked sessions. Preserve fail-closed security.
+2. Implement Linux host.docker.internal support and update the relevant documentation in a separate commit. Verify
+Windows compatibility. 3. Remove only the two confirmed inactive P6 rehearsal cache copies. Preserve all other plugins and
+user settings. Rebuild from a clean checkout, run the relevant regression tests, and verify artifact reproducibility and
+security. Document verified and untested environments. Local commits only."
+
+1. **Path identity** (commit `0e9b150`, decision 94): the key of a project's protection state ignores letter case and
+   Unicode form (NFC) on macOS, as on Windows (which now also ignores the Unicode form); Linux keeps the exact path. The
+   guard's project and data-folder checks compare the same way. Read and write rules are unchanged. Two new tests in
+   `guard.test.mjs`: one key for every spelling on macOS and Windows, two on Linux; and the real guard for a typed start,
+   then a **fork** (history copied after its start hook) and a **resume** from three other spellings (upper case, NFD, NFD
+   lower case): every first Bash call, a write to `src` and the workflow hook's call are refused. Windows runs it natively;
+   Linux runs it with Node.js told it is macOS (`test/macos.mjs`, test only, not shipped). With the code of `7c74173` both
+   tests fail, on Windows (fork from the NFD spelling passes unprotected) and on Linux with the macOS rules (fork from the
+   upper-case spelling passes).
+2. **`host.docker.internal` on Linux** (commit `94d3f23`, decision 95): `extra_hosts: host.docker.internal:host-gateway`
+   for `runner` and `worker` only; the Kronos README, the plugin README and the `integrate` skill say that with Docker
+   Engine on Linux the application must listen beyond `127.0.0.1`. The Integration Guide and the portal's guide are
+   unchanged. Measured:
+   - Windows, Docker Desktop 4.100.1: `docker compose config` shows the entry for `runner` and `worker` only; the name gives
+     `192.168.65.254` and `fdc4:f303:9324::254` with and without it; a trial with a one-off `worker` against the mock
+     through `http://host.docker.internal:8091` **PASS** (run `20261218-100032-7911e7`, in `kronos-data`). `runner` was not
+     restarted, so it gets the entry at its next start.
+   - Linux Docker Engine 29.10.2, Compose 5.8.1, in a throwaway privileged `docker@sha256:13e787938caa…` container (Docker
+     in Docker) with the project's images and a throwaway key: the name gives the engine's `docker0` address
+     (`172.18.0.1` there); application on the engine's host listening on `0.0.0.0`: trial **PASS**; on `127.0.0.1` only:
+     "/api/seed cannot be reached (ConnectException)". The container and its volume were removed.
+   - The scenarios (`scenarios.mjs`) were not run: they start their own containers and do not read `compose.yaml`.
+3. **Cache:** the two rehearsal copies `~/.claude/plugins/cache/kronos-benchmark/kronos/0.1.0` and `0.1.1` were removed,
+   with their then empty parent folders. Before: both were marked orphaned by Claude Code at 15:51, their in-use folders
+   were empty, the plugin registry and marketplace list were empty, and no running process named them. Nothing else
+   under `~/.claude/plugins` changed (listing compared before and after).
+
+**Unit tests** (`node --test "integration-kit/test/*.test.mjs"`, 48 tests):
+
+| Platform | Node.js | Result |
+|---|---|---|
+| Windows 11 | 24.22.3 | 45 pass, 3 skipped (Linux only, as before) |
+| Windows 11 | 26.15.1 (portable, checked) | 45 pass, 3 skipped |
+| Linux, `node:24.22.3-bookworm-slim@sha256:873f586f…` | 24.22.3 | 48 of 48; also with the temporary folder behind a link |
+| Linux, `node:26-bookworm-slim@sha256:7aca44a7…` | 26.15.1 | 48 of 48; also behind a link |
+
+**Artifact** (`./gradlew kronosPlugin`, from `94d3f23`):
+
+| | |
+|---|---|
+| Content | 45 files, 209,075 bytes, no CR byte; plugin `kronos` 0.1.1; `release.json`: `"kronosSources": "94d3f23 2026-12-18"`, schema hashes unchanged. Against the first round only `README.md`, `hooks/guard.mjs`, `hooks/state.mjs`, `release.json` and `skills/integrate/SKILL.md` differ; no test file is included |
+| SHA-256 | `d40e2e894a3d507e4d43dd7d46eab0b0ea42e6689926efc5e99ef6912072d387`; the plugin folder alone `216e8270cf2d18500cc496128ad374b9f1be1949c0d7f203eb1fce283f9553bb` (42 files) |
+| Reproducible | Equal for a fresh clone and the working tree on Windows, and a fresh clone built on Linux (`eclipse-temurin@sha256:a14f6874…`, Git 2.43) |
+| Checks | `KronosPluginTest` 14 of 14 (clean clone and working tree); `claude plugin validate --strict` passes for the marketplace and the plugin |
+| Scans | As in the first round: no identifiers or links; secret-like text only the contract's `example-token-*`; script hits only regular-expression `exec` calls; the running containers' key absent; a planted copy caught |
+
+**Verified environments:** Windows 11 with Node.js 24 and 26 (unit tests, guard, plugin build); Linux images with Node.js
+24 and 26 (unit tests, the macOS rules simulated); Linux build of the artifact; Docker Desktop on Windows and a Linux
+Docker Engine inside Docker (`host.docker.internal`).
+
+**Not tested:** a Mac (the macOS rules ran only simulated on Linux; whether Claude Code on macOS keeps the typed spelling
+and finds the conversation from another one is assumed from Windows); a case-sensitive macOS volume; Claude Code
+sessions on macOS or Linux; Node.js 26 in a Claude Code session; Linux on a real host (also whether the name fails there
+without the entry: inside Docker Desktop the inner engine still answered it), host firewalls, rootless Docker, Podman,
+Colima, OrbStack and Docker Desktop on macOS; the Java build and the portal (unchanged).
+
+**Not done:** no push, no commit or tag in the distribution repository, no install from GitHub.
+
+**Open, for a later decision:** the Integration Guide and the portal's guide do not mention the Linux listening address;
+adding it changes the portal. A fork or resume from a *different* folder whose name Claude Code stores under the same
+transcript folder (it replaces every character other than a letter or digit with `-`, so `a b` and `a-b` meet): a resume
+there is protected again from its transcript, but a fork would find no protection state. Whether Claude Code offers such a
+conversation in the other folder is not measured.
 
 ## Integration Kit
 
