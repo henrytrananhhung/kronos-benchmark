@@ -8,12 +8,118 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Integration Kit for the Claude Code of participants (decision 88), approved by the owner on 2026-12-18. Built, tested and handed over; see [below](#integration-kit). Local commits, not pushed |
-| **Next task** | The owner's own test of the kit in a fresh Claude Code session. The mentor decides the open questions |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18; **P1 mechanics check finished**, see [below](#claude-code-plugin). P2 to P7 are not approved |
+| **Next task** | The owner decides on the P1 blocker (options in the plugin section) and approves P2, or not |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit are local and wait for the owner's review.
+Integration Kit and of P1 are local and wait for the owner's review.
+
+## Claude Code plugin
+
+Plan approved 2026-12-18 (decision 89). One plugin with the skill `integrate`, a `check` skill, a guard hook and a
+validation hook; no MCP server or subagents. Phases, each approved on its own:
+
+- **P1** mechanics check;
+- **P2** a Gradle build that replaces the ZIP, with skill texts that classify capabilities as Standard, Compatible,
+  Missing or Unsupported;
+- **P3** guard;
+- **P4** validation through `POST /api/previews` with a `kronos-validation.json` that only the hook writes, bound to the
+  file by SHA-256;
+- **P5** Windows acceptance with the mock cases, the parking project, unsupported variants and rule violations,
+  including an import through the portal UI;
+- **P6** the private repository `kronos-claude-plugin`;
+- **P7** macOS, Linux and a real integration by a teammate who does not know Kronos.
+
+The plugin is not ready for team distribution before P7.
+
+### P1 results (2026-12-18)
+
+Claude Code **2.1.351** (the binary of the VS Code extension; `claude` is not on PATH here), Node **24.22.3**, Windows 11.
+A disposable plugin in the session's scratchpad, outside this repository, installed from a local directory marketplace
+at local scope in a fake participant repository with fake secrets. Headless sessions with `--model sonnet`; tools were
+pre-allowed, so every refusal came from the hook. The probe, runners and logs are in `local-data/plugin-p1/`, which Git
+ignores. The marketplace, the plugin, its cache and the entries in `~/.claude/settings.json` were removed afterwards, and
+the settings file is byte-identical to its backup.
+
+| Capability | Result |
+|---|---|
+| `plugin validate --strict` | Plugin passes; skill frontmatter hooks are listed as `skillHooks`. The marketplace needs a `description`. An unknown key in `plugin.json` fails `--strict`, so compatibility data needs its own `release.json` |
+| Install, configure, update | `marketplace add` of a folder, `install --scope local`, `configure --values-stdin`: work. Options are stored in the **user** settings (`pluginConfigs`). A version bump is delivered by `plugin update` (0.0.1 → 0.0.2 → 0.0.3). A folder marketplace is read in place |
+| `--plugin-dir` | Loads skills and hooks, but no `userConfig`: `${user_config.*}` stays unfilled |
+| Skill hooks: when active | Not before the skill, not in a new session. Active after it **for the rest of the session**, also for unrelated requests and after `/compact`. Gone after `/clear` and **gone after `--resume`**, although the resumed conversation still holds the skill's instructions. The CLI says the same ("after the skill runs, for the rest of the session") |
+| Tool blocking | Bash and PowerShell denied by the hook although pre-allowed. `disallowed-tools` removes WebFetch entirely |
+| Failure | Hook crash with `onFailure: "block"`: blocked. Node missing from PATH: every call blocked ("Executable not found"). Hook crash **without** `onFailure`: the call ran (fails open) |
+| `updatedInput` | Works. Grep with `output_mode: content` returned only file names. It replaces the whole input |
+| PostToolUse | Fires on Write, Edit and Read of the configuration. `additionalContext` reaches Claude (nonces quoted). The `check` skill validates by reading the file |
+| Plugin options in hooks | **Blocker, see below.** Plugin-level hooks (`hooks/hooks.json`) receive `CLAUDE_PLUGIN_OPTION_OUTPUT_DIR` and `…_PORTAL_URL`. Skill frontmatter hooks receive neither, and `${user_config.*}` in their exec-form `args` is not substituted, against the documentation. Skill text is substituted correctly |
+| Output folder cannot reach source files | Refused, live and in unit tests: traversal (`../`, mixed separators), other names, 8.3 short names, trailing dots, alternate data streams, a hard link to a source file (`nlink > 1`), a junction as output folder, a junction higher up its path, an output folder that is or contains the project or holds other files. A file symlink: refused on Linux; Windows does not allow creating one without Developer Mode, so untested on Windows. `git status` of the fake repository unchanged |
+| No unapproved host | Unit tests (Windows and Linux) and live through the hook: 301, 302, 307, 308 refused, never followed; the second server received nothing; the evidence says "not checked". Origin compared exactly (case, slash, default port); `http` only to loopback; no login in the URL; a missing `portal_url` sends nothing |
+| Reads | Outside the project and plugin refused (`~/.claude/settings.json`, this repository). Plugin files readable. `.env` refused by name; `application.yml` with a fake password refused with "line 7", no value. The two planted secret values appear in no log and no transcript |
+| Grep and secrets | Without the guard, a directory-wide Grep skips `.env`, but `glob: ".env"` finds it. With the guard, the added exclusion globs hide it and `path: .env` is refused. A pattern can still test whether a guessed value occurs (file name only), so content can be probed one guess at a time: **best-effort** |
+| `/api/contract` ZIP | Read with `Buffer` and `zlib.inflateRawSync` only (27 entries, deflated); the schema's SHA-256 equals the repository file |
+| `/api/previews` | Issues have `severity, location, message, hint, missing, error`; "saveable" = every error has `missing`, as planned |
+| Line endings | A clone with `core.autocrlf=true` changes the schema's SHA-256; `* -text` in `.gitattributes` keeps it. The distribution repository needs that file. Shown with Git; a clone made by Claude Code itself is untested |
+| Node.js | Schedule from `nodejs/Release`: 22 ends 2027-04-30, 24 is in maintenance until 2028-04-30, 26 is active LTS. Minimum 24 confirmed. Linux tests ran in `node:24.22.3-bookworm-slim` (`sha256:873f586f…b34530`) |
+
+**Enforced** (at the level of Claude Code's tool calls, while the hooks are active):
+
+- the tool allow-list;
+- writes only to the two files in the folder;
+- no shell, so no commits and no runs;
+- reads only inside the project and the plugin;
+- secret files by name;
+- Grep without content;
+- Read refused on secret patterns;
+- the destination and no redirects;
+- the evidence file written only by the hook.
+
+**Best-effort:**
+
+- secret detection is pattern-based;
+- probing Grep;
+- the time between the check and the write;
+- DNS changes between check and connection;
+- anything after `/clear` or `--resume`;
+- the classification and evidence in the findings, which are instructions only.
+
+Hooks are not a sandbox.
+
+**Blocker (owner decides; nothing was changed in the design):** the approved design needs the configured `output_dir`
+and `portal_url` inside the skill hooks, and 2.1.351 does not provide them there. Options:
+
+1. **Plugin-level hooks, gated per session.** A plugin-level `UserPromptSubmit` hook sees the user's own prompt
+   `/<plugin>:integrate` (shown: `promptStartsWithSkill true`), has the options and `CLAUDE_PLUGIN_DATA`, and records the
+   session. Plugin-level PreToolUse and PostToolUse hooks enforce only for recorded sessions. This also closes the
+   `--resume` gap, because the session ID stays the same. The cost: a small Node process for every tool call in every
+   session of the project where the plugin is enabled.
+2. Skill hooks read the options from Claude Code's settings file. Its layout is undocumented, so this would break
+   without notice. Not recommended.
+3. A project file `.kronos/plugin.json`, written by the participant, instead of `userConfig`. Simple, but options are no
+   longer in `/plugin configure`, and Claude must be stopped from writing that file.
+4. Report the gap to Anthropic and wait. P2 can start meanwhile, because the build and texts do not depend on it.
+
+**Plan changes:**
+
+- the blocker above;
+- README: guarded only until `/clear` or resume. With option 1 the resume gap disappears;
+- `onFailure: "block"` on every hook;
+- `release.json` next to `plugin.json`;
+- a `description` in `marketplace.json`;
+- `.gitattributes` with `* -text` in the distribution repository;
+- the path tests must expect platform-specific results (on Linux a backslash is part of a name and is refused);
+- `--plugin-dir` is not enough for tests that need options; tests use a local marketplace.
+
+**Not tested in P1:**
+
+- interactive sessions, including the trust and permission prompts when reading plugin files and the `/plugin`
+  configure dialog;
+- macOS;
+- a file symlink on Windows;
+- `once:`;
+- a clone made by Claude Code with CRLF settings;
+- the time a hook adds to each call;
+- `claude plugin eval`.
 
 ## Integration Kit
 
