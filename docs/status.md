@@ -8,11 +8,32 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Integration Kit for the Claude Code of participants (decision 88), approved by the owner on 2026-12-18: build it, test it on the owner's parking project without changing that project, hand it over. Local commits only, no push |
+| **Current task** | Integration Kit for the Claude Code of participants (decision 88), approved by the owner on 2026-12-18. Built, tested and handed over; see [below](#integration-kit). Local commits, not pushed |
 | **Next task** | The owner's own test of the kit in a fresh Claude Code session. The mentor decides the open questions |
 | **Uncommitted work** | None |
 
-Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing.
+Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
+Integration Kit are local and wait for the owner's review.
+
+## Integration Kit
+
+`./gradlew integrationKit` writes `build/distributions/kronos-integration-kit.zip` (decision 88). Tested on 2026-12-18 with the
+kit of commit `3f00330`:
+
+- **How:** a separate Claude Code session (2.1.351, Opus 5.5) started outside this repository, with the unpacked ZIP and read
+  access to the owner's parking project (`develop`, `ef839c2`). Tools: read, search, and writing only into its output folder.
+  Reading this repository was denied. Its transcript shows reads only of the kit and the parking project, and no refused call.
+- **Run 1** (kit `3313135`): the business APIs were described correctly. Seed, Audit and Cleanup do not exist in the project,
+  and the session left out the required `managementAuth` instead of choosing a value, but the kit had not said so. The kit
+  now says it (`3f00330`). **Run 2**, from the beginning: the same mapping, and the missing field is named as expected.
+- **Checks of the run 2 file:** JSON Schema: only `managementAuth` missing. `worker validate`: the same, one error. Portal:
+  saved as unfinished with that one issue; a trial is refused before any request. Live, against the project's own image
+  in an isolated stack (own network, database in memory, test-only settings, all removed afterwards): 13 of 13 answers
+  classified as configured by the k6 code of Kronos (success, four refusal reasons, repeated deposit, board with 80 spaces,
+  reservation ID).
+- **Not tested:** an integration trial, because the project has no Seed, Audit or Cleanup. A schema validator inside the
+  session, which had no shell. A kit test on an application whose trial can run.
+- **Kept:** the image `kit-test-parking:ef839c2`. The test files are in `local-data/integration-kit-test/`, which Git ignores.
 
 ## Open acceptance criteria
 
