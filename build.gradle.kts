@@ -3,6 +3,71 @@ plugins {
     alias(libs.plugins.spring.boot) apply false
 }
 
+// The participant kit: its own texts in integration-kit/, plus the contract and two guides copied unchanged.
+// Links that lead out of the kit become plain text. IntegrationKitTest in core checks the result.
+val kitName = "kronos-integration-kit"
+val kitDocs = listOf("integration-guide.md", "workloads.md")
+val kitSources = listOf("integration-kit", "contract/README.md", "contract/openapi", "contract/schemas", "contract/examples")
+    .plus(kitDocs.map { "docs/$it" })
+val kitCommit = providers.exec {
+    commandLine(listOf("git", "log", "-1", "--format=%h %cs", "--") + kitSources + "build.gradle.kts")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.trim().ifEmpty { "unknown" } }
+val kitChanged = providers.exec {
+    commandLine(listOf("git", "status", "--porcelain", "--") + kitSources + "build.gradle.kts")
+    isIgnoreExitValue = true
+}.standardOutput.asText.map { it.isNotBlank() }
+
+val integrationKitVersion = tasks.register("integrationKitVersion") {
+    val file = layout.buildDirectory.file("integration-kit/VERSION")
+    val commit = kitCommit
+    val changed = kitChanged
+    inputs.property("commit", commit)
+    inputs.property("changed", changed)
+    outputs.file(file)
+    doLast {
+        file.get().asFile.writeText(
+            "Kronos Integration Kit\n" +
+                "Configuration specVersion: 1\n" +
+                "Sources: commit ${commit.get()}" + (if (changed.get()) ", with uncommitted changes" else "") + "\n")
+    }
+}
+
+tasks.register<Zip>("integrationKit") {
+    group = "distribution"
+    description = "Packs the kit that a participant's Claude Code reads to write a Kronos configuration."
+    archiveFileName = "$kitName.zip"
+    destinationDirectory = layout.buildDirectory.dir("distributions")
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
+    val inKit = Regex("^(contract/(README\\.md|openapi/.*|examples/.*|schemas/(participant-configuration|management-api)\\.schema\\.json)|docs/(" +
+        kitDocs.joinToString("|") { Regex.escape(it) } + ")|contract(/(openapi|schemas|examples(/[a-z-]+)?))?)$")
+    val link = Regex("\\[([^\\]]+)]\\(([^)\\s]+)\\)")
+    into(kitName) {
+        from("integration-kit")
+        from(integrationKitVersion)
+        into("contract") {
+            from("contract") {
+                include("README.md", "openapi/**", "examples/**")
+                include("schemas/participant-configuration.schema.json", "schemas/management-api.schema.json")
+            }
+        }
+        into("docs") {
+            from("docs") { include(kitDocs) }
+            filter { line ->
+                link.replace(line) { match ->
+                    val target = match.groupValues[2]
+                    val file = target.substringBefore('#')
+                    val local = file.isNotEmpty() && !target.contains("://") && !target.startsWith("mailto:")
+                    val path = if (local) java.io.File("docs/$file").normalize().invariantSeparatorsPath else ""
+                    if (!local || inKit.matches(path)) match.value
+                    else match.groupValues[1]
+                }
+            }
+        }
+    }
+}
+
 // Settings shared by every Java module. Module dependencies stay in the module's own build file.
 subprojects {
     group = "com.kronos.benchmark"

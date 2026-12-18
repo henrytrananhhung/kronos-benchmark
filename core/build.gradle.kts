@@ -9,3 +9,13 @@ dependencies {
     implementation(project(":contract"))
     implementation(libs.json.schema.validator)
 }
+
+// IntegrationKitTest reads the packed kit and compares it with its sources.
+val integrationKit = rootProject.layout.buildDirectory.file("distributions/kronos-integration-kit.zip")
+tasks.test {
+    dependsOn(":integrationKit")
+    inputs.file(integrationKit).withPropertyName("integrationKit").withPathSensitivity(PathSensitivity.NONE)
+    inputs.dir(rootProject.layout.projectDirectory.dir("integration-kit")).withPropertyName("kitTexts")
+    systemProperty("kronos.integration-kit", integrationKit.get().asFile.absolutePath)
+    systemProperty("kronos.root", rootProject.layout.projectDirectory.asFile.absolutePath)
+}

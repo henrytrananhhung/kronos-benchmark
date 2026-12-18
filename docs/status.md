@@ -8,7 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Next task** | None. The mentor decides the open questions |
+| **Current task** | Integration Kit for the Claude Code of participants (decision 88), approved by the owner on 2026-12-18: build it, test it on the owner's parking project without changing that project, hand it over. Local commits only, no push |
+| **Next task** | The owner's own test of the kit in a fresh Claude Code session. The mentor decides the open questions |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing.
