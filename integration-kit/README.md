@@ -38,7 +38,7 @@ Claude Code then asks for two settings. Change them later with `/plugin configur
 | Setting | Required | Meaning |
 |---|---|---|
 | **Output folder** (`output_dir`) | Required | The only folder where Claude writes `kronos-configuration.json` and `kronos-findings.md`. Create an empty folder of its own first, outside your source code; it may hold only these Kronos files |
-| **Kronos portal address** (`portal_url`) | Optional | The Kronos portal that may check the configuration, for example `http://localhost:8090`. Setting it approves sending the configuration there, and only there. Leave it empty to send nothing |
+| **Kronos portal address** (`portal_url`) | Optional | The Kronos portal that checks the configuration, for example `http://localhost:8090`. Setting it approves sending the configuration there, and only there: `https`, or `http` only for `localhost`; redirects are never followed. Leave it empty to send nothing; the configuration is then not validated |
 
 ## Run it
 
@@ -48,23 +48,41 @@ Open Claude Code in your application's repository, not in your home folder, and 
 /kronos:integrate <base URL> <configuration profile, or "default">
 ```
 
-Claude reads the plugin's reference files and your code, classifies what your application offers, writes the two files
-and checks the configuration. It does not change your code. Only you can start the command; Claude never starts it on
+Claude reads the plugin's reference files and your code, classifies what your application offers and writes the two files.
+Each time it writes the configuration, the plugin has your Kronos portal check it, and Claude corrects what Kronos reports.
+It does not change your code. Only you can start the command; Claude never starts it on
 its own.
 
 To check an existing configuration again, for example after a Kronos update, type `/kronos:check`. It changes nothing.
+
+### The validation by Kronos
+
+The plugin asks the configured Kronos portal for its own check: the same as **My App** does, and nothing is stored in
+Kronos or sent to your application. It writes the result to `kronos-validation.json` in the output folder. That file is
+written only by the plugin, never by Claude:
+
+- `result`: `accepted` (levels 1 to 5 pass), `saveable-with-findings`, `not-saveable`, `not-importable`, `has-findings` or `not-verified`;
+- the seven levels of [VALIDATION.md](skills/integrate/VALIDATION.md), each `pass`, `fail` or `not-checked` with the reason;
+- Kronos's findings, with their place in the file;
+- the SHA-256 of the exact bytes checked, the portal, and whether the plugin and Kronos use the same schemas.
+
+**`not-verified` means that Kronos did not check the file**, for example because no portal address is set, the portal
+is not running, it answered with a redirect or an error, or the file has a line that looks like a secret, which is never
+sent. Levels 6 (integration trial) and 7 (official benchmark) are always decided by Kronos itself, later.
 
 ## After Claude has finished
 
 1. **Read `kronos-findings.md`.** Check every line marked "inferred" or "assumed". Every capability marked **Missing** or
    **Unsupported** has to be built or changed by your team before a trial can work, usually Seed, Audit or Cleanup. The
    [integration guide](skills/integrate/docs/integration-guide.md) describes them.
-2. **Import** the configuration unchanged in the Kronos portal: **My App**, then **Import a configuration**, and choose
+2. **Look at `kronos-validation.json`**: `accepted`, or `saveable-with-findings` with findings you expected, such as a
+   missing `managementAuth` before Seed, Audit and Cleanup exist.
+3. **Import** the configuration unchanged in the Kronos portal: **My App**, then **Import a configuration**, and choose
    `kronos-configuration.json`. Kronos checks it and shows every problem at the step where it belongs. Nothing is saved
    until you save it. Do not edit the file by hand: if something is wrong, run `/kronos:integrate` again.
-3. **Enter the management key** in step **Connection**, if your configuration uses one. It never belongs in the file.
-4. **Review** the request previews, then **save**.
-5. **Run the integration trial** from the same page. It shows whether the setup fits, step by step, and is no proof of
+4. **Enter the management key** in step **Connection**, if your configuration uses one. It never belongs in the file.
+5. **Review** the request previews, then **save**.
+6. **Run the integration trial** from the same page. It shows whether the setup fits, step by step, and is no proof of
    performance. Fix what it reports, in the application or by running the plugin again, and repeat.
 
 When the trial passes, the application is ready for the benchmarks in
@@ -80,6 +98,7 @@ nothing.
 |---|---|---|
 | Claude may read | your repository, the output folder and the plugin | the output folder and the plugin |
 | Claude may write | only `kronos-configuration.json` and `kronos-findings.md` in the output folder | nothing |
+| The plugin sends | the configuration, to the configured portal only, after each write or edit | the configuration, after Claude reads it |
 | Searches return | file names and counts, never lines of content | the same, in its folders |
 | Shell, web, subagents, MCP servers and every other tool | refused | refused |
 
@@ -144,5 +163,5 @@ the Kronos configuration this plugin writes.
 | [skills/integrate/docs/workloads.md](skills/integrate/docs/workloads.md) | The official benchmarks and their requirements |
 | [skills/integrate/contract/](skills/integrate/contract/README.md) | JSON Schemas, the management API and examples |
 | [skills/check/SKILL.md](skills/check/SKILL.md) | `/kronos:check` |
-| [hooks/](hooks/hooks.json) | The protection while a Kronos command runs |
+| [hooks/](hooks/hooks.json) | The protection while a Kronos command runs, and the validation by Kronos |
 | [release.json](release.json) | Plugin version, Kronos configuration version and the sources it was built from |

@@ -18,9 +18,35 @@ of the application. Only reading the code carefully, and then level 6, show that
 
 ## The plugin's check
 
-The plugin's automatic check of levels 1 to 5 by the Kronos portal is built in a later step of the plugin's development.
-Until then no validation result arrives: check levels 1 and 2 by reading, and say so in the findings. Levels 3 to 5 are
-checked by the import.
+During `/kronos:integrate` and `/kronos:check`, every write, edit or read of `kronos-configuration.json` in the output
+folder starts the plugin's check. Kronos decides; the plugin only asks and records:
+
+1. The plugin removes the earlier `kronos-validation.json`, so that an old result never stands for new content.
+2. Nothing is sent when no portal address (`portal_url`) is configured, when it is not `https` (only `localhost` may use
+   `http`), when the file has a line that looks like a secret, or when the address was changed during the session.
+3. `GET /api/contract` of the configured portal: are the schemas of this plugin and of Kronos the same? A difference is a
+   warning to update the plugin; Kronos's findings still decide.
+4. `POST /api/previews` with the file's exact text. This is the portal's own check, the same as in **My App**. It stores
+   nothing and sends nothing to the application. Its findings decide levels 1, 2, 4 and 5.
+5. Level 3 is checked by the plugin, with the import rules of the portal, because the import happens in a browser.
+6. A redirect is never followed. No answer, an error or an answer that is not a validation result means **NOT
+   VERIFIED**: levels 1, 2, 4 and 5 are `not-checked`, never `pass`.
+7. The plugin writes `kronos-validation.json` and tells Claude the result.
+
+| Level | Result of the plugin's check |
+|---|---|
+| 1 Structure | `pass` or `fail`, as Kronos says |
+| 2 Meaning | `pass` or `fail`, as Kronos says. `not-checked` while level 1 fails, because Kronos checks the meaning only of the parts whose structure is right |
+| 3 Import | `pass` or `fail`: UTF-8 text without a byte order mark, a JSON object, no number with so many digits that a browser rounds it |
+| 4 Save | `pass` or `fail`, as Kronos says. A pass with findings means that Kronos saves it as unfinished |
+| 5 Ready for a run | `pass` when Kronos has no finding at all. The management key and the address are still checked in the portal |
+| 6 Integration trial | Always `not-checked`: only a trial in Kronos decides it |
+| 7 Official benchmark | Always `not-checked`: Kronos decides it when an official run starts |
+
+`kronos-validation.json` holds: the overall `result` (`accepted`, `saveable-with-findings`, `not-saveable`,
+`not-importable`, `has-findings` or `not-verified`), whether Kronos `verified` it, the SHA-256 and size of the checked
+bytes, the portal and whether anything was sent, the compatibility of the schemas, the plugin version, the seven levels
+and Kronos's findings. When the import stores the same bytes, its SHA-256 is the same.
 
 ## Level 1: structure
 

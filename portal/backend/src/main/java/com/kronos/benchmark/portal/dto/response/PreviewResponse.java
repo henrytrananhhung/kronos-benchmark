@@ -11,9 +11,12 @@ import java.util.Map;
  * @param management seed, audit and cleanup requests
  * @param normalized what the mapping makes of the sample answer
  * @param operations business requests by their name in the configuration
+ * @param wellFormed whether the structure is right: no finding of the JSON Schema. Findings about the meaning are checked
+ *                   only for the parts whose structure is right
+ * @param saveable   whether My App would save this configuration, finished or unfinished, apart from its application ID
  */
 public record PreviewResponse(List<ValidationIssue> issues, Map<String, Request> management, Normalized normalized,
-        Map<String, Request> operations) {
+        Map<String, Request> operations, boolean wellFormed, boolean saveable) {
 
     /**
      * One request, or the reason why there is none.

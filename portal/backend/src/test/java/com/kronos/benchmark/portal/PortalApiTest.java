@@ -120,6 +120,13 @@ class PortalApiTest {
         return send(HttpMethod.PUT, "/api/applications/" + id, Map.of("configuration", configuration));
     }
 
+    /** What the preview says about the structure and about saving, which the Claude Code plugin reports. */
+    private String previewSays(String configuration) {
+        JsonNode preview = send(HttpMethod.POST, "/api/previews",
+                Map.of("configuration", configuration, "sampleSeedResponse", "")).json();
+        return "wellFormed=" + preview.path("wellFormed").asBoolean() + " saveable=" + preview.path("saveable").asBoolean();
+    }
+
     private void ready() {
         assertThat(save("mock-standard", standard()).status()).isEqualTo(200);
         assertThat(send(HttpMethod.PUT, "/api/applications/mock-standard/management-key", Map.of("key", KEY)).status())
@@ -188,6 +195,7 @@ class PortalApiTest {
                   "managementAuth": { "type": "BEARER" }, "money": { "currency": "USD", "decimals": 2 },
                   "seed": { "request": {}, "response": { "users": { "items": "/accounts" } } }, "operations": {} }""";
 
+        assertThat(previewSays(draft)).isEqualTo("wellFormed=false saveable=true");
         Answer saved = save("city", draft);
 
         assertThat(saved.status()).as(saved.text()).isEqualTo(200);
@@ -216,8 +224,10 @@ class PortalApiTest {
     @DisplayName("an unfinished configuration with a possible secret is refused")
     void refuseSecretsInDrafts(String part, String reason) {
         String application = part.contains("\"application\"") ? "" : "\"application\": { \"id\": \"city\" },";
+        String configuration = "{" + part + application + "\"specVersion\": \"1\" }";
 
-        Answer answer = save("city", "{" + part + application + "\"specVersion\": \"1\" }");
+        assertThat(previewSays(configuration)).endsWith("saveable=false");
+        Answer answer = save("city", configuration);
 
         assertThat(answer.status()).isEqualTo(422);
         assertThat(answer.json().path("issues").toString()).contains(reason);

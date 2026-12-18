@@ -63,7 +63,24 @@ request without a Google-signed ID token, before the application sees it.
 - **No JSON key files.** Kronos never asks participants for service account keys and never stores any.
 - The metadata server stays blocked as a target. Only the worker's own code for tokens may call it.
 
-## 6. Already planned elsewhere
+## 6. Validation by the Claude Code plugin
+
+Not built for a shared portal; the plugin validates against a local one (decision 91). It calls `GET /api/contract` and
+`POST /api/previews` of the address the participant configures, from the participant's computer, and never follows a
+redirect. Before it can use a shared portal:
+
+- **Login.** The portal has none. Two possible designs, neither chosen: an identity-aware proxy or Cloud Run IAM in front
+  of the portal, with the plugin's hook asking `gcloud auth print-identity-token` itself; or a portal API token for each
+  participant, kept as a `sensitive` plugin setting in the system's credential store and given to the hook as an
+  environment variable. Either way the credential stays in the hook process, never in Claude's context or a command line.
+- **Limits:** the size limit of section 4 for previews, and a rate limit per participant, because every write of the
+  configuration calls Kronos.
+- **Addresses:** a configuration for a shared deployment cannot name `host.docker.internal`; participants need to be told
+  which address Kronos reaches.
+
+Until then, validation against a shared deployment cannot be tested.
+
+## 7. Already planned elsewhere
 
 Keys in Secret Manager instead of a volume, a virtual machine for each worker, and a check that every business API really
 requires the login (Phase 5).

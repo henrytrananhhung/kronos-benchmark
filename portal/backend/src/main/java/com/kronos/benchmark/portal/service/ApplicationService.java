@@ -64,13 +64,9 @@ public class ApplicationService {
      */
     public ApplicationResponse save(String id, String configuration) {
         ConfigurationReader.Checked checked = reader.check(configuration);
-        if (!checked.wellFormed() && !checked.unfinished()) {
-            throw PortalException.invalidConfiguration("The configuration was not saved",
-                    checked.issues().stream().filter(issue -> issue.missing() == null).toList());
-        }
-        List<ValidationIssue> logins = loginHeaders(checked);
-        if (!logins.isEmpty()) {
-            throw PortalException.invalidConfiguration("The configuration was not saved", logins);
+        List<ValidationIssue> refusals = saveRefusals(checked);
+        if (!refusals.isEmpty()) {
+            throw PortalException.invalidConfiguration("The configuration was not saved", refusals);
         }
         if (!applicationField(checked.document(), "id").equals(id)) {
             throw PortalException.invalid("OTHER_ID", "The configuration belongs to another application ID");
@@ -189,6 +185,17 @@ public class ApplicationService {
             application.remove("name");
         }
         return copy;
+    }
+
+    /**
+     * Why {@link #save} refuses a configuration, apart from its application ID; empty when it would save it. A structure
+     * with findings other than missing parts comes first, then login headers. The preview reports the same.
+     */
+    static List<ValidationIssue> saveRefusals(ConfigurationReader.Checked checked) {
+        if (!checked.wellFormed() && !checked.unfinished()) {
+            return checked.issues().stream().filter(issue -> issue.missing() == null).toList();
+        }
+        return loginHeaders(checked);
     }
 
     private static List<ValidationIssue> loginHeaders(ConfigurationReader.Checked checked) {

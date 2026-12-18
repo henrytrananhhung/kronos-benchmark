@@ -153,12 +153,16 @@ configuration and shows what is missing.
 
 ### 6. Validate
 
-Follow [VALIDATION.md](VALIDATION.md). After each write of `kronos-configuration.json`, the plugin may report a Kronos
-validation result. Correct what it reports and write the file again, until nothing is left or only parts remain that the
-code cannot answer.
+Follow [VALIDATION.md](VALIDATION.md). After each write or edit of `kronos-configuration.json`, the plugin has the
+configured Kronos portal check it and gives you the result right away: levels 1 to 7, each `pass`, `fail` or
+`not-checked`, and Kronos's findings with their place in the file. Correct what Kronos reports and write the file again,
+until nothing is left or only parts remain that the code cannot answer, such as a missing `managementAuth`.
 
-- If no validation result arrives, Kronos has not checked the file. Then check it by reading against the schema and the
-  rules of [VALIDATION.md](VALIDATION.md), and write in the findings that it was checked by reading only.
+- Report only what the plugin's latest result says. A level is passed only when it says `pass`.
+- If the result says **NOT VERIFIED**, or no result arrives, Kronos has not checked the file: for example no portal
+  address is configured, Kronos is not running, or the file has a line that looks like a secret, which is never sent.
+  Then check the file by reading against the schema and the rules of [VALIDATION.md](VALIDATION.md), and write in the
+  findings that Kronos did not check it, with the plugin's reason.
 - `kronos-validation.json` is written only by the plugin. Never write it, and never report a validation result that the
   plugin did not give.
 
@@ -172,7 +176,7 @@ Use this outline:
 ## Summary
 Ready for an integration trial: yes / no, because ...
 Plugin version: <pluginVersion from the plugin's release.json>
-Validation by Kronos: <the plugin's result, or "not validated">
+Validation by Kronos: <the plugin's latest result and the SHA-256 it names, or "not validated" and why>
 
 ## Application
 Language, framework, profile used, port, base path. File references.
@@ -190,7 +194,7 @@ Per API: every answer the code can give, its class, and the source.
 Per API, with the evidence.
 
 ## Validation
-Per level of VALIDATION.md: passed, failed, or not checked and why.
+Per level of VALIDATION.md, as the plugin's latest result says: pass, fail, or not-checked and why.
 
 ## Settings the team must supply
 Names of settings and where Kronos needs them, for example the management key. Never their values.

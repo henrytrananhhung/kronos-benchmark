@@ -36,7 +36,8 @@ class KronosPluginTest {
     /** Texts written for the plugin, under integration-kit/ with the same path. */
     private static final Set<String> OWN_TEXTS = Set.of(".claude-plugin/plugin.json", "README.md",
             "skills/integrate/SKILL.md", "skills/integrate/CAPABILITIES.md", "skills/integrate/VALIDATION.md",
-            "skills/check/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs");
+            "skills/check/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
+            "hooks/validate.mjs", "hooks/validation.mjs");
     /** Files of the distribution repository's root, from integration-kit/distribution/. */
     private static final Map<String, String> DISTRIBUTION = Map.of(
             ".claude-plugin/marketplace.json", "marketplace.json",
@@ -218,7 +219,8 @@ class KronosPluginTest {
     @Test
     void guardsToolCallsWithHooksThatFailClosedAndLeaveOrdinaryPromptsAlone() {
         JsonNode hooks = json(PLUGIN + "hooks/hooks.json").path("hooks");
-        assertThat(hooks.propertyNames()).containsExactlyInAnyOrder("UserPromptSubmit", "SessionStart", "PreToolUse");
+        assertThat(hooks.propertyNames()).containsExactlyInAnyOrder("UserPromptSubmit", "SessionStart", "PreToolUse",
+                "PostToolUse");
         Map<String, String> modes = Map.of("UserPromptSubmit", "prompt", "SessionStart", "session", "PreToolUse", "pre");
         // Decision 90, option 3: a tool hook that cannot run refuses the call; prompts and session starts never stop.
         Map<String, String> onFailure = Map.of("UserPromptSubmit", "continue", "SessionStart", "continue", "PreToolUse", "block");
@@ -230,6 +232,17 @@ class KronosPluginTest {
             assertThat(handler.path("onFailure").asString()).as(event).isEqualTo(onFailure.get(event));
         }
         assertThat(hooks.path("PreToolUse").get(0).path("matcher").asString()).isEqualTo("*");
+        // Validation after a write, edit or read of the configuration; a failure must never stop the tool call's result.
+        JsonNode validation = hooks.path("PostToolUse").get(0);
+        assertThat(validation.path("matcher").asString()).isEqualTo("Read|Write|Edit");
+        List<String> conditions = new ArrayList<>();
+        for (JsonNode handler : validation.path("hooks")) {
+            assertThat(handler.path("args").get(0).asString()).isEqualTo("${CLAUDE_PLUGIN_ROOT}/hooks/validate.mjs");
+            assertThat(handler.path("onFailure").asString()).isEqualTo("continue");
+            conditions.add(handler.path("if").asString());
+        }
+        assertThat(conditions).containsExactly("Read(//**/kronos-configuration.json)",
+                "Write(//**/kronos-configuration.json)", "Edit(//**/kronos-configuration.json)");
         for (String skill : List.of("integrate", "check")) {
             String front = frontmatter(text(PLUGIN + "skills/" + skill + "/SKILL.md"));
             assertThat(front).as(skill).contains("- matcher: \"*\"", "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\", \"workflow\"",

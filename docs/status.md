@@ -8,12 +8,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 accepted subject to its residual gap, which the owner closed with option 3; that is finished, see [below](#p3-completion-option-3-2026-12-18). **P4 (validation) approved and in progress.** P5 to P7 are not approved |
-| **Next task** | Finish P4, then stop for the owner's review |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 accepted subject to its residual gap, which the owner closed with option 3; that is finished, see [below](#p3-completion-option-3-2026-12-18). **P4 (validation) finished** (decision 91) and waits for the owner's review, see [below](#p4-results-2026-12-18). P5 to P7 are not approved |
+| **Next task** | The owner reviews P4 and approves P5 (Windows acceptance), or not |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit and P1 to P3 are local and wait for the owner's review.
+Integration Kit and P1 to P4 are local and wait for the owner's review.
 
 ## Claude Code plugin
 
@@ -25,7 +25,7 @@ enforce only in a session in which the participant typed `/kronos:integrate` or 
 - **P2** a Gradle build that replaces the ZIP, with skill texts that classify capabilities as Standard, Compatible,
   Missing or Unsupported;
 - **P3** guard, as plugin-wide hooks gated per session and project (decision 90);
-- **P4** validation through `POST /api/previews` with a `kronos-validation.json` that only the hook writes, bound to the
+- **P4** validation through `POST /api/previews` (decision 91) with a `kronos-validation.json` that only the hook writes, bound to the
   file by SHA-256;
 - **P5** Windows acceptance with the mock cases, the parking project, unsupported variants and rule violations,
   including an import through the portal UI;
@@ -273,6 +273,44 @@ writes its note while the tool hook works (it would need a fault in the first li
 - `disableAllHooks` and managed-hook policies;
 - a file symlink on Windows;
 - a Node.js older than 24.
+
+### P4 results (2026-12-18)
+
+Decision 91. `hooks/validate.mjs` (entry, exits at once for any other file) and `hooks/validation.mjs`, a `PostToolUse`
+entry in `hooks.json`, both skills, `VALIDATION.md`, the README, `cloud-requirements.md` section 6. **Portal:** the preview
+answer gains `wellFormed` and `saveable`, computed by the code that saves (`ApplicationService.saveRefusals`, extracted
+with the same behaviour); the portal image was rebuilt and restarted. The build ships 45 files; two builds from a clean
+folder were identical.
+
+| Check | Result |
+|---|---|
+| Plugin unit tests (`node --test "integration-kit/test/*.test.mjs"`, 41; 12 new against a stand-in portal) | Windows 38 pass, 3 skipped (Linux only); Linux in the pinned image 41 of 41 |
+| What they show | Kronos's answer decides levels 1, 2, 4, 5; 6 and 7 never pass; an older portal without the two fields passes only a clean answer; unreachable, 301/302/307/308, HTTP 500, an HTML answer, no address, `http` to another host, a login in the address and an address changed during the session give `not-verified`; a redirect target receives nothing; secret-looking lines are never sent; byte order mark, non-UTF-8, non-object and rounded numbers fail level 3; different schemas are a warning; the earlier result is removed first; a damaged module leaves no result |
+| Java: `PreviewServiceTest` (new: a meaning-only finding is well formed and saveable), `PortalApiTest` (the preview's `saveable` agrees with what save refuses, for every refused draft, and with the saved draft) | Pass |
+| `./gradlew build --rerun-tasks` | BUILD SUCCESSFUL: contract 36, core 199, mock 36, portal backend 86, worker 300 tests, no failure |
+| `KronosPluginTest` (hooks: `PostToolUse` with the three `if` conditions and `continue`; the two new files shipped) | 14 of 14 |
+| `claude plugin validate --strict`, marketplace and plugin | Both pass. It does not reject an unknown hook field, so the `if` conditions were checked live |
+
+**Live** (Claude Code 2.1.351, Sonnet, plugin at local scope from the built marketplace, the rebuilt portal at
+`http://localhost:8090`; logs in `local-data/plugin-p4/`, which Git ignores):
+
+| Case | Result |
+|---|---|
+| `/kronos:integrate http://mock:8080 default` on a copy of the mock's `src/main` | Validated after its one write (333 ms in Claude Code's log): levels 1 to 5 pass, 6 and 7 `not-checked`; Claude reported the plugin's result as it was. Repository unchanged |
+| The same file saved unchanged through `PUT /api/applications/kronos-mock-parking`, read back, then deleted | Saved as valid; SHA-256 of the file, of the stored configuration and in `kronos-validation.json` all `e84c2aff…26da73d8`. Deleted again (404) |
+| `/kronos:check` of an unfinished file | `saveable-with-findings`: 1 fail, 2 not-checked, 3 pass, 4 pass, 5 fail, schemas the same, 5 findings reported per level (342 ms) |
+| Portal address that answers 307 to a recording server | `not-verified`; the recording server received nothing |
+| Portal not running | `not-verified` (ECONNREFUSED) |
+| Configuration with a planted password | The guard refused Claude's read ("line 3", no value), so nothing was validated or sent; the value is in no log |
+| Session without a Kronos command reading the configuration and `README.md` | The hook ran only for the configuration (80 ms) and sent nothing; no hook for `README.md`, so the `if` condition works for a folder outside the project |
+
+**Deviations:** the portal change above (the plan had left the portal untouched); level 3 repeats the portal's browser
+rule for rounded numbers, because the import runs in a browser; the overall result says `accepted`, not "ready"
+(decision 31); `destination.sent` means that the request went to the approved portal, also when it did not answer.
+
+**Not tested:** the import through the portal's page in a browser (P5); a shared portal with a login (Phase 7);
+macOS and Linux sessions; a hook timeout of the validator (its failure leaves no result, unit-tested); large files near
+the 900 KB limit live.
 
 ## Integration Kit
 

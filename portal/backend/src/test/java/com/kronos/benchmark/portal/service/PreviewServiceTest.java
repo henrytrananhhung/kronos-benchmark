@@ -39,6 +39,8 @@ class PreviewServiceTest {
         PreviewResponse preview = service.preview(example.configuration(), example.seedResponse());
 
         assertThat(preview.issues()).isEmpty();
+        assertThat(preview.wellFormed()).isTrue();
+        assertThat(preview.saveable()).isTrue();
         assertThat(preview.normalized().problem()).isNull();
         assertThat(preview.management()).containsOnlyKeys("seed", "audit", "cleanup");
         assertThat(preview.operations()).containsOnlyKeys("reserve", "deposit", "spaces")
@@ -122,6 +124,19 @@ class PreviewServiceTest {
 
         assertThat(preview.operations().get("reserve").problem()).contains("user.data.plate");
         assertThat(preview.operations().get("deposit").problem()).isNull();
+    }
+
+    @Test
+    @DisplayName("a mistake in the meaning keeps the structure right, and My App would still save it")
+    void meaningOnly() {
+        ObjectNode configuration = (ObjectNode) json(example("standard-seed").configuration());
+        configuration.set("managementPaths", json("{\"seed\":\"/api/x\",\"audit\":\"/api/x\"}"));
+
+        PreviewResponse preview = service.preview(configuration.toString(), "");
+
+        assertThat(preview.issues()).extracting(ValidationIssue::message).anyMatch(m -> m.contains("also the path"));
+        assertThat(preview.wellFormed()).isTrue();
+        assertThat(preview.saveable()).isTrue();
     }
 
     @Test
@@ -226,6 +241,7 @@ class PreviewServiceTest {
             PreviewResponse preview = service.preview(text, "{}");
 
             assertThat(preview.issues()).isNotEmpty();
+            assertThat(preview.wellFormed()).isFalse();
             assertThat(preview.management().values()).allMatch(request -> request.url() == null);
             assertThat(preview.operations().values()).allMatch(request -> request.url() == null);
         }

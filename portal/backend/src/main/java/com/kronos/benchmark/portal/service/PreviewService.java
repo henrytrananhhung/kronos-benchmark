@@ -63,7 +63,8 @@ public class PreviewService {
         for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
             operations.put(type.id(), business(parts, type, sample));
         }
-        return new PreviewResponse(checked.issues(), management(parts), normalized(sample), operations);
+        return new PreviewResponse(checked.issues(), management(parts), normalized(sample), operations,
+                checked.wellFormed(), ApplicationService.saveRefusals(checked).isEmpty());
     }
 
     /** What a participant has to finish first, for each part that a preview can depend on. */
