@@ -3,6 +3,15 @@ description: Check the Kronos configuration in the configured output folder agai
 disable-model-invocation: true
 allowed-tools: Read
 disallowed-tools: WebFetch WebSearch Agent NotebookEdit
+hooks:
+  PreToolUse:
+    - matcher: "*"
+      hooks:
+        - type: command
+          command: node
+          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs", "workflow"]
+          timeout: 30
+          onFailure: block
 ---
 
 # Kronos check
@@ -19,3 +28,5 @@ integration trial.
 - Do not change the file. If it needs changes, tell the team to run `/kronos:integrate` again, which describes the
   application from its source code.
 - Never write `kronos-validation.json`. Only the plugin writes it.
+- During this command the plugin lets you read only the output folder and the plugin's own files, and refuses every change
+  and every other tool. A refused call is final: report it, do not try another way.

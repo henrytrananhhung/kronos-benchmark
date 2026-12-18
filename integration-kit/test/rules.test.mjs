@@ -1,0 +1,179 @@
+// Rules of the Kronos guard. Run: node --test integration-kit/test/
+import assert from 'node:assert/strict';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { before, test } from 'node:test';
+import { checkOutputDir, checkWrite, decide, secretLines, secretName } from '../hooks/rules.mjs';
+
+const win = process.platform === 'win32';
+let base, proj, out, src, plugin, ctx;
+before(() => {
+  base = mkdtempSync(path.join(os.tmpdir(), 'kronos-rules-'));
+  proj = path.join(base, 'app');
+  out = path.join(base, 'kronos-out');
+  src = path.join(proj, 'src');
+  plugin = path.join(base, 'plugin');
+  for (const d of [proj, out, src, plugin, path.join(base, 'claude'), path.join(base, 'data')]) mkdirSync(d, { recursive: true });
+  writeFileSync(path.join(src, 'Main.java'), 'class Main { String password = request.getPassword(); }\n');
+  writeFileSync(path.join(proj, 'application.yml'), 'server:\n  port: 8080\nspring:\n  datasource:\n    username: app\n    password: hunter2-real\n');
+  writeFileSync(path.join(proj, '.env'), 'X=1\n');
+  writeFileSync(path.join(plugin, 'README.md'), 'Authorization: Bearer example-token-1\n');
+  ctx = { pluginRoot: plugin, dataDir: path.join(base, 'data'), claudeDir: path.join(base, 'claude') };
+});
+
+const ok = (r) => assert.equal(r, null);
+const no = (r, re) => {
+  assert.notEqual(r, null);
+  if (re) assert.match(r, re);
+};
+const state = (workflow = 'integrate', outputDir = out) => ({ version: 1, workflow, sessionId: 's1', projectDir: proj, outputDir });
+const call = (tool_name, tool_input, workflow) => decide({ tool_name, tool_input, cwd: proj }, state(workflow), ctx);
+
+test('the two output files are allowed, also with backslashes and another letter case of the drive', () => {
+  ok(checkWrite(path.join(out, 'kronos-configuration.json'), out, proj, ctx));
+  ok(checkWrite(path.join(out, 'kronos-findings.md'), out, proj, ctx));
+  if (win) {
+    ok(checkWrite(path.join(out, 'kronos-findings.md').replace(/^([A-Z])/, (c) => c.toLowerCase()), out, proj, ctx));
+    ok(checkWrite(path.join(out, 'kronos-findings.md').replaceAll('\\', '/'), out, proj, ctx));
+  }
+});
+
+test('traversal, other names, short names, streams and the evidence file are refused', () => {
+  const o = out;
+  const cases = [`${o}/../app/src/Main.java`, `${o}/../kronos-configuration.json`, `${o}/sub/kronos-findings.md`, `${o}/kronos-validation.json`,
+    `${o}/KRONOS~1.JSO`, `${o}/kronos-findings.md.`, path.join(src, 'kronos-configuration.json'), 'kronos-configuration.json'];
+  if (win) cases.push(`${o}/kronos-findings.md:ads`, `${o}\\..\\app\\src\\Main.java`, '\\\\server\\share\\kronos-findings.md', '\\\\?\\C:\\x\\kronos-findings.md');
+  for (const p of cases) no(checkWrite(p, out, proj, ctx), undefined);
+});
+
+test('a backslash is part of a name on Linux and macOS, so such a path is refused there as another file', { skip: win }, () => {
+  no(checkWrite(`${out}\\kronos-findings.md`, out, proj, ctx));
+});
+
+test('an output folder that is the project, contains it, is missing, holds other files or lies in Claude Code\'s folders is refused', () => {
+  no(checkOutputDir(proj, proj, ctx), /project/);
+  no(checkOutputDir(base, proj, ctx), /project|only Kronos files/);
+  no(checkOutputDir(src, proj, ctx), /only Kronos files/);
+  no(checkOutputDir('', proj, ctx), /no output folder/);
+  no(checkOutputDir(path.join(base, 'missing'), proj, ctx), /does not exist/);
+  no(checkOutputDir(path.join(base, 'claude'), proj, ctx), /Claude Code/);
+  no(checkOutputDir(plugin, proj, ctx), /plugin|only Kronos files/);
+});
+
+test('a junction as output folder, or one higher in its path, is refused', () => {
+  const j = path.join(base, 'junction-out');
+  symlinkSync(src, j, 'junction');
+  no(checkOutputDir(j, proj, ctx), /link or junction/);
+  const parent = path.join(base, 'real-parent');
+  mkdirSync(path.join(parent, 'out2'), { recursive: true });
+  const via = path.join(base, 'via');
+  symlinkSync(parent, via, 'junction');
+  no(checkOutputDir(path.join(via, 'out2'), proj, ctx), /resolves to another place/);
+});
+
+test('a hard link to a source file is refused', () => {
+  const t = path.join(out, 'kronos-configuration.json');
+  linkSync(path.join(src, 'Main.java'), t);
+  no(checkWrite(t, out, proj, ctx), /hard link/);
+  rmSync(t);
+});
+
+test('a file symlink to a source file is refused (where this machine may create one)', (t) => {
+  const f = path.join(out, 'kronos-findings.md');
+  try {
+    symlinkSync(path.join(src, 'Main.java'), f, 'file');
+  } catch (e) {
+    t.skip('this machine may not create a file symlink: ' + e.code);
+    return;
+  }
+  no(checkWrite(f, out, proj, ctx), /link/);
+  rmSync(f);
+  assert.match(readFileSync(path.join(src, 'Main.java'), 'utf8'), /class Main/);
+});
+
+test('secret patterns are found by line, and the usual placeholders and code are not', () => {
+  const text = [
+    'password: hunter2-real', // 1 bare value in a configuration file
+    'password: ${DB_PASSWORD}', // 2 placeholder
+    '"Authorization": "Bearer {{user.data.token}}"', // 3 Kronos template
+    'password: \'\'', // 4 empty
+    'token: true', // 5 a switch
+    '"apiKey": "AbCdEf123456"', // 6 quoted literal
+    'url: postgres://app:s3cr3t@db:5432/app', // 7 user and password in an address
+    '-----BEGIN RSA PRIVATE KEY-----', // 8
+    'tokenType: Bearer', // 9 another key
+    'Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345', // 10
+    'passwordLabel: "Password is required"', // 11 a sentence
+    'AKIAABCDEFGHIJKLMNOP', // 12
+  ].join('\n');
+  assert.deepEqual(secretLines(text, 'application.yml'), [1, 6, 7, 8, 10, 12]);
+  assert.deepEqual(secretLines('password: hunter2-real', 'Main.java'), []); // bare values count only in configuration files
+  assert.deepEqual(secretLines('String password = request.getPassword();\nif (token == null) return;\nboolean ok = password != null;', 'Main.java'), []);
+  assert.deepEqual(secretLines('const password = "hunter2-real";', 'Main.js'), [1]);
+  assert.deepEqual(secretLines('Authorization: Bearer example-token-1'), []);
+});
+
+test('names that usually hold secrets are recognised below their root only', () => {
+  assert.equal(secretName(path.join(proj, '.env.local'), proj), true);
+  assert.equal(secretName(path.join(proj, 'certs', 'server.pem'), proj), true);
+  assert.equal(secretName(path.join(proj, '.git', 'config'), proj), true);
+  assert.equal(secretName(path.join(proj, 'config', 'SecretService.java'), proj), true);
+  assert.equal(secretName(path.join(proj, 'src', 'Main.java'), proj), false);
+  assert.equal(secretName(path.join('/secret-team/app', 'src', 'Main.java'), '/secret-team/app'), false);
+});
+
+test('/kronos:integrate allows reading, searching, asking and the two files, and refuses every other tool', () => {
+  for (const t of ['Bash', 'PowerShell', 'WebFetch', 'WebSearch', 'Agent', 'Task', 'Skill', 'NotebookEdit', 'Monitor', 'CronCreate', 'TaskStop', 'mcp__github__create_issue', 'SomeFutureTool']) {
+    assert.ok(call(t, {})?.deny, t);
+  }
+  ok(call('Read', { file_path: path.join(src, 'Main.java') }));
+  ok(call('Glob', { pattern: 'src/**/*.java' }));
+  ok(call('AskUserQuestion', { questions: [] }));
+  ok(call('Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{"specVersion":"1"}' }));
+  assert.match(call('Write', { file_path: path.join(src, 'Main.java'), content: 'x' }).deny, /only kronos-configuration/);
+  assert.match(call('Edit', { file_path: path.join(out, 'kronos-validation.json'), old_string: 'a', new_string: 'b' }).deny, /written by the plugin/);
+});
+
+test('/kronos:check only reads its own output and the plugin, and changes nothing', () => {
+  for (const t of ['Write', 'Edit', 'Bash', 'NotebookEdit']) assert.match(call(t, {}, 'check').deny, /only reads/);
+  ok(call('Read', { file_path: path.join(out, 'kronos-configuration.json') }, 'check'));
+  ok(call('Read', { file_path: path.join(plugin, 'README.md') }, 'check'));
+  assert.match(call('Read', { file_path: path.join(src, 'Main.java') }, 'check').deny, /reads only the output folder/);
+  assert.match(call('Grep', { pattern: 'x' }, 'check').deny, /reads only the output folder/);
+});
+
+test('reads stay in the project, the output folder and the plugin, and never in Claude Code\'s or the plugin\'s data', () => {
+  assert.match(call('Read', { file_path: path.join(base, 'claude', 'settings.json') }).deny, /never reads/);
+  assert.match(call('Read', { file_path: path.join(base, 'data', 'sessions', 'x.json') }).deny, /never reads/);
+  assert.match(call('Read', { file_path: path.join(os.homedir(), '.ssh', 'config') }).deny, /never reads|only the project/);
+  assert.match(call('Read', { file_path: path.join(base, 'elsewhere.txt') }).deny, /only the project/);
+  assert.match(call('Read', { file_path: path.join(proj, '..', 'elsewhere.txt') }).deny, /only the project/);
+  assert.match(call('Glob', { pattern: '**/*', path: base }).deny, /only the project/);
+});
+
+test('a secret file is refused by name, a file with a secret value by its lines, never with the value', () => {
+  assert.match(call('Read', { file_path: path.join(proj, '.env') }).deny, /may hold secrets/);
+  const r = call('Read', { file_path: path.join(proj, 'application.yml') }).deny;
+  assert.match(r, /line 6/);
+  assert.doesNotMatch(r, /hunter2/);
+  ok(call('Read', { file_path: path.join(plugin, 'README.md') })); // the plugin's own example login
+  assert.match(call('Grep', { pattern: 'x', path: path.join(proj, '.env') }).deny, /may hold secrets/);
+});
+
+test('Grep returns only file names or counts and never searches secret files', () => {
+  const r = call('Grep', { pattern: 'password', output_mode: 'content', '-n': true, '-C': 3, glob: '*.yml' });
+  assert.equal(r.update.output_mode, 'files_with_matches');
+  assert.equal(r.update['-C'], undefined);
+  assert.match(r.update.glob, /^\*\.yml .*!\*\*\/\.env\*/);
+  assert.equal(call('Grep', { pattern: 'x', output_mode: 'count' }).update.output_mode, 'count');
+  assert.match(call('Grep', { pattern: 'x', glob: '../**' }).deny, /stay inside/);
+  assert.match(call('Glob', { pattern: '../other/**' }).deny, /stay inside/);
+  assert.match(call('Glob', { pattern: win ? 'C:/Users/**' : '/etc/**' }).deny, /stay inside/);
+});
+
+test('text with a secret is not written, a Kronos template is', () => {
+  const f = path.join(out, 'kronos-configuration.json');
+  assert.match(call('Write', { file_path: f, content: '{\n "headers": {"Authorization": "Bearer abcdefghijklmnopqrstuvwxyz0123"}\n}' }).deny, /line 2/);
+  ok(call('Write', { file_path: f, content: '{"headers": {"Authorization": "Bearer {{user.data.token}}"}}' }));
+});

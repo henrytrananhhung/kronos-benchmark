@@ -1,0 +1,229 @@
+// The Kronos guard as Claude Code runs it: a process with JSON on stdin and the plugin's environment.
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { cleanup, readState, statePath, typedWorkflow, workflowInTranscript } from '../hooks/state.mjs';
+
+const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const guard = path.join(pluginRoot, 'hooks', 'guard.mjs');
+let base, proj, proj2, out, data, claude;
+let n = 0;
+const sid = () => `0000000${++n}-aaaa-bbbb-cccc-${String(n).padStart(12, '0')}`;
+
+before(() => {
+  base = mkdtempSync(path.join(os.tmpdir(), 'kronos-guard-'));
+  proj = path.join(base, 'app');
+  proj2 = path.join(base, 'other-app');
+  out = path.join(base, 'kronos-out');
+  claude = path.join(base, 'claude');
+  data = path.join(claude, 'plugins', 'data', 'kronos-kronos-benchmark'); // where Claude Code documents it
+  for (const d of [path.join(proj, 'src'), proj2, out, claude]) mkdirSync(d, { recursive: true });
+  writeFileSync(path.join(proj, 'src', 'Main.java'), 'class Main {}\n');
+});
+
+function run(mode, input, { project = proj, outputDir = out, dataDir = data, configDir = claude, raw, script = guard } = {}) {
+  const env = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: project, CLAUDE_CONFIG_DIR: configDir };
+  delete env.CLAUDE_PLUGIN_DATA;
+  if (dataDir) env.CLAUDE_PLUGIN_DATA = dataDir;
+  if (outputDir) env.CLAUDE_PLUGIN_OPTION_OUTPUT_DIR = outputDir;
+  else delete env.CLAUDE_PLUGIN_OPTION_OUTPUT_DIR;
+  env.CLAUDE_PLUGIN_OPTION_PORTAL_URL = 'http://localhost:8090';
+  if (mode === 'workflow') delete env.CLAUDE_PLUGIN_DATA; // skill hooks do not get it
+  const r = spawnSync(process.execPath, [script, mode], { input: raw ?? JSON.stringify(input), env, encoding: 'utf8' });
+  return { code: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, err: r.stderr };
+}
+const prompt = (session_id, text, opts) => run('prompt', { session_id, prompt: text, cwd: proj, transcript_path: path.join(base, 't', session_id + '.jsonl'), hook_event_name: 'UserPromptSubmit' }, opts);
+const tool = (mode, session_id, tool_name, tool_input = {}, opts) => run(mode, { session_id, tool_name, tool_input, cwd: proj, hook_event_name: 'PreToolUse' }, opts);
+const decision = (r) => r.out?.hookSpecificOutput?.permissionDecision ?? 'none';
+
+test('only the plugin\'s own typed commands start a workflow', () => {
+  assert.equal(typedWorkflow('/kronos:integrate http://localhost:8080 standard'), 'integrate');
+  assert.equal(typedWorkflow('  /kronos:check'), 'check');
+  for (const p of ['/kronos:integrated', 'please run /kronos:integrate', '/integrate', '/other:integrate', '', null]) assert.equal(typedWorkflow(p), null);
+});
+
+test('a normal session: prompts and every tool pass without output and nothing is written', () => {
+  const s = sid();
+  for (const r of [prompt(s, 'fix the failing test'), tool('pre', s, 'Bash', { command: 'rm -rf /' }), tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' })]) {
+    assert.equal(r.code, 0);
+    assert.equal(r.out, null);
+  }
+  assert.equal(existsSync(statePath(data, proj, s)), false);
+});
+
+test('/kronos:integrate starts protection for its session; the rules then apply', () => {
+  const s = sid();
+  const p = prompt(s, '/kronos:integrate http://host.docker.internal:8080 standard');
+  assert.equal(p.code, 0);
+  assert.match(p.out.systemMessage, /Kronos protection is on/);
+  assert.match(p.out.hookSpecificOutput.additionalContext, /integrate/);
+  const st = readState(statePath(data, proj, s), s, proj).state;
+  assert.equal(st.workflow, 'integrate');
+  assert.equal(st.outputDir, path.resolve(out));
+  assert.equal(decision(tool('pre', s, 'Bash', { command: 'echo hi' })), 'deny');
+  assert.equal(decision(tool('pre', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') })), 'none');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# Findings' })), 'none');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' })), 'deny');
+  const g = tool('pre', s, 'Grep', { pattern: 'x', output_mode: 'content' });
+  assert.equal(decision(g), 'allow');
+  assert.equal(g.out.hookSpecificOutput.updatedInput.output_mode, 'files_with_matches');
+  assert.match(tool('workflow', s, 'Bash').out.hookSpecificOutput.permissionDecisionReason, /^Kronos guard \(workflow check\)/);
+});
+
+test('/kronos:check is read-only; typing the other command switches the workflow of the session', () => {
+  const s = sid();
+  prompt(s, '/kronos:check');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: 'x' })), 'deny');
+  assert.equal(decision(tool('pre', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') })), 'deny');
+  prompt(s, '/kronos:integrate');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: 'x' })), 'none');
+});
+
+test('a missing or unusable configuration stops the command before Claude sees it, and protects nothing', () => {
+  const s = sid();
+  const r = prompt(s, '/kronos:integrate', { outputDir: null });
+  assert.equal(r.out.decision, 'block');
+  assert.match(r.out.reason, /no output folder is configured/i);
+  assert.match(prompt(s, '/kronos:check', { outputDir: path.join(base, 'missing') }).out.reason, /does not exist/);
+  assert.match(prompt(s, '/kronos:check', { outputDir: proj }).out.reason, /project/);
+  assert.match(prompt(s, '/kronos:check', { project: os.homedir() }).out.reason, /home folder/);
+  assert.equal(existsSync(statePath(data, proj, s)), false);
+});
+
+test('when the state cannot be created, or the data folder is not where the workflow hook finds it, the command is blocked', () => {
+  const configDir = path.join(base, 'claude-2');
+  const blocked = path.join(configDir, 'plugins', 'data', 'kronos-kronos-benchmark');
+  mkdirSync(path.dirname(blocked), { recursive: true });
+  writeFileSync(blocked, 'not a folder');
+  const r = prompt(sid(), '/kronos:integrate', { dataDir: blocked, configDir });
+  assert.equal(r.out.decision, 'block');
+  assert.match(r.out.reason, /protection could not be started/);
+  assert.match(prompt(sid(), '/kronos:integrate', { dataDir: null }).out.reason, /data folder/);
+  assert.match(prompt(sid(), '/kronos:integrate', { dataDir: path.join(base, 'elsewhere') }).out.reason, /not where its workflow check looks/);
+});
+
+test('the workflow hook refuses every call when protection is not active, cannot be checked, or its state is damaged', () => {
+  const s = sid();
+  assert.match(tool('workflow', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') }).out.hookSpecificOutput.permissionDecisionReason, /not active/);
+  assert.equal(decision(tool('workflow', s, 'Read', {}, { configDir: path.join(base, 'no-claude') })), 'deny');
+  assert.equal(decision(run('workflow', null, { raw: 'not json' })), 'deny');
+  assert.equal(decision(run('workflow', { session_id: '../../etc', tool_name: 'Read', tool_input: {} })), 'deny');
+  const t = sid();
+  prompt(t, '/kronos:integrate');
+  const file = statePath(data, proj, t);
+  writeFileSync(file, '{ damaged');
+  for (const mode of ['pre', 'workflow']) assert.match(tool(mode, t, 'Read', { file_path: path.join(proj, 'src', 'Main.java') }).out.hookSpecificOutput.permissionDecisionReason, /damaged/);
+  writeFileSync(file, JSON.stringify({ version: 99, workflow: 'integrate', sessionId: t, projectDir: proj }));
+  assert.match(tool('pre', t, 'Read', {}).out.hookSpecificOutput.permissionDecisionReason, /unknown version/);
+});
+
+test('an unreadable tool call is refused while a session of the project is protected, and passes otherwise', () => {
+  assert.equal(decision(run('pre', null, { raw: 'not json', project: proj2 })), 'none');
+  assert.equal(decision(run('pre', null, { raw: 'not json' })), 'deny'); // earlier tests protected sessions of proj
+});
+
+test('sessions and projects are independent', () => {
+  const a = sid();
+  const b = sid();
+  prompt(a, '/kronos:integrate');
+  assert.equal(decision(tool('pre', a, 'Bash')), 'deny');
+  assert.equal(decision(tool('pre', b, 'Bash')), 'none');
+  assert.equal(decision(tool('pre', a, 'Bash', {}, { project: proj2 })), 'none'); // the same ID in another project
+  const copy = statePath(data, proj2, a);
+  mkdirSync(path.dirname(copy), { recursive: true });
+  writeFileSync(copy, readFileSync(statePath(data, proj, a)));
+  assert.match(tool('pre', a, 'Bash', {}, { project: proj2 }).out.hookSpecificOutput.permissionDecisionReason, /another project/);
+});
+
+test('a resumed or forked conversation that ran a Kronos command is protected again from its transcript', () => {
+  const tdir = path.join(base, 't');
+  mkdirSync(tdir, { recursive: true });
+  const transcript = path.join(tdir, 'fork.jsonl');
+  const user = (content, extra = {}) => JSON.stringify({ type: 'user', message: { role: 'user', content }, ...extra });
+  writeFileSync(transcript, [
+    user('<command-message>kronos:integrate</command-message>\n<command-name>/kronos:integrate</command-name>\n<command-args>x</command-args>'),
+    user([{ type: 'tool_result', content: '<command-name>/kronos:check</command-name>' }]),
+    JSON.stringify({ type: 'assistant', message: { content: '<command-name>/kronos:check</command-name>' } }),
+  ].join('\n'));
+  assert.equal(workflowInTranscript(transcript), 'integrate');
+  const s = sid();
+  const r = run('session', { session_id: s, source: 'fork', transcript_path: transcript, cwd: proj, hook_event_name: 'SessionStart' });
+  assert.match(r.out.systemMessage, /protection is on again/);
+  assert.equal(decision(tool('pre', s, 'Bash')), 'deny');
+  const plain = path.join(tdir, 'plain.jsonl');
+  writeFileSync(plain, user('fix the failing test') + '\n' + user([{ type: 'tool_result', content: '<command-name>/kronos:integrate</command-name>' }]));
+  const compacted = path.join(tdir, 'compacted-fork.jsonl');
+  writeFileSync(compacted, [
+    user('This session is being continued from a previous conversation that ran out of context.', { isCompactSummary: true }),
+    JSON.stringify({ type: 'attachment', attachment: { type: 'invoked_skills', skills: [{ name: 'other:skill' }, { name: 'kronos:check', path: 'plugin:kronos:check' }] } }),
+    JSON.stringify({ type: 'attachment', attachment: { type: 'hook_success', content: 'kronos:integrate' } }),
+  ].join('\n'));
+  assert.equal(workflowInTranscript(compacted), 'check');
+  const f = sid();
+  run('session', { session_id: f, source: 'fork', transcript_path: compacted, cwd: proj });
+  assert.equal(decision(tool('pre', f, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: 'x' })), 'deny');
+  const late = path.join(tdir, 'late-fork.jsonl'); // a fork whose copied history arrives after its start
+  const g = sid();
+  assert.equal(run('session', { session_id: g, source: 'fork', transcript_path: late, cwd: proj }).out, null);
+  writeFileSync(late, readFileSync(compacted));
+  const first = run('pre', { session_id: g, tool_name: 'Bash', tool_input: {}, cwd: proj, transcript_path: late });
+  assert.equal(decision(first), 'deny');
+  assert.equal(readState(statePath(data, proj, g), g, proj).state.startedBy, 'first tool call after fork');
+  const q = sid();
+  assert.equal(run('session', { session_id: q, source: 'resume', transcript_path: plain, cwd: proj }).out, null);
+  assert.equal(decision(run('pre', { session_id: q, tool_name: 'Bash', tool_input: {}, cwd: proj, transcript_path: plain })), 'none');
+  assert.equal(existsSync(statePath(data, proj, q).replace(/\.json$/, '.pending')), false);
+  assert.equal(existsSync(statePath(data, proj, q)), false);
+});
+
+test('cleanup removes only state that can no longer protect anything', () => {
+  const d = path.join(base, 'cleanup-data');
+  const tdir = path.join(base, 't');
+  const live = path.join(tdir, 'live.jsonl');
+  writeFileSync(live, '');
+  const old = (Date.now() - 10 * 24 * 3600 * 1000) / 1000;
+  const put = (name, content) => {
+    const f = path.join(d, 'sessions', 'p', name);
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, content);
+    utimesSync(f, old, old);
+    return f;
+  };
+  put('kept-transcript.json', JSON.stringify({ transcriptPath: live }));
+  put('gone-transcript.json', JSON.stringify({ transcriptPath: path.join(tdir, 'deleted.jsonl') }));
+  put('damaged.json', '{');
+  put('x.json.1.2.tmp', '');
+  const recent = path.join(d, 'sessions', 'p', 'recent.json');
+  writeFileSync(recent, JSON.stringify({ transcriptPath: null }));
+  assert.deepEqual(cleanup(d).map((p) => path.basename(p)).sort(), ['damaged.json', 'gone-transcript.json', 'x.json.1.2.tmp']);
+  assert.deepEqual(readdirSync(path.join(d, 'sessions', 'p')).sort(), ['kept-transcript.json', 'recent.json']);
+});
+
+test('a damaged module of the plugin refuses calls in a protected session and leaves a normal session alone', () => {
+  const copy = path.join(base, 'damaged-plugin');
+  cpSync(pluginRoot, copy, { recursive: true, filter: (f) => !f.includes(`${path.sep}test`) });
+  const script = path.join(copy, 'hooks', 'guard.mjs');
+  const protectedSession = sid();
+  prompt(protectedSession, '/kronos:integrate');
+  for (const broken of ['rules.mjs', 'state.mjs']) {
+    writeFileSync(path.join(copy, 'hooks', broken), 'export const = ;');
+    const normal = sid();
+    assert.equal(decision(tool('pre', normal, 'Bash', {}, { script })), 'none', broken);
+    assert.match(tool('pre', protectedSession, 'Read', { file_path: path.join(proj, 'src', 'Main.java') }, { script }).out.hookSpecificOutput.permissionDecisionReason, /the guard failed/, broken);
+    assert.equal(decision(tool('workflow', normal, 'Read', {}, { script })), 'deny', broken);
+    assert.equal(run('prompt', { session_id: normal, prompt: '/kronos:check', cwd: proj }, { script }).out.decision, 'block', broken);
+    assert.equal(run('prompt', { session_id: normal, prompt: 'hello', cwd: proj }, { script }).out, null, broken);
+    cpSync(path.join(pluginRoot, 'hooks', broken), path.join(copy, 'hooks', broken));
+  }
+});
+
+test('a pipe or device is not read', { skip: process.platform === 'win32' }, () => {
+  const s = sid();
+  prompt(s, '/kronos:integrate');
+  spawnSync('mkfifo', [path.join(proj, 'pipe')]);
+  assert.match(tool('pre', s, 'Read', { file_path: path.join(proj, 'pipe') }).out.hookSpecificOutput.permissionDecisionReason, /not a plain file/);
+});

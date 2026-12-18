@@ -72,7 +72,7 @@ tasks.register<Sync>("kronosPlugin") {
         from("integration-kit/distribution") { include("marketplace.json") }
     }
     into("plugins/kronos") {
-        from("integration-kit") { include(".claude-plugin/plugin.json", "README.md", "skills/**") }
+        from("integration-kit") { include(".claude-plugin/plugin.json", "README.md", "skills/**", "hooks/**") }
         from(kronosPluginRelease)
         into("skills/integrate/contract") {
             from("contract") {

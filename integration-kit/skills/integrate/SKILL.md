@@ -4,6 +4,15 @@ argument-hint: "[base URL] [configuration profile]"
 disable-model-invocation: true
 allowed-tools: Read Grep Glob
 disallowed-tools: WebFetch WebSearch Agent NotebookEdit
+hooks:
+  PreToolUse:
+    - matcher: "*"
+      hooks:
+        - type: command
+          command: node
+          args: ["${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs", "workflow"]
+          timeout: 30
+          onFailure: block
 ---
 
 # Kronos integration
@@ -196,6 +205,10 @@ Names of settings and where Kronos needs them, for example the management key. N
 - If a configuration file you need contains a secret value, use the setting's name and never repeat the value.
 - No key, token, password, real user name or real customer data goes into either output file, also not as an example.
 - The management key is entered by a person in Kronos, after the import. Kronos stores it apart and never shows it.
+- The plugin enforces part of this: during this workflow it refuses the shell, the web and every tool except reading,
+  searching and writing the two output files, and it refuses files that look like they hold secrets. Searches return file
+  names only; read a file to see its content. **A refused call is final.** Do not try another way to reach the same file or
+  result. Record in the findings what you could not read, and ask the team for the names of settings you need.
 
 ## Finish
 

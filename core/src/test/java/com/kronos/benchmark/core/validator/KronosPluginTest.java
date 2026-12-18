@@ -36,7 +36,7 @@ class KronosPluginTest {
     /** Texts written for the plugin, under integration-kit/ with the same path. */
     private static final Set<String> OWN_TEXTS = Set.of(".claude-plugin/plugin.json", "README.md",
             "skills/integrate/SKILL.md", "skills/integrate/CAPABILITIES.md", "skills/integrate/VALIDATION.md",
-            "skills/check/SKILL.md");
+            "skills/check/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs");
     /** Files of the distribution repository's root, from integration-kit/distribution/. */
     private static final Map<String, String> DISTRIBUTION = Map.of(
             ".claude-plugin/marketplace.json", "marketplace.json",
@@ -213,6 +213,27 @@ class KronosPluginTest {
         assertThat(text(SKILL + "SKILL.md")).contains("## Capabilities", "Standard / Compatible / Missing / Unsupported");
         assertThat(text(SKILL + "CAPABILITIES.md"))
                 .contains("**Standard**", "**Compatible**", "**Missing**", "**Unsupported**");
+    }
+
+    @Test
+    void guardsToolCallsWithHooksThatNeverBlockAnOrdinarySessionAndSkillHooksThatFailClosed() {
+        JsonNode hooks = json(PLUGIN + "hooks/hooks.json").path("hooks");
+        assertThat(hooks.propertyNames()).containsExactlyInAnyOrder("UserPromptSubmit", "SessionStart", "PreToolUse");
+        Map<String, String> modes = Map.of("UserPromptSubmit", "prompt", "SessionStart", "session", "PreToolUse", "pre");
+        for (String event : modes.keySet()) {
+            JsonNode handler = hooks.path(event).get(0).path("hooks").get(0);
+            assertThat(handler.path("command").asString()).as(event).isEqualTo("node");
+            assertThat(handler.path("args").get(0).asString()).isEqualTo("${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs");
+            assertThat(handler.path("args").get(1).asString()).isEqualTo(modes.get(event));
+            assertThat(handler.path("onFailure").asString()).as("a missing Node.js must not block ordinary work")
+                    .isEqualTo("continue");
+        }
+        assertThat(hooks.path("PreToolUse").get(0).path("matcher").asString()).isEqualTo("*");
+        for (String skill : List.of("integrate", "check")) {
+            String front = frontmatter(text(PLUGIN + "skills/" + skill + "/SKILL.md"));
+            assertThat(front).as(skill).contains("- matcher: \"*\"", "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\", \"workflow\"",
+                    "onFailure: block");
+        }
     }
 
     @Test
