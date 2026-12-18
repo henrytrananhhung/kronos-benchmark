@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). P7 is not approved |
-| **Next task** | The owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires). Nothing more is pushed to either repository without approval |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` is local, see [below](#plugin-013-typed-in-vs-code-2026-12-18). P7 is not approved |
+| **Next task** | The owner updates the parking project to 0.1.3 and verifies it in VS Code; the push of `88069c4` and this status awaits approval. Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires). Nothing more is pushed to either repository without approval |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -896,6 +896,48 @@ the HTTPS points above.
 switch to skip the check (`cloud-requirements.md` §3); the plugin uses only the scheme, host and port of the portal
 address, which is now documented instead of changed; the plugin's acceptance harness leaves two empty keys in the user
 settings and an orphaned plugin copy in the cache after its teardown (removed by hand this time).
+
+### Plugin 0.1.3: typed in VS Code (2026-12-18)
+
+**The failure in 0.1.2.** The owner installed 0.1.2 from GitHub at local scope in a parking project and typed
+`/kronos:integrate` in the Claude Code panel of VS Code (2.1.352). Every tool call was refused with "Kronos guard
+(workflow check): the Kronos protection is not active in this session", and no file was written. Root cause: the VS Code
+extension puts one block before the typed text (`<ide_opened_file>` whenever a file is open, `<ide_selection>` with lines
+selected), and Claude Code joins the blocks with a line break into the `prompt` that `UserPromptSubmit` receives. The
+guard looked for the command only at the start, so the plugin-wide hook stayed silent and wrote no state; the skill still
+ran, and its own check refused every call. Fail-closed held: nothing ran unguarded. Every earlier test sent a plain
+prompt (`claude -p`), so this shape was never tested. Reproduced with the published 0.1.2 in that project, with the same
+binary and the extension's message shape: the same refusals; the plain command and a single block worked. Hook
+activation, the project path (`d:` and `D:` give one key), the settings, the data folder, Node.js and the output folder
+were all ruled out.
+
+**The fix (decision 97, commit `88069c4`, local):** the command counts at the start of the prompt, or right after exactly
+one editor block in the extension's wording, a selection only when its end appears once. Text before the command, a
+command inside selected or pasted text, terminal output, mentions and unknown blocks start nothing; when the guard itself
+fails, a prompt with the command at the start of a line is refused. The README says that the command works in a terminal
+and in VS Code and must start the message.
+
+| Check | Result |
+|---|---|
+| Plugin tests (`node --test`) | 48 pass, 3 skipped (POSIX only); three new or extended tests fail against the 0.1.2 hooks and pass now |
+| Clean clone of `88069c4`, `gradlew build kronosPlugin --no-build-cache` | 658 JUnit tests, 0 failures, 1 skipped; `KronosPluginTest` 14 of 14; strict validation of the marketplace and the plugin |
+| Artifact | 45 files, 212,594 bytes, no CR byte, digest `c8f3658b811da2284251b4588d4d88e83a8dd250c5d80580ae84942771b7081f`; plugin folder `8348ec6e…`. The same from the working tree, the clean clone and a fresh GitHub clone of the tag, with both methods |
+| 0.1.3 installed as `kronos@kronos-benchmark`, Claude Code 2.1.352, extension message shapes | Open file + command (the reproduced failure): protection on, first reads allowed. Selection + command: on. A selection holding the command with a normal question: nothing starts, no state. Plain command: on |
+
+**Published** with the owner's approval: distribution `main` `55d5ba3..ab711f2` "Kronos plugin 0.1.3" (built from
+`88069c4`), annotated tag `kronos--v0.1.3` (object `a79cf0af`), normal pushes; the earlier tags unchanged; the diff was
+exactly `plugin.json`, `release.json`, the README and the two hook modules, with no key, token or personal data in it.
+For the checks, the owner's `kronos-benchmark` marketplace pointed at the local build for a while (0.1.3 only in a scratch
+project); it was restored with Claude Code's documented undo and points at GitHub (`ab711f2`) again. The parking project's
+install is still 0.1.2 and its settings file is byte for byte unchanged; the test's states, cache copy and project folder
+were removed. The owner's settings gained `theme` and the official marketplace during the test, not from it, and were left
+alone.
+
+**Not tested:** a real session in the VS Code panel with 0.1.3 (the owner verifies it in the parking project after the
+update); the upgrade from 0.1.2 through GitHub; the extension's wording in other Claude Code versions, which is
+undocumented and pinned by the tests for 2.1.352. **Known limitation:** a command sent with an `@terminal:` or `@browser`
+mention, or after a block of another wording, is refused like in 0.1.2 (fail-closed); a prompt whose typed text imitates
+the extension's block starts protection, which only restricts.
 
 ## Integration Kit
 
