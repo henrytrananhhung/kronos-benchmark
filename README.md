@@ -54,6 +54,10 @@ Only Windows on amd64 has been tested.
 3. **Reports:** read, print or download the result.
 
 - An application on your own computer has the address `http://host.docker.internal:<port>`, because Kronos runs in a container.
+  With Docker Engine on Linux the name leads to the host's bridge address (`172.17.0.1` unless the daemon sets another):
+  the application must listen on it or on `0.0.0.0`, not only on `127.0.0.1`, and a firewall such as `ufw` or `firewalld`
+  must let the containers in. `0.0.0.0` also opens the application to your network, so keep it a test environment.
+  Docker Desktop on Windows and macOS needs none of this.
 - `portal` is the web application. `runner` is the worker that waits for its requests. No benchmark starts without it.
 - The portal has no login, so it listens only on this computer.
 

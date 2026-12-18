@@ -31,6 +31,10 @@ x-worker: &worker
   # Time for the worker to stop k6 and clean up the test data.
   stop_grace_period: 60s
   networks: [kronos]
+  # An application on this computer is http://host.docker.internal:<port>. Docker Desktop knows the name by itself; Docker
+  # Engine on Linux only with this entry, which points it at the host's bridge address.
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
 
 services:
   mock:

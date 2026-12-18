@@ -14,7 +14,7 @@ you choose.
 | Claude Code 2.1.351 or newer | The plugin uses its plugin settings and skills |
 | Node.js 24 or newer (an LTS version), as `node` for the program that starts Claude Code | The plugin's protection runs with it. No packages are installed. See below for each system |
 | Git, with read access to the plugin's private repository over HTTPS | Claude Code downloads and updates the plugin with your Git. Store your login with a credential helper, for example `gh auth login`, then `gh auth setup-git`. A `GITHUB_TOKEN` alone is not enough for updates in the background |
-| The address at which Kronos will reach your application | On the same computer as Kronos it is `http://host.docker.internal:<port>`, not `localhost` |
+| The address at which Kronos will reach your application | On the same computer as Kronos it is `http://host.docker.internal:<port>`, not `localhost`. With Docker Engine on Linux, the application must also listen on an address that containers reach (`0.0.0.0` or the bridge address), not only on `127.0.0.1`; the Kronos README explains it |
 | Somebody with access to the Kronos portal | For the import and the integration trial. That can be you |
 
 **Node.js and Git on your system.** Check with `node --version` and `git --version` in the terminal where you start
