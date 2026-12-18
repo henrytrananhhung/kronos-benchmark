@@ -64,16 +64,29 @@
       #baseUrl
       type="url"
       required
-      placeholder="http://host.docker.internal:9000"
+      placeholder="https://parking-test.example.com"
       [value]="store.textAt(BASE_URL)"
       (input)="store.setText(BASE_URL, baseUrl.value.trim())"
     />
     <mat-hint [class.field-problem]="store.issueAt(BASE_URL)">{{
       store.issueAt(BASE_URL)
         ? 'Enter the whole URL, such as https://parking.example.com, without credentials or query parameters'
-        : 'The start of all your URLs. Kronos adds paths such as /api/seed to it. Example: https://parking-test.example.com'
+        : 'The start of all your URLs. Kronos adds paths such as /api/seed to it. Use https:// when your application offers it; on this computer, http://host.docker.internal and the port'
     }}</mat-hint>
   </mat-form-field>
+  <p>
+    Kronos uses the address exactly as written and follows no redirect, so enter the address that
+    answers directly, for example <code>https://</code> instead of an <code>http://</code> address
+    that redirects. With <code>https://</code>, the certificate must come from a public certificate
+    authority and name this host.
+  </p>
+  @if (developmentCertificate()) {
+    <kronos-message kind="warning">
+      Kronos accepts no self-signed or development certificate. For an application on this computer,
+      use its <code>http://</code> port, unless its certificate is from a public certificate
+      authority and names this host.
+    </kronos-message>
+  }
   @if (localhost()) {
     <kronos-message kind="warning">
       Kronos runs in a container, where “localhost” is the container itself. For an application on

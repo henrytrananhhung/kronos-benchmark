@@ -25,6 +25,8 @@ import { StepBarComponent } from '../step-bar/step-bar.component';
 type Section = 'application' | 'authentication' | 'endpoints' | 'help';
 
 const LOCALHOST = /^(https?:\/\/)(localhost|127\.0\.0\.1)(?=[:/]|$)/i;
+/** An https address of this computer, which usually has a self-signed or development certificate. */
+const HTTPS_HERE = /^https:\/\/(localhost|127\.0\.0\.1|host\.docker\.internal)(?=[:/]|$)/i;
 
 /** Step 1: where the application is, and how its three test endpoints are protected. */
 @Component({
@@ -147,6 +149,9 @@ export class ConnectionSectionComponent {
       : 'Authorization: Bearer <management key>',
   );
   protected readonly localhost = computed(() => LOCALHOST.test(this.store.textAt(this.BASE_URL)));
+  protected readonly developmentCertificate = computed(() =>
+    HTTPS_HERE.test(this.store.textAt(this.BASE_URL)),
+  );
   /** A key that was entered for another address is worthless. */
   protected readonly keyOutdated = computed(
     () =>

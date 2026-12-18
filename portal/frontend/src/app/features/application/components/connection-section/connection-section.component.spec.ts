@@ -99,6 +99,32 @@ describe('ConnectionSectionComponent', () => {
     expect(store.textAt(['application', 'baseUrl'])).toBe('http://host.docker.internal:3000/v1');
   });
 
+  it('keeps https when it corrects localhost, and says that a development certificate is refused', () => {
+    show('{"application":{"baseUrl":"https://localhost:8443/v1"}}');
+    expect(element.textContent).toContain('no self-signed or development certificate');
+
+    click('Use host.docker.internal');
+
+    expect(store.textAt(['application', 'baseUrl'])).toBe('https://host.docker.internal:8443/v1');
+    expect(element.textContent).toContain('no self-signed or development certificate');
+  });
+
+  it('suggests https, and warns about certificates only for an https address of this computer', () => {
+    for (const address of [
+      'https://parking-test.example.com',
+      'http://host.docker.internal:9000',
+      'http://parking-test.example.com',
+    ]) {
+      show(`{"application":{"baseUrl":"${address}"}}`);
+      expect(element.textContent).not.toContain('no self-signed or development certificate');
+      expect(element.textContent).toContain('follows no redirect');
+      expect(
+        element.querySelector('[placeholder="https://parking-test.example.com"]'),
+      ).not.toBeNull();
+      expect(element.textContent).toContain('Use https:// when your application offers it');
+    }
+  });
+
   it('sends the key on its own and never writes it into the configuration', () => {
     const http = TestBed.inject(HttpTestingController);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);

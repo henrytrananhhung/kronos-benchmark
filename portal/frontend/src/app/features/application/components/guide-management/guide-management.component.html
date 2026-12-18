@@ -14,7 +14,12 @@
       <th scope="row"><strong>Address</strong></th>
       <td>
         Base URL + path. With the base URL <code>https://parking.example.com/bench</code>, Seed is
-        <code>https://parking.example.com/bench/api/seed</code>.
+        <code>https://parking.example.com/bench/api/seed</code>. Kronos uses the base URL exactly as
+        written, for every request, and follows no redirect, so give the address that answers
+        directly: <code>https://</code> instead of an <code>http://</code> address that redirects.
+        With <code>https://</code>, the certificate must come from a public certificate authority
+        and name the host; Kronos accepts no self-signed or development certificate, so for an
+        application on the same computer use its <code>http://</code> port.
       </td>
     </tr>
     <tr>

@@ -74,6 +74,24 @@ class PreviewServiceTest {
     }
 
     @Test
+    @DisplayName("an https base URL stays https, with its path, in every request")
+    void httpsBaseUrl() {
+        ExampleResponse example = example("standard-seed");
+        String configuration = example.configuration()
+                .replace("\"http://mock:8080\"", "\"https://parking-test.example.com/bench\"");
+
+        PreviewResponse preview = service.preview(configuration, example.seedResponse());
+
+        assertThat(preview.issues()).isEmpty();
+        assertThat(preview.normalized().problem()).isNull();
+        assertThat(preview.management().values()).hasSize(3).allSatisfy(request ->
+                assertThat(request.url()).startsWith("https://parking-test.example.com/bench/"));
+        assertThat(preview.operations().values()).hasSize(3).allSatisfy(request ->
+                assertThat(request.url()).startsWith("https://parking-test.example.com/bench/"));
+        assertThat(preview.management().get("seed").url()).isEqualTo("https://parking-test.example.com/bench/api/seed");
+    }
+
+    @Test
     @DisplayName("the request for test data shows the numbers of a trial: 50 users, 80 spaces and USD 100")
     void trialNumbers() {
         ExampleResponse example = example("standard-seed");
