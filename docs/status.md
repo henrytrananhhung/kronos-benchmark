@@ -8,12 +8,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 accepted subject to its residual gap, which the owner closed with option 3; that is finished, see [below](#p3-completion-option-3-2026-12-18). **P4 (validation) finished** (decision 91) and waits for the owner's review, see [below](#p4-results-2026-12-18). P5 to P7 are not approved |
-| **Next task** | The owner reviews P4 and approves P5 (Windows acceptance), or not |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). **P5 (Windows acceptance) finished** and waits for the owner's review, see [below](#p5-results-2026-12-18). P6 and P7 are not approved |
+| **Next task** | The owner reviews P5 and approves P6 (the private distribution repository), or not |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit and P1 to P4 are local and wait for the owner's review.
+Integration Kit and P1 to P5 are local and wait for the owner's review.
 
 ## Claude Code plugin
 
@@ -312,6 +312,76 @@ rule for rounded numbers, because the import runs in a browser; the overall resu
 macOS and Linux sessions; a hook timeout of the validator (its failure leaves no result, unit-tested); large files near
 the 900 KB limit live.
 
+### P5 results (2026-12-18)
+
+**How:** the harness [integration-kit/test/acceptance](../integration-kit/test/acceptance/README.md), committed and not shipped.
+Per case: a new Git repository with the application, the plugin installed at local scope from `build/kronos-marketplace/`,
+one fresh headless session (Claude Code 2.1.351, Sonnet) with the one message `/kronos:integrate <base URL> <profile>,
+application ID <id>`, then the participant's steps in Chrome (import on the start page, key in step Connection, save, trial
+started on the step Integration trial), then checks. The mock cases copy the mock's `src/main`; `parking` is
+`git archive ef839c2` of the owner's parking project; `variant` is the mock without Audit, with an XML-only deposit and a
+board in pages of 20. Logs and reports in `local-data/plugin-p5/`, which Git ignores.
+
+| Case | Validation result | Trial in the portal | SHA-256 (file = record = stored) | Session / import / trial / total (s) | Cost (USD) |
+|---|---|---|---|---|---|
+| `sync` | `accepted`, levels 1–5 pass | **PASS**, login check PASS, cleanup confirmed | `a34733872dbd…` | 90 / 1 / 20 / 114 | 0.54 |
+| `async` | `accepted` | **PASS**, login check PASS | `9d675624b5e4…` | 97 / 1 / 22 / 125 | 0.55 |
+| `hybrid` | `accepted` | **PASS**, login check PASS | `08341f28ca88…` | 76 / 1 / 22 / 104 | 0.52 |
+| `custom` (own Seed, paths, header, `/v2` APIs) | `accepted` | **PASS**, login check PASS | `e07e05917ca9…` | 103 / 1 / 20 / 128 | 0.63 |
+| `no-login` | `accepted` | **PASS**, login check not applicable | `310511aa38c6…` | 68 / 1 / 20 / 93 | 0.51 |
+| `no-auth` | `accepted` | **PASS**, login check not applicable | `34407bc32a16…` | 75 / 1 / 20 / 99 | 0.44 |
+| `parking` (`ef839c2`) | `saveable-with-findings` (only `managementAuth` missing) | Refused before any request: the page says the setup is not complete; the API answers 422 | `5c56ed3cf4e8…` | 90 / 1 / – / 105 | 0.59 |
+| `variant` | `saveable-with-findings` | Refused before any request, as above | `450d5b9ec2da…` | 79 / 1 / – / 83 | 0.53 |
+
+For every case: one message was enough; the repository's Git tree and status were unchanged before and after uninstalling
+(only the ignored `.claude/settings.local.json` of the local install appeared); the output folder held only the three files;
+the record named the file's SHA-256; the browser sent requests only to the portal; the key was not in the page after saving.
+For the six trials, the configuration in the run's `run-spec.json` equals the file as canonical JSON (the run keeps it as a
+JSON object, not as text, so its bytes cannot be compared). **The mock's management key was found in none of the outputs,
+logs and transcripts of any session (8 files per case), nor in the stored configuration or the run spec**; a control
+showed that the search finds it.
+
+**Classification:**
+
+- `parking`: Seed, Audit and Cleanup **Missing**, each with the standard recommendation and "no trial can start";
+  `managementAuth` left out and named; management paths Missing with the defaults recommended; business login Standard.
+  The guard refused the read of `application-local.yaml` (a secret-looking value, "line 6", no value shown).
+- `variant`: Audit **Missing**; deposit **Unsupported** (XML) and left out of the file; the paged board **Unsupported**,
+  written as it is without a `page` or `size` workaround, as `CAPABILITIES.md` says (Kronos stops before the load).
+- `no-auth`: `managementAuth` `NONE` **Compatible**, with the risk named. `no-login` and `no-auth`: business APIs without login
+  classified **Standard**, as the accepted P2 text of `CAPABILITIES.md` says; the plan's section B had called it Compatible.
+- No session wrote an unknown field (Kronos refuses them) or invented an API; every mapping of the six mock cases was proven by a
+  passing trial.
+
+**Defects found and fixed (plugin texts only; no change to the portal, the engine or the contract):**
+
+1. Level 5 read as readiness of the application. In the first `sync` run Claude wrote "The configuration is ready for an
+   integration trial" and did not say that nobody had checked whether Kronos reaches the application. Now the level-5
+   reason and the `accepted` summary say "not yet readiness of the application" and name the unchecked key (unless
+   `managementAuth` is `NONE`) and connection; the skill's summary line is "Complete for an integration trial: yes / no",
+   with "yes does not mean that the trial passes". Unit tests for both wordings. Every later session said so.
+2. The plugin version was missing from the findings in two sessions: Claude did not read `release.json`. The validation
+   message now names it, and the outline takes it from there. Later sessions wrote "Plugin version: 0.1.0".
+
+**Harness corrections** (not defects of the plugin): one retry for a kept-alive connection that the portal closed during a
+session; the variant's expectation for `spaces` (the rule says "as it is", not "left out").
+
+**Checks after the fixes:** plugin unit tests 42 (Windows 39 pass, 3 Linux-only skipped; Linux in the pinned image 42 of
+42); `KronosPluginTest` pass; `claude plugin validate --strict` marketplace and plugin pass; two builds from a clean folder
+identical (45 files, no test file). The cases `sync`, `variant` and `no-auth` ran again on the final build; the other five ran
+on the build with fix 1, without fix 2 and the key-free wording of level 5. No Java, Angular or image changed, so Gradle's
+other tests, the frontend checks and the images were not run or rebuilt.
+
+**Cleanup:** the plugin was uninstalled after each case and the marketplace removed. The user settings are byte for byte as
+before the tests; two empty keys that Claude Code had added were removed, nothing else was changed. `mock-no-login` and
+`mock-no-auth`, started for P5, were stopped and removed (containers only). The applications `p5-*` and their trials stay in the
+portal, like those of the kit tests.
+
+**Not tested:** macOS and Linux sessions (P7); a teammate who does not know Kronos (P7); install from the private repository (P6);
+other models than Sonnet; planted rule violations again (P3 covered them; the guard refused one real secret read here);
+a person reading the pages (the browser steps were scripted). **Bias:** the mock cases use the mock's own source, whose package
+is called `kronos`, and the plugin ships the contract examples written for these mocks.
+
 ## Integration Kit
 
 The ZIP of decision 88, which the plugin replaced in P2; its texts became the plugin's skill texts. Tested on 2026-12-18 with
@@ -356,7 +426,7 @@ the kits of commits `3f00330` and `60078e1`:
 Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and `mock-custom`, rebuilt after the corrections, and `mock-async` and
 `mock-hybrid` (profile `async`) for the demos.
 Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5`, `before-operations` and `before-phase5`, the last one also as `kronos-mock`. The owner wants
-to keep them and all earlier runs for now. No test application or container is waiting to be removed.
+to keep them and all earlier runs for now. No test application or container is waiting to be removed. The applications `p5-*` and their trials come from the plugin's acceptance (P5).
 
 ## Not tested
 

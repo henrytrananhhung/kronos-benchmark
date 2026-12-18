@@ -174,8 +174,8 @@ Use this outline:
 # Kronos findings for <application>
 
 ## Summary
-Ready for an integration trial: yes / no, because ...
-Plugin version: <pluginVersion from the plugin's release.json>
+Complete for an integration trial: yes / no, because ... ("yes" does not mean that the trial passes: the management key and whether Kronos reaches the application are checked only by the trial)
+Plugin version: <the version that the plugin's validation result names>
 Validation by Kronos: <the plugin's latest result and the SHA-256 it names, or "not validated" and why>
 
 ## Application
@@ -216,6 +216,7 @@ Names of settings and where Kronos needs them, for example the management key. N
 
 ## Finish
 
-Tell the team, in a few lines: whether the configuration is ready for an integration trial, what blocks it, and the next
+Tell the team, in a few lines: whether the configuration is complete for an integration trial, what blocks it, that the
+management key and whether Kronos reaches the application are checked only by the trial, and the next
 steps from the plugin's README, section "After Claude has finished": review the findings, import the file in the Kronos
 portal unchanged, enter the management key there, and run the integration trial.

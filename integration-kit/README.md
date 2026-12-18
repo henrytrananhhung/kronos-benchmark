@@ -61,7 +61,8 @@ The plugin asks the configured Kronos portal for its own check: the same as **My
 Kronos or sent to your application. It writes the result to `kronos-validation.json` in the output folder. That file is
 written only by the plugin, never by Claude:
 
-- `result`: `accepted` (levels 1 to 5 pass), `saveable-with-findings`, `not-saveable`, `not-importable`, `has-findings` or `not-verified`;
+- `result`: `accepted` (levels 1 to 5 pass; the management key and whether Kronos reaches your application are checked
+  only by the integration trial), `saveable-with-findings`, `not-saveable`, `not-importable`, `has-findings` or `not-verified`;
 - the seven levels of [VALIDATION.md](skills/integrate/VALIDATION.md), each `pass`, `fail` or `not-checked` with the reason;
 - Kronos's findings, with their place in the file;
 - the SHA-256 of the exact bytes checked, the portal, and whether the plugin and Kronos use the same schemas.

@@ -39,7 +39,7 @@ folder starts the plugin's check. Kronos decides; the plugin only asks and recor
 | 2 Meaning | `pass` or `fail`, as Kronos says. `not-checked` while level 1 fails, because Kronos checks the meaning only of the parts whose structure is right |
 | 3 Import | `pass` or `fail`: UTF-8 text without a byte order mark, a JSON object, no number with so many digits that a browser rounds it |
 | 4 Save | `pass` or `fail`, as Kronos says. A pass with findings means that Kronos saves it as unfinished |
-| 5 Ready for a run | `pass` when Kronos has no finding at all. The management key and the address are still checked in the portal |
+| 5 Ready for a run | `pass` when Kronos has no finding at all. Not readiness of the application: the management key and whether Kronos reaches the application are checked only in the portal, by the integration trial |
 | 6 Integration trial | Always `not-checked`: only a trial in Kronos decides it |
 | 7 Official benchmark | Always `not-checked`: Kronos decides it when an official run starts |
 
@@ -119,7 +119,8 @@ any other structural finding, or with a login header among the headers of an ope
 
 A run starts only when the configuration has no finding at level 1 or 2 at all, and when the management key for this
 address is entered in step **Connection**, unless `managementAuth` is `NONE`. The address itself is checked when the run
-starts.
+starts. A `pass` at level 5 is therefore no promise that a run works: only the integration trial shows that Kronos reaches
+the application and that the key fits.
 
 ## Level 6: integration trial
 

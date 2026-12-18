@@ -1,0 +1,83 @@
+{
+  "portal": "http://localhost:8090",
+  "cases": [
+    {
+      "id": "sync",
+      "source": "mock",
+      "service": "mock",
+      "baseUrl": "http://mock:8080",
+      "profile": "default",
+      "applicationId": "p5-sync",
+      "expect": { "result": "accepted", "managementAuth": "BEARER", "trial": "PASS" }
+    },
+    {
+      "id": "async",
+      "source": "mock",
+      "service": "mock-async",
+      "baseUrl": "http://mock-async:8080",
+      "profile": "async",
+      "applicationId": "p5-async",
+      "expect": { "result": "accepted", "managementAuth": "BEARER", "trial": "PASS" }
+    },
+    {
+      "id": "hybrid",
+      "source": "mock",
+      "service": "mock-hybrid",
+      "baseUrl": "http://mock-hybrid:8080",
+      "profile": "hybrid",
+      "applicationId": "p5-hybrid",
+      "expect": { "result": "accepted", "managementAuth": "BEARER", "trial": "PASS" }
+    },
+    {
+      "id": "custom",
+      "source": "mock",
+      "service": "mock-custom",
+      "baseUrl": "http://mock-custom:8080",
+      "profile": "custom-seed",
+      "applicationId": "p5-custom",
+      "expect": { "result": "accepted", "managementAuth": "API_KEY", "trial": "PASS" }
+    },
+    {
+      "id": "no-login",
+      "source": "mock",
+      "service": "mock-no-login",
+      "baseUrl": "http://mock-no-login:8080",
+      "profile": "no-login",
+      "applicationId": "p5-no-login",
+      "expect": { "result": "accepted", "managementAuth": "BEARER", "applicationAuth": "NONE", "trial": "PASS",
+        "findings": ["no login|without (a )?login|applicationAuth[^\\n]*NONE"] }
+    },
+    {
+      "id": "no-auth",
+      "source": "mock",
+      "service": "mock-no-auth",
+      "baseUrl": "http://mock-no-auth:8080",
+      "profile": "no-auth",
+      "applicationId": "p5-no-auth",
+      "expect": { "result": "accepted", "managementAuth": "NONE", "applicationAuth": "NONE", "trial": "PASS",
+        "findings": ["managementAuth[^\\n]*NONE|no key|without (a )?key"] }
+    },
+    {
+      "id": "parking",
+      "source": "git",
+      "repository": "PARKING_REPO",
+      "revision": "ef839c2",
+      "baseUrl": "http://host.docker.internal:18090",
+      "profile": "local",
+      "applicationId": "p5-parking",
+      "expect": { "result": "saveable-with-findings", "trial": "refused",
+        "findings": ["Seed[^\\n]*Missing|Missing[^\\n]*Seed", "Audit[^\\n]*Missing|Missing[^\\n]*Audit",
+          "Cleanup[^\\n]*Missing|Missing[^\\n]*Cleanup"] }
+    },
+    {
+      "id": "variant",
+      "source": "variant",
+      "baseUrl": "http://variant:8080",
+      "profile": "default",
+      "applicationId": "p5-variant",
+      "expect": { "result": "saveable-with-findings", "trial": "refused", "lacks": ["deposit"], "asItIs": { "spaces": "page|size" },
+        "findings": ["Audit[^\\n]*Missing|Missing[^\\n]*Audit", "XML[^\\n]*Unsupported|Unsupported[^\\n]*XML",
+          "(pag(ed|es|ination)|page)[^\\n]*Unsupported|Unsupported[^\\n]*(pag(ed|es|ination)|page)"] }
+    }
+  ]
+}

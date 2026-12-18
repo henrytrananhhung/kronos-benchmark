@@ -193,7 +193,7 @@ export function levelsOf(imported, kronos, why, document) {
         : 'Kronos refuses to save it: a structural finding other than a missing part, or a login header in an operation');
     const needsKey = document?.managementAuth?.type !== 'NONE';
     l5 = level(5, 'Ready for a run', clean ? 'pass' : 'fail', 'Kronos', clean
-      ? `the configuration has no finding. Still needed in the portal: ${needsKey ? 'the management key in step Connection, and ' : ''}the check of the address when the run starts`
+      ? `the configuration has no finding. That is not yet readiness of the application: Kronos has not checked ${needsKey ? 'the management key, entered in step Connection, nor ' : ''}whether it can reach the application at its base URL. Only the integration trial (level 6) shows ${needsKey ? 'both' : 'that'}`
       : 'a run starts only without any finding');
   }
   return [
@@ -218,7 +218,7 @@ function resultOf(levels, kronos) {
 const SUMMARY = {
   'not-verified': 'NOT VERIFIED: Kronos did not check this file',
   'not-importable': 'Kronos checked it, but the portal cannot import this file unchanged',
-  accepted: 'Kronos accepts it: levels 1 to 5 pass. Levels 6 and 7 are decided only by runs in Kronos',
+  accepted: 'Kronos accepts it: levels 1 to 5 pass. Not checked yet: the management key, if one is used, and whether Kronos can reach the application. Only the integration trial (level 6) shows that the application works with Kronos; level 7 is decided by official runs',
   'saveable-with-findings': 'Kronos would save it, but it has findings to correct before a run',
   'not-saveable': 'Kronos would refuse to save it',
   'has-findings': 'Kronos has findings, and this Kronos does not say which levels they belong to',
@@ -346,6 +346,7 @@ export function messageOf(record) {
     for (const i of shown) lines.push(`- ${i.severity} at ${i.location || '/'}: ${i.message}${i.hint ? ` (${i.hint})` : ''}`);
     if (record.issues.length > shown.length) lines.push(`- and ${record.issues.length - shown.length} more in ${EVIDENCE}`);
   }
+  lines.push(`Plugin version: ${record.plugin.version ?? 'unknown'}.`);
   lines.push(`The plugin wrote this result to ${EVIDENCE}. Report it as it is; never call a level passed that is not "pass" here.`);
   return lines.join('\n');
 }

@@ -10,7 +10,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { deflateRawSync } from 'node:zlib';
 import { newState, statePath, writeState } from '../hooks/state.mjs';
-import { approvedTarget, hasInexactNumber, importCheck, validate, zipEntries } from '../hooks/validation.mjs';
+import { approvedTarget, hasInexactNumber, importCheck, levelsOf, validate, zipEntries } from '../hooks/validation.mjs';
 
 const kit = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repo = path.dirname(kit);
@@ -134,7 +134,11 @@ test('a configuration that Kronos accepts: all of levels 1 to 5 pass, 6 and 7 ar
   assert.equal(record.compatibility.status, 'same');
   assert.deepEqual(evidence(), JSON.parse(JSON.stringify(record)));
   assert.match(message, /Kronos accepts it/);
-  assert.match(record.levels[4].reason, /management key/);
+  assert.match(message, /Plugin version: 9\.9\.9\./);
+  // A pass at level 5 never reads as readiness: the key and the connection are checked only by the trial.
+  assert.match(message, /Not checked yet: the management key, if one is used, and whether Kronos can reach the application/);
+  assert.match(record.levels[4].reason, /not yet readiness of the application: Kronos has not checked the management key/);
+  assert.match(record.levels[4].reason, /whether it can reach the application at its base URL/);
   // Exactly the file's text went to Kronos, and only to the two endpoints.
   assert.deepEqual(seen.map((r) => `${r.method} ${r.url}`), ['GET /api/contract', 'POST /api/previews']);
   assert.equal(JSON.parse(seen[1].body).configuration, example.toString('utf8'));
@@ -225,6 +229,14 @@ test('level 3 follows the portal\'s import: UTF-8, no byte order mark, a JSON ob
   assert.match(importCheck(Buffer.from('{"id": 9007199254740993}')).reason, /round/);
   assert.equal(hasInexactNumber('{"a": 10.00, "b": 1e1, "c": "9007199254740993", "d": 9007199254740992}'), false);
   assert.equal(hasInexactNumber('{"a": 0.1000000000000000055511151231257827}'), true);
+});
+
+test('level 5 without a management key names only the connection as unchecked', () => {
+  const clean = { issues: [], wellFormed: true, saveable: true };
+  const reason = (auth) => levelsOf({ status: 'pass', reason: null }, clean, null, { managementAuth: { type: auth } })[4].reason;
+  assert.match(reason('NONE'), /Kronos has not checked whether it can reach the application at its base URL\. Only the integration trial \(level 6\) shows that$/);
+  assert.doesNotMatch(reason('NONE'), /management key/);
+  assert.match(reason('BEARER'), /management key, entered in step Connection, nor whether .* shows both$/);
 });
 
 test('a configuration the portal cannot import unchanged is reported so, even when Kronos accepts its text', async () => {

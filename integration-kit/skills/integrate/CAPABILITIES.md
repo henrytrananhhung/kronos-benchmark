@@ -64,5 +64,5 @@ In `kronos-findings.md`, under "Capabilities", one row per capability:
   what is needed;
 - the recommendation, or "none" for Standard and Compatible.
 
-Set "Ready for an integration trial" to "no" when a Missing or Unsupported capability blocks the trial. Never add an
+Set "Complete for an integration trial" to "no" when a Missing or Unsupported capability blocks the trial. Never add an
 endpoint, field, status code or error code to the configuration because the application *should* have it.
