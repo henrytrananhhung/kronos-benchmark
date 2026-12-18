@@ -6,15 +6,18 @@ The current checkpoint: where the project stands and what comes next. Results of
 | | |
 |---|---|
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
-| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
+| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). P7 is not approved |
-| **Next task** | The owner decides on P7 with its blockers B1 and B2. Nothing more is pushed to either repository without approval |
+| **Next task** | The owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires). Nothing more is pushed to either repository without approval |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit and P1 to P6 in this repository are local and wait for the owner's review. The plugin's
-separate distribution repository holds releases 0.1.0 and 0.1.1 (each pushed with the owner's approval).
+Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
+owner's approval, as a normal fast-forward (`b025813..bf31cc1`), after a pre-push review. That review found no credentials,
+personal paths, local evidence or unintended files, and checked the build and tests from a fresh clone and the published
+0.1.1 digest. The pushed commits include the plugin's full source, so the source is public; only installing it needs access
+to the plugin's separate private distribution repository, which holds releases 0.1.0 and 0.1.1 (each pushed with the owner's approval).
 
 ## Claude Code plugin
 
@@ -764,6 +767,25 @@ Distribution:
 - No license (deferred by the owner).
 - **Not ready for team distribution before P7**: macOS install and integration (B1), and a teammate who does not know
   Kronos (B2).
+
+#### What P7 requires
+
+P7 is not approved; nothing of it has started. The plugin is ready for team distribution only when 1 and 2 have passed.
+
+1. **B1, a Mac and a tester:** install from GitHub over HTTPS and enter the two settings; the integration cases of P5 with
+   an import through the portal UI; the distribution checks of P6 (update, uninstall, a background update without a
+   credential helper); the path-identity fix (decision 94) on a real Mac instead of the simulation.
+2. **B2, a teammate who does not know Kronos,** on their own application with only the plugin README, the owner watching
+   without helping. Recorded: time, questions, blockers, result. Success: the file is imported unchanged, and either the
+   trial passes or the Missing capabilities are reported correctly and the teammate understood them.
+3. **Linux,** reported as tested or untested: an install and a session on a real Linux host, and Kronos with Docker Engine
+   and a firewall (so far only Docker in Docker).
+4. **Still untested on Windows:** the auto-update switch and the background update, a running session during an update,
+   the interactive `/plugin` dialog, a Kronos session with the plugin from GitHub, an install by another account.
+5. **Owner decisions:** the license, before the plugin leaves the team; the Linux listening note in the Integration Guide
+   and the portal's guide (a portal change); moving the P1 to P6 results to the verification history.
+6. **Outside P7:** validation against the shared deployment needs Phase 7 of the project (shared deployment on Google
+   Cloud), which is not approved.
 
 ## Integration Kit
 
