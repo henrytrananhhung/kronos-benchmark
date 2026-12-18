@@ -5,8 +5,8 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
-import { cleanup, readState, statePath, typedWorkflow, workflowInTranscript } from '../hooks/state.mjs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { cleanup, projectKey, readState, statePath, typedWorkflow, workflowInTranscript } from '../hooks/state.mjs';
 
 const pluginRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const guard = path.join(pluginRoot, 'hooks', 'guard.mjs');
@@ -25,7 +25,7 @@ before(() => {
   writeFileSync(path.join(proj, 'src', 'Main.java'), 'class Main {}\n');
 });
 
-function run(mode, input, { project = proj, outputDir = out, dataDir = data, configDir = claude, raw, script = guard } = {}) {
+function run(mode, input, { project = proj, outputDir = out, dataDir = data, configDir = claude, raw, script = guard, nodeArgs = [] } = {}) {
   const env = { ...process.env, CLAUDE_PLUGIN_ROOT: pluginRoot, CLAUDE_PROJECT_DIR: project, CLAUDE_CONFIG_DIR: configDir };
   delete env.CLAUDE_PLUGIN_DATA;
   if (dataDir) env.CLAUDE_PLUGIN_DATA = dataDir;
@@ -33,7 +33,7 @@ function run(mode, input, { project = proj, outputDir = out, dataDir = data, con
   else delete env.CLAUDE_PLUGIN_OPTION_OUTPUT_DIR;
   env.CLAUDE_PLUGIN_OPTION_PORTAL_URL = 'http://localhost:8090';
   if (mode === 'workflow') delete env.CLAUDE_PLUGIN_DATA; // skill hooks do not get it
-  const r = spawnSync(process.execPath, [script, mode], { input: raw ?? JSON.stringify(input), env, encoding: 'utf8' });
+  const r = spawnSync(process.execPath, [...nodeArgs, script, mode], { input: raw ?? JSON.stringify(input), env, encoding: 'utf8' });
   return { code: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, err: r.stderr };
 }
 const prompt = (session_id, text, opts) => run('prompt', { session_id, prompt: text, cwd: proj, transcript_path: path.join(base, 't', session_id + '.jsonl'), hook_event_name: 'UserPromptSubmit' }, opts);
@@ -204,6 +204,46 @@ test('a resumed or forked conversation that ran a Kronos command is protected ag
   assert.equal(decision(run('pre', { session_id: q, tool_name: 'Bash', tool_input: {}, cwd: proj, transcript_path: plain })), 'none');
   assert.equal(existsSync(statePath(data, proj, q).replace(/\.json$/, '.pending')), false);
   assert.equal(existsSync(statePath(data, proj, q)), false);
+});
+
+test('every spelling of a folder that Windows or macOS treat as one has one project key; Linux keeps them apart', () => {
+  const nfc = path.resolve('/w/Caf\u00e9-App');
+  const nfd = path.resolve('/w/cafe\u0301-APP');
+  for (const platform of ['darwin', 'win32']) assert.equal(projectKey(nfc, platform), projectKey(nfd, platform), platform);
+  assert.notEqual(projectKey(nfc, 'linux'), projectKey(nfd, 'linux'));
+  assert.notEqual(projectKey(path.resolve('/w/app'), 'linux'), projectKey(path.resolve('/w/APP'), 'linux'));
+});
+
+// Claude Code keeps the spelling of the folder it was started in, and finds the conversation from any spelling of it.
+// Windows runs this natively; Linux runs the macOS rules (Node.js told it is macOS); a Mac runs them natively.
+test('a resume or fork started from another spelling of the project folder (letter case, Unicode form) stays protected', () => {
+  const nodeArgs = process.platform === 'linux' ? ['--import', pathToFileURL(path.join(pluginRoot, 'test', 'macos.mjs')).href] : [];
+  const platform = process.platform === 'linux' ? 'darwin' : process.platform;
+  const app = path.join(base, 'Caf\u00e9-App'); // NFC, as typed
+  mkdirSync(path.join(app, 'src'), { recursive: true });
+  const spellings = [path.join(base, 'CAF\u00c9-APP'), path.join(base, 'Cafe\u0301-App'), path.join(base, 'cafe\u0301-app')];
+  const tdir = path.join(base, 't');
+  mkdirSync(tdir, { recursive: true });
+  const record = JSON.stringify({ type: 'user', message: { role: 'user', content: '<command-name>/kronos:integrate</command-name>' } }) + '\n';
+  const s = sid();
+  const transcript = path.join(tdir, s + '.jsonl');
+  writeFileSync(transcript, record);
+  const at = (project) => ({ project, nodeArgs });
+  assert.match(run('prompt', { session_id: s, prompt: '/kronos:integrate', cwd: app, transcript_path: transcript }, at(app)).out.systemMessage, /protection is on/);
+  for (const other of spellings) {
+    // fork: a new session whose copied history arrives only after its start hook
+    const f = sid();
+    const late = path.join(tdir, f + '.jsonl');
+    assert.equal(run('session', { session_id: f, source: 'fork', transcript_path: late, cwd: other }, at(other)).out, null);
+    writeFileSync(late, record);
+    assert.equal(decision(run('pre', { session_id: f, tool_name: 'Bash', tool_input: { command: 'echo unguarded' }, cwd: other, transcript_path: late }, at(other))), 'deny', 'fork from ' + other);
+    assert.equal(decision(run('workflow', { session_id: f, tool_name: 'Bash', tool_input: {}, cwd: other }, at(other))), 'deny', 'fork from ' + other);
+    // resume: the same session, its transcript already there
+    assert.match(run('session', { session_id: s, source: 'resume', transcript_path: transcript, cwd: other }, at(other)).out.systemMessage, /still on/, 'resume from ' + other);
+    assert.equal(decision(run('pre', { session_id: s, tool_name: 'Bash', tool_input: {}, cwd: other }, at(other))), 'deny', 'resume from ' + other);
+    assert.equal(decision(run('pre', { session_id: s, tool_name: 'Write', tool_input: { file_path: path.join(other, 'src', 'Main.java'), content: 'x' }, cwd: other }, at(other))), 'deny', 'resume from ' + other);
+    assert.equal(projectKey(other, platform), projectKey(app, platform), 'one key for ' + other);
+  }
 });
 
 test('cleanup removes only state that can no longer protect anything', () => {
