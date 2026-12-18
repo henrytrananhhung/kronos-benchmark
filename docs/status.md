@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). P7 is not approved |
-| **Next task** | The owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires). Nothing more is pushed to either repository without approval |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS; not published, see [below](#plugin-012-prepared-2026-12-18). P7 is not approved |
+| **Next task** | The owner reviews plugin 0.1.2 and decides on publishing it and on pushing its Kronos commits; then on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires). Nothing more is pushed to either repository without approval |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -18,6 +18,7 @@ owner's approval, as a normal fast-forward (`b025813..bf31cc1`), after a pre-pus
 personal paths, local evidence or unintended files, and checked the build and tests from a fresh clone and the published
 0.1.1 digest. The pushed commits include the plugin's full source, so the source is public; only installing it needs access
 to the plugin's separate private distribution repository, which holds releases 0.1.0 and 0.1.1 (each pushed with the owner's approval).
+The commits of plugin 0.1.2, from `67402c6` on, are local and wait for the owner's review.
 
 ## Claude Code plugin
 
@@ -787,6 +788,72 @@ P7 is not approved; nothing of it has started. The plugin is ready for team dist
 6. **Outside P7:** validation against the shared deployment needs Phase 7 of the project (shared deployment on Google
    Cloud), which is not approved.
 
+### Plugin 0.1.2 prepared (2026-12-18)
+
+The owner kept the HTTPS scope minimal: guidance in the portal and the plugin, `https://` addresses kept through the whole
+flow, and one integration trial over HTTPS (decision 96). Before, Kronos already kept such addresses unchanged and checked
+certificates; nothing said so. **Not published:** the distribution repository is unchanged.
+
+**Changes** (commit `67402c6`; no change to the worker, the hooks, the contract or the schema):
+
+- Portal, step Connection: the Base URL placeholder is `https://parking-test.example.com`; the hint suggests `https://`
+  and names `http://host.docker.internal` for this computer; a note says that the address is used exactly as written,
+  that no redirect is followed, and that an `https://` certificate must come from a public certificate authority and name
+  the host; a warning for an `https://` address of this computer says that development certificates are refused. "Use
+  host.docker.internal" keeps `https://`.
+- The Integration Guide (section 2, "Address") and the portal's guide (Rules for all three) state the same rule in the
+  same words. The plugin carries the guide, so its copy changed too.
+- Plugin: the `portal_url` setting names its rule (`https://`, or `http://` only for this computer); the README says the
+  same, also that the portal address is used without a path, and repeats the certificate rule for the application's
+  address; the `integrate` skill writes the base URL exactly as given and reports in the findings a local application
+  whose only port serves HTTPS, a redirect from `http://` to `https://` in its code, and an `http://` address of another
+  computer.
+- Tests: `PreviewServiceTest` (an `https://` base URL with a path stays in all six previewed requests) and two specs of
+  the step Connection.
+
+A correction of the review before this change: the portal already warned when a saved key belonged to the previous base
+URL, so switching from `http://` to `https://` needed nothing new.
+
+| | |
+|---|---|
+| Version | 0.1.2 |
+| Source | `67402c6`, built in a fresh clone; `release.json` says `"kronosSources": "67402c6 2026-12-18"` |
+| SHA-256 | `eb5aa22ecd51739d8799a6c8a2969482810c0edde84ae493d1ed78897fe81ccb` (45 files, 210,504 bytes, no CR byte); the plugin folder alone `1dd518891e50988c6e716049a2f84c3f3fab2f9c853be5519a058b5b9c84406c` (42 files). The same from the working tree |
+| Checks | `gradlew build kronosPlugin` in the clean clone without the build cache: every JUnit suite of the modules, 658 tests, 0 failures, 1 skipped (the POSIX file-permission test); `KronosPluginTest` 14; the plugin's Node tests 45 passed, 3 skipped (Linux only); `claude plugin validate --strict` on the marketplace and the plugin; frontend `format:check`, 378 tests in 55 files, build |
+
+**Integration trial over HTTPS** (Windows 11, Docker Desktop, Claude Code 2.1.351). A Compose project of its own,
+`kronos-https`, with its own containers, volumes and network, from the images of the clean clone (`kronos-portal:v012`,
+`kronos-worker:v012`, `kronos-mock:v012`). The mock is unchanged and serves HTTPS on port 8443 through Spring Boot's own
+`server.ssl.certificate` settings, with a certificate for `mock-tls` from a throwaway test CA (valid 7 days). The runner
+trusts that CA because its two trust lists (the JDK's `cacerts` for Java, the CA bundle for k6) are mounted with the CA
+added; it stands in for a public certificate authority. No Kronos code knows about it.
+
+| Step | Result |
+|---|---|
+| Plugin 0.1.2 in a fresh session, through the P5 harness (a copy in which only the repository path and the case list differ): `/kronos:integrate https://mock-tls:8443 default` | One message, 87 s, USD 0.61 with Sonnet. `baseUrl` is `https://mock-tls:8443` as given; levels 1 to 5 pass. The findings note that the source has no TLS setting and name the certificate rule |
+| Import in Chrome, key, save | File, validation record and stored text have the same SHA-256 (`76a727cf…`) |
+| Preview | All six requests go to `https://mock-tls:8443/…` |
+| Integration trial started in the portal | `20261218-141029-c6e894`: PASS (provisional), login check PASS, cleanup confirmed; `run-spec.json` and `result.json` keep `https://mock-tls:8443`; the configuration of the run equals the file |
+| Management key | In none of the 8 outputs, logs and transcripts, nor in the stored configuration |
+| Certificates are checked (command-line worker, the standard example with an `https://` address) | Without trusting the CA: Seed refused with `SSLHandshakeException`, `INCOMPLETE`, nothing created. With the CA trusted but a host name that the certificate does not contain (`mock-tls-other`, same container): the same. Trusted and the right name: PASS |
+| The rebuilt portal in Chrome | Placeholder, note and warnings as described; "Use host.docker.internal" keeps `https://`; nothing saved |
+
+**Afterwards:** the containers and networks of `kronos-https` are removed; its volumes `kronos-https_kronos-data` (the
+trials) and `kronos-https_kronos-secrets` (the mocks' key, like `kronos_kronos-secrets`) and the `v012` images are kept
+until the owner decides. The project `kronos` and its volumes were not touched; it had been stopped before and still is.
+The harness's teardown left two empty keys (`pluginConfigs`, `extraKnownMarketplaces`) in the user settings and an
+orphaned 0.1.2 copy in the plugin cache; both were removed, and the profile is byte for byte as before the run. That
+weakness of the harness is not fixed (not in scope). Evidence in `local-data/plugin-0.1.2/` (ignored by Git).
+
+**Not tested:** the plugin's own connection to a portal over `https://` (the portal was `http://localhost:18090`); a
+certificate from a real public authority; an expired certificate; HTTP/2 (the mock's Tomcat offered only HTTP/1.1); the
+0.1.2 build on Linux (no build logic changed since 0.1.1, which was identical there); macOS; an upgrade from 0.1.1 through
+GitHub (only possible after publishing).
+
+**Known limitations of 0.1.2:** those of 0.1.1 above, and: Kronos trusts no private or self-signed certificate and has no
+switch to skip the check (`cloud-requirements.md` §3); the plugin uses only the scheme, host and port of the portal
+address, which is now documented instead of changed.
+
 ## Integration Kit
 
 The ZIP of decision 88, which the plugin replaced in P2; its texts became the plugin's skill texts. Tested on 2026-12-18 with
@@ -832,6 +899,9 @@ Compose project `kronos`: `portal` (http://localhost:8090), `runner`, `mock` and
 `mock-hybrid` (profile `async`) for the demos.
 Older images are still there as `kronos-portal` and `kronos-worker` with the tags `before-4.5`, `before-operations` and `before-phase5`, the last one also as `kronos-mock`. The owner wants
 to keep them and all earlier runs for now. No test application or container is waiting to be removed. The applications `p5-*` and their trials come from the plugin's acceptance (P5).
+On 2026-12-18 the containers of the project `kronos` were found stopped, before the check of plugin 0.1.2; they were not
+restarted. That check left the volumes `kronos-https_kronos-data` and `kronos-https_kronos-secrets` and the images with the
+tag `v012`, kept until the owner decides.
 
 ## Not tested
 
