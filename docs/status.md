@@ -449,6 +449,15 @@ a terminal install does not ask; what the hook permissions that Claude Code list
 source in the user settings and enables nothing; keep `.claude/settings.local.json` out of Git and delete it after
 uninstalling.
 
+**Final artifact, built from commit `6442e3a`** in a fresh clone and in the working tree, both the same: 45 files, 205,707
+bytes, no CR byte, `release.json` with `"kronosSources": "6442e3a 2026-12-18"` and plugin version 0.1.0. Digest
+`3c0f936cc44679b44ccbae7cfb4056e9dea025290b9ef3fa5ba6f1a7d54b5f82`, from the folder `build/kronos-marketplace` in Git Bash:
+`find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum | sed 's/ \*/  /' | sha256sum`. After the
+README correction, strict validation passes again, the scans find nothing new, and `KronosPluginTest` passes in the clone.
+The validator's extra checks for Claude's public plugin directory, which this private distribution does not use, report no
+LICENSE (a refusal there), no icon and no `network.hosts` (the portal address is the participant's choice). They do
+not change the result.
+
 **Release steps for P6** (plan section I, refined by the rehearsal):
 
 1. Raise `version` in `integration-kit/.claude-plugin/plugin.json`. Every change needs a new version, or participants never
