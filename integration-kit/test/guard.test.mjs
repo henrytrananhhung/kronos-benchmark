@@ -1,7 +1,7 @@
 // The Kronos guard as Claude Code runs it: a process with JSON on stdin and the plugin's environment.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
@@ -15,7 +15,7 @@ let n = 0;
 const sid = () => `0000000${++n}-aaaa-bbbb-cccc-${String(n).padStart(12, '0')}`;
 
 before(() => {
-  base = mkdtempSync(path.join(os.tmpdir(), 'kronos-guard-'));
+  base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'kronos-guard-'))); // macOS: the temporary folder lies behind /var -> /private/var
   proj = path.join(base, 'app');
   proj2 = path.join(base, 'other-app');
   out = path.join(base, 'kronos-out');
@@ -81,6 +81,32 @@ test('/kronos:check is read-only; typing the other command switches the workflow
   assert.equal(decision(tool('pre', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') })), 'deny');
   prompt(s, '/kronos:integrate');
   assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: 'x' })), 'none');
+});
+
+test('a Finder or Explorer file in the output folder, before the start or during the session, stops nothing; other files still do', () => {
+  const metaOut = path.join(base, 'meta-out');
+  mkdirSync(metaOut);
+  writeFileSync(path.join(metaOut, '.DS_Store'), 'x');
+  const s = sid();
+  assert.match(prompt(s, '/kronos:integrate', { outputDir: metaOut }).out.systemMessage, /Kronos protection is on/);
+  writeFileSync(path.join(metaOut, 'Thumbs.db'), 'x'); // the person opens the folder while Claude works
+  const write = (file, opts = { outputDir: metaOut }) => tool('pre', s, 'Write', { file_path: path.join(metaOut, file), content: '{}' }, opts);
+  assert.equal(decision(write('kronos-configuration.json')), 'none');
+  assert.equal(decision(tool('workflow', s, 'Write', { file_path: path.join(metaOut, 'kronos-findings.md'), content: '# Findings' }, { outputDir: metaOut })), 'none');
+  assert.equal(decision(write('.DS_Store')), 'deny');
+  writeFileSync(path.join(metaOut, 'notes.txt'), 'x');
+  assert.match(write('kronos-configuration.json').out.hookSpecificOutput.permissionDecisionReason, /only Kronos files/);
+  assert.match(prompt(sid(), '/kronos:check', { outputDir: metaOut }).out.reason, /only Kronos files/);
+});
+
+test('an output folder reached through a link is refused at the start, naming the real path that works', () => {
+  const real = path.join(base, 'private');
+  mkdirSync(path.join(real, 'kronos-out'), { recursive: true });
+  symlinkSync(real, path.join(base, 'via-link'), 'junction');
+  const r = prompt(sid(), '/kronos:integrate', { outputDir: path.join(base, 'via-link', 'kronos-out') });
+  assert.equal(r.out.decision, 'block');
+  assert.ok(r.out.reason.includes(path.join(real, 'kronos-out')), r.out.reason);
+  assert.match(prompt(sid(), '/kronos:integrate', { outputDir: path.join(real, 'kronos-out') }).out.systemMessage, /Kronos protection is on/);
 });
 
 test('a missing or unusable configuration stops the command before Claude sees it, and protects nothing', () => {

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -70,7 +70,7 @@ const body = (req) => new Promise((resolve) => {
 });
 
 before(async () => {
-  base = mkdtempSync(path.join(os.tmpdir(), 'kronos-validate-'));
+  base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'kronos-validate-'))); // macOS: the temporary folder lies behind /var -> /private/var
   proj = path.join(base, 'app');
   out = path.join(base, 'kronos-out');
   plugin = path.join(base, 'plugin');

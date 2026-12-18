@@ -1,6 +1,6 @@
 // Rules of the Kronos guard. Run: node --test integration-kit/test/
 import assert from 'node:assert/strict';
-import { linkSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
@@ -9,7 +9,7 @@ import { checkOutputDir, checkWrite, decide, secretLines, secretName } from '../
 const win = process.platform === 'win32';
 let base, proj, out, src, plugin, ctx;
 before(() => {
-  base = mkdtempSync(path.join(os.tmpdir(), 'kronos-rules-'));
+  base = realpathSync.native(mkdtempSync(path.join(os.tmpdir(), 'kronos-rules-'))); // macOS: the temporary folder lies behind /var -> /private/var
   proj = path.join(base, 'app');
   out = path.join(base, 'kronos-out');
   src = path.join(proj, 'src');
@@ -28,7 +28,7 @@ const no = (r, re) => {
   if (re) assert.match(r, re);
 };
 const state = (workflow = 'integrate', outputDir = out) => ({ version: 1, workflow, sessionId: 's1', projectDir: proj, outputDir });
-const call = (tool_name, tool_input, workflow) => decide({ tool_name, tool_input, cwd: proj }, state(workflow), ctx);
+const call = (tool_name, tool_input, workflow, outputDir) => decide({ tool_name, tool_input, cwd: proj }, state(workflow, outputDir), ctx);
 
 test('the two output files are allowed, also with backslashes and another letter case of the drive', () => {
   ok(checkWrite(path.join(out, 'kronos-configuration.json'), out, proj, ctx));
@@ -70,6 +70,59 @@ test('a junction as output folder, or one higher in its path, is refused', () =>
   const via = path.join(base, 'via');
   symlinkSync(parent, via, 'junction');
   no(checkOutputDir(path.join(via, 'out2'), proj, ctx), /resolves to another place/);
+});
+
+test('an output folder behind a link higher in its path (macOS /tmp and /var) is refused with the path to configure instead', () => {
+  // As on macOS, where /tmp and /var lead to /private/tmp and /private/var, or a Linux home folder behind a link.
+  const real = path.join(base, 'private', 'tmp');
+  mkdirSync(path.join(real, 'kronos-out'), { recursive: true });
+  const tmp = path.join(base, 'tmp');
+  symlinkSync(real, tmp, 'junction');
+  const configured = path.join(tmp, 'kronos-out');
+  const reason = checkOutputDir(configured, proj, ctx);
+  no(reason, /resolves to another place/);
+  assert.ok(reason.includes(path.join(real, 'kronos-out')), reason);
+  ok(checkOutputDir(path.join(real, 'kronos-out'), proj, ctx)); // the path that the message names works
+  no(checkWrite(path.join(configured, 'kronos-configuration.json'), configured, proj, ctx), /resolves to another place/); // writes too
+});
+
+test('the file managers\' own files are ignored in the output folder: exact names, plain files with one name only', () => {
+  const metaOut = path.join(base, 'meta-out');
+  mkdirSync(metaOut);
+  writeFileSync(path.join(metaOut, 'kronos-configuration.json'), '{}');
+  for (const name of ['.DS_Store', 'Thumbs.db', 'desktop.ini', '.directory']) writeFileSync(path.join(metaOut, name), 'x');
+  ok(checkOutputDir(metaOut, proj, ctx));
+  ok(checkWrite(path.join(metaOut, 'kronos-findings.md'), metaOut, proj, ctx));
+  ok(call('Write', { file_path: path.join(metaOut, 'kronos-configuration.json'), content: '{}' }, 'integrate', metaOut) ?? null);
+  // They are never written, by any tool.
+  for (const name of ['.DS_Store', 'Thumbs.db', 'desktop.ini', '.directory']) {
+    no(checkWrite(path.join(metaOut, name), metaOut, proj, ctx), /only kronos-configuration.json and kronos-findings.md/);
+    assert.ok(call('Write', { file_path: path.join(metaOut, name), content: 'x' }, 'integrate', metaOut)?.deny, name);
+    assert.ok(call('Edit', { file_path: path.join(metaOut, name), old_string: 'x', new_string: 'y' }, 'integrate', metaOut)?.deny, name);
+  }
+  // Similar names, a folder, a link, a junction or a hard link with such a name: another entry, as before.
+  const refused = (make, what) => {
+    const dir = path.join(base, `meta-${what}`);
+    mkdirSync(dir);
+    make(dir);
+    no(checkOutputDir(dir, proj, ctx), /only Kronos files/);
+  };
+  for (const name of ['.DS_Store.bak', '._kronos-configuration.json', 'Thumbs.db.tmp', 'ehthumbs.db', '.DS_Store~']) refused((d) => writeFileSync(path.join(d, name), 'x'), name);
+  refused((d) => writeFileSync(path.join(d, win ? 'THUMBS.DB' : '.ds_store'), 'x'), 'other-case');
+  refused((d) => mkdirSync(path.join(d, '.DS_Store')), 'folder');
+  refused((d) => symlinkSync(src, path.join(d, '.DS_Store'), 'junction'), 'junction');
+  refused((d) => linkSync(path.join(src, 'Main.java'), path.join(d, '.DS_Store')), 'hard-link');
+  refused((d) => {
+    try {
+      symlinkSync(path.join(src, 'Main.java'), path.join(d, 'Thumbs.db'), 'file');
+    } catch {
+      mkdirSync(path.join(d, 'Thumbs.db')); // no file symlinks on this machine: refused as a folder instead
+    }
+  }, 'file-link');
+  // A folder that is the project or a source folder stays refused when it holds such a file as well.
+  writeFileSync(path.join(src, '.DS_Store'), 'x');
+  no(checkOutputDir(src, proj, ctx), /only Kronos files/);
+  rmSync(path.join(src, '.DS_Store'));
 });
 
 test('a hard link to a source file is refused', () => {
