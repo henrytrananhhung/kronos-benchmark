@@ -18,7 +18,7 @@ Integration Kit are local and wait for the owner's review.
 ## Integration Kit
 
 `./gradlew integrationKit` writes `build/distributions/kronos-integration-kit.zip` (decision 88). Tested on 2026-12-18 with the
-kit of commit `3f00330`:
+kits of commits `3f00330` and `60078e1`:
 
 - **How:** a separate Claude Code session (2.1.351, Opus 5.5) started outside this repository, with the unpacked ZIP and read
   access to the owner's parking project (`develop`, `ef839c2`). Tools: read, search, and writing only into its output folder.
@@ -31,9 +31,22 @@ kit of commit `3f00330`:
   in an isolated stack (own network, database in memory, test-only settings, all removed afterwards): 13 of 13 answers
   classified as configured by the k6 code of Kronos (success, four refusal reasons, repeated deposit, board with 80 spaces,
   reservation ID).
-- **Not tested:** an integration trial, because the project has no Seed, Audit or Cleanup. A schema validator inside the
-  session, which had no shell. A kit test on an application whose trial can run.
-- **Kept:** the image `kit-test-parking:ef839c2`. The test files are in `local-data/integration-kit-test/`, which Git ignores.
+- **Mock tests, accepted parking test first** (owner, 2026-12-18): four fresh sessions with kit `3f00330`, each with only the
+  mock's `src/main` copied outside this repository, and a kit copy without the seven example configurations written for the
+  mocks (for the custom case also without its Seed answers). For each case: JSON Schema valid, `worker validate` valid,
+  imported without issues, key entered, integration trial **PASS** with no technical error, every reservation matched by ID,
+  cleanup confirmed, login check PASS. Synchronous `kit-sync`, asynchronous `kit-async`, hybrid `kit-hybrid`, custom Seed,
+  paths, header and `/v2` APIs `kit-custom`.
+- **Correction:** the asynchronous session called HTTP 500 a capacity error, which would hide failures; nothing in the kit
+  said what overload is. Kit `60078e1` says it. The asynchronous case was repeated from the beginning (`kit-async-2`):
+  no rule for 500, trial PASS.
+- **Not tested:** an integration trial of the parking project, which has no Seed, Audit or Cleanup. A schema validator
+  inside the sessions, which had no shell. The other three mock cases with kit `60078e1`; its change affects only overload
+  rules, which they did not write.
+- **Bias:** the mock's package is called `kronos`, and the guide's own examples (sections 4 and 7) show the mock's Seed format
+  and reservation answers. The parking project, with its own conventions, is the more independent test.
+- **Kept:** the image `kit-test-parking:ef839c2`, and the applications `kit-sync`, `kit-async`, `kit-async-2`, `kit-hybrid` and
+  `kit-custom` with their trials in the portal. The test files are in `local-data/integration-kit-test/`, which Git ignores.
 
 ## Open acceptance criteria
 
