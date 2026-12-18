@@ -8,12 +8,13 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17 |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 preparation accepted on 2026-12-18. **Initial release 0.1.0 prepared and checked locally**, not pushed, see [below](#p6-initial-release-prepared-2026-12-18). The push and P7 are not approved |
-| **Next task** | The repository `kronos-claude-plugin` does not exist yet (or this login cannot see it): the owner creates it, private and empty, then approves the push of `main` and the tag `kronos--v0.1.0`, or not. The main repository is not pushed |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). P7 is not approved |
+| **Next task** | The owner decides on P7 (macOS, Linux, a teammate who does not know Kronos) and its blockers B1 and B2. Nothing more is pushed to either repository without approval |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
-Integration Kit, P1 to P5 and the P6 preparation are local and wait for the owner's review.
+Integration Kit and P1 to P6 in this repository are local and wait for the owner's review. The plugin's
+separate distribution repository holds release 0.1.0 (pushed with the owner's approval).
 
 ## Claude Code plugin
 
@@ -468,7 +469,7 @@ not change the result.
 5. Check that a fresh clone of the distribution repository has the same SHA-256 values as the build.
 6. Push the branch and the tag only after the owner approves.
 
-**Open before P6 (blocker B3):** the owner creates the private repository, decides who gets read access and approves the
+**Open before P6 (blocker B3), resolved by the published release below:** the owner creates the private repository, decides who gets read access and approves the
 first push. The commits there carry the Git name and e-mail of whoever commits; choose them for a repository that
 participants read. Then, against the real repository on Windows, the checks of plan section I: install without access to
 `kronos-benchmark`, HTTPS login with `gh auth login` and `gh auth setup-git`, a background update without a credential
@@ -478,31 +479,60 @@ helper, a clean user profile, the settings step, update with and without a new v
 whether it asks for the settings; a build on another operating system; the install rehearsal again after the README
 correction (only text changed).
 
-### P6 initial release, prepared (2026-12-18)
+### P6 published release (2026-12-18)
 
-The owner: "P6 preparation accepted. Use Claude Code's native tag format kronos--v0.1.0. Defer the license decision for now.
-Prepare the initial release in the private kronos-claude-plugin repository using the verified artifact from a fresh clone.
-Verify repository visibility, commit identity, artifact contents, SHA-256 digest and release tag before pushing. … Do not
-push the main Kronos repository." Nothing was pushed; GitHub was only read.
+The owner, in three steps: "Use Claude Code's native tag format kronos--v0.1.0. Defer the license decision for now. Prepare
+the initial release … using the verified artifact from a fresh clone"; then "I approve pushing only the prepared release
+branch main and tag kronos--v0.1.0 using the existing Git identity. … Verify the remote release and complete the real
+repository installation and update tests afterward. Do not push or modify the main Kronos repository."; then "P6 accepted."
+This repository was neither pushed nor changed during the release; this section was written afterwards, on approval.
 
-| Check | Result |
+**Published release** (`https://github.com/henrytrananhhung/kronos-claude-plugin`, created by the owner):
+
+| | |
 |---|---|
-| Repository | **Not found.** `https://github.com/henrytrananhhung/kronos-claude-plugin`: 404 without a login (API and page), and "Repository not found" with the stored login, which reads `kronos-benchmark` fine. So it does not exist under this account, or this login has no access. The GitHub CLI is not installed; Git uses Git Credential Manager |
-| Visibility | Cannot be checked before the repository exists. After it is created: private if a request without a login answers 404 and `git ls-remote` with the login works. Observed in passing: `kronos-benchmark` itself answers without a login, so it is public |
-| Source of the artifact | A fresh clone of `7e529d9`; `./gradlew kronosPlugin :core:test --tests "*KronosPluginTest"` passed, and the test ran |
-| Content | 45 files, 205,707 bytes, no CR byte; `release.json`: plugin 0.1.0, `"kronosSources": "6442e3a 2026-12-18"`; the marketplace `kronos-benchmark` with the plugin `kronos` 0.1.0 |
-| SHA-256 | `3c0f936cc44679b44ccbae7cfb4056e9dea025290b9ef3fa5ba6f1a7d54b5f82`, the same as the verified artifact, for the build, the release checkout and a fresh clone of the tag, with the script and with `sha256sum` |
-| Commit | `cad84909ab13f414c9a3da23a1e29f488185b7b4`, the only commit, branch `main`, message "Kronos plugin 0.1.0" with the source commit and the digest. All 45 files stored byte for byte (`* -text`); `git fsck --strict` clean |
-| Identity | Author, committer and tagger `Henry Tran <henry.tran@tpisoftware.com>`, the global Git setting. All 48 commits of the public `kronos-benchmark` already carry it, so this repository exposes nothing new. Alternative: GitHub's no-reply address, which needs a new commit and tag |
-| Tag | `kronos--v0.1.0`, annotated, "Kronos plugin 0.1.0", made by `claude plugin tag`, which checked that `plugin.json` and the marketplace entry agree; it points to `cad8490` |
-| Validation | `claude plugin validate --strict` passes for the marketplace and the plugin in the clone of the tag |
-| Remote | `origin` = `https://github.com/henrytrananhhung/kronos-claude-plugin.git`, no other remote, no hooks, no local Git settings besides the defaults |
+| Visibility | **Private.** Before and after the push: without a login, the API, the page and the tag's archive answer 404 and Git asks for a login; with the owner's Git Credential Manager login, Git works. Before the push the repository was empty |
+| Commit | `cad84909ab13f414c9a3da23a1e29f488185b7b4` on `main`, the only commit, "Kronos plugin 0.1.0" with the source commit and the digest. `git fsck --strict` clean |
+| Tag | `kronos--v0.1.0` (Claude Code's form, made by `claude plugin tag`), annotated, tag object `a93d4b80`, pointing to `cad8490` |
+| Identity | Author, committer and tagger `Henry Tran <henry.tran@tpisoftware.com>`, the existing global identity, as approved. All 48 commits of the public `kronos-benchmark` already carry it |
+| Content | 45 files, 205,707 bytes, no CR byte, stored byte for byte (`* -text`). Plugin `kronos` 0.1.0 in marketplace `kronos-benchmark`; `release.json` names Kronos commit `6442e3a` |
+| SHA-256 | `3c0f936cc44679b44ccbae7cfb4056e9dea025290b9ef3fa5ba6f1a7d54b5f82` (command in the P6 preparation above), equal for the build in a fresh clone of `7e529d9`, the release checkout before the push, and a fresh clone of the tag from GitHub after it. The plugin folder alone: `5a6dd71b12f8724f3a6699ca9f9d87be1a65d3cef911bc3f11d57a46ceca2cfa` (42 files) |
+| Pushed | Exactly two refs, from `local-data/plugin-p6/kronos-claude-plugin` (Git ignores it): `main` (new branch) and `kronos--v0.1.0` (new tag). `kronos-benchmark` was not pushed: `origin/master` is still `b025813` |
+| Not decided | A license (deferred by the owner) |
 
-The prepared checkout is in `local-data/plugin-p6/kronos-claude-plugin`, which Git ignores. The push, after approval, from
-that folder: `git push origin main`, then `git push origin refs/tags/kronos--v0.1.0`. The repository must be created
-**empty** (no README, license or `.gitignore`), otherwise the first push is refused. Afterwards: `git ls-remote` shows
-`main` and the tag on `cad8490`, a fresh clone from GitHub has the digest above, and then the checks of plan section I on
-Windows.
+**Verified on Windows 11 with Claude Code 2.1.351**, in a clean Claude Code profile (`CLAUDE_CONFIG_DIR` set to an empty
+folder, so the owner's own `~/.claude` was not touched; its files had the same hashes before and after):
+
+- `claude plugin marketplace add https://github.com/henrytrananhhung/kronos-claude-plugin.git`, as in the README: cloned in 4 s
+  with the stored login, "declared in user settings".
+- `claude plugin install kronos@kronos-benchmark --scope local` in a new application repository: version 0.1.0 from commit
+  `cad8490`; the installed folder has the plugin folder's digest above. Claude Code said: "2 userConfig options not yet set
+  (1 required) — run /plugin configure … or pass --config KEY=VALUE", which agrees with the corrected README.
+- `claude plugin configure kronos@kronos-benchmark --values-stdin` with `output_dir` and `portal_url`: saved, both shown as
+  set, the plugin enabled.
+- `claude plugin marketplace update kronos-benchmark`, then `claude plugin update kronos@kronos-benchmark --scope local`:
+  "already at the latest version (0.1.0)".
+- Without a credential helper (system Git settings ignored, no prompts): `marketplace update` failed after 3 s with "unable
+  to get password from user". It did not hang, and the installed plugin stayed enabled and byte for byte the same.
+- Uninstall: the application's Git tree unchanged; `.claude/settings.local.json` left behind with an empty list, as the README
+  says; the marketplace removed.
+
+**Verified earlier, not against GitHub:** a change without a new version is not delivered, and a new version is (the local
+rehearsal in the P6 preparation above).
+
+**Pending, not tested:**
+
+- delivery of a new version from GitHub (needs another push and its approval);
+- the auto-update switch under `/plugin` and the background update at the start of a session (interactive Claude Code only);
+- the interactive `/plugin` dialog, and whether it asks for the two settings;
+- a Kronos session (`/kronos:integrate`, `/kronos:check`) with the plugin installed from GitHub: the clean profile has no
+  Claude login, and P5 tested the sessions with the same files from the build;
+- install by an account other than the owner's, with read access granted to the private repository;
+- plan section I's "install without access to `kronos-benchmark`" means less than planned: `kronos-benchmark` is public;
+- macOS, Linux and a teammate who does not know Kronos (P7).
+
+Results also in `local-data/plugin-p6/results.md`. Two cached copies of the plugin from the local rehearsal (0.1.0 and a
+0.1.1 that was never published) remain in the owner's Claude Code cache, marked by Claude Code for its own removal.
 
 ## Integration Kit
 
