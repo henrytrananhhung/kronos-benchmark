@@ -589,8 +589,8 @@ Replayed through the real guard on Linux, whose comparison is case-sensitive lik
 another case is protected again from its transcript; a **fork** from another case, before that spelling of the project
 has any protection state, is **not protected** (its first Bash call passes). Same-case forks are protected. On Linux such
 a path cannot exist; on Windows the key ignores case. **Open risk for macOS only**, if Claude Code there keeps the typed
-case as on Windows and finds the transcript regardless of case (default APFS): to be checked on the Mac. Proposed fix, made in the second round (decision 94), not
-made: on macOS, ignore letter case (and Unicode normalisation) in the key, as on Windows. Its only side effect on a
+case as on Windows and finds the transcript regardless of case (default APFS): to be checked on the Mac. Fix, made in the second round
+(decision 94): on macOS, ignore letter case (and Unicode normalisation) in the key, as on Windows. Its only side effect on a
 case-sensitive volume is more protection, never less.
 
 **Item 5, `host.docker.internal` for Kronos on Linux** (reviewed; implemented in the second round below; a Kronos change, not the plugin's):
