@@ -115,8 +115,12 @@ net.ipv4.tcp_tw_reuse = 1
 net.core.somaxconn = 4096
 net.ipv4.tcp_max_syn_backlog = 8192
 fs.file-max = 1048576
+# Docker's published portal port needs forwarding. The image's 60-gce-network-security.conf switches it off, and would
+# cut the load balancer off whenever it is applied again while Docker runs.
+net.ipv4.ip_forward = 1
 SYSCTL
-sysctl -q --system
+# Only this file: applying all of them again (--system) would switch forwarding off under a running Docker.
+sysctl -q -p /etc/sysctl.d/90-kronos.conf
 
 # --- Kronos service -------------------------------------------------------------------------------------------------
 cat >/etc/systemd/system/kronos.service <<'UNIT'
