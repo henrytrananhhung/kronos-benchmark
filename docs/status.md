@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. P7 is not approved |
-| **Next task** | The owner decides on the visibility of `kronos-claude-plugin` (found public at the 0.2.0 release, its settings last changed before the 0.1.3 push, see [below](#plugin-020-published-2026-12-18)), and tests 0.2.0 in a controlled way (the parking project is still on 0.1.3). This status commit is local until the owner approves its push. Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, committed locally, not published, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). P7 is not approved |
+| **Next task** | The owner reviews plugin 0.3.0 and decides on pushing its commits and publishing it; the visibility of `kronos-claude-plugin` is still the owner's decision (see [the 0.2.0 release](#plugin-020-published-2026-12-18)). Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -1086,6 +1086,54 @@ Those of 0.1.1 to 0.1.3 above, and:
 
 **Not tested in this release:** the interactive `/plugin` dialog and the auto-update switch; a running session during the
 update; the parking project on 0.2.0 (the owner updates it); install by another account; macOS and Linux installs.
+
+### Plugin 0.3.0: plan, modes, refusals and exit (2026-12-19)
+
+The owner approved 0.3.0 on 2026-12-19, after feedback from the parking integration (decision 99): Claude Code's own
+permission modes, one approval of the plan, structural changes always asked, no automatic retry of a refused change,
+`/kronos:exit`, and fresh approval after resume and fork. Local commits only.
+
+**Measured first** (Claude Code 2.1.352, the VS Code extension's route, a probe hook in a scratch project, Haiku and Sonnet):
+a mode switch (`set_permission_mode`) reaches the next hook call; without a hook decision `acceptEdits` writes without a
+dialog; an approval with a `setMode` update switches the mode, but a dialog forced by a hook offers no such option; a
+refusal without `interrupt` lets the turn go on, with it the turn ends (`Interrupt`, `permission_denied`); no hook event
+names the refused change; an Edit whose text is missing fails before any hook; and in `acceptEdits`, after "Continue with
+the remaining work", Sonnet wrote a file the team had refused. These probes ran in the owner's profile and made Claude Code
+refresh the official marketplace's timestamp in `known_marketplaces.json`; everything after them ran in isolated profiles.
+
+| Check | Result |
+|---|---|
+| Plugin unit tests | Windows 65 pass, 3 skipped (POSIX only); Linux `node:24.22.3-bookworm-slim@sha256:873f586f…` 68 of 68; Linux with the macOS rules 55 of 55. New: plan first, its parse, modes, structural and out-of-plan changes, approved additions, refusal in its turn and later turns (also when the hooks run in either order), the end-of-cycle report, repeated cycles with the plan file in the output folder, `/kronos:exit` (VS Code block, selections, other sessions, resume, fork, retyping, an unprotected session) |
+| `gradlew build` | 658 JUnit tests, 1 skipped, 0 failures; `KronosPluginTest` 14 of 14 (exit skill, the post-tool hook) |
+| `claude plugin validate --strict` | Marketplace and plugin pass (isolated profile) |
+| Acceptance `implement-lifecycle` (Sonnet, isolated profile with a copy of the owner's login, deleted afterwards) | **41 of 41**, about USD 3.80: integrate in accept-edits mode asks nothing; cycle 1 in Manual mode asks for the plan before any change, then each change; the refused `ManagementController.java` is neither asked again nor written in its turn, other work goes on, the plugin's report names it; cycle 2 in Auto mode asks for a new plan, then writes the plan's file without a Kronos dialog and writes the configuration again; `/kronos:exit` turns protection off and `git status` runs; the output folder keeps `kronos-plan.json`; nothing committed; build, start, import unchanged, **trial PASS**; a resume and a fork in accept-edits mode change nothing (only a new plan is asked, refused) |
+| Owner's profile | `settings.json`, `installed_plugins.json`, `known_marketplaces.json` and `.credentials.json` have the same SHA-256 before and after the acceptance |
+
+The acceptance needed three runs. The first found two faults of the harness (the Dockerfile path depended on the current
+folder; the refusal pattern matched no file Claude chose) and the second a gap in the skill: Claude found the configuration
+unchanged and did not write it again, so the cycle never ended. The skill now writes it in every case. The harness reads
+settings and transcripts in `CLAUDE_CONFIG_DIR`, switches modes and refuses one chosen dialog.
+
+**Verified live:** Manual and Auto in `/kronos:implement`; accept-edits for integrate and for the resume and fork; mode
+switching over the extension's route; plan approval, a refusal, repeated cycles, exit, resume and fork. **By unit tests only:**
+accept-edits during a source change, `dontAsk`, `bypassPermissions`, plan mode, structural and out-of-plan changes, a retry
+asked in a later turn, the exit report. **Not tested:** the terminal's Shift+Tab and either dialog on screen; macOS and
+Linux live; the parking project or another real application; Claude Code other than 2.1.352; Auto mode's classifier
+refusing a change.
+
+#### Known limitations of the plugin (release 0.3.0)
+
+Those of 0.2.0 above, except that the plan step is now enforced, and:
+
+- The scope is file by file: in Auto or accept-edits mode Kronos does not see what changes inside a planned file (the
+  secret scan still runs); Claude Code's own mode decides.
+- A refusal is inferred: an asked change without PostToolUse. If that hook does not run, an approved change counts as
+  refused and is asked again later, never made silently.
+- A new `/kronos:implement` cycle with a new plan is the team's authorization: a file refused in an earlier cycle is not
+  marked there.
+- Claude's own words can be wrong about the state: in one run it said the session was read-only when it was not. The
+  plugin's messages are the record.
+- A PermissionRequest hook of the team's own that approves dialogs would also approve the plan.
 
 ## Integration Kit
 
