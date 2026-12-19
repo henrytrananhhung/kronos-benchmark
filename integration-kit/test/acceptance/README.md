@@ -41,9 +41,24 @@ the way the VS Code extension receives them (`--permission-prompt-tool=stdio`, `
    again asks again (the dialog is refused there);
 7. the key in no output, log, transcript, source file or stored configuration. Container and image are removed.
 
-The built marketplace has the name of the distribution (`kronos-benchmark`), so `setup` replaces a marketplace of that name
-in the user settings. Back up `~/.claude/settings.json` and `~/.claude/plugins/{known_marketplaces,installed_plugins}.json`
-(and the marketplace's clone) first and restore them after `teardown`.
+## The lifecycle case (decision 99)
+
+`implement-lifecycle` runs one session from the bare application through the plugin's whole lifecycle; a `MODE <mode>`
+message switches the permission mode as the VS Code extension's selector does, and `KRONOS_REFUSE` refuses the first
+dialog for a matching file. It checks: `/kronos:integrate`, started in accept-edits mode, asks nothing;
+`/kronos:implement` in Manual mode asks for the plan before any change and then for every change; the first change of a
+Java file is refused, and it is neither asked again nor made in its turn while other work goes on, and the plugin's
+report names it; a second `/kronos:implement` in Auto mode asks for a new plan and leaves the plan's changes to Claude
+Code; `/kronos:exit` turns protection off and a shell command then runs; the output folder keeps the plan; nothing is
+committed; the application builds, starts and passes the integration trial; a resume and a fork in accept-edits mode
+change nothing until a new plan is approved (refused there).
+
+## Run it in an isolated profile
+
+The built marketplace has the name of the distribution (`kronos-benchmark`), so `setup` would replace a marketplace of that
+name in your own settings. Run every case with `CLAUDE_CONFIG_DIR` set to an empty folder that holds only a copy of your
+login (`.credentials.json`), and delete that folder afterwards; the harness then reads settings and transcripts there.
+Do not run it against your own `~/.claude`.
 
 ## Cases
 

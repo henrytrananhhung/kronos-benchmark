@@ -4,7 +4,7 @@ import { linkSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, s
 import os from 'node:os';
 import path from 'node:path';
 import { before, test } from 'node:test';
-import { checkOutputDir, checkProjectWrite, checkWrite, decide, secretLines, secretName } from '../hooks/rules.mjs';
+import { checkOutputDir, checkProjectWrite, checkWrite, decide, parsePlan, secretLines, secretName, structural } from '../hooks/rules.mjs';
 
 const win = process.platform === 'win32';
 let base, proj, out, src, plugin, ctx;
@@ -269,14 +269,75 @@ test('/kronos:implement asks for a change of a plain project file, and refuses t
   ok(checkProjectWrite(own, st, ctx));
 });
 
-test('only /kronos:implement asks; integrate refuses and names it; the output folder keeps its own rules there', () => {
-  assert.match(call('Write', { file_path: path.join(src, 'Seed.java'), content: 'class Seed {}' }, 'implement').ask, /wants to change src[\\/]Seed\.java/);
-  assert.match(call('Edit', { file_path: path.join(src, 'Edited.java'), old_string: 'a', new_string: 'b' }, 'implement').ask, /Edited\.java/);
+const cycle = (over = {}) => ({ parts: ['seed', 'audit'], managementAuth: null, managementHeader: null, cycle: 'c1', turn: 0, plan: null, added: [], changed: [], asked: {}, refused: {}, ...over });
+const implementCall = (tool_name, tool_input, over = {}, extra = {}) =>
+  decide({ tool_name, tool_input, cwd: proj, tool_use_id: 'toolu_now', permission_mode: 'default', ...extra }, { ...state('implement'), implement: cycle(over) }, ctx);
+const planned = { plan: { files: ['src/Seed.java', 'pom.xml'] } };
+
+test('only /kronos:implement changes the application, after its plan; integrate refuses and names it; the output folder keeps its rules', () => {
+  assert.match(implementCall('Write', { file_path: path.join(src, 'Seed.java'), content: 'class Seed {}' }).deny, /no plan is approved/);
+  const plan = implementCall('Write', { file_path: path.join(out, 'kronos-plan.json'), content: '{"parts":["seed"],"files":["src/Seed.java","pom.xml"]}' });
+  assert.match(plan.ask, /approve the plan of \/kronos:implement \(seed, audit\): Claude may create or change 2 file\(s\): src\/Seed\.java, pom\.xml\. Structural files \(pom\.xml\) are still asked/);
+  assert.equal(plan.track, '//plan');
+  assert.match(implementCall('Write', { file_path: path.join(src, 'Seed.java'), content: 'class Seed {}' }, planned).ask, /wants to change src\/Seed\.java/);
+  assert.match(implementCall('Edit', { file_path: path.join(src, 'Seed.java'), old_string: 'a', new_string: 'b' }, planned).ask, /Seed\.java/);
   assert.match(call('Write', { file_path: path.join(src, 'Seed.java'), content: 'x' }, 'integrate').deny, /need \/kronos:implement/);
-  ok(call('Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{}' }, 'implement'));
-  assert.match(call('Write', { file_path: path.join(out, 'notes.md'), content: 'x' }, 'implement').deny, /only kronos-configuration/);
+  assert.match(call('Write', { file_path: path.join(out, 'kronos-plan.json'), content: '{"files":["src/A.java"]}' }, 'integrate').deny, /only kronos-configuration\.json and kronos-findings\.md may be written/);
+  ok(implementCall('Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{}' }));
+  assert.match(implementCall('Write', { file_path: path.join(out, 'notes.md'), content: 'x' }).deny, /only kronos-configuration\.json, kronos-findings\.md and kronos-plan\.json/);
   assert.doesNotMatch(call('Write', { file_path: path.join(out, 'notes.md'), content: 'x' }, 'integrate').deny, /implement/);
-  assert.match(call('Write', { file_path: path.join(src, 'K.java'), content: 'k = "sk-abcdefghijklmnopqrstuvwxyz"' }, 'implement').deny, /look like secrets/);
-  ok(call('Read', { file_path: path.join(src, 'Main.java') }, 'implement'));
-  for (const t of ['Bash', 'PowerShell', 'NotebookEdit', 'Skill', 'mcp__x__y']) assert.ok(call(t, {}, 'implement')?.deny, t);
+  assert.match(implementCall('Write', { file_path: path.join(src, 'K.java'), content: 'k = "sk-abcdefghijklmnopqrstuvwxyz"' }, planned).deny, /look like secrets/);
+  ok(implementCall('Read', { file_path: path.join(src, 'Main.java') }));
+  for (const t of ['Bash', 'PowerShell', 'NotebookEdit', 'Skill', 'mcp__x__y']) assert.ok(implementCall(t, {})?.deny, t);
+});
+
+test('a plan names only project files that may be changed, and only the parts the team typed', () => {
+  const st = { ...state('implement'), implement: cycle() };
+  assert.deepEqual(parsePlan('{"files":["src/A.java","./src/A.java","src/B.java"],"summary":"x"}', st, ctx).files, ['src/A.java', 'src/B.java']);
+  if (win) assert.deepEqual(parsePlan('{"files":["src\\\\A.java","SRC/a.java"]}', st, ctx).files, ['src/A.java'], 'one file on Windows');
+  for (const [text, re] of [['nope', /not JSON/], ['[]', /not a JSON object/], ['{"files":[]}', /"files" lists/], ['{"files":["a"],"run":"x"}', /not "run"/],
+    ['{"files":["a"],"parts":["reserve"]}', /only the parts the team typed: seed, audit/], ['{"files":["../other/A.java"]}', /inside the project/],
+    ['{"files":[".git/config"]}', /never changed/], ['{"files":["application-secret.yml"]}', /may hold secrets/],
+    [JSON.stringify({ files: [path.join(src, 'A.java')] }), /not relative/], [JSON.stringify({ files: [path.join(out, 'kronos-findings.md')] }), /not relative/],
+    [JSON.stringify({ files: Array.from({ length: 201 }, (_, i) => `f${i}`) }), /1 to 200/]]) {
+    assert.match(parsePlan(text, st, ctx).problem ?? '', re, text);
+  }
+});
+
+test('permission modes after the plan: Auto, accept-edits and plan mode leave in-plan changes to Claude Code; Manual, dontAsk, bypass and unknown modes ask', () => {
+  const seed = { file_path: path.join(src, 'Seed.java'), content: 'class Seed {}' };
+  for (const m of ['acceptEdits', 'auto', 'plan']) ok(implementCall('Write', seed, planned, { permission_mode: m }));
+  for (const m of ['default', 'dontAsk', 'bypassPermissions', undefined, 'future']) assert.ok(implementCall('Write', seed, planned, { permission_mode: m })?.ask, String(m));
+  // Structural changes and files outside the plan are asked in every mode; an approved addition belongs to the scope.
+  for (const m of ['acceptEdits', 'auto']) {
+    assert.match(implementCall('Write', { file_path: path.join(proj, 'pom.xml'), content: '<p/>' }, planned, { permission_mode: m }).ask, /structural change that is always asked/);
+    assert.match(implementCall('Write', { file_path: path.join(proj, 'Dockerfile'), content: 'FROM x' }, planned, { permission_mode: m }).ask, /Docker configuration/);
+    assert.match(implementCall('Write', { file_path: path.join(src, 'Other.java'), content: 'x' }, planned, { permission_mode: m }).ask, /outside the approved plan/);
+    ok(implementCall('Write', { file_path: path.join(src, 'Other.java'), content: 'x' }, { ...planned, added: ['src/Other.java'] }, { permission_mode: m }));
+  }
+  const other = implementCall('Write', { file_path: path.join(src, 'SEED.java'), content: 'x' }, planned, { permission_mode: 'auto' });
+  if (win || process.platform === 'darwin') ok(other); // one file there
+  else assert.match(other.ask, /outside the approved plan/);
+});
+
+test('a refused change is refused in its turn and asked again later in every mode; the hooks of one call agree', () => {
+  const seed = { file_path: path.join(src, 'Seed.java'), content: 'x' };
+  const asked = { 'src/seed.java': { id: 'toolu_old', turn: 2, file: 'src/Seed.java' } };
+  const key = win || process.platform === 'darwin' ? 'src/seed.java' : 'src/Seed.java';
+  const pending = { [key]: asked['src/seed.java'] };
+  assert.match(implementCall('Write', seed, { ...planned, turn: 2, asked: pending }, { permission_mode: 'acceptEdits' }).deny, /refused the change of src\/Seed\.java in this turn/);
+  assert.match(implementCall('Write', seed, { ...planned, turn: 2, refused: { [key]: { turn: 2, file: 'src/Seed.java' } } }).deny, /in this turn/);
+  assert.match(implementCall('Write', seed, { ...planned, turn: 3, refused: { [key]: { turn: 2, file: 'src/Seed.java' } } }, { permission_mode: 'auto' }).ask, /refused a change of src\/Seed\.java earlier/);
+  ok(implementCall('Write', seed, { ...planned, turn: 2, asked: { [key]: { ...asked['src/seed.java'], id: 'toolu_now' } } }, { permission_mode: 'acceptEdits' }));
+  assert.match(implementCall('Write', seed, { ...planned, turn: 2, asked: pending }, { tool_use_id: undefined, permission_mode: 'acceptEdits' }).deny, /in this turn/, 'no call ID: refused');
+  assert.match(implementCall('Write', { file_path: path.join(out, 'kronos-plan.json'), content: '{"files":["a"]}' }, { turn: 1, refused: { '//plan': { turn: 1, file: 'kronos-plan.json' } } }).deny, /refused the change of kronos-plan\.json/);
+});
+
+test('structural changes: dependencies, builds, migrations, schemas, Docker and CI; ordinary code and settings are not', () => {
+  for (const f of ['pom.xml', 'build.gradle.kts', 'gradle/libs.versions.toml', 'frontend/package.json', 'package-lock.json', 'requirements-dev.txt', 'go.mod', 'App.csproj',
+    'src/main/resources/db/migration/V2__seed.sql', 'db/changelog/master.xml', 'prisma/schema.prisma', 'schema.sql', 'Dockerfile', 'api/Dockerfile.dev',
+    'docker-compose.yml', 'compose.yaml', '.github/workflows/ci.yml', '.gitlab-ci.yml', 'Jenkinsfile']) assert.ok(structural(f), f);
+  for (const f of ['src/main/java/SeedController.java', 'src/main/resources/application.yml', 'README.md', 'src/schemaUtil.ts', 'docs/migration-guide.md']) {
+    assert.equal(structural(f), null, f);
+  }
 });

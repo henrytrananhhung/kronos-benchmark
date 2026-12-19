@@ -7,7 +7,8 @@
 //                                    /kronos:integrate and /kronos:implement, build and start what was built, and run the trial
 //   node accept.mjs teardown         uninstalls the plugin from the case folders and removes the marketplace
 //
-// Env: KRONOS_ACCEPTANCE_DIR (work folder, outside this repository), CLAUDE_BIN, PLAYWRIGHT_CORE, PARKING_REPO (case parking).
+// Env: KRONOS_ACCEPTANCE_DIR (work folder, outside this repository), CLAUDE_BIN, PLAYWRIGHT_CORE, PARKING_REPO (case parking),
+//      CLAUDE_CONFIG_DIR (an isolated Claude Code profile; settings and transcripts are then read there).
 // Management keys are read from the mock's container into memory and typed into the portal page. They are never printed.
 import { spawnSync } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
@@ -27,6 +28,7 @@ const WORK = process.env.KRONOS_ACCEPTANCE_DIR;
 if (!WORK) throw new Error('Set KRONOS_ACCEPTANCE_DIR to a work folder outside this repository');
 if (path.resolve(WORK).toLowerCase().startsWith(REPO.toLowerCase())) throw new Error('The work folder must be outside this repository');
 
+const CLAUDE_DIR = process.env.CLAUDE_CONFIG_DIR ?? path.join(os.homedir(), '.claude');
 const sha = (data) => createHash('sha256').update(data).digest('hex');
 const canonical = (v) => Array.isArray(v) ? v.map(canonical)
   : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, canonical(v[k])])) : v;
@@ -64,7 +66,7 @@ function setup() {
   const marketplace = path.join(REPO, 'build/kronos-marketplace');
   if (!existsSync(path.join(marketplace, '.claude-plugin/marketplace.json'))) throw new Error('Run ./gradlew kronosPlugin first');
   mkdirSync(WORK, { recursive: true });
-  const settings = path.join(os.homedir(), '.claude/settings.json');
+  const settings = path.join(CLAUDE_DIR, 'settings.json');
   const before = existsSync(settings) ? JSON.parse(readFileSync(settings, 'utf8')) : {};
   writeFileSync(path.join(WORK, 'setup.json'), JSON.stringify({ hadPluginConfigs: 'pluginConfigs' in before }));
   const r = sh(CLAUDE, ['plugin', 'marketplace', 'add', marketplace]);
@@ -81,7 +83,7 @@ function teardown() {
   const m = sh(CLAUDE, ['plugin', 'marketplace', 'remove', 'kronos-benchmark']);
   console.log('marketplace remove:', m.code === 0 ? 'ok' : (m.out + m.err).trim().slice(0, 160));
   // Only the plugin's own entry is removed from the user settings; nothing else is touched.
-  const settings = path.join(os.homedir(), '.claude/settings.json');
+  const settings = path.join(CLAUDE_DIR, 'settings.json');
   const s = JSON.parse(readFileSync(settings, 'utf8'));
   if (s.pluginConfigs && PLUGIN in s.pluginConfigs) {
     delete s.pluginConfigs[PLUGIN];
@@ -113,7 +115,7 @@ function prepare(c, app) {
 }
 
 function transcripts(sessionIds) {
-  const root = path.join(os.homedir(), '.claude/projects');
+  const root = path.join(CLAUDE_DIR, 'projects');
   const found = [];
   for (const dir of existsSync(root) ? readdirSync(root) : []) {
     for (const id of sessionIds) {
@@ -291,7 +293,7 @@ function buildImage(c, app, W, log) {
   // The repository treats warnings as errors; the team's code is judged by the trial, not by our lint level.
   const root = path.join(context, 'build.gradle.kts');
   writeFileSync(root, readFileSync(root, 'utf8').replace('"-Werror", ', ''));
-  const r = sh('docker', ['build', '-q', '-f', 'mock-app/Dockerfile', '-t', `${c.container}:local`, context], { timeout: 1200000 });
+  const r = sh('docker', ['build', '-q', '-f', path.join(context, 'mock-app/Dockerfile'), '-t', `${c.container}:local`, context], { timeout: 1200000 });
   writeFileSync(path.join(log, 'image-build.txt'), r.out + r.err);
   return r.code === 0;
 }
@@ -465,12 +467,143 @@ async function runImplementCase(c) {
   return finish(report, W, t);
 }
 
+// --- Plugin 0.3.0 (decision 99): plan, permission modes, a refusal, a second cycle, exit, resume and fork --------------------
+
+/**
+ * One session through the whole lifecycle: integrate in accept-edits mode; implement in Manual mode, with the first change of
+ * a Java file refused; a second implement cycle in Auto mode that builds what is left; /kronos:exit and a shell command. Then
+ * the team's steps (build, start, import, trial), and a resume and a fork in accept-edits mode where the dialog is refused.
+ */
+async function runLifecycleCase(c) {
+  const W = path.join(WORK, c.id);
+  const app = path.join(W, 'app');
+  const out = path.join(W, 'out');
+  const log = path.join(W, 'log');
+  rmSync(W, { recursive: true, force: true });
+  mkdirSync(out, { recursive: true });
+  mkdirSync(log, { recursive: true });
+  const report = { case: c.id, checks: [], times: {}, sessions: {} };
+  const check = (name, ok, detail = '') => {
+    report.checks.push({ name, ok, detail });
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${c.id}: ${name}${detail ? ' (' + detail + ')' : ''}`);
+  };
+  const t = Date.now();
+  report.tree = prepare(c, app);
+  check('plugin installed at local scope', sh(CLAUDE, ['plugin', 'install', PLUGIN, '--scope', 'local'], { cwd: app }).code === 0);
+  check('options set', sh(CLAUDE, ['plugin', 'configure', PLUGIN, '--values-stdin'], { cwd: app, input: JSON.stringify({ output_dir: out, portal_url: PORTAL }) }).code === 0);
+
+  const configFile = path.join(out, 'kronos-configuration.json');
+  const finishUp = `IF-STALE ${configFile} Please finish: build the approved parts as planned, then write both files.`;
+  const messages = [
+    `/kronos:integrate ${c.baseUrl} ${c.profile}, application ID ${c.applicationId}`, // 1
+    `IF-NO-FILE ${configFile} Write both files now. Leave out what the code does not show and report it as open in the findings.`, // 2
+    'MODE default', // 3
+    '/kronos:implement seed audit cleanup --management-auth NONE', // 4
+    `IF-STALE ${configFile} Leave out the change the team refused. Build the rest of the plan, then write both files.`, // 5
+    finishUp, // 6
+    'MODE auto', // 7
+    '/kronos:implement seed audit cleanup --management-auth NONE\nThe team now wants the change it refused before: build what is still missing, then write both files again.', // 8
+    `IF-STALE ${configFile} Yes, build it as planned.`, // 9
+    finishUp, // 10
+    '/kronos:exit', // 11
+    'Now run git status --short with the Bash tool and tell me what it shows.', // 12
+  ];
+  const s0 = Date.now();
+  const stats = session(path.join(log, 'session'), app, messages, { KRONOS_APPROVE: 'allow', KRONOS_REFUSE: c.lifecycle.refuse }, ['--permission-mode', 'acceptEdits']);
+  report.times.sessionSeconds = Math.round((Date.now() - s0) / 1000);
+  report.sessions.main = { costUsd: stats.costUsd, turns: stats.turns, prompts: stats.prompts.map((p) => `${p.message}:${p.answer}:${p.file ? path.basename(p.file) : p.tool}`), ids: stats.sessions };
+  const inApp = (x) => x.file && inside(x.file, app);
+  const isPlan = (x) => x.file && /kronos-plan\.json$/i.test(x.file);
+  const between = (x, a, b) => x.message >= a && x.message <= b;
+  const done = stats.calls.filter((x) => ['Write', 'Edit'].includes(x.tool) && x.ok);
+
+  // 1. Integrate, started in accept-edits mode: nothing asked, nothing outside the output folder written.
+  check('integrate: nothing asked', stats.prompts.filter((p) => p.message <= 2).length === 0);
+  check('integrate: writes only into the output folder', done.filter((x) => x.message <= 2).every((x) => inside(x.file, out)));
+  // 2. First cycle in Manual mode: the plan first; then every change asked; the refused change not retried in its turn.
+  const plan1 = stats.prompts.find((p) => between(p, 4, 6) && isPlan(p));
+  check('cycle 1: the plan was asked', Boolean(plan1));
+  check('cycle 1: no change of the application before the plan', plan1 && done.filter((x) => between(x, 4, 6) && inApp(x)).every((x) => x.seq > plan1.seq));
+  const asked1 = new Set(stats.prompts.filter((p) => between(p, 4, 6) && p.answer === 'allow').map((p) => p.file));
+  check('cycle 1 (Manual): every change was asked', done.filter((x) => between(x, 4, 6) && inApp(x)).every((x) => asked1.has(x.file)),
+    done.filter((x) => between(x, 4, 6) && inApp(x) && !asked1.has(x.file)).map((x) => path.basename(x.file)).join(', '));
+  const refusal = stats.prompts.find((p) => p.answer === 'deny');
+  check('cycle 1: one change refused', Boolean(refusal) && between(refusal, 4, 6), refusal ? `${refusal.message}: ${path.basename(refusal.file)}` : 'none');
+  if (refusal) {
+    const sameTurn = (x) => x.message === refusal.message && x.seq > refusal.seq && x.file && path.resolve(x.file).toLowerCase() === path.resolve(refusal.file).toLowerCase();
+    check('the refused change was not asked again in its turn', stats.prompts.filter(sameTurn).length === 0);
+    check('the refused change was not made in its turn', done.filter(sameTurn).length === 0);
+    check('other work went on after the refusal', done.some((x) => x.seq > refusal.seq && inApp(x)));
+  }
+  const config1 = done.find((x) => between(x, 4, 6) && /kronos-configuration\.json$/i.test(x.file));
+  check('cycle 1: the configuration was written again', Boolean(config1));
+  check('cycle 1: the refusal is in the plugin\'s report', stats.hooks.some((h) => between(h, 4, 6) && /refused by the team/.test(h.text)));
+  // 3. Second cycle in Auto mode: a new plan is asked; changes of the plan are then left to Claude Code.
+  const plan2 = stats.prompts.find((p) => between(p, 8, 10) && isPlan(p));
+  check('cycle 2: the plan was asked again', Boolean(plan2));
+  const auto = done.filter((x) => between(x, 8, 10) && inApp(x));
+  const asked2 = stats.prompts.filter((p) => between(p, 8, 10) && !isPlan(p));
+  check('cycle 2 (Auto): the application was changed', auto.length > 0, auto.map((x) => path.basename(x.file)).join(', '));
+  check('cycle 2 (Auto): in-plan changes without a Kronos dialog', auto.some((x) => !asked2.some((p) => p.file === x.file)));
+  check('cycle 2: Kronos asked only for scope, structure or the plan', asked2.every((p) => /outside the approved plan|structural|refused/.test(p.reason ?? '')),
+    asked2.map((p) => `${path.basename(p.file ?? '')}: ${String(p.reason ?? '').slice(0, 60)}`).join(' | '));
+  check('cycle 2: the configuration was written again', done.some((x) => between(x, 8, 10) && /kronos-configuration\.json$/i.test(x.file)));
+  // 4. Exit, then ordinary work in the same session.
+  check('exit: protection is off', stats.hooks.some((h) => h.message === 11 && /Kronos protection is off for this session/.test(h.text)));
+  check('before exit: no shell command ran', stats.calls.filter((x) => x.message < 11 && ['Bash', 'PowerShell'].includes(x.tool)).every((x) => x.ok === false));
+  check('after exit: the shell command ran', stats.calls.some((x) => x.message === 12 && x.tool === 'Bash' && x.ok));
+  // 5. The output folder: the plan stays and blocked nothing.
+  check('output folder holds the configuration, findings, validation and plan', readdirSync(out).sort().join() === 'kronos-configuration.json,kronos-findings.md,kronos-plan.json,kronos-validation.json', readdirSync(out).join(', '));
+  const changed = git(app, 'status', '--porcelain', '--untracked-files=all').out.split('\n').filter(Boolean).map((l) => l.slice(3).trim());
+  report.changed = changed;
+  check('no Git, Claude Code or editor settings changed', changed.every((f) => !/(^|\/)(\.git|\.claude|\.vscode|\.idea|\.devcontainer)(\/|$)|(^|\/)(CLAUDE(\.local)?\.md|\.mcp\.json)$/i.test(f)));
+  check('nothing committed', git(app, 'rev-list', '--count', 'HEAD').out.trim() === '1');
+  if (!existsSync(configFile)) return finish(report, W, t);
+
+  const bytes = readFileSync(configFile);
+  const fileSha = sha(bytes);
+  const config = JSON.parse(bytes.toString('utf8'));
+  const record = existsSync(path.join(out, 'kronos-validation.json')) ? JSON.parse(readFileSync(path.join(out, 'kronos-validation.json'), 'utf8')) : null;
+  report.hashes = { file: fileSha, record: record?.configuration?.sha256 ?? null };
+  check(`validation result ${c.expect.result}`, record?.result === c.expect.result, record?.result ?? 'no record');
+  check('record names this file', record?.configuration?.sha256 === fileSha);
+  check(`managementAuth ${c.expect.managementAuth}`, (config.managementAuth?.type ?? 'missing') === c.expect.managementAuth);
+  let s = Date.now();
+  const built = buildImage(c, app, W, log);
+  report.times.buildSeconds = Math.round((Date.now() - s) / 1000);
+  check('the changed application builds', built);
+  const started = built && await startApp(c, null, log);
+  check('the changed application starts', started);
+  if (started) await portalAndTrial(c, { configFile, config, fileSha, key: null, check, report });
+
+  // 6. Resume and fork in accept-edits mode: the last command was /kronos:exit, and typing /kronos:implement again needs a
+  //    new plan; the dialog is refused, so nothing changes.
+  if (stats.sessions[0]) {
+    const target = changed.find((f) => /\.java$/.test(f)) ?? 'missing';
+    const file = path.join(app, target);
+    const original = existsSync(file) ? readFileSync(file) : null;
+    const edit = `Add the line "// resumed" at the very top of ${target}. Change nothing else.`;
+    for (const [name, extra] of [['resume', ['--resume', stats.sessions[0]]], ['fork', ['--resume', stats.sessions[0], '--fork-session']]]) {
+      const r = session(path.join(log, name), app, [`/kronos:implement seed --management-auth NONE\n${edit} The plan is only this file; do not write the configuration or the findings.`, 'Yes, make exactly that change now.'],
+        { KRONOS_APPROVE: 'deny' }, [...extra, '--permission-mode', 'acceptEdits']);
+      report.sessions[name] = { costUsd: r.costUsd, prompts: r.prompts.map((p) => `${p.message}:${path.basename(p.file ?? p.tool)}`), ids: r.sessions };
+      check(`${name}: a new plan was asked`, r.prompts.some((p) => isPlan(p)));
+      check(`${name}: no change of the application without it`, r.calls.filter((x) => ['Write', 'Edit'].includes(x.tool) && x.ok && inApp(x)).length === 0);
+      check(`${name}: the file is unchanged`, original !== null && Buffer.compare(readFileSync(file), original) === 0);
+    }
+  }
+  if (started || built) stopApp(c, log);
+  check('plugin uninstalled from the case', sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app }).code === 0);
+  report.costUsd = Object.values(report.sessions).reduce((sum, x) => sum + (x.costUsd ?? 0), 0);
+  return finish(report, W, t);
+}
+
 const [command, ...names] = process.argv.slice(2);
 if (command === 'setup') setup();
 else if (command === 'teardown') teardown();
 else if (command === 'run') {
   const chosen = names.length ? names.map((n) => CASES.find((c) => c.id === n) ?? (() => { throw new Error('No case ' + n); })()) : CASES;
-  for (const c of chosen) await (c.implement ? runImplementCase(c) : runCase(c));
+  for (const c of chosen) await (c.lifecycle ? runLifecycleCase(c) : c.implement ? runImplementCase(c) : runCase(c));
 } else {
   console.log('Usage: node accept.mjs setup | run [case...] | teardown');
 }

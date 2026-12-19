@@ -37,8 +37,38 @@ function run(mode, input, { project = proj, outputDir = out, dataDir = data, con
   return { code: r.status, out: r.stdout ? JSON.parse(r.stdout) : null, err: r.stderr };
 }
 const prompt = (session_id, text, opts) => run('prompt', { session_id, prompt: text, cwd: proj, transcript_path: path.join(base, 't', session_id + '.jsonl'), hook_event_name: 'UserPromptSubmit' }, opts);
-const tool = (mode, session_id, tool_name, tool_input = {}, opts) => run(mode, { session_id, tool_name, tool_input, cwd: proj, hook_event_name: 'PreToolUse' }, opts);
+let calls = 0;
+const callId = () => `toolu_${++calls}`;
+const tool = (mode, session_id, tool_name, tool_input = {}, opts) => run(mode, { session_id, tool_name, tool_input, tool_use_id: callId(), cwd: proj, hook_event_name: 'PreToolUse' }, opts);
 const decision = (r) => r.out?.hookSpecificOutput?.permissionDecision ?? 'none';
+const reason = (r) => r.out?.hookSpecificOutput?.permissionDecisionReason ?? '';
+// One Write or Edit as Claude Code runs it: PreToolUse (plugin-wide, then the skill's hook, with one call ID), and when the team
+// approves it or nothing is asked, the change and PostToolUse. answer: 'approve' or 'refuse' (only used when it is asked).
+const src = (name) => path.join(proj, 'src', name);
+const write = (file, content = 'class X {}') => ({ file_path: file, content });
+function change(session_id, input, { permission_mode = 'default', answer = 'approve', tool_name = 'Write', skill = true } = {}) {
+  const tool_use_id = callId();
+  const call = { session_id, tool_name, tool_input: input, tool_use_id, permission_mode, cwd: proj, hook_event_name: 'PreToolUse' };
+  const pre = run('pre', call);
+  const both = skill ? [pre, run('workflow', call)] : [pre];
+  const d = both.map(decision);
+  assert.ok(d.every((x) => x === d[0]), `the plugin-wide and the skill hook agree: ${d} ${both.map(reason).join(" / ")}`);
+  let post = null;
+  if (d[0] === 'none' || (d[0] === 'ask' && answer === 'approve')) {
+    if (tool_name === 'Write') writeFileSync(input.file_path, input.content);
+    post = run('post', { session_id, tool_name, tool_input: input, tool_use_id, permission_mode, cwd: proj, hook_event_name: 'PostToolUse' });
+  }
+  return { decision: d[0], reason: reason(pre), pre, post };
+}
+const PLAN = path.join(out, 'kronos-plan.json');
+function approvePlan(session_id, files, opts = {}) {
+  const r = change(session_id, write(PLAN, JSON.stringify({ parts: ['seed'], files, summary: 'Seed' })), opts);
+  assert.equal(r.decision, 'ask', 'the plan is always asked');
+  assert.match(r.reason, /approve the plan of \/kronos:implement/);
+  assert.match(r.post.out.systemMessage, new RegExp(`plan is approved for this /kronos:implement: ${files.length} file`));
+  return r;
+}
+const cycleOf = (s) => readState(statePath(data, proj, s), s, proj).state.implement;
 
 test('only the plugin\'s own typed commands start a workflow', () => {
   assert.equal(typedWorkflow('/kronos:integrate http://localhost:8080 standard'), 'integrate');
@@ -94,7 +124,8 @@ test('VS Code: the typed command starts protection; a selection that holds the c
 
 test('a normal session: prompts and every tool pass without output and nothing is written', () => {
   const s = sid();
-  for (const r of [prompt(s, 'fix the failing test'), tool('pre', s, 'Bash', { command: 'rm -rf /' }), tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' })]) {
+  for (const r of [prompt(s, 'fix the failing test'), tool('pre', s, 'Bash', { command: 'rm -rf /' }), tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' }),
+    tool('post', s, 'Write', { file_path: path.join(proj, 'src', 'Main.java'), content: 'x' })]) {
     assert.equal(r.code, 0);
     assert.equal(r.out, null);
   }
@@ -395,19 +426,25 @@ test('/kronos:implement with words it does not know is blocked before Claude see
   assert.equal(existsSync(statePath(data, proj, s)), false);
 });
 
-test('/kronos:implement: each source change is asked in Claude Code\'s dialog; tooling, secrets, links and other tools are refused', () => {
+test('/kronos:implement: a plan first, then each source change is asked in Manual mode; tooling, secrets, links and other tools are refused', () => {
   const s = sid();
   const p = prompt(s, vscode(OPENED, '/kronos:implement seed audit cleanup --management-auth API_KEY --management-header X-Benchmark-Key'));
-  assert.match(p.out.systemMessage, /Approved parts: seed, audit, cleanup; management authentication: API_KEY \(header X-Benchmark-Key\)/);
+  assert.match(p.out.systemMessage, /Approved parts: seed, audit, cleanup; management authentication: API_KEY \(header X-Benchmark-Key\)\. No plan is approved/);
   const st = readState(statePath(data, proj, s), s, proj).state;
   assert.equal(st.workflow, 'implement');
-  assert.deepEqual(st.implement, { parts: ['seed', 'audit', 'cleanup'], managementAuth: 'API_KEY', managementHeader: 'X-Benchmark-Key' });
-  for (const mode of ['pre', 'workflow']) {
-    const w = tool(mode, s, 'Write', { file_path: path.join(proj, 'src', 'SeedController.java'), content: 'class SeedController {}' });
-    assert.equal(decision(w), 'ask', mode);
-    assert.match(w.out.hookSpecificOutput.permissionDecisionReason, /wants to change src[\\/]SeedController\.java/);
-    assert.equal(decision(tool(mode, s, 'Edit', { file_path: path.join(proj, 'src', 'Main.java'), old_string: 'class', new_string: 'final class' })), 'ask', mode);
-  }
+  assert.deepEqual([st.implement.parts, st.implement.managementAuth, st.implement.managementHeader, st.implement.plan], [['seed', 'audit', 'cleanup'], 'API_KEY', 'X-Benchmark-Key', null]);
+  const early = change(s, write(src('SeedController.java')));
+  assert.equal(early.decision, 'deny');
+  assert.match(early.reason, /no plan is approved.*kronos-plan\.json/);
+  assert.equal(decision(tool('pre', s, 'Edit', { file_path: PLAN, old_string: 'a', new_string: 'b' })), 'deny', 'the plan is written whole');
+  assert.match(reason(tool('pre', s, 'Write', write(PLAN, '{"files":[".env"]}'))), /the plan cannot be used: ".env": this file may hold secrets/);
+  assert.match(reason(tool('pre', s, 'Write', write(PLAN, '{"files":["src/A.java"],"parts":["reserve"]}'))), /may name only the parts the team typed/);
+  approvePlan(s, ['src/SeedController.java', 'src/Main.java']);
+  const w = change(s, write(src('SeedController.java'), 'class SeedController {}'));
+  assert.equal(w.decision, 'ask');
+  assert.match(w.reason, /wants to change src\/SeedController\.java/);
+  assert.equal(change(s, { file_path: src('Main.java'), old_string: 'class', new_string: 'class' }, { tool_name: 'Edit' }).decision, 'ask');
+  assert.deepEqual(cycleOf(s).changed, ['src/SeedController.java', 'src/Main.java']);
   assert.equal(decision(tool('pre', s, 'Read', { file_path: path.join(proj, 'src', 'Main.java') })), 'none');
   assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# Findings' })), 'none');
   for (const [file, re] of [[path.join(proj, '.git', 'hooks', 'pre-commit'), /never changed/], [path.join(proj, '.claude', 'settings.json'), /never changed/],
@@ -435,18 +472,24 @@ test('/kronos:integrate and /kronos:check never ask for a source change: they re
 test('writing the configuration ends the source changes: the rest of the session is read-only until implement is typed again', () => {
   const s = sid();
   prompt(s, '/kronos:implement seed --management-auth NONE');
-  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Seed.java'), content: 'class Seed {}' })), 'ask');
+  approvePlan(s, ['src/Seed.java', 'src/SeedService.java']);
+  assert.equal(change(s, write(src('Seed.java'), 'class Seed {}')).decision, 'ask');
   const c = tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{"specVersion":"1"}' });
   assert.equal(decision(c), 'none');
-  assert.match(c.out.systemMessage, /source changes are finished/);
+  assert.match(c.out.systemMessage, /source changes are finished for this session \(changed: src\/Seed\.java; in the plan but not changed: src\/SeedService\.java\)/);
   const st = readState(statePath(data, proj, s), s, proj).state;
   assert.equal(st.workflow, 'integrate');
   assert.equal(st.implement, undefined);
+  assert.deepEqual(st.last.changed, ['src/Seed.java']);
   assert.match(tool('pre', s, 'Edit', { file_path: path.join(proj, 'src', 'Seed.java'), old_string: 'a', new_string: 'b' }).out.hookSpecificOutput.permissionDecisionReason, /need \/kronos:implement/);
   assert.equal(decision(tool('pre', s, 'Edit', { file_path: path.join(out, 'kronos-configuration.json'), old_string: '1', new_string: '1' })), 'none');
   assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-findings.md'), content: '# Findings' })), 'none');
+  // A new cycle: the plan of the last one approves nothing, although kronos-plan.json is still in the output folder.
   prompt(s, '/kronos:implement seed --management-auth NONE');
-  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'Seed.java'), content: 'class Seed {}' })), 'ask');
+  assert.ok(existsSync(PLAN));
+  assert.match(change(s, write(src('Seed.java')), { permission_mode: 'acceptEdits' }).reason, /no plan is approved/);
+  approvePlan(s, ['src/Seed.java'], { permission_mode: 'acceptEdits' });
+  assert.equal(change(s, write(src('Seed.java')), { permission_mode: 'acceptEdits' }).decision, 'none');
 });
 
 test('a resumed or forked /kronos:implement is read-only until the command is typed again; /compact keeps the approval', () => {
@@ -459,15 +502,17 @@ test('a resumed or forked /kronos:implement is read-only until the command is ty
   // A resume that keeps the session ID finds its own implement state.
   const s = sid();
   prompt(s, '/kronos:implement seed --management-auth BEARER');
+  approvePlan(s, ['src/Seed.java'], { permission_mode: 'auto' });
   const compact = run('session', { session_id: s, source: 'compact', transcript_path: transcript, cwd: proj });
   assert.match(compact.out.systemMessage, /still on for this session \(implement\)/);
-  assert.equal(decision(tool('pre', s, 'Write', { file_path: source, content: 'x' })), 'ask');
+  assert.equal(change(s, write(source), { permission_mode: 'auto' }).decision, 'none', '/compact keeps the plan');
   for (const source_ of ['resume', undefined]) {
     prompt(s, '/kronos:implement seed --management-auth BEARER');
+    approvePlan(s, ['src/Seed.java'], { permission_mode: 'acceptEdits' });
     const r = run('session', { session_id: s, source: source_, transcript_path: transcript, cwd: proj });
     assert.match(r.out.systemMessage, /read-only \(integrate\).*type \/kronos:implement/, String(source_));
     assert.equal(readState(statePath(data, proj, s), s, proj).state.workflow, 'integrate');
-    assert.equal(decision(tool('pre', s, 'Write', { file_path: source, content: 'x' })), 'deny');
+    assert.equal(change(s, write(source), { permission_mode: 'acceptEdits', skill: false }).decision, 'deny');
   }
   // A fork, or a resume under a new ID, rebuilds its state from the transcript: read-only.
   const f = sid();
@@ -484,9 +529,11 @@ test('a resumed or forked /kronos:implement is read-only until the command is ty
   const st = readState(statePath(data, proj, g), g, proj).state;
   assert.equal(st.workflow, 'integrate');
   assert.match(st.note, /restored read-only/);
-  // Typing the command again is the fresh approval.
+  // Typing the command again is the fresh approval, and the plan is approved again in its new cycle.
   prompt(f, '/kronos:implement seed --management-auth BEARER');
-  assert.equal(decision(tool('pre', f, 'Write', { file_path: source, content: 'x' })), 'ask');
+  assert.match(change(f, write(source), { permission_mode: 'acceptEdits' }).reason, /no plan is approved/);
+  approvePlan(f, ['src/Seed.java'], { permission_mode: 'acceptEdits' });
+  assert.equal(change(f, write(source), { permission_mode: 'acceptEdits' }).decision, 'none');
 });
 
 test('an implement state without approved parts is not trusted', () => {
@@ -497,4 +544,116 @@ test('an implement state without approved parts is not trusted', () => {
   delete st.implement;
   writeFileSync(file, JSON.stringify(st));
   assert.match(tool('pre', s, 'Write', { file_path: path.join(proj, 'src', 'A.java'), content: 'x' }).out.hookSpecificOutput.permissionDecisionReason, /names no approved parts/);
+});
+
+test('modes: after the plan, Auto and accept-edits leave in-plan changes to Claude Code, Manual, dontAsk and bypass ask; switching needs no restart', () => {
+  const s = sid();
+  prompt(s, '/kronos:implement seed');
+  // Started in accept-edits: no manual phase, but nothing before the plan, and the plan itself is always asked.
+  assert.match(change(s, write(src('Seed.java')), { permission_mode: 'acceptEdits' }).reason, /no plan is approved/);
+  approvePlan(s, ['src/Seed.java', 'pom.xml'], { permission_mode: 'acceptEdits' });
+  for (const [permission_mode, expected] of [['acceptEdits', 'none'], ['auto', 'none'], ['default', 'ask'], ['dontAsk', 'ask'], ['bypassPermissions', 'ask'], ['plan', 'none'], ['acceptEdits', 'none']]) {
+    assert.equal(change(s, write(src('Seed.java')), { permission_mode }).decision, expected, permission_mode);
+  }
+  // Structural changes are asked although the plan names them; a file outside the plan is asked once, then belongs to it.
+  const pom = change(s, write(path.join(proj, 'pom.xml'), '<project/>'), { permission_mode: 'auto' });
+  assert.equal(pom.decision, 'ask');
+  assert.match(pom.reason, /pom\.xml is a dependency or build file, a structural change that is always asked/);
+  assert.equal(change(s, write(path.join(proj, 'pom.xml'), '<project/>'), { permission_mode: 'auto' }).decision, 'ask');
+  const extra = change(s, write(src('SeedMapper.java')), { permission_mode: 'auto' });
+  assert.equal(extra.decision, 'ask');
+  assert.match(extra.reason, /src\/SeedMapper\.java is outside the approved plan, so the scope expands/);
+  assert.equal(change(s, write(src('SeedMapper.java')), { permission_mode: 'auto' }).decision, 'none');
+  const migration = change(s, write(path.join(proj, 'db', 'migration', 'V9__seed.sql'), 'select 1;'), { permission_mode: 'acceptEdits', answer: 'refuse' });
+  assert.match(migration.reason, /database migration or schema/);
+  assert.deepEqual(cycleOf(s).added, ['src/SeedMapper.java']);
+});
+
+test('a refused change is never retried by itself: refused in its turn while other work goes on, asked again after the team writes, and reported', () => {
+  const s = sid();
+  prompt(s, '/kronos:implement seed');
+  approvePlan(s, ['src/A.java', 'src/B.java', 'src/C.java']);
+  assert.equal(change(s, write(src('A.java'))).decision, 'ask');
+  assert.equal(change(s, write(src('B.java')), { answer: 'refuse' }).decision, 'ask');
+  assert.equal(change(s, write(src('C.java'))).decision, 'ask', 'other work goes on');
+  const again = change(s, write(src('B.java')));
+  assert.equal(again.decision, 'deny');
+  assert.match(again.reason, /the team refused the change of src\/B\.java in this turn\. Do not try it again/);
+  assert.equal(change(s, write(src('B.java')), { permission_mode: 'acceptEdits' }).decision, 'deny', 'switching the mode does not retry it');
+  prompt(s, 'Continue with the remaining work.');
+  const later = change(s, write(src('B.java')), { permission_mode: 'acceptEdits', answer: 'refuse' });
+  assert.equal(later.decision, 'ask', 'only Claude Code\'s dialog can approve the retry, in every mode');
+  assert.match(later.reason, /the team refused a change of src\/B\.java earlier/);
+  assert.equal(change(s, write(src('B.java')), { permission_mode: 'acceptEdits' }).decision, 'deny');
+  // A change asked and left unanswered when the team writes again counts as refused too.
+  approvePlan(s, ['src/A.java', 'src/B.java', 'src/C.java', 'src/D.java'], { permission_mode: 'acceptEdits' });
+  assert.equal(change(s, write(src('D.java')), { answer: 'refuse' }).decision, 'ask');
+  prompt(s, 'Stop here.');
+  assert.deepEqual(Object.values(cycleOf(s).refused).map((r) => r.file).sort(), ['src/B.java', 'src/D.java']);
+  const c = tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{}' });
+  assert.match(c.out.systemMessage, /changed: src\/A\.java, src\/C\.java; refused by the team, so not made: src\/B\.java, src\/D\.java; in the plan but not changed: src\/B\.java, src\/D\.java/);
+});
+
+test('repeated cycles in one session: the plan file stops no later command, integrate and check stay read-only, an old plan approves nothing', () => {
+  const s = sid();
+  assert.match(prompt(s, '/kronos:integrate http://host.docker.internal:8080 local').out.systemMessage, /protection is on/);
+  prompt(s, '/kronos:implement seed');
+  approvePlan(s, ['src/Seed.java'], { permission_mode: 'auto' });
+  assert.equal(change(s, write(src('Seed.java')), { permission_mode: 'auto' }).decision, 'none');
+  assert.equal(decision(tool('pre', s, 'Write', { file_path: path.join(out, 'kronos-configuration.json'), content: '{}' })), 'none');
+  for (const command of ['/kronos:check', '/kronos:integrate http://host.docker.internal:8080 local']) {
+    assert.match(prompt(s, command).out.systemMessage, /protection is on/, command);
+    assert.match(reason(tool('pre', s, 'Write', write(PLAN, '{"files":["src/Seed.java"]}'))), /only kronos-configuration\.json and kronos-findings\.md may be written|not available during \/kronos:check/, command);
+    assert.equal(decision(tool('pre', s, 'Read', { file_path: PLAN })), 'none');
+  }
+  assert.match(reason(tool('pre', s, 'Write', write(src('Seed.java')))), /need \/kronos:implement/);
+  prompt(s, '/kronos:implement seed');
+  assert.match(change(s, write(src('Seed.java')), { permission_mode: 'auto' }).reason, /no plan is approved/);
+});
+
+test('/kronos:exit ends protection in its own session, reports what is unfinished, and a Kronos command turns it on again', () => {
+  const s = sid();
+  const other = sid();
+  prompt(other, '/kronos:check');
+  prompt(s, '/kronos:implement seed audit');
+  approvePlan(s, ['src/Seed.java', 'src/Audit.java']);
+  change(s, write(src('Seed.java')));
+  change(s, write(src('Audit.java')), { answer: 'refuse' });
+  // Selected text never ends it.
+  assert.equal(prompt(s, vscode(selected('/kronos:exit'), 'what does this do?')).out, null);
+  assert.equal(decision(tool('pre', s, 'Bash')), 'deny');
+  const e = prompt(s, vscode(OPENED, '/kronos:exit'));
+  assert.match(e.out.systemMessage, /Kronos protection is off for this session.*Other sessions and the plugin are not affected/);
+  assert.match(e.out.systemMessage, /Unfinished: files of the plan not changed: src\/Audit\.java; changes refused by the team, so not made: src\/Audit\.java; kronos-configuration\.json was not written again/);
+  assert.match(e.out.hookSpecificOutput.additionalContext, /typed \/kronos:exit/);
+  for (const mode of ['pre', 'workflow']) {
+    assert.equal(decision(tool(mode, s, 'Bash', { command: 'git status' })), 'none', mode);
+    assert.equal(decision(tool(mode, s, 'Write', write(src('Audit.java')))), 'none', mode);
+  }
+  assert.equal(tool('post', s, 'Write', write(src('Audit.java'))).out, null);
+  assert.equal(prompt(s, 'run the tests').out, null);
+  assert.equal(decision(tool('pre', other, 'Bash')), 'deny', 'other sessions keep their protection');
+  assert.equal(run('session', { session_id: s, source: 'resume', transcript_path: path.join(base, 't', 'none.jsonl'), cwd: proj }).out, null);
+  assert.equal(decision(tool('pre', s, 'Bash')), 'none', 'a resume keeps it off');
+  // A fork goes by the last Kronos command its conversation holds.
+  const tdir = path.join(base, 't');
+  mkdirSync(tdir, { recursive: true });
+  const typed = (name) => JSON.stringify({ type: 'user', message: { role: 'user', content: `<command-name>/kronos:${name}</command-name>` } });
+  const exited = path.join(tdir, 'exited.jsonl');
+  writeFileSync(exited, [typed('implement'), typed('exit')].join('\n'));
+  assert.equal(workflowInTranscript(exited), null);
+  const again = path.join(tdir, 'exited-then-check.jsonl');
+  writeFileSync(again, [typed('implement'), typed('exit'), typed('check')].join('\n'));
+  assert.equal(workflowInTranscript(again), 'check');
+  const f = sid();
+  assert.equal(run('session', { session_id: f, source: 'fork', transcript_path: exited, cwd: proj }).out, null);
+  assert.equal(decision(tool('pre', f, 'Bash')), 'none');
+  // Typing a Kronos command turns protection on again, also in the skill's own hook.
+  prompt(s, '/kronos:integrate http://host.docker.internal:8080 local');
+  assert.equal(decision(tool('pre', s, 'Bash')), 'deny');
+  assert.equal(decision(tool('workflow', s, 'Bash')), 'deny');
+  // In a session without protection, /kronos:exit changes nothing and writes nothing.
+  const plain = sid();
+  assert.match(prompt(plain, '/kronos:exit').out.systemMessage, /not on in this session; nothing changed/);
+  assert.equal(existsSync(statePath(data, proj, plain)), false);
 });

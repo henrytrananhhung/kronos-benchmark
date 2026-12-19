@@ -80,6 +80,16 @@
           "(pag(ed|es|ination)|page)[^\\n]*Unsupported|Unsupported[^\\n]*(pag(ed|es|ination)|page)"] }
     },
     {
+      "id": "implement-lifecycle",
+      "source": "bare",
+      "container": "kronos-impl-life",
+      "baseUrl": "http://kronos-impl-life:8080",
+      "profile": "default",
+      "applicationId": "p8-impl-life",
+      "lifecycle": { "refuse": "\\.java$" },
+      "expect": { "result": "accepted", "managementAuth": "NONE", "trial": "PASS" }
+    },
+    {
       "id": "implement-none",
       "source": "bare",
       "container": "kronos-impl-none",

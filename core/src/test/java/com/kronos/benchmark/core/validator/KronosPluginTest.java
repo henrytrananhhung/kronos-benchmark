@@ -36,7 +36,7 @@ class KronosPluginTest {
     /** Texts written for the plugin, under integration-kit/ with the same path. */
     private static final Set<String> OWN_TEXTS = Set.of(".claude-plugin/plugin.json", "README.md",
             "skills/integrate/SKILL.md", "skills/integrate/CAPABILITIES.md", "skills/integrate/VALIDATION.md",
-            "skills/check/SKILL.md", "skills/implement/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
+            "skills/check/SKILL.md", "skills/implement/SKILL.md", "skills/exit/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
             "hooks/validate.mjs", "hooks/validation.mjs");
     /** Files of the distribution repository's root, from integration-kit/distribution/. */
     private static final Map<String, String> DISTRIBUTION = Map.of(
@@ -217,6 +217,10 @@ class KronosPluginTest {
         // Decision 98: the team chooses the management authentication; NONE is Compatible and never blocks.
         assertThat(text(PLUGIN + "skills/implement/SKILL.md")).contains("--management-auth NONE|API_KEY|BEARER",
                 "Never choose `NONE`, `API_KEY` or `BEARER` yourself", "`NONE` as **Compatible**");
+        // Decision 99: the plan is approved first, a refused change is final, and /kronos:exit is the team's alone.
+        assertThat(text(PLUGIN + "skills/implement/SKILL.md")).contains("`kronos-plan.json`", "A refused change is final");
+        String exit = text(PLUGIN + "skills/exit/SKILL.md");
+        assertThat(frontmatter(exit)).contains("disable-model-invocation: true").doesNotContain("hooks:");
     }
 
     @Test
@@ -246,6 +250,14 @@ class KronosPluginTest {
         }
         assertThat(conditions).containsExactly("Read(//**/kronos-configuration.json)",
                 "Write(//**/kronos-configuration.json)", "Edit(//**/kronos-configuration.json)");
+        // The records of an implement cycle after each write or edit; a failure leaves a change counted as refused.
+        assertThat(hooks.path("PostToolUse")).hasSize(2);
+        JsonNode records = hooks.path("PostToolUse").get(1);
+        assertThat(records.path("matcher").asString()).isEqualTo("Write|Edit");
+        JsonNode post = records.path("hooks").get(0);
+        assertThat(post.path("args").get(0).asString()).isEqualTo("${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs");
+        assertThat(post.path("args").get(1).asString()).isEqualTo("post");
+        assertThat(post.path("onFailure").asString()).isEqualTo("continue");
         for (String skill : List.of("integrate", "check", "implement")) {
             String front = frontmatter(text(PLUGIN + "skills/" + skill + "/SKILL.md"));
             assertThat(front).as(skill).contains("- matcher: \"*\"", "\"${CLAUDE_PLUGIN_ROOT}/hooks/guard.mjs\", \"workflow\"",
