@@ -57,7 +57,7 @@ certificate to the HTTPS proxy.
 
 - **Sign-in:** IAP lets in only accounts with `roles/iap.httpsResourceAccessor` on the backend service. The portal checks
   IAP's signed token itself (ES256, Google's keys, issuer, exactly this backend's audience, expiry; Nimbus JOSE+JWT), then
-  `/srv/kronos/config/access.json`. Until Checkpoint B only its `admins` may use the portal; others get 403
+  `/srv/kronos/access/access.json`. Until Checkpoint B only its `admins` may use the portal; others get 403
   `NOT_REGISTERED`. `deploy.sh` writes the administrators from `KRONOS_ADMINS` and keeps any other entry.
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
   IAP's range to SSH. Egress to private ranges is denied in the VPC. On the VM, the containers on `kr-app` cannot reach

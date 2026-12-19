@@ -10,9 +10,17 @@ require_tools gcloud git
 
 image_ref() { printf '%s/%s:%s' "$REGISTRY" "$1" "$COMMIT"; }
 
+# What the two Dockerfiles copy. The images are tagged with the last commit that changed any of it, so a change of
+# infra/ or docs/ alone deploys without building again.
+IMAGE_INPUTS=(gradlew settings.gradle.kts build.gradle.kts gradle.properties gradle contract core worker
+  mock-app/build.gradle.kts portal)
+
 commit() {
-  [[ -z "$(git -C "$(local_path "$REPO_DIR")" status --porcelain)" ]] || die "The working tree has changes; deploy only committed code"
-  COMMIT="$(git -C "$(local_path "$REPO_DIR")" rev-parse --short=12 HEAD)"
+  local repo
+  repo="$(local_path "$REPO_DIR")"
+  [[ -z "$(git -C "$repo" status --porcelain)" ]] || die "The working tree has changes; deploy only committed code"
+  COMMIT="$(git -C "$repo" log -1 --format=%H -- "${IMAGE_INPUTS[@]}" | cut -c1-12)"
+  [[ -n "$COMMIT" ]] || die "No commit found for the image sources"
 }
 
 published() {
@@ -78,7 +86,9 @@ up() {
 
   local work
   work="$(mktemp -d)"
-  trap 'rm -rf "$work"' EXIT
+  # Expanded now: work is local to this function and gone when the script exits.
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$work'" EXIT
   cp "$GCP_DIR/deploy/compose.yaml" "$work/compose.yaml"
   cat >"$work/kronos.env" <<EOF
 # Written by deploy.sh for commit $COMMIT. No secrets.

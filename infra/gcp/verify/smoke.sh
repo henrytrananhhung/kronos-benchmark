@@ -22,12 +22,16 @@ outside() {
     --format='value(networkInterfaces[0].accessConfigs[0].natIP)')" ]]
   result $? "VM has no public address"
 
-  local open
-  open="$("${GC_NET[@]}" compute firewall-rules list --filter="network~/$NETWORK\$ AND direction=INGRESS AND disabled=false" \
-    --format='value(name,sourceRanges.list(),targetTags.list())' | awk -v tag="$TAG_VM" \
-    '($2 ~ /0\.0\.0\.0\/0/) && ($3 == "" || $3 ~ tag) { print $1 }')"
-  [[ -z "$open" ]]
-  result $? "no ingress rule opens the VM to the internet ${open:+(found: $open)}"
+  local rules open
+  if rules="$("${GC_NET[@]}" compute firewall-rules list --filter="direction=INGRESS" \
+    --format='csv[no-heading,separator=" "](name,network.basename(),disabled,sourceRanges.list(separator=";"),targetTags.list(separator=";"))')"; then
+    open="$(awk -v net="$NETWORK" -v tag="$TAG_VM" \
+      '$2 == net && $3 != "True" && $4 ~ /0\.0\.0\.0\/0/ && ($5 == "" || $5 ~ tag) { print $1 }' <<<"$rules")"
+    [[ -z "$open" ]]
+    result $? "no ingress rule opens the VM to the internet ${open:+(found: $open)}"
+  else
+    result 1 "firewall rules could not be read"
+  fi
 
   [[ "$("${GC[@]}" compute ssl-certificates describe "$CERT" --global --format='value(managed.status)')" == ACTIVE ]]
   result $? "managed certificate ACTIVE"

@@ -33,7 +33,8 @@ services:
     volumes:
       - { type: bind, source: /srv/kronos/data, target: /data, bind: { create_host_path: false } }
       - { type: bind, source: /srv/kronos/secrets, target: /secrets, bind: { create_host_path: false } }
-      - { type: bind, source: /srv/kronos/config/access.json, target: /config/access.json, read_only: true, bind: { create_host_path: false } }
+      # The folder, not the file: kronosctl replaces access.json atomically, and a file mount would keep the old one.
+      - { type: bind, source: /srv/kronos/access, target: /config, read_only: true, bind: { create_host_path: false } }
 
   runner:
     <<: *hardening

@@ -140,7 +140,7 @@ healthy() {
 # admins <a@x,b@y>: sets the administrators in access.json and keeps every other entry. The portal reads it again by
 # itself. Atomic: the portal never sees half a file.
 admins() {
-  local list="$1" file=$ROOT/config/access.json
+  local list="$1" file=$ROOT/access/access.json
   python3 - "$list" "$file" <<'PY'
 import json, os, sys
 admins, path = sys.argv[1], sys.argv[2]
@@ -190,8 +190,10 @@ check() {
   code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: localhost' -H 'x-goog-iap-jwt-assertion: forged' \
     "http://$vm_ip:8090/api/me")
   [[ "$code" == 401 ]]; result $? "portal with a forged IAP token answers 401 (got $code)"
-  [[ -f "$ROOT/config/access.json" ]] && [[ "$(stat -c %a "$ROOT/config/access.json")" == 644 ]]
+  [[ "$(stat -c '%U %a' "$ROOT/access")" == "root 755" && "$(stat -c '%U %a' "$ROOT/access/access.json")" == "root 644" ]]
   result $? "access.json present, root-owned, not writable by the containers"
+  [[ "$(docker exec "$portal" ls /config)" == access.json ]]
+  result $? "the portal sees access.json and nothing else of the configuration"
   [[ "$(stat -c '%u %a' "$ROOT/secrets")" == "10001 700" ]]; result $? "secrets folder private to Kronos"
   return "$failed"
 }

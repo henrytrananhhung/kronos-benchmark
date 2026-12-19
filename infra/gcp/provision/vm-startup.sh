@@ -101,6 +101,11 @@ fi
 install -d -o 10001 -g 10001 -m 0750 "$ROOT/data"
 install -d -o 10001 -g 10001 -m 0700 "$ROOT/secrets"
 install -d -o root -g root -m 0755 "$ROOT/config"
+# Only access.json, mounted into the portal as a folder. Earlier versions kept it in config/.
+install -d -o root -g root -m 0755 "$ROOT/access"
+if [[ -f "$ROOT/config/access.json" && ! -e "$ROOT/access/access.json" ]]; then
+  mv "$ROOT/config/access.json" "$ROOT/access/access.json"
+fi
 install -d -o root -g root -m 0700 "$ROOT/deploy"
 
 # --- Kernel limits for 4,000 connections from one generator ---------------------------------------------------------
