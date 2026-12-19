@@ -5,6 +5,9 @@
 # shellcheck disable=SC2034
 
 set -euo pipefail
+# Git Bash on Windows rewrites an argument that starts with a path into a Windows path. Paths on the VM or in Google
+# Cloud are excluded; local paths given to gcloud, docker or git also go through local_path.
+export MSYS2_ARG_CONV_EXCL='/actuator;/api;/srv;/usr/local;/projects'
 
 GCP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$GCP_DIR/../.." && pwd)"
@@ -111,18 +114,18 @@ kronosctl() {
   on_vm "sudo /usr/local/sbin/kronosctl $*"
 }
 
-# A local path as gcloud sees it: unchanged, except under Git Bash on Windows (D:/...). Git Bash converts only a whole
-# argument that starts with a path, not a second path inside a list.
+# A local path as gcloud, docker and git see it: unchanged, except under Git Bash on Windows (D:/...).
 local_path() {
   if command -v cygpath >/dev/null; then cygpath -m "$1"; else printf '%s' "$1"; fi
 }
 
 # Copies local files to a new private folder on the VM and prints the folder.
 to_vm() {
-  local folder
+  local folder file files=()
   folder="/tmp/kronos-$(date +%s)-$RANDOM"
+  for file in "$@"; do files+=("$(local_path "$file")"); done
   on_vm "install -d -m 0700 $folder" >&2
-  "${GC[@]}" compute scp --zone "$KRONOS_ZONE" --tunnel-through-iap "$@" "$VM:$folder/" >&2
+  "${GC[@]}" compute scp --zone "$KRONOS_ZONE" --tunnel-through-iap "${files[@]}" "$VM:$folder/" >&2
   printf '%s' "$folder"
 }
 

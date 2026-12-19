@@ -11,8 +11,8 @@ require_tools gcloud git
 image_ref() { printf '%s/%s:%s' "$REGISTRY" "$1" "$COMMIT"; }
 
 commit() {
-  [[ -z "$(git -C "$REPO_DIR" status --porcelain)" ]] || die "The working tree has changes; deploy only committed code"
-  COMMIT="$(git -C "$REPO_DIR" rev-parse --short=12 HEAD)"
+  [[ -z "$(git -C "$(local_path "$REPO_DIR")" status --porcelain)" ]] || die "The working tree has changes; deploy only committed code"
+  COMMIT="$(git -C "$(local_path "$REPO_DIR")" rev-parse --short=12 HEAD)"
 }
 
 published() {
@@ -30,7 +30,8 @@ build() {
       continue
     fi
     log "Building $name $COMMIT"
-    docker build --platform linux/amd64 --pull -f "$REPO_DIR/$name/Dockerfile" -t "$(image_ref "$name")" "$REPO_DIR"
+    docker build --platform linux/amd64 --pull -f "$(local_path "$REPO_DIR/$name/Dockerfile")" -t "$(image_ref "$name")" \
+      "$(local_path "$REPO_DIR")"
     docker push "$(image_ref "$name")"
   done
 }

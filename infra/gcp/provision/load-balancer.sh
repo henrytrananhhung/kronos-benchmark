@@ -59,7 +59,7 @@ ensure_or_reuse "Forwarding rule (HTTPS 443)" "" \
 
 # Google-managed OAuth client: accounts of this organization only. External accounts need a custom client (README).
 log "IAP on the backend service"
-"${GC[@]}" iap web enable --resource-type backend-services --service "$BACKEND"
+"${GC[@]}" iap web enable --resource-type backend-services --service "$BACKEND" --format=none
 IFS=, read -r -a admins <<<"${KRONOS_ADMINS:-}"
 for admin in "${admins[@]}"; do
   admin="$(tr -d ' ' <<<"$admin")"
