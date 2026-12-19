@@ -8,8 +8,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved |
-| **Next task** | None approved. The visibility of `kronos-claude-plugin` (public) is still the owner's decision (see [the 0.2.0 release](#plugin-020-published-2026-12-18)). Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and committed locally, **not pushed**, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
+| **Next task** | The owner's independent review of decision 100 before any push. Then: none approved. The visibility of `kronos-claude-plugin` (public) is still the owner's decision (see [the 0.2.0 release](#plugin-020-published-2026-12-18)). Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -1186,6 +1186,46 @@ without the owner's login; the owner's `settings.json`, `installed_plugins.json`
 No Claude session ran in this step, as the owner asked (no repeated acceptance). **Not tested:** the upgrade on macOS and
 Linux; the parking project on 0.3.0 (the owner updates it); install by another account.
 
+## Execution and cleanup (decision 100, 2026-12-19)
+
+Approved by the owner in two briefs on 2026-12-19, quoted in [decision 100](decisions.md). A benchmark is now Seed, Load,
+Audit, Verify, Report, and a final cleanup only when a person asks. The verdict no longer contains `cleanup.confirmed`;
+the last execution keeps its batch (`cleanup.retained`); a new run of the same application ID or at the same Base URL
+needs consent (`cleanUpFirst`) and starts only after those batches are confirmed clean; the login check is not run.
+Portal: application ID in bold with the Base URL on every run, report, history row and cleanup question; a banner of the
+active run on My App; test data states KEPT, CLEANING, FAILED, LEFTOVER and CLEAN apart from the verdict, with cleanup
+buttons on My App, Reports, the report, the run page and the trial; elapsed time, time in stage, planned load time with
+time left, execution n of m, the worker's last sign of life and "Worker not responding". The plugin is not rebuilt:
+`run-files.schema.json` is not part of it, and the participant schemas are unchanged.
+
+**Verified on Windows 11 with Docker Desktop, rebuilt images:**
+
+| Check | Result |
+|---|---|
+| `./gradlew build` | Passes: core 199 (1 skipped), worker 313, portal backend 91, mock 36, contract 36 tests |
+| `portal/frontend`: `npm test`, `npm run format:check`, `npm run build` | 396 of 396 tests in 57 files, formatted, built |
+| Trial of `demo` through the portal (`20261219-035946-df2c9a`) | PASS, test data KEPT, no `conformance`, no `cleanup.confirmed` check, no problems; during the load the progress had liveness RUNNING, planned load 18 s and its end time |
+| Start of `kit-sync` and `demo` at the same address, without and with a wrong `cleanUpFirst` | 409 `PENDING_CLEANUP` naming the batch; `in-the-way` lists it; nothing removed |
+| Independent application `mock-custom` at another address while `demo` kept data | Ran and finished (`20261219-040014-113c89`) |
+| Portal and runner restarted, then 35 s of automatic recovery | Both kept batches still KEPT |
+| Clean up and start `kit-sync` with consent | The `demo` batch was cleaned first, its `result.json` got a confirmed cleanup and kept PASS; then `kit-sync` ran (`20261219-040124-489df6`) |
+| Three cleanup clicks in a row, then a fourth after it finished | 202, 202, 202, one cleanup in the runner's log, CLEAN; then 409 `NOTHING_TO_CLEAN` |
+| Cleanup with the mock stopped | FAILED with "The host mock cannot be found" and its time; a start that agreed to remove it was NOT_STARTED; 35 s after the mock was back still FAILED (no automatic retry of kept data); "Try again" made it CLEAN, verdict unchanged |
+| Custom run with 2 executions of 10 s (`20261219-040315-d116f5`) | The first execution cleaned up and confirmed, the second kept; PASS |
+| Chrome (Playwright, headless) against the rebuilt portal | Run page: warning and panel for the kept data in the way; the dialog names application ID, Base URL, run ID and batch ID; Cancel started and removed nothing; "Clean up and start new benchmark" did both; progress card, the banner on My App in a second tab, reload, finished state; cleanup from the report and from My App with their dialogs; no console errors |
+| `node worker/src/test/scenarios/scenarios.mjs` with 10 short scenarios (`synchronous`, `async`, `hybrid`, `async-race`, `busy-audit`, `no-audit`, `lost-operation`, `wrong-type`, `no-login-check`, `no-login`) | 10 of 10 as expected: no login check, last execution kept, `recover` removes it without changing the verdict, no batch left open |
+
+**Not tested:** the scenarios with 180 s loads and the official `sustained` and `full` presets (by the owner's
+instruction); a cleanup that fails while the target of the new run is reachable (the refused start was tested only with
+the target down); Linux and macOS; a real browser closed and opened again (a reload and a second tab were tested; the
+state is read from files). `BenchmarkRunner` and `Maintenance` need Linux locks, so they are covered by the real images
+and the scenarios, not by unit tests.
+
+**Consequences to know:** the login check no longer protects anything in a benchmark; the mock's login faults are not
+found any more (`no-login-check` now passes, as expected). The published plugin 0.3.0 contains the integration guide of
+before this change (login check after each load, "tries again by itself"); it is updated only with the next plugin
+release. Its skill still points to the guide's section "Requests without a valid login", which keeps that name.
+
 ## Integration Kit
 
 The ZIP of decision 88, which the plugin replaced in P2; its texts became the plugin's skill texts. Tested on 2026-12-18 with
@@ -1238,7 +1278,6 @@ tag `v012`, kept until the owner decides.
 ## Not tested
 
 - The applications that finish work later are our own references. No asynchronous application of a team has been tested.
-- A worker that dies exactly during the login check: only with prepared data (`RecoveryTest`).
 - macOS, ARM64, Google Cloud, real participant applications, an application on another computer.
 - The official `sustained` and `full` presets to the end, so also not the recommended 1,500 to 4,000 virtual users. Full
   qualification is Phase 6.
@@ -1258,8 +1297,9 @@ tag `v012`, kept until the owner decides.
   page says so. Their reports are complete, and the raw records are in their evidence.
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
 - A setup with a number that a browser would round cannot be duplicated in the portal. It can be exported and imported.
-- The login check counts every 403 as a refusal, also one for a business reason such as "not your vehicle".
-- The login check changes a login itself. It does not try an expired login, or the login of one user for the data of another.
+- Benchmarks do not test whether business APIs refuse requests without a valid login (decision 100).
+- Kept test data stays in the participant's application until somebody cleans it up; an application that refuses Seed
+  while other reservations exist cannot be benchmarked again before that.
 - Gradle checksum verification is missing. Planned before Phase 7.
 - A sample answer is kept only in its browser tab. In a new tab it has to be pasted again to see previews.
 - A run that never started shows no application or workload in the history.
