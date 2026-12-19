@@ -47,6 +47,11 @@ public class RunRepository {
         }
     }
 
+    /** Whether an administrator has paused new starts and cleanups for an update. */
+    public boolean isPaused() {
+        return Files.exists(data.maintenance());
+    }
+
     public boolean isCancelRequested(String runId) {
         return Files.exists(data.cancelRequest(runId));
     }

@@ -25,7 +25,7 @@ Current scope: a local Docker prototype. The current phase, what is approved and
 | Presets, requirements, custom loads, mix, CLI options | `docs/workloads.md` |
 | Current checkpoint, open issues, next task | `docs/status.md` |
 | Results of approved phases, only when needed | `docs/verification-history.md`, `docs/feasibility-phase3.md` |
-| Requirements before a shared cloud deployment | `docs/cloud-requirements.md` |
+| Google Cloud: requirements before sharing; the Phase 7 prototype (provisioning, deploy, operation) | `docs/cloud-requirements.md`, `infra/gcp/README.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/`, the same guide in the portal (`guide-*` components), and the Claude Code plugin in `integration-kit/` (decision 89) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 

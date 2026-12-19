@@ -30,6 +30,11 @@ public class PortalException extends RuntimeException {
         return new PortalException(HttpStatus.UNPROCESSABLE_CONTENT, code, message, List.of());
     }
 
+    /** Refused for a while, for example during an update. Trying again later can succeed. */
+    public static PortalException unavailable(String code, String message) {
+        return new PortalException(HttpStatus.SERVICE_UNAVAILABLE, code, message, List.of());
+    }
+
     public static PortalException invalidConfiguration(String message, List<ValidationIssue> issues) {
         return new PortalException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_CONFIGURATION", message, issues);
     }

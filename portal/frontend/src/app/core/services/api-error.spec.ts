@@ -22,4 +22,20 @@ describe('toApiError', () => {
       'HTTP 502',
     );
   });
+
+  it('asks to sign in again when Identity-Aware Proxy refuses an ended sign-in', () => {
+    const error = toApiError(new HttpErrorResponse({ status: 401, error: 'Unauthorized' }));
+
+    expect(error.code).toBe('SIGNED_OUT');
+    expect(error.message).toContain('Reload the page');
+  });
+
+  it('keeps the explanation of the portal for sign-in problems', () => {
+    const error = new HttpErrorResponse({
+      status: 403,
+      error: { code: 'NOT_REGISTERED', message: 'a@b.c is not registered', issues: [] },
+    });
+
+    expect(toApiError(error).code).toBe('NOT_REGISTERED');
+  });
 });

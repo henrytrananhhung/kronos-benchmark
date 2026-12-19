@@ -8,14 +8,18 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Set;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Keeps other websites out. The prototype has no login, and every page that the user visits could otherwise send
- * requests to this computer: directly, or through a host name that suddenly points to it.
+ * Keeps other websites out. Locally there is no login, and every page that the user visits could otherwise send
+ * requests to this computer: directly, or through a host name that suddenly points to it. In the cloud the same checks
+ * run before {@link IdentityFilter}.
  */
 @Component
+@Order(Ordered.LOWEST_PRECEDENCE - 10)
 class LocalRequestFilter extends OncePerRequestFilter {
 
     private static final long LARGEST_BODY = 1_000_000;

@@ -1,0 +1,69 @@
+# Kronos on the VM: portal and runner from Artifact Registry, pinned by digest. The local compose.yaml at the repository
+# root is unchanged and stays the way to run Kronos on one computer. Started only by kronos.service through kronosctl,
+# with /srv/kronos/config/kronos.env, which deploy.sh writes. No mocks, no demos, no private targets.
+name: kronos
+
+x-hardening: &hardening
+  restart: on-failure
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 20m, max-file: "5" }
+
+services:
+  portal:
+    <<: *hardening
+    image: ${KRONOS_PORTAL_IMAGE:?set by deploy.sh}
+    # Only the VM's internal address; the VPC firewall lets in only the load balancer and its health checks.
+    ports:
+      - "${KRONOS_VM_IP:?set by deploy.sh}:8090:8080"
+    networks: [kr-app]
+    cpuset: "0-1"
+    mem_limit: 1g
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      KRONOS_AUTH_MODE: IAP
+      KRONOS_IAP_AUDIENCE: ${KRONOS_IAP_AUDIENCE:?set by deploy.sh}
+      KRONOS_ACCESS_FILE: /config/access.json
+      # The health check of the load balancer and of Docker use localhost.
+      KRONOS_ALLOWED_HOSTS: ${KRONOS_DOMAIN:?set by deploy.sh},localhost
+      KRONOS_DEMO_ENABLED: "false"
+    volumes:
+      - { type: bind, source: /srv/kronos/data, target: /data, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/secrets, target: /secrets, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/config/access.json, target: /config/access.json, read_only: true, bind: { create_host_path: false } }
+
+  runner:
+    <<: *hardening
+    image: ${KRONOS_WORKER_IMAGE:?set by deploy.sh}
+    command: watch
+    networks: [kr-app]
+    # k6 alone on six vCPUs; browsing the portal never takes its CPU.
+    cpuset: "2-7"
+    mem_limit: 10g
+    ulimits:
+      nofile: { soft: 65536, hard: 65536 }
+    # Login data and prepared requests stay in memory.
+    tmpfs:
+      - /run/kronos:size=512m,mode=0700,uid=10001,gid=10001
+    stop_grace_period: 60s
+    environment:
+      KRONOS_ALLOW_PRIVATE_TARGETS: "false"
+    volumes:
+      - { type: bind, source: /srv/kronos/data, target: /data, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/secrets, target: /secrets, read_only: true, bind: { create_host_path: false } }
+    healthcheck:
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(stat -c %Y /data/state/heartbeat.json) )) -lt 20 ]"]
+      interval: 10s
+      timeout: 3s
+      start_period: 20s
+      retries: 3
+
+networks:
+  # A fixed bridge name: the host firewall (kronosctl firewall) refers to it.
+  kr-app:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: kr-app

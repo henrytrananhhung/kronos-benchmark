@@ -46,6 +46,14 @@ public record DataLayout(Path root) {
         return state().resolve("open-batches");
     }
 
+    /**
+     * Written by an administrator before an update of a shared deployment. While it exists, the portal starts no
+     * benchmark and no cleanup; runs that were already asked for go on. Never written by the portal or the worker.
+     */
+    public Path maintenance() {
+        return state().resolve("maintenance.json");
+    }
+
     public Path activeRun() {
         return state().resolve("active-run.json");
     }

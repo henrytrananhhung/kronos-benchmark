@@ -10,6 +10,7 @@ dependencies {
     implementation(libs.spring.boot.starter.webmvc)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.nimbus.jose.jwt)
 
     testImplementation(libs.spring.boot.starter.test)
 }

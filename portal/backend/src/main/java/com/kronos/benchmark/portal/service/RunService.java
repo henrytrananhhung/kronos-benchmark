@@ -149,6 +149,7 @@ public class RunService {
         } catch (InvalidConfigurationException e) {
             throw PortalException.invalidConfiguration("This preset cannot run with the configuration", e.issues());
         }
+        refuseWhilePaused();
         if (freshHeartbeat().isEmpty()) {
             throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
         }
@@ -181,11 +182,20 @@ public class RunService {
             throw PortalException.conflict("NOTHING_TO_CLEAN",
                     "This run has no test data left, or it is still running");
         }
+        refuseWhilePaused();
         if (freshHeartbeat().isEmpty()) {
             throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
         }
         runs.requestCleanup(runId);
         return find(runId);
+    }
+
+    /** An update of the shared deployment waits until nothing runs, so that it never interrupts a benchmark. */
+    private void refuseWhilePaused() {
+        if (runs.isPaused()) {
+            throw PortalException.unavailable("MAINTENANCE",
+                    "Kronos is being updated. New benchmarks and cleanups are paused; try again in a few minutes");
+        }
     }
 
     /**

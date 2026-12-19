@@ -4,8 +4,9 @@ The local prototype is safe because only its owner can reach it: no login, ports
 A shared service accepts addresses from other people and sends credentials and load to them. Nothing below is built yet
 unless it says so. **All of it must be done and tested before anyone else can use a shared deployment.**
 
-The shared deployment is planned as **Phase 7**, after the full qualification of Phase 6. It is not approved, nothing has been
-created in any cloud, and it needs a brief of its own. Single points below may be done earlier where they say so.
+The shared deployment is **Phase 7** (decision 101), brought forward before Phase 6. Checkpoint A (deployment, Google
+sign-in through IAP, administrators only) is implemented in [infra/gcp](../infra/gcp/README.md); nothing has been created in any
+cloud yet. The points below belong to Checkpoint B and must be done before any participant uses the deployment.
 
 ## 1. Target validation
 
@@ -69,7 +70,9 @@ Not built for a shared portal; the plugin validates against a local one (decisio
 `POST /api/previews` of the address the participant configures, from the participant's computer, and never follows a
 redirect. Before it can use a shared portal:
 
-- **Login.** The portal has none. Two possible designs, neither chosen: an identity-aware proxy or Cloud Run IAM in front
+- **Login.** The cloud portal uses IAP (decision 101); the plugin cannot pass it, and there are no public validation
+  endpoints. Until a later decision, participants validate against a local portal and import the configuration in the cloud
+  portal. The designs considered before: an identity-aware proxy or Cloud Run IAM in front
   of the portal, with the plugin's hook asking `gcloud auth print-identity-token` itself; or a portal API token for each
   participant, kept as a `sensitive` plugin setting in the system's credential store and given to the hook as an
   environment variable. Either way the credential stays in the hook process, never in Claude's context or a command line.

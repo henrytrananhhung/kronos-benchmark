@@ -97,6 +97,11 @@ parking runs do today.
 - **The Integration Guide is part of the portal** (`/my-app/guide/<section>`). Its messages come from the published examples,
   its requests from the code that the worker uses, its numbers from `GET /api/workloads`. `GET /api/contract` returns the
   contract files as a ZIP. An open configuration with unsaved changes stays open while somebody reads.
+- **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
+  (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself and then `access.json`; `GET /api/me`
+  tells the page. Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md).
+- **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
+  (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
 - **Reports show `result.json`.** Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.

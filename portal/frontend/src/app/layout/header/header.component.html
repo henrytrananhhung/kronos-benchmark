@@ -1,6 +1,19 @@
 <mat-toolbar>
   <div class="mx-auto flex w-full max-w-7xl items-baseline justify-between gap-4 px-2">
     <span>Kronos Benchmark</span>
-    <a class="guide print:hidden" routerLink="/my-app/guide">Integration Guide</a>
+    <div class="flex items-baseline gap-6">
+      @if (signIn()?.session; as session) {
+        @if (session.mode === 'IAP') {
+          <span class="account" data-testid="account">{{ session.email }}</span>
+          <a class="account print:hidden" [href]="signOutUrl">Sign out</a>
+        }
+      }
+      <a class="guide print:hidden" routerLink="/my-app/guide">Integration Guide</a>
+    </div>
   </div>
 </mat-toolbar>
+@if (signIn()?.problem; as problem) {
+  @if (problem.code === 'SIGNED_OUT' || problem.code === 'NOT_REGISTERED') {
+    <p class="refused" role="alert" data-testid="sign-in-problem">{{ problem.message }}</p>
+  }
+}

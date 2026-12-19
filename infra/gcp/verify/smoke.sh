@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Checks report the result of [[ ]] tests through $? on purpose.
+# shellcheck disable=SC2319
+# Checks a deployment. Changes nothing.
+#   smoke.sh outside   from this computer: no public VM address, only HTTPS 443 behind IAP, certificate, backend health
+#   smoke.sh inside    on the VM: kronosctl check (metadata and private ranges blocked, tokens refused, NAT, files)
+#   smoke.sh           both
+source "$(dirname "$0")/../config/common.sh"
+load_config
+require_tools gcloud curl
+
+failed=0
+result() { if [[ "$1" == 0 ]]; then echo "PASS $2"; else echo "FAIL $2"; failed=1; fi; }
+
+outside() {
+  set +e
+  local domain_name code
+  domain_name="$(domain)"
+  echo "Portal: https://$domain_name"
+
+  [[ -z "$("${GC[@]}" compute instances describe "$VM" --zone "$KRONOS_ZONE" \
+    --format='value(networkInterfaces[0].accessConfigs[0].natIP)')" ]]
+  result $? "VM has no public address"
+
+  local open
+  open="$("${GC_NET[@]}" compute firewall-rules list --filter="network~/$NETWORK\$ AND direction=INGRESS AND disabled=false" \
+    --format='value(name,sourceRanges.list(),targetTags.list())' | awk -v tag="$TAG_VM" \
+    '($2 ~ /0\.0\.0\.0\/0/) && ($3 == "" || $3 ~ tag) { print $1 }')"
+  [[ -z "$open" ]]
+  result $? "no ingress rule opens the VM to the internet ${open:+(found: $open)}"
+
+  [[ "$("${GC[@]}" compute ssl-certificates describe "$CERT" --global --format='value(managed.status)')" == ACTIVE ]]
+  result $? "managed certificate ACTIVE"
+
+  "${GC[@]}" compute backend-services get-health "$BACKEND" --global --format='value(status.healthStatus[].healthState)' \
+    | grep -q HEALTHY
+  result $? "load balancer sees the portal as healthy"
+
+  [[ "$("${GC[@]}" iap web get-iam-policy --resource-type backend-services --service "$BACKEND" --format=json \
+    | grep -c allUsers)" == 0 ]]
+  result $? "IAP grants no access to allUsers"
+
+  code="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "https://$domain_name/")"
+  [[ "$code" == 302* && "$code" == *accounts.google.com* ]]
+  result $? "a browser without sign-in is sent to Google sign-in ($code)"
+
+  code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'X-Requested-With: XMLHttpRequest' "https://$domain_name/api/me")"
+  [[ "$code" == 401 ]]
+  result $? "the API without sign-in answers 401 ($code)"
+
+  ! curl -sS -o /dev/null -m 8 "http://$domain_name/" 2>/dev/null
+  result $? "no plain HTTP on port 80"
+
+  ! curl -sS -o /dev/null -m 8 --tlsv1.1 --tls-max 1.1 "https://$domain_name/" 2>/dev/null
+  result $? "TLS 1.1 refused"
+}
+
+inside() {
+  kronosctl check || failed=1
+}
+
+case "${1:-all}" in
+  outside) outside ;;
+  inside) inside ;;
+  all) outside; inside ;;
+  *) die "usage: smoke.sh [outside|inside|all]" ;;
+esac
+exit "$failed"

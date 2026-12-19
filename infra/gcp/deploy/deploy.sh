@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Builds, publishes and deploys Kronos to the VM without interrupting a benchmark.
+#   deploy.sh build      build both images from the committed tree and push them, tagged with the Git commit
+#   deploy.sh up         build if needed, snapshot the data disk, drain, wait until idle, switch, check, undrain
+#   deploy.sh rollback   the same switch back to the previous version (across a schema change: restore a snapshot)
+#   deploy.sh status     what runs on the VM
+source "$(dirname "$0")/../config/common.sh"
+load_config
+require_tools gcloud git
+
+image_ref() { printf '%s/%s:%s' "$REGISTRY" "$1" "$COMMIT"; }
+
+commit() {
+  [[ -z "$(git -C "$REPO_DIR" status --porcelain)" ]] || die "The working tree has changes; deploy only committed code"
+  COMMIT="$(git -C "$REPO_DIR" rev-parse --short=12 HEAD)"
+}
+
+published() {
+  gcloud artifacts docker images describe "$(image_ref "$1")" --format='value(image_summary.digest)' 2>/dev/null
+}
+
+build() {
+  require_tools docker
+  commit
+  gcloud auth configure-docker "$REPO_LOCATION-docker.pkg.dev" --quiet >/dev/null
+  local name
+  for name in portal worker; do
+    if [[ -n "$(published "$name")" ]]; then
+      log "$name $COMMIT: already published"
+      continue
+    fi
+    log "Building $name $COMMIT"
+    docker build --platform linux/amd64 --pull -f "$REPO_DIR/$name/Dockerfile" -t "$(image_ref "$name")" "$REPO_DIR"
+    docker push "$(image_ref "$name")"
+  done
+}
+
+digest_ref() {
+  local digest
+  digest="$(published "$1")"
+  [[ -n "$digest" ]] || die "$(image_ref "$1") is not published; run deploy.sh build"
+  printf '%s/%s@%s' "$REGISTRY" "$1" "$digest"
+}
+
+# Drains, waits until no benchmark and no cleanup runs, then runs the given kronosctl step. A benchmark is never
+# stopped: when it does not end in time, the deploy gives up and new runs are allowed again.
+switch() {
+  local step="$1"
+  kronosctl drain
+  if ! kronosctl wait-idle "${KRONOS_DRAIN_TIMEOUT_MINUTES:-45}"; then
+    kronosctl undrain
+    die "A benchmark is still running; nothing was changed. Try again later"
+  fi
+  if ! kronosctl "$step" || ! kronosctl healthy; then
+    warn "The new version is not healthy. Kronos stays drained: no new benchmark starts."
+    warn "Look at: operations/platform.sh logs. Then: deploy/deploy.sh rollback, or operations/platform.sh undrain"
+    exit 1
+  fi
+  kronosctl undrain
+}
+
+up() {
+  build
+  local portal worker vm_ip audience domain_name folder
+  portal="$(digest_ref portal)"
+  worker="$(digest_ref worker)"
+  vm_ip="$("${GC[@]}" compute instances describe "$VM" --zone "$KRONOS_ZONE" --format='value(networkInterfaces[0].networkIP)')"
+  audience="/projects/$(project_number)/global/backendServices/$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
+  domain_name="$(domain)"
+  [[ -n "${KRONOS_ADMINS:-}" ]] || die "Set KRONOS_ADMINS"
+
+  local snapshot
+  snapshot="pre-deploy-$COMMIT-$(date -u +%Y%m%d-%H%M%S)"
+  log "Snapshot of the data disk: $snapshot"
+  "${GC[@]}" compute disks snapshot "$DATA_DISK" --zone "$KRONOS_ZONE" --snapshot-names "$snapshot" \
+    --storage-location "$KRONOS_REGION" --labels app=kronos,reason=pre-deploy
+
+  local work
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  cp "$GCP_DIR/deploy/compose.yaml" "$work/compose.yaml"
+  cat >"$work/kronos.env" <<EOF
+# Written by deploy.sh for commit $COMMIT. No secrets.
+KRONOS_PORTAL_IMAGE=$portal
+KRONOS_WORKER_IMAGE=$worker
+KRONOS_VM_IP=$vm_ip
+KRONOS_DOMAIN=$domain_name
+KRONOS_IAP_AUDIENCE=$audience
+EOF
+  log "Administrators in access.json"
+  kronosctl admins "$(tr -d ' ' <<<"$KRONOS_ADMINS")"
+  folder="$(to_vm "$work/compose.yaml" "$work/kronos.env")"
+  log "Switching to $COMMIT"
+  switch "apply $folder/compose.yaml $folder/kronos.env"
+  log "Deployed $COMMIT: https://$domain_name"
+}
+
+case "${1:-}" in
+  build) build ;;
+  up) up ;;
+  rollback) switch rollback; log "Rolled back" ;;
+  status) kronosctl status ;;
+  *) die "usage: deploy.sh build|up|rollback|status" ;;
+esac

@@ -12,6 +12,9 @@ dist/
 *.key
 *.pem
 infra/local/secrets/
+# Google Cloud settings of one deployment (infra/gcp/config/kronos.env.example is the template)
+infra/gcp/config/kronos.env
+infra/gcp/config/*.json
 
 # Local results
 /runs/

@@ -1,3 +1,16 @@
 .guide {
   font: var(--mat-sys-title-small);
 }
+
+.account {
+  font: var(--mat-sys-body-medium);
+}
+
+.refused {
+  margin: 0;
+  padding: 0.75rem 1.5rem;
+  text-align: center;
+  font: var(--mat-sys-body-large);
+  color: var(--mat-sys-on-error-container);
+  background: var(--mat-sys-error-container);
+}

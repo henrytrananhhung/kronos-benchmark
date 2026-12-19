@@ -74,7 +74,18 @@ class PortalApiTest {
             }
         }
         Filter filter = context.getBean("localRequestFilter", Filter.class);
-        portal = MockMvcTester.from(context, builder -> builder.addFilters(filter).build());
+        Filter identity = context.getBean("identityFilter", Filter.class);
+        portal = MockMvcTester.from(context, builder -> builder.addFilters(filter, identity).build());
+    }
+
+    @Test
+    @DisplayName("without login, the one person on this computer is the local administrator")
+    void localSession() {
+        JsonNode me = get("/api/me").json();
+
+        assertThat(me.path("email").asString()).isEqualTo("local");
+        assertThat(me.path("admin").asBoolean()).isTrue();
+        assertThat(me.path("mode").asString()).isEqualTo("LOCAL");
     }
 
     private record Answer(int status, String text) {
@@ -751,6 +762,29 @@ class PortalApiTest {
         Files.delete(data.openBatches().resolve(runId + "-trial.json"));
         Files.delete(data.cleanupRequest(runId));
         assertThat(get("/api/runs/" + runId).json().at("/run/cleanup").asString()).isEqualTo("CLEAN");
+    }
+
+    @Test
+    @DisplayName("during an update no run and no cleanup starts, while a cancel still works; afterwards both work")
+    void pausedForAnUpdate() throws IOException {
+        ready();
+        String runId = start();
+        finish(runId);
+        marker(runId, runId + "-trial", "mock-standard", address(), true, null);
+        Files.writeString(data.maintenance(), "{}");
+
+        Answer run = startWith(List.of(runId + "-trial"));
+        Answer cleanup = send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null);
+        assertThat(run.status()).isEqualTo(503);
+        assertThat(run.json().path("code").asString()).isEqualTo("MAINTENANCE");
+        assertThat(cleanup.status()).isEqualTo(503);
+        assertThat(cleanup.json().path("code").asString()).isEqualTo("MAINTENANCE");
+        try (Stream<Path> requests = Files.list(data.requests())) {
+            assertThat(requests).isEmpty();
+        }
+
+        Files.delete(data.maintenance());
+        assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null).status()).isEqualTo(202);
     }
 
     @Test
