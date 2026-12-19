@@ -6,19 +6,19 @@ The current checkpoint: where the project stands and what comes next. Results of
 | | |
 |---|---|
 | **Current phase** | Phase 5, finished and accepted by the owner on 2026-12-17 |
-| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks |
+| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first, and nothing is executed before the owner approves it. Phase 7 (shared deployment on Google Cloud) and full generalization. Do not start them |
-| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, committed locally, not published, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). P7 is not approved |
-| **Next task** | The owner reviews plugin 0.3.0 and decides on pushing its commits and publishing it; the visibility of `kronos-claude-plugin` is still the owner's decision (see [the 0.2.0 release](#plugin-020-published-2026-12-18)). Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
+| **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved |
+| **Next task** | None approved. The visibility of `kronos-claude-plugin` (public) is still the owner's decision (see [the 0.2.0 release](#plugin-020-published-2026-12-18)). Then the owner decides on P7 with its blockers B1 and B2, see [what P7 requires](#what-p7-requires) |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
 owner's approval, as a normal fast-forward (`b025813..bf31cc1`), after a pre-push review. That review found no credentials,
 personal paths, local evidence or unintended files, and checked the build and tests from a fresh clone and the published
-0.1.1 digest. Later commits were pushed the same way after their checks, the last on 2026-12-18 (`5a8d340..0189b23`,
-plugin 0.1.3 and 0.2.0). The pushed commits include the plugin's full source, so the source is public. Installing it uses
-the plugin's separate distribution repository, which holds releases 0.1.0 to 0.1.3 and 0.2.0 (each pushed with the owner's approval).
+0.1.1 digest. Later commits were pushed the same way after their checks, the last on 2026-12-19 (`d5e9c96..58fe44e`,
+plugin 0.3.0). The pushed commits include the plugin's full source, so the source is public. Installing it uses
+the plugin's separate distribution repository, which holds releases 0.1.0 to 0.1.3, 0.2.0 and 0.3.0 (each pushed with the owner's approval).
 That repository was created private, but GitHub reported it **public** when the 0.2.0 release was checked; see
 [Plugin 0.2.0 published](#plugin-020-published-2026-12-18).
 The two commits of plugin 0.1.2 (`67402c6`, `038dbdc`) were pushed on 2026-12-18 with the owner's approval after the same
@@ -1134,6 +1134,57 @@ Those of 0.2.0 above, except that the plan step is now enforced, and:
 - Claude's own words can be wrong about the state: in one run it said the session was read-only when it was not. The
   plugin's messages are the record.
 - A PermissionRequest hook of the team's own that approves dialogs would also approve the plan.
+
+### Plugin 0.3.0 published (2026-12-19)
+
+The owner: "Approve plugin 0.3.0 for controlled use. Keep the conservative dontAsk behavior. Perform the standard pre-push
+security, scope, integrity and artifact reproducibility checks. Publish 0.3.0 and verify the upgrade from 0.2.0 using an
+isolated Claude Code profile. Push commits a374a1f and 58fe44e to origin/master, then update and synchronize the status
+documentation. Preserve repository visibility and personal settings. Do not introduce further features or repeat unrelated
+acceptance tests." `dontAsk` stays as built: a planned change is asked, as in Manual mode.
+
+**Checks before the pushes:**
+
+- Kronos commits `a374a1f`, `58fe44e` (`d5e9c96..58fe44e`): author and committer Henry Tran, 18 text files, all in the
+  approved areas (the plugin, its tests and acceptance harness, `KronosPluginTest`, `decisions.md`, `status.md`), no binary,
+  no co-author line. Every new file version and both messages scanned with the mock's management key (never printed): 0
+  hits; the only credential-like text is the scanner's own patterns and its invented test values; no personal path beyond
+  the owner's name and repository address in lines pushed before.
+- Artifact, built from a fresh clone of `58fe44e` with `gradlew --no-build-cache build kronosPlugin`: 658 JUnit tests, 0
+  failures, 1 skipped; `KronosPluginTest` 14 of 14; `claude plugin validate --strict` passes for the marketplace and the
+  plugin (isolated profile); 47 files, 257,788 bytes, no CR byte; digest
+  `e88068bbd80c9aba2497fbcaec3ea7a54c14abdb1364e232e2ef0aa9de410d4b`, plugin folder
+  `3fa233a851b4e1658f51def2f73b2c81a4e41fd56d041f634b4792867fe37465` (44 files), the same from the working tree;
+  `release.json` names `a374a1f`. No key, credential pattern or local path in it.
+
+| | |
+|---|---|
+| Distribution repository | `main` `7d2b9ff..8e36738` "Kronos plugin 0.3.0" (built from `58fe44e`, the digest in the message), annotated tag `kronos--v0.3.0` (object `99e18fc5`, made by `claude plugin tag`), a normal fast-forward. Exactly the expected 10 files changed (the new `skills/exit/SKILL.md` among them); the tags of 0.1.0 to 0.2.0 unchanged |
+| Remote | `git ls-remote`: `main` and `HEAD` at `8e36738`; a fresh clone of the tag from GitHub has the same commit, `fsck --strict` clean, the same digest |
+| Visibility | Still **public** (`"private": false`), read without a login; not changed |
+| Kronos | `master` `d5e9c96..58fe44e`, a normal fast-forward; this status update follows it |
+
+**Upgrade from 0.2.0 through GitHub** (Windows 11, Claude Code 2.1.352, a clean profile through `CLAUDE_CONFIG_DIR`
+without the owner's login; the owner's `settings.json`, `installed_plugins.json`, `known_marketplaces.json` and
+`.credentials.json` have the same SHA-256 before and after):
+
+1. Before the push: `marketplace add` of the GitHub address and `install --scope local` in a new application repository
+   gave 0.2.0 from `7d2b9ff`; both settings saved.
+2. After the push: `claude plugin update kronos@kronos-benchmark --scope local`: "updated from 0.2.0 to 0.3.0 … Restart to
+   apply changes". The registry names 0.3.0 and `8e36738`; the installed folder has the release's plugin digest
+   `3fa233a8…`; both settings kept. A second update: "already at the latest version (0.3.0)".
+3. The installed hooks, called directly (23 of 23 as expected): a normal session is untouched;
+   `/kronos:implement seed audit cleanup --management-auth NONE` after the VS Code block starts protection; a source write
+   before the plan and Bash are refused; the plan is asked in accept-edits mode; a planned file is asked in Manual, `dontAsk`
+   and bypass mode and left to Claude Code in accept-edits and Auto mode; a file outside the plan and `pom.xml` are asked in
+   accept-edits mode; a refused file is refused for the rest of its turn and asked again in the next; `.claude/settings.json`
+   is refused; writing the configuration ends the cycle with the report of changed, refused and unchanged files; then source
+   writes are refused; `/kronos:exit` turns protection off with the unfinished work and a source write passes;
+   `/kronos:integrate` turns it on again.
+4. Uninstall and marketplace removal: only the ignored `.claude/` left in the application; the clean profile deleted.
+
+No Claude session ran in this step, as the owner asked (no repeated acceptance). **Not tested:** the upgrade on macOS and
+Linux; the parking project on 0.3.0 (the owner updates it); install by another account.
 
 ## Integration Kit
 
