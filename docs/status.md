@@ -5,11 +5,11 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; deployment of the administrator-only prototype approved the same day** (dedicated project, n2-standard-8 on demand, sslip.io, one administrator). Phase 5 finished and accepted on 2026-12-17 |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7 checkpoints B (isolation, target approval, DNS pinning), C (cross-project monitoring) and D (report); no participant is added before B is accepted. Pushing: not approved |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | Provisioning and the deployed verification of Checkpoint A, see [Phase 7](#phase-7-checkpoint-a-2026-12-19) |
+| **Next task** | The owner signs in at the portal in a browser. Then Checkpoint B, once approved; it needs a second Google account and a reference target. See [deployed](#deployed-2026-12-19) |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -1213,12 +1213,8 @@ without approval. Plan and decisions: decision 101; how to deploy and operate: [
 | `kronosctl` in a Debian 12 container | Idle detection with a real `flock` on `load.lock` (read from `/proc/locks`, never taken), waiting gives up without stopping anything, pause file root-owned 0644, `admins` keeps other entries and refuses an empty list, firewall rules load in iptables and are idempotent, nothing starts without the mounted data disk |
 | Scripts | `bash -n` for all; ShellCheck 0.10.0 without warnings; `docker compose config` of `deploy/compose.yaml` resolves, and fails without the deploy settings |
 
-**Not tested:** anything in Google Cloud (nothing was created): provisioning, the startup script on a real VM, Docker
-installation, disk mounting and the boot order of `kronos-firewall.service`, the real IAP sign-in and token, the
-certificate, Cloud NAT under load, deploy, rollback, restore and teardown, `smoke.sh`. The admin scripts through Git Bash on
-Windows (`gcloud compute ssh` uses PuTTY there); Cloud Shell or Linux is the intended place. The sign-out address
-`?gcp-iap-mode=CLEAR_LOGIN_COOKIE` is from IAP's documentation, not tried. No benchmark ran; the worker is unchanged
-apart from the new `DataLayout.maintenance()`.
+Not tested before the deployment: the sign-out address `?gcp-iap-mode=CLEAR_LOGIN_COOKIE` (from IAP's documentation). No
+benchmark ran; the worker is unchanged apart from the new `DataLayout.maintenance()`.
 
 ### Read-only inventory of Google Cloud (2026-12-19)
 
@@ -1237,18 +1233,45 @@ apart from the new `DataLayout.maintenance()`.
   address $0.005/h; load balancer data $0.009/GB. Cloud NAT gateway ($0.0014/h per VM) and processing ($0.045/GB) are from
   the pricing page. **Idle about $32 a month, running $0.48/h, about $51 a month with 40 hours.**
 
-### Decisions and blockers for the owner
+### Deployed (2026-12-19)
 
-1. **Project and billing:** a new project in the organization (recommended; the account may create it and link the billing
-   account), its ID, and approval of the cost above. `foundation.sh --create-project` does it after a typed confirmation.
-2. **Domain:** `kronos.<address>.sslip.io` until a company subdomain exists (recommended for the prototype), or a name now.
-3. **Administrators:** which Google accounts go into `KRONOS_ADMINS`.
-4. **Resource list:** VPC, subnet, router, NAT with one address, three firewall rules, service account, Artifact Registry
-   repository, data disk and snapshot schedule, VM, global address, instance group, health check, backend service with
-   IAP, URL map, certificate, SSL policy, HTTPS proxy, forwarding rule (see the README).
-5. **Commit** of Checkpoint A (nothing is committed). Decision 101 records that Phase 7 comes before Phase 6.
-6. For B: a second Google account for the isolation test, and a reference target (the mock on Cloud Run), because no
-   existing application implements Seed, Audit and Cleanup.
+The owner accepted Checkpoint A on its local verification and approved the deployment: a dedicated project, n2-standard-8
+on demand, private VM with Cloud NAT, HTTPS load balancer with IAP, sslip.io, one administrator, about $32 a month idle
+and $51 with 40 running hours; one command each to deactivate and reactivate the platform; no push.
+
+- **Project** `kronos-benchmark-2026` (new, in the company's organization, linked to its open billing account),
+  asia-southeast1-c. The portal is `https://kronos.<load-balancer-address>.sslip.io`; `platform.sh status` prints it, and
+  `network.sh` the egress address (Cloud NAT) for participants' allowlists. Administrator: the owner's account only (IAP access and `access.json`).
+- **Resources:** `kronos-vpc`, `kronos-subnet` (10.20.0.0/24, Private Google Access off), `kronos-router`, `kronos-nat`
+  (static, 32,768 ports), `kronos-nat-ip`, firewall rules `kronos-allow-lb-health`, `kronos-allow-iap-ssh`,
+  `kronos-deny-private-egress`; service account `kronos-platform` (no keys, reads images only); Artifact Registry
+  `kronos`; `kronos-data` (50 GB) with `kronos-daily` (14 days); `kronos-vm` (n2-standard-8, Ice Lake, Debian 12, Shielded
+  VM, OS Login, no public address, deletion protection, Docker 29.10.2 held); `kronos-lb-ip`, `kronos-ig`,
+  `kronos-portal-hc`, `kronos-portal` (IAP on), `kronos-urlmap`, `kronos-cert` (ACTIVE), `kronos-ssl` (TLS 1.2+),
+  `kronos-https-proxy`, `kronos-https` (443 only). APIs: Compute, IAP, Artifact Registry, OS Login, IAM, Resource Manager.
+  Google also created the project's `default` network with its open SSH, RDP and ICMP rules; nothing runs in it.
+- **Deployed images:** built once from `ea3dc22` (portal `sha256:e8c50346…`, worker `sha256:3344151d…`), tagged also with
+  `0d950f5`, the last commit that changed their sources; later infrastructure commits deployed them without a rebuild.
+
+Found and fixed while provisioning from Windows (Git Bash; commits `ea3dc22`, `1285ee8`, `95abe7c`): the CPU platform
+setting was unquoted; Git Bash rewrote `/actuator/health` into a Windows path; the Resource Manager API was missing for the
+IAP binding; `deploy.sh` failed at exit on its cleanup; the smoke check for open ingress rules passed when the rules could
+not be read; a changed administrator list reached the portal only after a restart (a file mount keeps the replaced file;
+`access.json` is now in its own mounted folder); and the startup script switched IP forwarding off under a running Docker
+(the image's `60-gce-network-security.conf`), which cut the load balancer off after every boot.
+
+| Check (deployed) | Result |
+|---|---|
+| `smoke.sh` outside and inside | 25 of 25 PASS: no public VM address, no ingress open to the internet, certificate ACTIVE, backend HEALTHY, no `allUsers`, a browser is sent to Google sign-in, API 401 without sign-in, no HTTP on port 80 (Google's edge closes without an answer), TLS 1.1 refused; data disk with marker; both containers cannot get a metadata token or reach the VM or private ranges, and reach the internet through the NAT address; portal 401 without and with a forged token; `access.json` root-owned, the only file the portal sees; `secrets` 10001/0700 |
+| Public address | Only 443 answers; 22, 8080 and 8090 closed |
+| Sign-in through real IAP, with a temporary service account signing its own token | Without IAP access: IAP 403. With IAP access, not in `access.json`: portal 403 `NOT_REGISTERED`, so IAP's real token passed signature, issuer and audience. Added as administrator: `/api/me` 200 with its email and `IAP`, page and API 200, a foreign origin 403, without a restart; removed: 403 again. The account, its access and the test configuration were removed afterwards |
+| Deploy | First deploy healthy (snapshot, drain, switch, undrain). Second deploy without rebuild: same digests, runner kept running, portal recreated, healthy |
+| Restart | `systemctl reboot`: Kronos back by itself through the load balancer in about 55 s, with a configuration saved before |
+| `platform.sh` | `deactivate` 91 s (drain, idle, stop containers and VM, verified TERMINATED), again: no-op; status `DEACTIVATED`, the portal answers 503; `reactivate` 77 s (start, data disk, portal and worker health, undrain, load balancer healthy), configuration kept, again: no-op. With `load.lock` held and a 1-minute limit, `deactivate` gave up, undrained, stopped nothing, exit 1 |
+
+**Not tested in the cloud:** the owner's own sign-in in a browser, the sign-out link and the frontend header there;
+rollback, restore and teardown; Cloud Run scaling in `platform.sh` (no Kronos-owned service exists, and none was created
+for it); Cloud NAT under load; any benchmark (none ran; no target with Seed, Audit and Cleanup exists in the cloud).
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 
@@ -1378,5 +1401,5 @@ check of `kronosctl` and `koalaman/shellcheck:v0.10.0` for the scripts.
 
 ## Before a shared cloud deployment
 
-Phase 7 Checkpoint A is implemented locally, see [above](#phase-7-checkpoint-a-2026-12-19). Nothing has been created in any
-cloud. Before participants: Checkpoint B and [cloud-requirements](cloud-requirements.md).
+Phase 7 Checkpoint A is deployed for administrators, see [above](#deployed-2026-12-19). Before participants: Checkpoint B
+and [cloud-requirements](cloud-requirements.md).
