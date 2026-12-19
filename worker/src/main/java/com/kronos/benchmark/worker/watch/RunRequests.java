@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 final class RunRequests {
 
     private static final String REQUEST = ".json";
+    private static final String CLEANUP = ".cleanup";
 
     private final DataLayout data;
 
@@ -34,6 +35,31 @@ final class RunRequests {
                     .findFirst();
         } catch (IOException e) {
             throw new KronosException("Cannot read " + data.requests(), e);
+        }
+    }
+
+    /** The run of the oldest request to clean up kept test data. */
+    Optional<String> nextCleanup() {
+        if (!Files.isDirectory(data.requests())) {
+            return Optional.empty();
+        }
+        try (Stream<Path> files = Files.list(data.requests())) {
+            return files.map(file -> file.getFileName().toString())
+                    .filter(name -> name.endsWith(CLEANUP))
+                    .map(name -> name.substring(0, name.length() - CLEANUP.length()))
+                    .filter(RunIds::isValid)
+                    .sorted()
+                    .findFirst();
+        } catch (IOException e) {
+            throw new KronosException("Cannot read " + data.requests(), e);
+        }
+    }
+
+    void cleanupDone(String runId) {
+        try {
+            Files.deleteIfExists(data.cleanupRequest(runId));
+        } catch (IOException e) {
+            throw new KronosException("Cannot delete the cleanup request of " + runId, e);
         }
     }
 

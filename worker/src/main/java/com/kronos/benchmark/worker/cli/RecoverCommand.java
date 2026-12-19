@@ -9,7 +9,8 @@ import picocli.CommandLine.Option;
 import picocli.CommandLine;
 
 @Command(name = "recover", mixinStandardHelpOptions = true,
-        description = "Cleans up after a worker that ended unexpectedly. Refused while any worker or k6 is alive.")
+        description = "Cleans up after a worker that ended unexpectedly, and removes the test data that runs kept "
+                + "(decision 100). Refused while any worker or k6 is alive.")
 final class RecoverCommand implements Callable<Integer> {
 
     @Mixin

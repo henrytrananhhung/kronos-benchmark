@@ -76,7 +76,8 @@ before Phase 4.2.
 - A check that needs an operation outside the mix is `NOT_APPLICABLE`, never `PASS`, and only while the audit is complete and
   shows no trace of that operation.
 - "Operations outside the workload left no trace" fails when the audit has a reservation, charge or deposit that nobody
-  asked for. Balances, isolation and cleanup are always checked.
+  asked for. Balances and isolation are always checked. The cleanup is reported apart and never changes the verdict
+  (decision 100).
 - An operation that was **planned but not sent** is something else: its checks stay, and the delivery rule judges it.
 
 **Warm-up:** every execution first reads the parking spaces to open connections, also when the mix has no reads: once per

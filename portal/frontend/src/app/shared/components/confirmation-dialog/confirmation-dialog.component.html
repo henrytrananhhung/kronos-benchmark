@@ -1,5 +1,21 @@
 <h2 mat-dialog-title>{{ data.title }}</h2>
-<mat-dialog-content>{{ data.text }}</mat-dialog-content>
+<mat-dialog-content>
+  <p>{{ data.text }}</p>
+  @if (data.facts?.length) {
+    <dl class="facts">
+      @for (fact of data.facts; track $index) {
+        <dt>{{ fact.label }}</dt>
+        <dd>
+          @if (fact.strong) {
+            <strong>{{ fact.value }}</strong>
+          } @else {
+            <code>{{ fact.value }}</code>
+          }
+        </dd>
+      }
+    </dl>
+  }
+</mat-dialog-content>
 <mat-dialog-actions align="end">
   <button mat-button type="button" [mat-dialog-close]="false">{{ data.keep }}</button>
   <button mat-flat-button type="button" [mat-dialog-close]="true">{{ data.action }}</button>

@@ -1,0 +1,88 @@
+@let data = pending();
+@if (compact()) {
+  <div class="flex flex-wrap items-center gap-2">
+    <kronos-status-indicator [status]="data.state" />
+    @if (data.state !== 'CLEANING') {
+      <button
+        mat-stroked-button
+        type="button"
+        [disabled]="busy()"
+        [attr.aria-label]="
+          'Clean up the test data of ' + data.applicationId + ', run ' + data.runId
+        "
+        (click)="cleanUp()"
+      >
+        {{ data.state === 'FAILED' ? 'Try again' : 'Clean up' }}
+      </button>
+    }
+  </div>
+} @else {
+  <section class="flex flex-col gap-2" aria-label="Test data of this run">
+    <p class="flex flex-wrap items-center gap-3">
+      <strong>Test data</strong>
+      <kronos-status-indicator [status]="data.state" />
+    </p>
+    @switch (data.state) {
+      @case ('KEPT') {
+        <p>
+          The test data of the last execution is kept in your application, so you can investigate
+          it. Nothing removes it until you clean it up. A new benchmark of this application or at
+          this address asks you to clean it up first. The verdict does not depend on it.
+        </p>
+      }
+      @case ('CLEANING') {
+        <p>The worker is removing the test data. It does so as soon as no benchmark is running.</p>
+      }
+      @case ('LEFTOVER') {
+        <p>
+          Test data was left over by mistake, for example after a crash. The worker tries to remove
+          it by itself every 30 seconds. You can also start the cleanup now.
+        </p>
+      }
+      @case ('FAILED') {
+        <kronos-message kind="error">
+          <strong>The cleanup failed</strong>
+          @if (data.problemAt) {
+            at {{ data.problemAt | date: 'd MMM y, HH:mm:ss' }}
+          }
+          : {{ data.problem }}
+        </kronos-message>
+        <p>
+          The test data stays, and Kronos keeps this target blocked, until a cleanup is confirmed.
+          First check the cleanup path and the management key under My App, then try again. If
+          Kronos still cannot remove it, inspect your own application, its database and its cache
+          for the data that belongs to the batch IDs below, and remove only that data yourself. Then
+          try again here: Kronos closes the batch only when your Cleanup API answers
+          <code>CLEAN</code> and the audit shows nothing left.
+          <kronos-guide-link section="cleanup" />
+        </p>
+      }
+    }
+    <dl class="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+      <dt class="muted">Application ID</dt>
+      <dd class="m-0">
+        <strong>{{ data.applicationId }}</strong>
+      </dd>
+      <dt class="muted">Base URL</dt>
+      <dd class="m-0">
+        <code>{{ data.baseUrl }}</code>
+      </dd>
+      @for (batchId of data.batchIds; track batchId) {
+        <dt class="muted">Batch ID</dt>
+        <dd class="m-0">
+          <code>{{ batchId }}</code>
+        </dd>
+      }
+    </dl>
+    @if (data.state !== 'CLEANING') {
+      <div>
+        <button mat-flat-button type="button" [disabled]="busy()" (click)="cleanUp()">
+          {{ data.state === 'FAILED' ? 'Try the cleanup again' : 'Clean up test data' }}
+        </button>
+      </div>
+    }
+  </section>
+}
+@if (error(); as problem) {
+  <kronos-message class="mt-2 block" kind="error">{{ problem.message }}</kronos-message>
+}

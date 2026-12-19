@@ -9,10 +9,29 @@ export type Verdict = 'PASS' | 'FAIL' | 'INCOMPLETE' | 'INVALID';
 export type Stage =
   'VALIDATE' | 'SEED' | 'PREPARE' | 'EXECUTE' | 'AUDIT' | 'VERIFY' | 'CLEANUP' | 'PUBLISH';
 
+/** Whether the test data of a finished run is still in the application. Apart from the verdict. */
+export type CleanupState = 'KEPT' | 'CLEANING' | 'FAILED' | 'LEFTOVER' | 'CLEAN';
+export type Liveness = 'RUNNING' | 'WAITING' | 'DISCONNECTED';
+
+/** Test data of one run that is still in the application, with the target it was created at. */
+export interface PendingCleanup {
+  runId: string;
+  applicationId: string;
+  /** The address in the configuration of that run. */
+  baseUrl: string;
+  batchIds: string[];
+  state: Exclude<CleanupState, 'CLEAN'>;
+  /** Why the last cleanup failed. */
+  problem: string | null;
+  problemAt: string | null;
+}
+
 export interface RunSummary {
   runId: string;
   applicationId: string | null;
   applicationName: string | null;
+  /** The address in the configuration the run was started with. */
+  baseUrl: string | null;
   preset: Preset | null;
   category: RunCategory | null;
   requestedAt: string;
@@ -22,6 +41,8 @@ export interface RunSummary {
   official: boolean;
   /** Its size as the worker planned it, with the mix and the number of executions. */
   size: string | null;
+  /** Null while the run is active or when it did not start. */
+  cleanup: CleanupState | null;
 }
 
 export interface RunProgress {
@@ -36,12 +57,24 @@ export interface RunProgress {
   cancellable: boolean;
   /** Why the run was not started. */
   detail: string | null;
+  /** Only while the run is active. */
+  liveness: Liveness | null;
+  workerSeenAt: string | null;
+  /** Warm-up and measured time of the current execution as planned, 0 before the worker has planned. */
+  plannedLoadSeconds: number;
+  plannedLoadTotal: number;
+  /** When the load of the current execution should end, only during the load. */
+  plannedLoadEndAt: string | null;
+  settlementSeconds: number | null;
+  pendingCleanup: PendingCleanup | null;
 }
 
 export interface WorkerStatus {
   available: boolean;
   activeRunId: string | null;
   blockedApplications: string[];
+  seenAt: string | null;
+  pendingCleanups: PendingCleanup[];
 }
 
 /** Shares of the measured operations in percent. Together 100. */
@@ -75,4 +108,6 @@ export interface StartRun {
   applicationId: string;
   preset: Preset;
   options?: RunOptions;
+  /** Batches of kept test data that the user agreed to remove before the start. */
+  cleanUpFirst?: string[];
 }

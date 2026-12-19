@@ -324,15 +324,23 @@
       <dd>
         @if (result.cleanup) {
           <kronos-status-indicator
-            [status]="result.cleanup.confirmed ? 'OK' : 'INCOMPLETE'"
-            [label]="result.cleanup.confirmed ? 'Confirmed' : 'Not confirmed'"
+            [status]="
+              result.cleanup.confirmed ? 'OK' : result.cleanup.retained ? 'KEPT' : 'INCOMPLETE'
+            "
+            [label]="
+              result.cleanup.confirmed
+                ? 'Confirmed'
+                : result.cleanup.retained
+                  ? 'Kept for investigation'
+                  : 'Not confirmed'
+            "
           />
           <div>{{ result.cleanup.detail }}</div>
         } @else {
           Not reached
         }
       </dd>
-      <dt>Test batch</dt>
+      <dt>Batch ID</dt>
       <dd>
         <code>{{ result.batchId }}</code>
       </dd>

@@ -1,28 +1,77 @@
 @let run = progress().run;
 <mat-card appearance="outlined">
   <mat-card-content class="flex flex-col gap-4">
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-2">
-      <h2>{{ run.applicationName ?? run.applicationId ?? 'Benchmark' }}</h2>
-      <kronos-status-indicator [status]="run.verdict ?? run.state" />
-      <span>{{ kind() }}</span>
-      <span class="muted">{{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}</span>
-      <code>{{ run.runId }}</code>
+    <div class="flex flex-wrap items-start gap-x-6 gap-y-2">
+      <kronos-app-identity
+        class="mr-auto"
+        [applicationId]="run.applicationId"
+        [baseUrl]="run.baseUrl"
+        [name]="run.applicationName"
+      />
+      <dl class="ids">
+        <dt>Execution</dt>
+        <dd><kronos-status-indicator [status]="progress().liveness ?? run.state" /></dd>
+        @if (run.verdict) {
+          <dt>Verdict</dt>
+          <dd><kronos-status-indicator [status]="run.verdict" /></dd>
+        }
+        @if (run.cleanup) {
+          <dt>Test data</dt>
+          <dd><kronos-status-indicator [status]="run.cleanup" /></dd>
+        }
+        <dt>Run ID</dt>
+        <dd>
+          <code>{{ run.runId }}</code>
+        </dd>
+      </dl>
     </div>
+    <p class="muted m-0">
+      {{ kind() }} · started {{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}
+      @if (active()) {
+        · {{ elapsed() }} ago
+      }
+    </p>
 
     @if (run.state === 'QUEUED') {
       <mat-progress-bar mode="indeterminate" aria-label="Waiting" />
       <p>
-        Waiting for the worker. It starts as soon as no other benchmark is running and earlier test
-        data is removed.
+        Waiting for the worker. It starts as soon as no other benchmark is running, and after any
+        test data you agreed to remove is confirmed clean.
       </p>
     } @else if (run.state === 'RUNNING') {
-      <mat-progress-bar mode="indeterminate" aria-label="Running" />
-      @if (progress().executionCount > 1) {
-        <p>
-          Workload {{ progress().executionNumber }} of {{ progress().executionCount }}:
-          {{ progress().executionId }}
+      @if (load(); as planned) {
+        <mat-progress-bar
+          mode="determinate"
+          [value]="planned.percent"
+          aria-label="Planned load time"
+        />
+        <p class="m-0">
+          @if (planned.left) {
+            Load: about {{ planned.left }} left of {{ planned.planned }} planned, including the
+            warm-up.
+          } @else {
+            Load: the planned {{ planned.planned }} have passed. Kronos waits for the last answers
+            before the audit.
+          }
         </p>
+      } @else {
+        <mat-progress-bar mode="indeterminate" aria-label="Running" />
       }
+      <p class="m-0">
+        @if (progress().executionCount > 1) {
+          Execution {{ progress().executionNumber }} of {{ progress().executionCount }}:
+          {{ progress().executionId }}.
+        }
+        @if (inStage(); as since) {
+          Current stage for {{ since }}.
+        }
+        @if (progress().plannedLoadTotal > 0) {
+          Planned load time of the whole run: {{ progress().plannedLoadTotal }} s.
+        }
+        @if (progress().settlementSeconds; as settlement) {
+          The audit waits up to {{ settlement }} s for your application to finish open work.
+        }
+      </p>
     }
 
     @if (run.state !== 'NOT_STARTED') {
@@ -41,18 +90,32 @@
       </ol>
     }
 
-    @if (run.state === 'RUNNING') {
-      <p>
-        You may close this page; the run goes on. There are no live numbers, because collecting them
-        would disturb the measurement.
+    @if (active()) {
+      <p class="m-0">
+        @switch (progress().liveness) {
+          @case ('WAITING') {
+            The worker is alive and has not taken this run yet.
+          }
+          @case ('RUNNING') {
+            @if (progress().cancellable) {
+              The worker is working on this run.
+            } @else {
+              Started on the command line: this page shows its status file only.
+            }
+          }
+        }
+        @if (workerSeen(); as seen) {
+          Last sign of life of the worker: {{ seen }} ago.
+        }
+        You may leave or close this page; the run goes on. There are no live numbers, because
+        collecting them would disturb the measurement.
       </p>
     }
-    @if (active() && !progress().workerResponds) {
+    @if (progress().liveness === 'DISCONNECTED') {
       <kronos-message kind="warning">
         The worker shows no sign of life. The result will be INCOMPLETE if it has stopped. Start it
         again with
-        <code>docker compose up -d runner</code>. It then removes the test data of this run by
-        itself.
+        <code>docker compose up -d runner</code>. It then completes this run from its saved files.
       </kronos-message>
     }
     @if (run.state === 'NOT_STARTED') {
@@ -63,6 +126,9 @@
         </div>
       </kronos-message>
     }
+    @if (progress().pendingCleanup; as pending) {
+      <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested.emit($event)" />
+    }
 
     <div class="flex flex-wrap gap-3">
       @if (run.state === 'FINISHED') {
@@ -70,7 +136,7 @@
       }
       @if (active()) {
         @if (progress().cancelRequested) {
-          <p>Stopping. The test data is removed first.</p>
+          <p>Stopping. The test data of a cancelled run is removed.</p>
         } @else if (progress().cancellable) {
           <button mat-stroked-button type="button" (click)="cancelled.emit()">
             Cancel benchmark

@@ -54,6 +54,6 @@ class ApplicationController {
     @PutMapping("/{id}/management-key")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     void saveKey(@PathVariable String id, @Valid @RequestBody ManagementKeyRequest request) {
-        applications.saveKey(id, request.key());
+        runs.saveKey(id, request.key());
     }
 }

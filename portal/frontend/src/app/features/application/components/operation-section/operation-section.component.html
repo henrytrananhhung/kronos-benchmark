@@ -179,11 +179,8 @@
         This API works without a login on purpose
       </mat-checkbox>
       <p class="muted">
-        @if (isPublic()) {
-          Kronos does not test whether this API refuses requests without a login.
-        } @else {
-          After each load, Kronos tests that this API refuses a request without a valid login.
-        }
+        Optional. A benchmark does not test whether your APIs refuse requests without a login, so
+        this changes nothing in a benchmark. It is kept in the configuration.
       </p>
     </div>
   }

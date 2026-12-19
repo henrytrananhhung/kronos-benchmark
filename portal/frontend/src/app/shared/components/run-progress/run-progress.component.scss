@@ -13,3 +13,19 @@
     opacity: 0.65;
   }
 }
+
+.ids {
+  display: grid;
+  grid-template-columns: max-content auto;
+  gap: 0.25rem 0.75rem;
+  margin: 0;
+  align-items: center;
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+  }
+}

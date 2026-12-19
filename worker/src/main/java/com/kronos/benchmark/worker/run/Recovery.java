@@ -12,6 +12,7 @@ import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.RunDirectory;
 import com.kronos.benchmark.worker.state.StateStore;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -60,14 +61,20 @@ public final class Recovery {
             cleanup = cleanUp(batch, current, keys);
         }
         if (!cleanup.confirmed()) {
+            // Kept for the people who have to correct it. The marker stays: only a confirmed cleanup removes it.
+            state.failed(batch.batchId(), cleanup.detail(), Instant.now());
             throw new ParticipantException("The earlier batch " + batch.batchId() + " could not be cleaned up, so "
                     + batch.applicationId() + " stays blocked. " + cleanup.detail());
         }
         RunDirectory files = new RunDirectory(environment.runsDirectory(), batch.runId());
-        if (files.hasSpec() && !files.hasResult() && isWorkload(batch, files.readSpec())) {
-            ExecutionResult execution = files.readExecution(batch.workload().id())
-                    .orElseGet(() -> ExecutionResults.unfinished(batch.workload(), batch.batchId()));
-            files.writeExecution(ExecutionResults.withCleanup(execution, cleanup));
+        if (files.hasSpec() && isWorkload(batch, files.readSpec())) {
+            if (batch.retained()) {
+                RunResults.cleanedLater(files, batch.workload().id(), cleanup);
+            } else if (!files.hasResult()) {
+                ExecutionResult execution = files.readExecution(batch.workload().id())
+                        .orElseGet(() -> ExecutionResults.unfinished(batch.workload(), batch.batchId()));
+                files.writeExecution(ExecutionResults.withCleanup(execution, cleanup));
+            }
         }
         state.close(batch.batchId());
         LOG.info("{} is clean", batch.batchId());
@@ -98,10 +105,11 @@ public final class Recovery {
     /**
      * Writes the missing results of dead runs from their saved executions, and returns the run IDs. Holding both locks
      * proves that no run is alive, so every run without a result is a dead one. A run with an open batch has to wait
-     * for {@link #recover}.
+     * for {@link #recover}, unless the batch is kept on purpose: its execution was saved before it was kept.
      */
     public List<String> finishDeadRuns() {
-        Set<String> waiting = state.openBatches().stream().map(OpenBatch::runId).collect(Collectors.toSet());
+        Set<String> waiting = state.openBatches().stream().filter(batch -> !batch.retained())
+                .map(OpenBatch::runId).collect(Collectors.toSet());
         List<String> finished = new ArrayList<>();
         for (String runId : RunDirectory.list(environment.runsDirectory())) {
             RunDirectory files = new RunDirectory(environment.runsDirectory(), runId);

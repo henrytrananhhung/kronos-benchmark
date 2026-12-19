@@ -3,14 +3,26 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
-import { catchError, of, switchMap } from 'rxjs';
+import {
+  catchError,
+  EMPTY,
+  exhaustMap,
+  of,
+  startWith,
+  Subject,
+  switchMap,
+  takeWhile,
+  timer,
+} from 'rxjs';
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { RunsService } from '../../../core/services/runs.service';
+import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
+import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { MIX_INITIALS } from '../../../shared/models/operations';
-import { Verdict } from '../../../shared/models/run.model';
+import { RunProgress, Verdict } from '../../../shared/models/run.model';
 import { MixPipe } from '../../../shared/pipes/mix.pipe';
 import { ChecksTableComponent } from '../components/checks-table/checks-table.component';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
@@ -28,6 +40,7 @@ const MEANINGS: Record<Verdict, string> = {
 @Component({
   selector: 'kronos-report-page',
   imports: [
+    AppIdentityComponent,
     ChecksTableComponent,
     DatePipe,
     DecimalPipe,
@@ -36,6 +49,7 @@ const MEANINGS: Record<Verdict, string> = {
     MatButtonModule,
     MessageComponent,
     MixPipe,
+    PendingCleanupComponent,
     RouterLink,
     StatusIndicatorComponent,
   ],
@@ -53,6 +67,9 @@ export class ReportPageComponent {
 
   protected readonly result = signal<RunResult | null>(null);
   protected readonly error = signal<ApiError | null>(null);
+  /** The state of the run, for its test data. Apart from the result. */
+  protected readonly progress = signal<RunProgress | null>(null);
+  private readonly followAgain = new Subject<void>();
   protected readonly meaning = computed(() => {
     const result = this.result();
     return result ? (MEANINGS[result.verdict] ?? '') : '';
@@ -72,6 +89,28 @@ export class ReportPageComponent {
         takeUntilDestroyed(),
       )
       .subscribe((result) => this.result.set(result));
+    toObservable(this.runId)
+      .pipe(
+        switchMap((runId) =>
+          this.followAgain.pipe(
+            startWith(undefined),
+            switchMap(() =>
+              timer(0, 2_000).pipe(
+                exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+                takeWhile((progress) => progress.pendingCleanup?.state === 'CLEANING', true),
+              ),
+            ),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((progress) => this.progress.set(progress));
+  }
+
+  /** The worker was asked to clean up: follow it until it is done. */
+  protected cleanupRequested(progress: RunProgress): void {
+    this.progress.set(progress);
+    this.followAgain.next();
   }
 
   protected brokenRules(execution: ExecutionResult): number {

@@ -18,6 +18,7 @@ import com.kronos.benchmark.worker.exception.CancelledException;
 import com.kronos.benchmark.worker.model.RunSpecs;
 import com.kronos.benchmark.worker.run.BenchmarkRunner;
 import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.run.Maintenance;
 import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.time.Duration;
@@ -69,6 +70,7 @@ public final class RequestWatcher {
     private void step(Pulse pulse) {
         try {
             leftovers.recoverIfNeeded();
+            requests.nextCleanup().ifPresent(this::cleanUp);
             requests.next().ifPresent(runId -> handle(runId, pulse));
         } catch (KronosException e) {
             LOG.error("{}", e.getMessage());
@@ -76,6 +78,28 @@ public final class RequestWatcher {
             // Messages of other libraries may quote confidential data.
             LOG.error("Internal error {}", e.getClass().getName());
         }
+    }
+
+    /**
+     * Removes the kept test data of a run, because a person asked for it. While another worker is busy the request
+     * waits. Afterwards it is done, also when the cleanup failed: the marker keeps the reason, and a person decides
+     * whether to try again. Two requests for the same run are one file, and a run without open batches needs nothing.
+     */
+    void cleanUp(String runId) {
+        try {
+            List<String> problems = new Maintenance(environment, ManagementKey.storedIn(environment.secretsDirectory()))
+                    .cleanUpRun(runId);
+            problems.forEach(problem -> LOG.warn("{}: {}", runId, problem));
+            if (problems.isEmpty()) {
+                LOG.info("{}: the test data is removed", runId);
+            }
+        } catch (BusyException e) {
+            LOG.debug("Another worker is running");
+            return;
+        } catch (KronosException e) {
+            LOG.warn("{}: the cleanup was not possible. {}", runId, e.getMessage());
+        }
+        requests.cleanupDone(runId);
     }
 
     /** A request stays in its folder while another worker is busy. In every other case it is done afterwards. */
@@ -135,7 +159,7 @@ public final class RequestWatcher {
         LOG.info("Starting {}", request.runId());
         new BenchmarkRunner(environment, ManagementKey.storedIn(environment.secretsDirectory()), cancellation).run(
                 RunSpecs.create(request, configuration.money(), new SecureRandom().nextInt(Integer.MAX_VALUE)),
-                configuration);
+                configuration, request.cleanUpFirst());
     }
 
     /** A run that had already begun is completed from its saved files instead. */

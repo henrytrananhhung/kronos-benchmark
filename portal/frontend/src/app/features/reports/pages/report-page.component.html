@@ -13,7 +13,13 @@
 @if (result(); as report) {
   <header class="mb-5 flex flex-wrap items-start gap-4">
     <div class="mr-auto">
-      <h1>{{ report.application.name }}</h1>
+      <h1>Report</h1>
+      <kronos-app-identity
+        class="mb-2 block text-lg"
+        [applicationId]="report.application.id"
+        [baseUrl]="report.application.baseUrl"
+        [name]="report.application.name"
+      />
       <p>
         @if (report.preset === 'trial') {
           <strong>Integration trial</strong>: not an official benchmark, and not proof of
@@ -26,10 +32,10 @@
           number of executions, are not ranked together.
         }
       </p>
-      <p class="muted">
+      <p class="run-facts muted">
         {{ report.preset }} · {{ report.startedAt | date: 'd MMM y, HH:mm:ss' }} to
-        {{ report.finishedAt | date: 'HH:mm:ss' }} · {{ report.application.baseUrl }} ·
-        <code>{{ report.runId }}</code> · Benchmark definition version
+        {{ report.finishedAt | date: 'HH:mm:ss' }} · Run ID <code>{{ report.runId }}</code> ·
+        Benchmark definition version
         {{ report.benchmark?.version ?? '1' }}
       </p>
     </div>
@@ -51,6 +57,19 @@
       </a>
     </div>
   </header>
+
+  @if (progress(); as state) {
+    @if (state.pendingCleanup; as pending) {
+      <section class="mb-6 print:hidden">
+        <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested($event)" />
+      </section>
+    } @else if (state.run.cleanup === 'CLEAN') {
+      <p class="mb-6 flex flex-wrap items-center gap-3">
+        <strong>Test data</strong> <kronos-status-indicator status="CLEAN" />
+        <span class="muted">Apart from the verdict.</span>
+      </p>
+    }
+  }
 
   <section class="verdict print-together mb-6" [attr.data-verdict]="report.verdict">
     <p class="flex flex-wrap items-center gap-3">

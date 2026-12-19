@@ -71,6 +71,54 @@ describe('StartPageComponent', () => {
     fixture.detectChanges();
   }
 
+  it('shows the running benchmark and the kept test data of each application', async () => {
+    show([summaryOf({})]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/worker').flush({
+      available: true,
+      activeRunId: 'r2',
+      blockedApplications: [],
+      seenAt: null,
+      pendingCleanups: [
+        {
+          runId: 'r1',
+          applicationId: 'team-x',
+          baseUrl: 'http://team-x',
+          batchIds: ['b1'],
+          state: 'KEPT',
+          problem: null,
+          problemAt: null,
+        },
+      ],
+    });
+    http.expectOne('/api/runs/r2').flush({
+      run: {
+        runId: 'r2',
+        applicationId: 'team-y',
+        applicationName: 'Team Y',
+        baseUrl: 'http://team-y',
+        state: 'RUNNING',
+        requestedAt: '2026-12-16T10:00:00Z',
+      },
+      stage: 'EXECUTE',
+      liveness: 'DISCONNECTED',
+      executionNumber: 2,
+      executionCount: 3,
+    });
+    fixture.detectChanges();
+
+    const banner = element.querySelector('.active')!.textContent;
+    expect(banner).toContain('team-y');
+    expect(banner).toContain('http://team-y');
+    expect(banner).toContain('Worker not responding');
+    expect(banner).toContain('Stage: Load');
+    expect(banner).toContain('execution 2 of 3');
+    const row = element.querySelector('tbody tr')!;
+    expect(row.querySelector('kronos-app-identity strong')!.textContent).toBe('team-x');
+    expect(row.textContent).toContain('Test data kept');
+    expect(row.textContent).toContain('Test data of run r1');
+  });
+
   it('says separately what is known about setup, trial and official benchmark', () => {
     show([summaryOf({ lastRuns: [{ ...RUN, preset: 'trial', outdated: true }] })]);
 

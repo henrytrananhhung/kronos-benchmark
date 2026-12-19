@@ -106,6 +106,8 @@ describe('TrialSectionComponent', () => {
     http.expectNone({ method: 'POST', url: '/api/runs' });
 
     button('Start the trial')!.click();
+    // Nothing kept is in the way, so the trial starts without a question.
+    http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
 
     const request = http.expectOne({ method: 'POST', url: '/api/runs' });
     expect(request.request.body).toEqual({ applicationId: 'team-x', preset: 'trial' });

@@ -6,6 +6,7 @@ import com.kronos.benchmark.worker.lock.WorkerLock;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -35,12 +36,15 @@ public final class StateStore {
         delete(activeRun);
     }
 
-    /** Removes the description of a dead worker's run, unless one of its batches still needs recovery. */
+    /**
+     * Removes the description of a dead worker's run, unless one of its batches still needs recovery. A kept batch
+     * needs none: it waits for a person.
+     */
     public void forgetDeadRun() {
         requireLock();
         if (Files.exists(activeRun)) {
             String runId = JsonFiles.read(activeRun, ActiveRun.class).runId();
-            if (openBatches().stream().noneMatch(batch -> batch.runId().equals(runId))) {
+            if (openBatches().stream().noneMatch(batch -> batch.runId().equals(runId) && !batch.retained())) {
                 delete(activeRun);
             }
         }
@@ -49,6 +53,20 @@ public final class StateStore {
     public void open(OpenBatch batch) {
         requireOwner();
         JsonFiles.write(file(batch.batchId()), batch);
+    }
+
+    /** Keeps the test data of a batch until a person asks for its cleanup. The automatic recovery leaves it alone. */
+    public void retain(String batchId) {
+        requireOwner();
+        JsonFiles.write(file(batchId), JsonFiles.read(file(batchId), OpenBatch.class).kept());
+    }
+
+    /** Remembers why a cleanup failed, for the people who have to correct it. The batch stays open. */
+    public void failed(String batchId, String problem, Instant at) {
+        requireLock();
+        if (Files.exists(file(batchId))) {
+            JsonFiles.write(file(batchId), JsonFiles.read(file(batchId), OpenBatch.class).failed(problem, at));
+        }
     }
 
     /** Call this only after the application has confirmed that the batch is gone. */

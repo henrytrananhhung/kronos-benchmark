@@ -17,8 +17,10 @@ import {
   EMPTY,
   exhaustMap,
   filter,
+  finalize,
   Observable,
   of,
+  Subject,
   switchMap,
   takeWhile,
   tap,
@@ -33,11 +35,13 @@ import { ConfirmationService } from '../../../../shared/components/confirmation-
 import { DemoStartComponent } from '../../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { PendingCleanupComponent } from '../../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { RunResult } from '../../../../shared/models/result.model';
 import { RunCases, RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
 import { trialStatement } from '../../../../shared/utils/statements';
+import { pendingNear, startAfterCleanup } from '../../../../shared/utils/cleanup';
 import { ConfigurationStore } from '../../services/configuration.store';
 import { SetupFlow } from '../../services/setup-flow.service';
 import { trialFindings } from '../../utils/trial-findings';
@@ -65,6 +69,7 @@ const WORDS = {
     MatButtonModule,
     MatCardModule,
     MessageComponent,
+    PendingCleanupComponent,
     RouterLink,
     RunProgressComponent,
     StatusIndicatorComponent,
@@ -136,10 +141,18 @@ export class TrialSectionComponent {
     if (worker?.activeRunId) {
       return 'Another run is in progress. Wait until it has finished.';
     }
-    return worker?.blockedApplications.includes(summary.id)
-      ? 'Test data of an earlier run is still being removed. Wait a moment.'
-      : null;
+    return null;
   });
+  /** Test data of other runs at this target. A start asks to remove it first. */
+  protected readonly inTheWay = computed(() =>
+    pendingNear(
+      this.worker(),
+      this.store.summary()?.id,
+      this.store.summary()?.baseUrl,
+      this.shown(),
+    ),
+  );
+  private readonly followCleanup = new Subject<string>();
   protected readonly verdict = computed(() => {
     const result = this.result();
     return result ? WORDS[result.verdict] : '';
@@ -187,6 +200,17 @@ export class TrialSectionComponent {
         takeUntilDestroyed(destroyed),
       )
       .subscribe((cases) => this.cases.set(cases));
+    this.followCleanup
+      .pipe(
+        switchMap((runId) =>
+          timer(POLL_MILLIS, POLL_MILLIS).pipe(
+            exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+            takeWhile((progress) => progress.pendingCleanup?.state === 'CLEANING', true),
+          ),
+        ),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe((progress) => this.progress.set(progress));
   }
 
   /** The user's explicit decision. Nothing before this sends a request to the application. */
@@ -197,16 +221,20 @@ export class TrialSectionComponent {
     }
     this.error.set(null);
     this.starting.set(true);
-    this.runs.start({ applicationId: id, preset: 'trial' }).subscribe({
-      next: (progress) => {
-        this.starting.set(false);
-        this.flow.go('trial', { trial: progress.run.runId });
-      },
-      error: (error: unknown) => {
-        this.starting.set(false);
-        this.error.set(toApiError(error));
-      },
-    });
+    startAfterCleanup(this.runs, this.confirmation, { applicationId: id, preset: 'trial' }, () =>
+      this.starting.set(false),
+    )
+      .pipe(finalize(() => this.starting.set(false)))
+      .subscribe({
+        next: (progress) => this.flow.go('trial', { trial: progress.run.runId }),
+        error: (error: unknown) => this.error.set(toApiError(error)),
+      });
+  }
+
+  /** The worker was asked to remove the test data of the shown trial: follow it until it is done. */
+  protected cleanupRequested(progress: RunProgress): void {
+    this.progress.set(progress);
+    this.followCleanup.next(progress.run.runId);
   }
 
   protected cancel(): void {

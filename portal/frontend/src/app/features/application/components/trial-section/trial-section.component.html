@@ -48,7 +48,10 @@
       <li><strong>Check:</strong> Kronos reads the spaces once. All must be free.</li>
       <li><strong>Requests:</strong> the test users reserve, read the spaces and deposit money.</li>
       <li><strong>Audit:</strong> your application reports what is stored, and Kronos compares.</li>
-      <li><strong>Cleanup:</strong> your application removes the test data.</li>
+      <li>
+        <strong>Result:</strong> shown at once. The test data stays in your application for
+        investigation until you clean it up.
+      </li>
     </ol>
     <p>
       <strong>Nothing is sent before you press “Start the trial”.</strong> A trial is not an
@@ -61,12 +64,25 @@
   <kronos-message kind="error">{{ problem.message }}</kronos-message>
 }
 
+@for (pending of inTheWay(); track pending.runId) {
+  <mat-card appearance="outlined">
+    <mat-card-content>
+      <p class="mt-0">
+        Test data of an earlier run is still at this target. Starting the trial asks you to clean it
+        up first.
+      </p>
+      <kronos-pending-cleanup [pending]="pending" />
+    </mat-card-content>
+  </mat-card>
+}
+
 @if (progress(); as current) {
   <kronos-run-progress
     [progress]="current"
     closeLabel="Close"
     (cancelled)="cancel()"
     (closed)="close()"
+    (cleanupRequested)="cleanupRequested($event)"
   />
 } @else if (!shown()) {
   <p>No trial has run with this application yet.</p>

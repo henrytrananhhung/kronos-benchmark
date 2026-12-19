@@ -81,7 +81,16 @@ parking runs do today.
 - **`GET /api/runs/<id>/cases`** returns the response cases a run tested, only their meaning, so an older trial is never
   explained with the setup of today.
 - **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
-  code as the command line. Cancelling is a file too.
+  code as the command line. Cancelling and cleaning up are files too.
+- **Run state is read from files**, so it survives reloads, closed browsers and restarts: the run's `status.json`, the
+  worker's heartbeat (`state/heartbeat.json`, every 5 s) and the batch markers. A queued or running run whose heartbeat
+  is older than 20 s is shown as "Worker not responding". Times come from the plan (warm-up and measured seconds), never
+  from live measurements.
+- **Test data has a state of its own, apart from the verdict:** KEPT, CLEANING (request file waiting), FAILED (the marker
+  has a problem), LEFTOVER (not kept on purpose) or CLEAN. `GET /api/runs/in-the-way?applicationId=` lists what a start
+  of that application would remove; `POST /api/runs/<id>/cleanup` asks for the cleanup. A start that does not name every
+  kept batch in the way is answered 409 `PENDING_CLEANUP`. The application ID and Base URL shown for a run come from the
+  configuration of that run.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
   address it was entered for. With `managementAuth` `NONE`, worker and portal need no key, and the worker does not even
   read a stored one, so it cannot be sent by accident.
@@ -97,15 +106,34 @@ parking runs do today.
 | Step | What happens | If it fails |
 |---|---|---|
 | Validate | Configuration, target address | Nothing starts |
-| Lock | Take the worker lock, check that no k6 is alive, recover an unfinished batch | Refused |
+| Lock | Take the worker lock, check that no k6 is alive, remove the batches in the way (below) | Refused |
 | Seed | Write the batch marker, then create users page by page | Clean up, INCOMPLETE |
 | Prepare | Build every request, check that all spaces are free | Clean up, INCOMPLETE |
 | Execute | k6 sends the load | Continue with the evidence that exists |
 | Audit | Wait until the application has settled, then read its facts | INCOMPLETE |
 | Verify | Compare plan, records and audit | |
-| Clean up | Always. Delete the marker only when the batch is confirmed empty | The application stays blocked |
-| Login check | After the last execution: a few requests without a valid login, with a batch of their own | The check is INCOMPLETE. The verdict stays |
-| Publish | Write `result.json` | |
+| Clean up | Between executions, and after a cancelled or failed execution. Delete the marker only when the batch is confirmed empty | The run stops. The batch stays open |
+| Keep | The last execution keeps its batch for investigation: `cleanup.retained`, marker with `retained` | |
+| Publish | Write `result.json`. The verdict does not depend on the cleanup | |
+| Final cleanup | Only when a person asks, later: portal button or `recover`. Updates `cleanup` in `execution.json` and `result.json`, never the verdict | The marker gets `problem`; the batch stays open |
+
+The login check (`AuthenticationRunner`, decisions 80 to 83) is not part of a run since decision 100. Its code and tests
+are kept; older results keep their `conformance`.
+
+### Kept test data
+
+- **The batches in the way** of a run are those of the same application ID and those of any application at the same
+  Base URL (`BenchmarkRunner.inTheWay`). A kept batch is removed only when its ID is in `cleanUpFirst` of the run
+  request, which the portal writes after "Clean up and start new benchmark". Without that consent the run is refused,
+  and nothing is removed. A failed cleanup refuses the run too: nothing starts before every batch in the way is clean.
+- **Each batch is cleaned up with the configuration it was created with.** Today's settings are a second chance only for
+  the same application at the same address (decision 24).
+- **Automatic recovery never touches kept data.** `watch` retries leftovers every 30 s (`Leftovers`), and skips
+  `retained` markers; a dead run's result is completed without them.
+- **A cleanup request is a file**, `requests/<run>.cleanup`, taken by `watch` between runs with both locks
+  (`Maintenance.cleanUpRun`). A second click finds the same file. A failure is written to the marker (`problem`,
+  `problemAt`) and the request is done; the next click tries again.
+- Kept data holds no lock. Other applications at other addresses can run meanwhile.
 
 ## Locks and recovery
 
@@ -114,7 +142,7 @@ parking runs do today.
 | `state/worker.lock` | Held by the worker process for its whole life. Released by the operating system when the process ends |
 | `state/load.lock` | Held by k6 itself for its whole life |
 | `state/active-run.json` | Describes the current run. Information only, not a lock |
-| `state/open-batches/<batch>.json` | Written before seeding, deleted after confirmed cleanup. Blocks new runs of that application |
+| `state/open-batches/<batch>.json` | Written before seeding, deleted after confirmed cleanup. Blocks new runs of that application and at that address. `retained`: kept on purpose; `problem`: why the last cleanup failed |
 
 - A new run or a recovery needs both locks. Nothing can override them: there is no force option, and the run's deadline
   is only a limit that the worker applies to itself.

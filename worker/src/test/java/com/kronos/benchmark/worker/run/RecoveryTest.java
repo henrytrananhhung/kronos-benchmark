@@ -16,6 +16,7 @@ import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
+import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.worker.FakeParticipant;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.config.KeySource;
@@ -198,7 +199,8 @@ class RecoveryTest {
 
         assertThat(race.metrics().submitted()).isEqualTo(1_000);
         assertThat(race.verdict()).isEqualTo(Verdict.PASS);
-        assertThat(race.checks()).extracting(Check::id).containsExactly("reservation.x", "cleanup.confirmed");
+        assertThat(race.checks()).extracting(Check::id).containsExactly("reservation.x");
+        assertThat(race.cleanup().confirmed()).isTrue();
     }
 
     @Test
@@ -447,6 +449,100 @@ class RecoveryTest {
             assertThat(other.received()).isEmpty();
         }
         assertThat(state.openBatches()).hasSize(1);
+    }
+
+    private void keep(Workload workload) {
+        JsonFiles.write(environment.stateDirectory().resolve("open-batches").resolve(spec.batchId(workload) + ".json"),
+                new OpenBatch(spec.batchId(workload), RUN, "reference-mock", workload, Instant.EPOCH,
+                        spec.configuration(), true, null, null));
+    }
+
+    private RunResult publishedWithKeptRace() {
+        RunSpec one = new RunSpec("1", spec.benchmark(), RUN, Instant.EPOCH, Preset.RACE, 1, 10_000, Limits.PROPOSED,
+                List.of(RACE), spec.configuration());
+        files.writeSpec(one);
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CleanupResult.kept());
+        files.writeExecution(race);
+        keep(RACE);
+        return RunResults.publish(files, RunResults.combine(one, TestData.configuration("standard-seed").application(),
+                List.of(race), false, List.of(), null));
+    }
+
+    @Test
+    @DisplayName("the verdict judges the benchmark alone: kept or failed cleanup does not change a pass")
+    void verdictWithoutCleanup() {
+        ExecutionResult passed = execution(RACE, Check.Status.PASS);
+
+        assertThat(ExecutionResults.withCleanup(passed, CleanupResult.kept()).verdict()).isEqualTo(Verdict.PASS);
+        assertThat(ExecutionResults.withCleanup(passed, new CleanupResult(false, "No answer")).verdict())
+                .isEqualTo(Verdict.PASS);
+        assertThat(ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN).verdict())
+                .isEqualTo(Verdict.FAIL);
+        assertThat(ExecutionResults.withCleanup(passed, CLEAN).checks()).extracting(Check::id)
+                .doesNotContain("cleanup.confirmed");
+    }
+
+    @Test
+    @DisplayName("kept test data is a state of the cleanup, not a problem of the run")
+    void keptIsNoProblem() {
+        RunResult result = publishedWithKeptRace();
+
+        assertThat(result.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(result.problems()).isEmpty();
+        assertThat(result.executions().getFirst().cleanup().retained()).isTrue();
+        assertThat(ContractSchema.RUN_RESULT.validate(JsonFiles.read(files.resultFile(), JsonNode.class))).isEmpty();
+        assertThat(JsonFiles.read(files.resultFile(), JsonNode.class).at("/executions/0/cleanup/retained").asBoolean())
+                .isTrue();
+    }
+
+    @Test
+    @DisplayName("a confirmed cleanup of kept data is written into the result, and the verdict stays")
+    void keptThenCleaned() {
+        publishedWithKeptRace();
+        applicationCleans(RACE);
+
+        new Recovery(environment, state).recover(state.openBatches().getFirst(), TestData.key());
+
+        RunResult result = files.readResult();
+        assertThat(result.verdict()).isEqualTo(Verdict.PASS);
+        assertThat(result.executions().getFirst().cleanup().confirmed()).isTrue();
+        assertThat(result.executions().getFirst().cleanup().retained()).isFalse();
+        assertThat(files.readExecution("race")).hasValueSatisfying(race -> assertThat(race.cleanup().confirmed()).isTrue());
+        assertThat(state.openBatches()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a failed cleanup of kept data keeps the marker, the data and the reason, and changes no result")
+    void keptCleanupFails() throws Exception {
+        publishedWithKeptRace();
+        byte[] before = Files.readAllBytes(files.resultFile());
+        application.answer(403, "");
+
+        assertThatThrownBy(() -> new Recovery(environment, state).recover(state.openBatches().getFirst(), TestData.key()))
+                .isInstanceOf(ParticipantException.class);
+
+        assertThat(state.openBatches()).singleElement().satisfies(batch -> {
+            assertThat(batch.retained()).isTrue();
+            assertThat(batch.problem()).isNotBlank();
+            assertThat(batch.problemAt()).isNotNull();
+        });
+        assertThat(Files.readAllBytes(files.resultFile())).isEqualTo(before);
+    }
+
+    @Test
+    @DisplayName("a dead run whose only open batch is kept is completed without waiting for that batch")
+    void deadRunWithKeptData() {
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(SECOND, Check.Status.PASS), CleanupResult.kept()));
+        keep(SECOND);
+
+        assertThat(new Recovery(environment, state).finishDeadRuns()).containsExactly(RUN);
+        state.forgetDeadRun();
+
+        assertThat(files.readResult().verdict()).isEqualTo(Verdict.PASS);
+        assertThat(state.openBatches()).singleElement().satisfies(batch -> assertThat(batch.retained()).isTrue());
+        assertThat(environment.stateDirectory().resolve("active-run.json")).doesNotExist();
     }
 
     @Test

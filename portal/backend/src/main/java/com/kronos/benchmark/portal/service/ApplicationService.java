@@ -86,6 +86,11 @@ public class ApplicationService {
         keys.save(id, baseUrl, key);
     }
 
+    /** The address in the saved configuration of today, or an empty text when it has none. */
+    public String baseUrl(String id) {
+        return applicationField(reader.check(stored(id).configuration()).document(), "baseUrl");
+    }
+
     /** Removes the key first: a configuration without a key is harmless, a key without its configuration is lost. */
     public void delete(String id) {
         stored(id);

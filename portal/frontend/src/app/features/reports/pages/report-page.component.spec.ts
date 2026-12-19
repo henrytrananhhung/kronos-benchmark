@@ -67,9 +67,38 @@ describe('ReportPageComponent', () => {
     request.flush({ ...RESULT, ...recorded });
     fixture.detectChanges();
 
-    expect(element.querySelector('header .muted')!.textContent).toContain(
+    expect(element.querySelector('header .run-facts')!.textContent).toContain(
       `Benchmark definition version ${version}`,
     );
+  });
+
+  it('names the application and shows its kept test data apart from the verdict', async () => {
+    const { fixture, request, element } = create();
+    request.flush({ ...RESULT, verdict: 'PASS', problems: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/runs/r1')
+      .flush({
+        run: { runId: 'r1', state: 'FINISHED', verdict: 'PASS', cleanup: 'KEPT' },
+        pendingCleanup: {
+          runId: 'r1',
+          applicationId: 'team-x',
+          baseUrl: 'http://x',
+          batchIds: ['b1'],
+          state: 'KEPT',
+          problem: null,
+          problemAt: null,
+        },
+      });
+    fixture.detectChanges();
+
+    expect(element.querySelector('header kronos-app-identity strong')!.textContent).toBe('team-x');
+    expect(element.querySelector('header .run-facts')!.textContent).toContain('Run ID r1');
+    const data = element.querySelector('kronos-pending-cleanup')!.textContent;
+    expect(data).toContain('Test data kept');
+    expect(data).toContain('b1');
+    expect(data).toContain('Clean up test data');
+    expect(element.querySelector('.verdict')!.textContent).toContain('Pass');
   });
 
   it('shows the login check apart from the result, and only when there is one', () => {

@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
@@ -664,6 +665,142 @@ class PortalApiTest {
 
         assertThat(worker.path("activeRunId").asString()).isEqualTo("20261216-100000-aaaaaa");
         assertThat(worker.path("blockedApplications").toString()).isEqualTo("[\"left-behind\"]");
+    }
+
+    private String address() {
+        return JsonMappers.standard().readTree(standard()).at("/application/baseUrl").asString();
+    }
+
+    /** What the worker writes when it keeps the test data of a run, or when a cleanup failed. */
+    private void marker(String runId, String batchId, String applicationId, String baseUrl, boolean kept,
+            String problem) {
+        Map<String, Object> marker = new HashMap<>(Map.of("batchId", batchId, "runId", runId,
+                "applicationId", applicationId, "retained", kept,
+                "configuration", Map.of("application", Map.of("id", applicationId, "baseUrl", baseUrl))));
+        if (problem != null) {
+            marker.put("problem", problem);
+            marker.put("problemAt", "2026-12-19T10:00:00Z");
+        }
+        JsonFiles.write(data.openBatches().resolve(batchId + ".json"), marker);
+    }
+
+    private Answer startWith(List<String> cleanUpFirst) {
+        return send(HttpMethod.POST, "/api/runs",
+                Map.of("applicationId", "mock-standard", "preset", "trial", "cleanUpFirst", cleanUpFirst));
+    }
+
+    @Test
+    @DisplayName("kept test data at the same target needs consent before a new run, by application ID or by address")
+    void keptDataBlocksTheTarget() throws IOException {
+        ready();
+        String earlier = start();
+        finish(earlier);
+        marker(earlier, earlier + "-trial", "mock-standard", address(), true, null);
+        marker("20261201-100000-cccccc", "copy-batch", "copy-of-standard", address(), true, null);
+        marker("20261201-100000-dddddd", "elsewhere-batch", "independent", "http://elsewhere:8080", true, null);
+
+        assertThat(get("/api/runs").json().get(0).path("cleanup").asString()).isEqualTo("KEPT");
+        JsonNode inTheWay = get("/api/runs/in-the-way?applicationId=mock-standard").json();
+        assertThat(inTheWay).extracting(entry -> entry.path("runId").asString())
+                .containsExactlyInAnyOrder(earlier, "20261201-100000-cccccc");
+        assertThat(inTheWay.get(0).path("baseUrl").asString()).isEqualTo(address());
+
+        Answer refused = startWith(List.of(earlier + "-trial"));
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.json().path("code").asString()).isEqualTo("PENDING_CLEANUP");
+        assertThat(refused.json().path("message").asString()).contains("copy-batch").doesNotContain(earlier + "-trial");
+        assertThat(data.requests()).isEmptyDirectory();
+
+        Answer started = startWith(List.of(earlier + "-trial", "copy-batch"));
+        assertThat(started.status()).as(started.text()).isEqualTo(202);
+        String runId = started.json().at("/run/runId").asString();
+        JsonNode request = JsonFiles.read(data.request(runId), JsonNode.class);
+        assertThat(request.path("cleanUpFirst").toString()).isEqualTo("[\"" + earlier + "-trial\",\"copy-batch\"]");
+        assertThat(ContractSchema.RUN_REQUEST.validate(request)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a cleanup is asked for once, shows its state, and can be tried again after a failure")
+    void cleanupRequest() throws IOException {
+        ready();
+        String runId = start();
+        finish(runId);
+        assertThat(get("/api/runs").json().get(0).path("cleanup").asString()).isEqualTo("CLEAN");
+        assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null).status()).isEqualTo(409);
+
+        marker(runId, runId + "-trial", "mock-standard", address(), true, null);
+        Answer first = send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null);
+        Answer second = send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null);
+        assertThat(first.status()).isEqualTo(202);
+        assertThat(second.status()).isEqualTo(202);
+        assertThat(second.json().at("/pendingCleanup/state").asString()).isEqualTo("CLEANING");
+        try (Stream<Path> requests = Files.list(data.requests())) {
+            assertThat(requests.map(Path::getFileName).map(Path::toString)).containsExactly(runId + ".cleanup");
+        }
+
+        // The worker could not remove it: the marker stays with the reason, and the request is done.
+        Files.delete(data.cleanupRequest(runId));
+        marker(runId, runId + "-trial", "mock-standard", address(), true, "The application did not answer");
+        JsonNode failed = get("/api/runs/" + runId).json();
+        assertThat(failed.at("/run/cleanup").asString()).isEqualTo("FAILED");
+        assertThat(failed.at("/pendingCleanup/problem").asString()).isEqualTo("The application did not answer");
+        assertThat(failed.at("/pendingCleanup/batchIds/0").asString()).isEqualTo(runId + "-trial");
+        assertThat(get("/api/worker").json().at("/pendingCleanups/0/state").asString()).isEqualTo("FAILED");
+        assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cleanup", null).status()).isEqualTo(202);
+
+        Files.delete(data.openBatches().resolve(runId + "-trial.json"));
+        Files.delete(data.cleanupRequest(runId));
+        assertThat(get("/api/runs/" + runId).json().at("/run/cleanup").asString()).isEqualTo("CLEAN");
+    }
+
+    @Test
+    @DisplayName("the key that kept test data at an earlier address needs cannot be replaced before its cleanup")
+    void keyOfKeptData() {
+        ready();
+        marker("20261201-100000-cccccc", "old-batch", "mock-standard", "http://old-address:8080", true, null);
+
+        Answer refused = send(HttpMethod.PUT, "/api/applications/mock-standard/management-key", Map.of("key", "other"));
+        assertThat(refused.status()).isEqualTo(409);
+        assertThat(refused.json().path("message").asString()).contains("http://old-address:8080");
+
+        marker("20261201-100000-cccccc", "old-batch", "mock-standard", address(), true, null);
+        assertThat(send(HttpMethod.PUT, "/api/applications/mock-standard/management-key", Map.of("key", "other"))
+                .status()).isEqualTo(204);
+    }
+
+    @Test
+    @DisplayName("the progress shows the planned load time and whether the worker is alive, without estimating more")
+    void timing() {
+        ready();
+        String runId = start();
+        assertThat(get("/api/runs/" + runId).json().path("liveness").asString()).isEqualTo("WAITING");
+
+        Instant loadStarted = Instant.parse("2026-12-19T10:00:00Z");
+        JsonFiles.write(data.runSpec(runId), Map.of("createdAt", "2026-12-19T09:59:00Z", "preset", "trial",
+                "configuration", JsonMappers.standard().readTree(standard()),
+                "limits", Map.of("settlementTimeoutSeconds", 120),
+                "workloads", List.of(Map.of("id", "trial", "type", "SUSTAINED", "users", 50, "ratePerSecond", 20,
+                        "durationSeconds", 15, "warmUpSeconds", 2))));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
+                RunStatus.Stage.EXECUTE, "trial", 1, 1, loadStarted, null, null));
+
+        JsonNode running = get("/api/runs/" + runId).json();
+        assertThat(running.path("liveness").asString()).isEqualTo("RUNNING");
+        assertThat(running.path("plannedLoadSeconds").asInt()).isEqualTo(17);
+        assertThat(running.path("plannedLoadTotal").asInt()).isEqualTo(17);
+        assertThat(running.path("plannedLoadEndAt").asString()).isEqualTo("2026-12-19T10:00:17Z");
+        assertThat(running.path("settlementSeconds").asInt()).isEqualTo(120);
+        assertThat(running.at("/run/baseUrl").asString()).isEqualTo(address());
+        assertThat(running.at("/run/cleanup").isNull()).isTrue();
+
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
+                RunStatus.Stage.AUDIT, "trial", 1, 1, loadStarted, null, null));
+        assertThat(get("/api/runs/" + runId).json().path("plannedLoadEndAt").isNull()).isTrue();
+
+        JsonFiles.write(data.heartbeat(), new Heartbeat(Instant.now().minusSeconds(60), runId));
+        JsonNode silent = get("/api/runs/" + runId).json();
+        assertThat(silent.path("liveness").asString()).isEqualTo("DISCONNECTED");
+        assertThat(silent.path("workerSeenAt").isNull()).isFalse();
     }
 
     @Test

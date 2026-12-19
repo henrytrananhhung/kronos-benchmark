@@ -7,6 +7,33 @@
     </p>
   </div>
 
+  @if (active(); as current) {
+    <mat-card class="active" appearance="outlined" role="status">
+      <mat-card-content class="flex flex-wrap items-center gap-x-6 gap-y-3">
+        <div class="min-w-0 flex-1">
+          <h2 class="mb-1">A benchmark is running</h2>
+          <kronos-app-identity
+            [applicationId]="current.run.applicationId"
+            [baseUrl]="current.run.baseUrl"
+            [name]="current.run.applicationName"
+          />
+          <p class="mb-0 mt-1">
+            <kronos-status-indicator [status]="current.liveness ?? current.run.state" />
+            &ngsp;Stage: {{ stageLabel(current.stage) }}
+            @if (current.executionCount > 1) {
+              · execution {{ current.executionNumber }} of {{ current.executionCount }}
+            }
+            · started {{ current.run.requestedAt | date: 'HH:mm:ss' }} · Run ID
+            <code>{{ current.run.runId }}</code>
+          </p>
+        </div>
+        <a mat-flat-button routerLink="/run" [queryParams]="{ run: current.run.runId }"
+          >Show progress</a
+        >
+      </mat-card-content>
+    </mat-card>
+  }
+
   <mat-card class="guide" appearance="outlined">
     <mat-card-content class="flex flex-wrap items-center gap-x-6 gap-y-3">
       <div class="min-w-0 flex-1">
@@ -117,8 +144,23 @@
             @for (row of rows(); track row.application.id) {
               <tr>
                 <th scope="row">
-                  <strong>{{ row.application.name || row.application.id }}</strong>
-                  <div class="note">{{ row.application.baseUrl || 'No address yet' }}</div>
+                  <kronos-app-identity
+                    [applicationId]="row.application.id"
+                    [baseUrl]="row.application.baseUrl"
+                    [name]="row.application.name"
+                  />
+                  @for (pending of row.pending; track pending.runId) {
+                    <div class="test-data mt-2">
+                      <kronos-pending-cleanup
+                        [pending]="pending"
+                        [compact]="true"
+                        (requested)="cleanupRequested($event)"
+                      />
+                      <a class="note" [routerLink]="['/reports', pending.runId]"
+                        >Test data of run {{ pending.runId }}</a
+                      >
+                    </div>
+                  }
                 </th>
                 <td data-label="Setup">
                   <kronos-status-indicator [status]="row.setup.status" [label]="row.setup.label" />

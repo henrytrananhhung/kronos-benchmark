@@ -113,7 +113,8 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 - Official requirements are fixed, including USD 10 per reservation and the space numbers 1 to 80. Never relax a rule to make a local run pass.
 - Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`.
 - Missing evidence is never a PASS, and never a proven violation. Inferred or ambiguous matches are labelled as such.
-- The login check after the load is reported apart (`conformance`) and never changes the verdict until the mentor decides.
+- Decision 100: no login check in benchmarks (older results keep `conformance`); the cleanup never changes the verdict; the
+  last execution keeps its test data until a person asks, and nothing removes kept data without consent.
 - A dropped iteration is our failure to deliver, not the participant's. An operation index is never reused.
 - Tolerance, backlog, timeout and settlement limits are **proposals**. Results using them stay `provisional` until the
   mentor approves them. First come, first served is always reported as not independently verified.

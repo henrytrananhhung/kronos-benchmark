@@ -29,19 +29,30 @@
     <table class="data-table">
       <thead>
         <tr>
-          <th scope="col">Result</th>
+          <th scope="col">Verdict</th>
           <th scope="col">Application</th>
           <th scope="col">Kind</th>
           <th scope="col">Workload</th>
           <th scope="col">Started</th>
-          <th scope="col">Run</th>
+          <th scope="col">Run ID</th>
+          <th scope="col">Test data</th>
         </tr>
       </thead>
       <tbody>
         @for (run of shown(); track run.runId) {
           <tr>
             <td><kronos-status-indicator [status]="run.verdict ?? run.state" /></td>
-            <td>{{ run.applicationName ?? run.applicationId ?? '–' }}</td>
+            <td>
+              @if (run.applicationId) {
+                <kronos-app-identity
+                  [applicationId]="run.applicationId"
+                  [baseUrl]="run.baseUrl"
+                  [name]="run.applicationName"
+                />
+              } @else {
+                –
+              }
+            </td>
             <td>
               @if (run.official) {
                 <strong>Official</strong>
@@ -63,6 +74,19 @@
                 <a [routerLink]="['/reports', run.runId]">{{ run.runId }}</a>
               } @else {
                 <a routerLink="/run" [queryParams]="{ run: run.runId }">{{ run.runId }}</a>
+              }
+            </td>
+            <td>
+              @if (pending().get(run.runId); as data) {
+                <kronos-pending-cleanup
+                  [pending]="data"
+                  [compact]="true"
+                  (requested)="cleanupRequested(run.runId, $event.pendingCleanup)"
+                />
+              } @else if (run.cleanup) {
+                <kronos-status-indicator [status]="run.cleanup" />
+              } @else {
+                <span class="muted">–</span>
               }
             </td>
           </tr>

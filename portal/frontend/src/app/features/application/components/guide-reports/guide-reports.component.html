@@ -96,12 +96,19 @@
   </dd>
 </dl>
 
-<h3>Login check</h3>
+<h3>Test data</h3>
 <p>
-  At the end of the report. It says whether each API refused requests without a valid login, and
-  whether they left something behind. It is <strong>not part of the result</strong>: a run can pass
-  while the login check fails. Take a failure seriously all the same, because it means that
-  strangers can use your API.
+  The report is shown as soon as Audit and Verify are done. The test data of the last execution
+  stays in your application, so you can investigate it, and the report shows it as
+  <strong>Test data kept</strong>. Clean it up in the report, under Reports or under My App. Its
+  state is <strong>apart from the verdict</strong>: keeping the data, cleaning it up or a failed
+  cleanup never changes the verdict.
+</p>
+
+<h3>Login check, in older reports</h3>
+<p>
+  Older reports end with a login check: whether each API refused requests without a valid login. It
+  was never part of the result. Benchmarks no longer run it.
 </p>
 
 <h3>Comparing runs</h3>

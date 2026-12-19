@@ -4,22 +4,21 @@ import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.CleanupResult;
-import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.GeneratorUsage;
 import com.kronos.benchmark.worker.result.Preparation;
 import com.kronos.benchmark.worker.verify.Verifier;
 import java.util.List;
-import java.util.stream.Stream;
 
-/** Builds the result of one execution, in a running benchmark and when a dead one is completed. */
+/**
+ * Builds the result of one execution, in a running benchmark and when a dead one is completed. The cleanup is reported
+ * apart from the verdict (decision 100): it says whether test data is left, not how the application performed.
+ */
 final class ExecutionResults {
 
-    private static final Check.Rule CLEANED = new Check.Rule("cleanup.confirmed", CheckGroup.CLEANUP,
-            "The test data was removed", "Cleanup answers CLEAN, and the audit shows nothing",
-            EvidenceSource.PARTICIPANT_REPORTED);
+    /** The check that results before decision 100 had. A new result never contains it. */
+    static final String OLD_CLEANUP_CHECK = "cleanup.confirmed";
     private static final CleanupResult OPEN = new CleanupResult(false, "The cleanup was not finished");
 
     private ExecutionResults() {
@@ -40,13 +39,11 @@ final class ExecutionResults {
                 List.of("The worker ended before the test was finished"));
     }
 
-    /** Adds how the cleanup ended, and decides the verdict again. */
+    /** Adds how the cleanup ended, and decides the verdict from the checks of the benchmark alone. */
     static ExecutionResult withCleanup(ExecutionResult result, CleanupResult cleanup) {
-        Check cleaned =
-                CLEANED.result(cleanup.confirmed() ? Check.Status.PASS : Check.Status.INCOMPLETE, cleanup.detail());
-        List<Check> checks = Stream.concat(
-                result.checks().stream().filter(check -> !check.id().equals(CLEANED.id())), Stream.of(cleaned)).toList();
-        // Without a verification, a successful cleanup alone must not look like a PASS.
+        // An execution saved by an older worker before its cleanup may still carry the old check.
+        List<Check> checks = result.checks().stream().filter(check -> !check.id().equals(OLD_CLEANUP_CHECK)).toList();
+        // Without a verification there is nothing to judge.
         Verdict verdict = result.metrics() == null ? Verdict.INCOMPLETE : Verifier.verdict(checks);
         // A result saved by an older worker has no planned counts; the workload knows them.
         OperationCounts planned = result.planned() == null ? result.workload().planned() : result.planned();

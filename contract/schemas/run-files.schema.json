@@ -118,7 +118,13 @@
             "mix": { "$ref": "#/$defs/Mix" }
           }
         },
-        "configuration": { "$ref": "participant-configuration.schema.json" }
+        "configuration": { "$ref": "participant-configuration.schema.json" },
+        "cleanUpFirst": {
+          "description": "Batches with kept test data that a person agreed to remove before this run. The run starts only when all of them are confirmed clean.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 },
+          "uniqueItems": true
+        }
       }
     },
 
@@ -342,7 +348,14 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["confirmed", "detail"],
-          "properties": { "confirmed": { "type": "boolean" }, "detail": { "type": "string" } }
+          "properties": {
+            "confirmed": { "type": "boolean" },
+            "detail": { "type": "string" },
+            "retained": {
+              "type": "boolean",
+              "description": "The test data of the last execution, kept for investigation until a person asks for its cleanup. Never true together with confirmed. Missing before decision 100, when the cleanup was a check of the verdict."
+            }
+          }
         },
         "notes": { "type": "array", "items": { "type": "string" } }
       }

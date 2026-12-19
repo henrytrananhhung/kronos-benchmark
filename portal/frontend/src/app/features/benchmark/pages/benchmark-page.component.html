@@ -6,7 +6,8 @@
   <p class="lead">
     Choose a saved application and a workload.
     <strong>“Start benchmark” calls your application</strong>
-    and, when it has finished, removes the test data. The result appears under Reports.
+    and shows the result as soon as it is verified. The test data of the last execution stays in
+    your application for investigation until you clean it up.
   </p>
 </header>
 
@@ -21,8 +22,24 @@
 
 @if (run()) {
   @if (progress(); as current) {
-    <kronos-run-progress [progress]="current" (cancelled)="cancel()" (closed)="open(null)" />
+    <kronos-run-progress
+      [progress]="current"
+      (cancelled)="cancel()"
+      (closed)="open(null)"
+      (cleanupRequested)="cleanupRequested($event)"
+    />
     @if (current.run.state === 'NOT_STARTED') {
+      @for (pending of inTheWay(); track pending.runId) {
+        <mat-card class="mt-4" appearance="outlined">
+          <mat-card-content>
+            <p class="mt-0">
+              Test data of run <code>{{ pending.runId }}</code> is still in the application at this
+              target. Clean it up, then start the benchmark again.
+            </p>
+            <kronos-pending-cleanup [pending]="pending" />
+          </mat-card-content>
+        </mat-card>
+      }
       <kronos-demo-start
         class="mt-4 block"
         [applicationId]="current.run.applicationId ?? this.application()"
@@ -91,12 +108,18 @@
         <a routerLink="/run" [queryParams]="{ run: active }">Show its progress</a>
       </kronos-message>
     }
-    @if (cleaning()) {
+    @if (inTheWay().length > 0) {
       <kronos-message kind="warning">
-        Test data of an earlier benchmark is still in this application. Kronos removes it before the
-        next start. If that fails, check the cleanup path and the management authentication under My
-        App. <kronos-guide-link section="cleanup" />
+        Test data of an earlier benchmark is still in this application or at this address. When you
+        start, Kronos asks you to clean it up first. <kronos-guide-link section="cleanup" />
       </kronos-message>
+      @for (pending of inTheWay(); track pending.runId) {
+        <mat-card appearance="outlined">
+          <mat-card-content>
+            <kronos-pending-cleanup [pending]="pending" />
+          </mat-card-content>
+        </mat-card>
+      }
     }
 
     <kronos-demo-start [applicationId]="application.id" />

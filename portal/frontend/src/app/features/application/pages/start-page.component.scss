@@ -1,4 +1,5 @@
-.guide {
+.guide,
+.active {
   border-color: var(--mat-sys-primary);
 }
 
@@ -33,6 +34,11 @@ strong {
 .actions {
   text-align: right;
   white-space: nowrap;
+}
+
+// The application ID and its Base URL stay readable next to the other columns.
+.data-table th[scope='row'] {
+  min-width: 13rem;
 }
 
 // On small screens, each application is a block and every value says what it is.

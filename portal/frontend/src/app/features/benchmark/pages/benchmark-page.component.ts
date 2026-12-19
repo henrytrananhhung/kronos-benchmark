@@ -8,6 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
@@ -16,7 +17,10 @@ import {
   EMPTY,
   exhaustMap,
   filter,
+  finalize,
   Observable,
+  startWith,
+  Subject,
   switchMap,
   takeWhile,
   tap,
@@ -28,12 +32,19 @@ import { RunsService } from '../../../core/services/runs.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
 import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
+import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatementsComponent } from '../../../shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { ApplicationSummary, keyReady } from '../../../shared/models/application.model';
-import { RunProgress, StartRun, WorkerStatus } from '../../../shared/models/run.model';
+import {
+  PendingCleanup,
+  RunProgress,
+  StartRun,
+  WorkerStatus,
+} from '../../../shared/models/run.model';
+import { pendingNear, startAfterCleanup } from '../../../shared/utils/cleanup';
 import {
   officialSummary,
   setupStatement,
@@ -53,9 +64,11 @@ const POLL_MILLIS = 2_000;
     DemoStartComponent,
     GuideLinkComponent,
     IssueListComponent,
+    MatCardModule,
     MatFormFieldModule,
     MatSelectModule,
     MessageComponent,
+    PendingCleanupComponent,
     RouterLink,
     RunFormComponent,
     RunProgressComponent,
@@ -88,9 +101,19 @@ export class BenchmarkPageComponent {
     const id = this.chosen() ?? this.application();
     return applications.find((candidate) => candidate.id === id) ?? applications[0] ?? null;
   });
-  protected readonly cleaning = computed(
-    () => this.worker()?.blockedApplications.includes(this.selected()?.id ?? '') ?? false,
-  );
+  /**
+   * Test data of other runs at the target of the chosen application, or of the run that could not start: a new run asks
+   * to remove it first.
+   */
+  protected readonly inTheWay = computed<PendingCleanup[]>(() => {
+    // A run that never started may name no application: the address of the page does.
+    const current = this.run() ? this.progress()?.run : null;
+    const id = current?.applicationId ?? this.selected()?.id;
+    const address = current?.baseUrl ?? this.selected()?.baseUrl;
+    return pendingNear(this.worker(), id, address, this.run());
+  });
+  /** Restarts following the run, after a cleanup was requested. */
+  private readonly followAgain = new Subject<void>();
   protected readonly otherRun = computed(() => {
     const active = this.worker()?.activeRunId ?? null;
     return active !== this.run() ? active : null;
@@ -153,7 +176,7 @@ export class BenchmarkPageComponent {
     });
     timer(0, POLL_MILLIS)
       .pipe(
-        filter(() => !this.run()),
+        filter(() => !this.run() || this.progress()?.run.state === 'NOT_STARTED'),
         exhaustMap(() => this.quietly(this.runs.worker())),
         takeUntilDestroyed(destroyed),
       )
@@ -161,7 +184,14 @@ export class BenchmarkPageComponent {
     toObservable(this.run)
       .pipe(
         tap(() => this.progress.set(null)),
-        switchMap((runId) => (runId ? this.follow(runId) : EMPTY)),
+        switchMap((runId) =>
+          runId
+            ? this.followAgain.pipe(
+                startWith(undefined),
+                switchMap(() => this.follow(runId)),
+              )
+            : EMPTY,
+        ),
         takeUntilDestroyed(destroyed),
       )
       .subscribe((progress) => this.progress.set(progress));
@@ -171,19 +201,16 @@ export class BenchmarkPageComponent {
     this.chosen.set(id);
   }
 
+  /** Asks first when test data of earlier runs is in the way, see {@link startAfterCleanup}. */
   protected start(run: StartRun): void {
     this.error.set(null);
     this.starting.set(true);
-    this.runs.start(run).subscribe({
-      next: (progress) => {
-        this.starting.set(false);
-        this.open(progress.run.runId);
-      },
-      error: (error: unknown) => {
-        this.starting.set(false);
-        this.error.set(toApiError(error));
-      },
-    });
+    startAfterCleanup(this.runs, this.confirmation, run, () => this.starting.set(false))
+      .pipe(finalize(() => this.starting.set(false)))
+      .subscribe({
+        next: (progress) => this.open(progress.run.runId),
+        error: (error: unknown) => this.error.set(toApiError(error)),
+      });
   }
 
   protected cancel(): void {
@@ -204,6 +231,12 @@ export class BenchmarkPageComponent {
       });
   }
 
+  /** The worker was asked to remove the test data of the shown run: follow it until it is done. */
+  protected cleanupRequested(progress: RunProgress): void {
+    this.progress.set(progress);
+    this.followAgain.next();
+  }
+
   protected open(runId: string | null): void {
     this.error.set(null);
     void this.router.navigate([], {
@@ -214,7 +247,11 @@ export class BenchmarkPageComponent {
   private follow(runId: string): Observable<RunProgress> {
     return timer(0, POLL_MILLIS).pipe(
       exhaustMap(() => this.quietly(this.runs.find(runId))),
-      takeWhile(({ run }) => run.state === 'QUEUED' || run.state === 'RUNNING', true),
+      takeWhile(
+        ({ run, pendingCleanup }) =>
+          run.state === 'QUEUED' || run.state === 'RUNNING' || pendingCleanup?.state === 'CLEANING',
+        true,
+      ),
     );
   }
 

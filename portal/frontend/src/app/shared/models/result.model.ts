@@ -21,15 +21,25 @@ export interface RunResult {
   };
   executions: ExecutionResult[];
   problems: string[];
-  /** The login check. It never changes the verdict. Missing when it was not reached, and in older results. */
+  /** The login check of older results. It never changed the verdict. Benchmarks no longer run it (decision 100). */
   conformance?: Conformance;
+}
+
+/**
+ * Whether the test data is gone. Since decision 100 it is apart from the verdict, and the last execution keeps its data
+ * until the user asks for the cleanup (retained). Older results have no retained flag.
+ */
+export interface CleanupResult {
+  confirmed: boolean;
+  detail: string;
+  retained?: boolean;
 }
 
 export interface Conformance {
   status: Check['status'];
   checks: Check[];
   /** Null when nothing was sent. */
-  cleanup: { confirmed: boolean; detail: string } | null;
+  cleanup: CleanupResult | null;
 }
 
 /** Parts that were not reached are null. */
@@ -49,7 +59,7 @@ export interface ExecutionResult {
     peakMemoryMegabytes: number | null;
     availableProcessors: number | null;
   } | null;
-  cleanup: { confirmed: boolean; detail: string } | null;
+  cleanup: CleanupResult | null;
   notes: string[];
 }
 

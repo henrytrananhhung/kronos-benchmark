@@ -2,6 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { of } from 'rxjs';
+import { Confirmation } from '../../../shared/components/confirmation-dialog/confirmation-dialog.component';
+import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
 import { SETTINGS } from '../../../shared/testing/workload-settings';
 import { demoAvailability } from '../../../shared/testing/demo-availability';
 import { BenchmarkPageComponent } from './benchmark-page.component';
@@ -18,14 +21,41 @@ const APPLICATION = {
   lastRuns: [] as object[],
 };
 
+const KEPT = {
+  runId: 'r0',
+  applicationId: 'team-x',
+  baseUrl: 'http://x',
+  batchIds: ['b0'],
+  state: 'KEPT',
+  problem: null,
+  problemAt: null,
+};
+
 describe('BenchmarkPageComponent', () => {
   let http: HttpTestingController;
   let fixture: ComponentFixture<BenchmarkPageComponent>;
+  let asked: Confirmation[];
+  let answer: boolean;
 
   beforeEach(() => {
     vi.useFakeTimers();
+    asked = [];
+    answer = true;
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ConfirmationService,
+          useValue: {
+            ask: (confirmation: Confirmation) => {
+              asked.push(confirmation);
+              return of(answer);
+            },
+          },
+        },
+      ],
     });
     http = TestBed.inject(HttpTestingController);
     fixture = TestBed.createComponent(BenchmarkPageComponent);
@@ -57,15 +87,94 @@ describe('BenchmarkPageComponent', () => {
   ])('says why a benchmark cannot start', (application, worker, reason) => {
     pass(0);
     http.expectOne('/api/applications').flush([application]);
-    http
-      .expectOne('/api/worker')
-      .flush({ activeRunId: null, blockedApplications: ['team-x'], ...worker });
+    http.expectOne('/api/worker').flush({
+      activeRunId: null,
+      blockedApplications: ['team-x'],
+      pendingCleanups: [KEPT],
+      ...worker,
+    });
     fixture.detectChanges();
 
     const element = fixture.nativeElement as HTMLElement;
     expect(element.textContent).toContain(reason);
     expect(element.textContent).toContain('Test data of an earlier benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  });
+
+  function startWithKeptData(confirmed: boolean): void {
+    answer = confirmed;
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, pendingCleanups: [] });
+    (fixture.componentInstance as unknown as { start(run: object): void }).start({
+      applicationId: 'team-x',
+      preset: 'trial',
+    });
+    http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([KEPT]);
+    fixture.detectChanges();
+  }
+
+  it('asks before it removes kept test data, then starts with exactly the confirmed batches', () => {
+    startWithKeptData(true);
+
+    expect(asked).toHaveLength(1);
+    expect(asked[0].action).toBe('Clean up and start new benchmark');
+    expect(asked[0].keep).toBe('Cancel');
+    expect(asked[0].facts).toEqual([
+      { label: 'Application ID', value: 'team-x', strong: true },
+      { label: 'Base URL', value: 'http://x' },
+      { label: 'Run ID', value: 'r0' },
+      { label: 'Batch ID', value: 'b0' },
+    ]);
+    const start = http.expectOne({ method: 'POST', url: '/api/runs' });
+    expect(start.request.body).toEqual({
+      applicationId: 'team-x',
+      preset: 'trial',
+      cleanUpFirst: ['b0'],
+    });
+  });
+
+  it('starts nothing and removes nothing when the user cancels', () => {
+    startWithKeptData(false);
+
+    expect(asked).toHaveLength(1);
+    http.expectNone({ method: 'POST', url: '/api/runs' });
+  });
+
+  it('starts at once without a question when nothing is in the way', () => {
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, pendingCleanups: [] });
+    (fixture.componentInstance as unknown as { start(run: object): void }).start({
+      applicationId: 'team-x',
+      preset: 'trial',
+    });
+    http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
+
+    expect(asked).toHaveLength(0);
+    expect(http.expectOne({ method: 'POST', url: '/api/runs' }).request.body).toEqual({
+      applicationId: 'team-x',
+      preset: 'trial',
+    });
+  });
+
+  it('keeps following a finished run while its test data is being removed', () => {
+    fixture.componentRef.setInput('run', 'r1');
+    pass(0);
+    const cleaning = {
+      ...progress('FINISHED', 'PASS'),
+      pendingCleanup: { ...KEPT, runId: 'r1', state: 'CLEANING' },
+    };
+    http.expectOne('/api/runs/r1').flush(cleaning);
+    pass(2_000);
+    http.expectOne('/api/runs/r1').flush({ ...progress('FINISHED', 'PASS'), pendingCleanup: null });
+    pass(10_000);
+
+    http.expectNone('/api/runs/r1');
   });
 
   it('shows how to start the application of a demo, before a run and after one that sent nothing', () => {

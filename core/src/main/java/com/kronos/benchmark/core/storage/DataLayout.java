@@ -28,6 +28,11 @@ public record DataLayout(Path root) {
         return requests().resolve(runId + ".cancel");
     }
 
+    /** An empty file that asks the worker to remove the test data that a finished run has kept. */
+    public Path cleanupRequest(String runId) {
+        return requests().resolve(runId + ".cleanup");
+    }
+
     public Path state() {
         return root.resolve("state");
     }

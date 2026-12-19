@@ -56,7 +56,7 @@ final class Leftovers {
     private void recover(String applicationId) {
         try {
             new Maintenance(environment, ManagementKey.storedIn(environment.secretsDirectory()))
-                    .recover(applicationId);
+                    .recoverLeftovers(applicationId);
         } catch (BusyException e) {
             LOG.debug("Another worker is running");
         } catch (KronosException e) {
@@ -68,7 +68,7 @@ final class Leftovers {
         }
     }
 
-    /** One open batch of every application. */
+    /** One open batch of every application. Batches kept on purpose wait for a person. */
     private Map<String, OpenBatch> openBatches() {
         Path folder = environment.data().openBatches();
         if (!Files.isDirectory(folder)) {
@@ -80,7 +80,9 @@ final class Leftovers {
             for (Path marker : markers) {
                 if (Files.exists(marker)) {
                     OpenBatch batch = JsonFiles.read(marker, OpenBatch.class);
-                    result.put(batch.applicationId(), batch);
+                    if (!batch.retained()) {
+                        result.put(batch.applicationId(), batch);
+                    }
                 }
             }
             return result;

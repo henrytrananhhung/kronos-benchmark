@@ -1,24 +1,37 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  DestroyRef,
+  inject,
+  signal,
+} from '@angular/core';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatRadioModule } from '@angular/material/radio';
 import { RouterLink } from '@angular/router';
-import { catchError, of } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, map, Observable, of, switchMap, timer } from 'rxjs';
 import { toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
+import { RunsService } from '../../../core/services/runs.service';
+import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
+import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
+import { stageLabel } from '../../../shared/components/run-progress/run-progress.component';
 import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import { ApplicationSummary, DemoMode, keyReady } from '../../../shared/models/application.model';
+import { RunProgress, WorkerStatus } from '../../../shared/models/run.model';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { ENTRY_STEPS, firstOpenStep, openPoints, stepState } from '../utils/setup';
 import { officialStatements, trialStatement } from '../../../shared/utils/statements';
 
+const POLL_MILLIS = 5_000;
 const DEMO = { example: 'standard-seed', id: 'mock-standard' };
 const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
   {
@@ -43,6 +56,7 @@ const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
 @Component({
   selector: 'kronos-start-page',
   imports: [
+    AppIdentityComponent,
     DatePipe,
     DemoStartComponent,
     IssueListComponent,
@@ -51,6 +65,7 @@ const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
     MatMenuModule,
     MatRadioModule,
     MessageComponent,
+    PendingCleanupComponent,
     RouterLink,
     StatusIndicatorComponent,
   ],
@@ -62,6 +77,12 @@ export class StartPageComponent {
   protected readonly store = inject(ConfigurationStore);
   protected readonly flow = inject(SetupFlow);
   private readonly applications = inject(ApplicationsService);
+  private readonly runs = inject(RunsService);
+
+  protected readonly worker = signal<WorkerStatus | null>(null);
+  /** The benchmark that is running now, of any application. */
+  protected readonly active = signal<RunProgress | null>(null);
+  protected readonly stageLabel = stageLabel;
 
   protected readonly modes = MODES;
   protected readonly mode = signal<DemoMode>('SYNCHRONOUS');
@@ -96,6 +117,9 @@ export class StartPageComponent {
               },
         trial,
         official: officialStatements(application.lastRuns),
+        pending: (this.worker()?.pendingCleanups ?? []).filter(
+          ({ applicationId }) => applicationId === application.id,
+        ),
       };
     }),
   );
@@ -103,6 +127,40 @@ export class StartPageComponent {
   constructor() {
     this.flow.error.set(null);
     this.flow.refresh();
+    timer(0, POLL_MILLIS)
+      .pipe(
+        exhaustMap(() => this.quietly(this.runs.worker())),
+        switchMap((worker) =>
+          (worker.activeRunId
+            ? this.runs.find(worker.activeRunId).pipe(catchError(() => of(null)))
+            : of(null)
+          ).pipe(map((active) => ({ worker, active }))),
+        ),
+        takeUntilDestroyed(inject(DestroyRef)),
+      )
+      .subscribe(({ worker, active }) => {
+        this.worker.set(worker);
+        this.active.set(active);
+      });
+  }
+
+  /** Asked again at the next poll. */
+  private quietly<T>(call: Observable<T>): Observable<T> {
+    return call.pipe(catchError(() => EMPTY));
+  }
+
+  /** The worker was asked to clean up: show it at once, without waiting for the next poll. */
+  protected cleanupRequested(progress: RunProgress): void {
+    const pending = progress.pendingCleanup;
+    const worker = this.worker();
+    if (pending && worker) {
+      this.worker.set({
+        ...worker,
+        pendingCleanups: worker.pendingCleanups.map((entry) =>
+          entry.runId === pending.runId ? pending : entry,
+        ),
+      });
+    }
   }
 
   /**

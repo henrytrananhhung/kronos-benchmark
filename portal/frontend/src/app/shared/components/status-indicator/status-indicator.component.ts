@@ -18,8 +18,16 @@ const APPEARANCES: Record<string, Appearance> = {
   QUEUED: { symbol: '…', tone: 'neutral', label: 'Waiting' },
   RUNNING: { symbol: '▸', tone: 'neutral', label: 'Running' },
   NOT_STARTED: { symbol: '–', tone: 'neutral', label: 'Not started' },
+  FINISHED: { symbol: '■', tone: 'neutral', label: 'Finished' },
   OUTDATED: { symbol: '↻', tone: 'warning', label: 'Outdated' },
   OK: { symbol: '✓', tone: 'good', label: 'OK' },
+  KEPT: { symbol: '■', tone: 'warning', label: 'Test data kept' },
+  CLEANING: { symbol: '…', tone: 'neutral', label: 'Cleaning up' },
+  FAILED: { symbol: '!', tone: 'serious', label: 'Cleanup failed' },
+  LEFTOVER: { symbol: '!', tone: 'warning', label: 'Test data left over' },
+  CLEAN: { symbol: '✓', tone: 'good', label: 'Test data removed' },
+  WAITING: { symbol: '…', tone: 'neutral', label: 'Waiting' },
+  DISCONNECTED: { symbol: '!', tone: 'serious', label: 'Worker not responding' },
   PROBLEM: { symbol: '!', tone: 'serious', label: 'Problem' },
 };
 

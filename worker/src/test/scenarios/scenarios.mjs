@@ -26,17 +26,15 @@ const SETTLED = 'reconciliation.settled';
 const SERVED = 'performance.served';
 const PACE = 'performance.keeps-pace';
 const RACE = 'reservation.race-total';
-const NO_TRACE = 'authentication.no-trace';
 
 /**
  * name: application, mistakes and settings of the mock, worker options, expected verdict and checks.
- * login: what the separate login check says, as a whole and for single checks. It never changes the verdict.
+ * Every scenario also expects: no login check (decision 100), the test data of the last execution kept and no problem
+ * in the result; then the recover command removes it, the result says so and keeps its verdict, and no batch is open.
  */
 const SCENARIOS = {
-  'synchronous': { app: 'standard-seed', verdict: 'PASS', checks: { [PENDING]: 'NOT_APPLICABLE' }, login: { status: 'PASS' } },
-  'async': {
-    app: 'mock-async', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' }, login: { status: 'PASS' },
-  },
+  'synchronous': { app: 'standard-seed', verdict: 'PASS', checks: { [PENDING]: 'NOT_APPLICABLE' } },
+  'async': { app: 'mock-async', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' } },
   'hybrid': {
     app: 'mock-hybrid', verdict: 'PASS', checks: { [PENDING]: 'PASS', [MATCHED]: 'PASS' }, login: { status: 'PASS' },
   },
@@ -102,28 +100,9 @@ const SCENARIOS = {
   'lost-deposit': {
     app: 'mock-async', faults: 'LOST_DEPOSIT', verdict: 'FAIL', checks: { 'financial.deposits': 'FAIL' },
   },
-  // Mistakes with the login. The load has valid logins only, so the verdict stays a pass.
-  'no-login-check': {
-    app: 'standard-seed', faults: 'NO_LOGIN_CHECK', verdict: 'PASS', checks: {},
-    login: { status: 'FAIL', 'authentication.deposit': 'FAIL', 'authentication.spaces': 'FAIL', [NO_TRACE]: 'FAIL' },
-  },
-  'no-login-check-async': {
-    app: 'mock-async', faults: 'NO_LOGIN_CHECK', verdict: 'PASS', checks: {},
-    login: { status: 'FAIL', 'authentication.reserve': 'FAIL', 'authentication.deposit': 'FAIL', [NO_TRACE]: 'FAIL' },
-  },
-  'token-not-checked': {
-    app: 'standard-seed', faults: 'TOKEN_NOT_CHECKED', verdict: 'PASS', checks: {},
-    login: { status: 'FAIL', 'authentication.deposit': 'FAIL', 'authentication.spaces': 'FAIL' },
-  },
-  'unclear-refusal': {
-    app: 'standard-seed', faults: 'UNCLEAR_REFUSAL', verdict: 'PASS', checks: {},
-    login: { status: 'INCOMPLETE', 'authentication.reserve': 'INCOMPLETE', [NO_TRACE]: 'PASS' },
-  },
-  'refused-but-stored': {
-    app: 'standard-seed', faults: 'REFUSED_BUT_STORED', verdict: 'PASS', checks: {},
-    login: { status: 'FAIL', 'authentication.deposit': 'PASS', [NO_TRACE]: 'FAIL' },
-  },
-  'no-login': { app: 'no-login', verdict: 'PASS', checks: {}, login: { status: 'NOT_APPLICABLE' } },
+  // A login fault of the mock no longer shows: a benchmark does not test requests without a valid login.
+  'no-login-check': { app: 'standard-seed', faults: 'NO_LOGIN_CHECK', verdict: 'PASS', checks: {} },
+  'no-login': { app: 'no-login', verdict: 'PASS', checks: {} },
 };
 
 const PROFILES = { 'standard-seed': ['mock', ''], 'mock-async': ['mock-async', 'async'], 'mock-hybrid': ['mock-hybrid', 'hybrid'],
@@ -163,28 +142,30 @@ async function play(name) {
       if (stdout.trim() === 'healthy') break;
       await new Promise((resolve) => setTimeout(resolve, 500));
     }
-    const command = `java -cp '/opt/kronos/lib/*' com.kronos.benchmark.worker.cli.WorkerApplication run `
-      + `--config /configs/${scenario.app}.json --random-seed 7 ${scenario.run ?? '--preset trial'} >&2; `
-      + `cat /data/runs/*/status.json; echo; echo ---; cat /data/runs/*/result.json`;
+    const worker = `java -cp '/opt/kronos/lib/*' com.kronos.benchmark.worker.cli.WorkerApplication`;
+    const command = `${worker} run --config /configs/${scenario.app}.json --random-seed 7 `
+      + `${scenario.run ?? '--preset trial'} >&2; `
+      + `cat /data/runs/*/status.json; echo; echo ---; cat /data/runs/*/result.json; echo; echo ---; `
+      + `${worker} recover >&2; cat /data/runs/*/result.json; echo; echo ---; ls /data/state/open-batches | wc -l`;
     const { stdout, stderr } = await docker(['run', '--rm', '--name', `${network}-worker`, '--network', network,
       '-e', 'KRONOS_MANAGEMENT_KEY', '-e', 'KRONOS_ALLOW_PRIVATE_TARGETS=true',
       '--tmpfs', '/data:mode=0700,uid=10001,gid=10001', '--tmpfs', '/run/kronos:mode=0700,uid=10001,gid=10001',
       '-v', `${EXAMPLES}:/configs:ro`, '--entrypoint', 'sh', workerImage, '-c', command], variables)
       .catch((error) => error);
-    const [status, result] = (stdout ?? '').split('---');
+    const [status, result, cleaned, open] = (stdout ?? '').split('---');
     if (out !== null) {
       mkdirSync(out, { recursive: true });
       writeFileSync(join(out, `${name}.json`), (result ?? '').trimStart());
       writeFileSync(join(out, `${name}.log`), stderr ?? '');
     }
-    return judge(scenario, status, result);
+    return judge(scenario, status, result, cleaned, open);
   } finally {
     await docker(['rm', '-f', mock]).catch(() => {});
     await docker(['network', 'rm', network]).catch(() => {});
   }
 }
 
-function judge(scenario, status, text) {
+function judge(scenario, status, text, cleanedText, open) {
   const problems = [];
   const state = /"state"\s*:\s*"(\w+)"/.exec(status ?? '')?.[1];
   if (state !== 'FINISHED') problems.push(`the run is ${state ?? 'not there'} instead of FINISHED`);
@@ -197,15 +178,19 @@ function judge(scenario, status, text) {
     const check = found[id];
     if (check?.status !== expected) problems.push(`${id} ${check?.status ?? 'missing'} instead of ${expected}`);
   }
-  const login = Object.fromEntries((result.conformance?.checks ?? []).map((check) => [check.id, check.status]));
-  login.status = result.conformance?.status;
-  for (const [id, expected] of Object.entries(scenario.login ?? {})) {
-    if (login[id] !== expected) problems.push(`login check: ${id} ${login[id] ?? 'missing'} instead of ${expected}`);
-  }
+  if (result.conformance) problems.push('the benchmark ran the login check');
   if (result.problems.length > 0) problems.push(...result.problems);
   const negative = (execution.metrics?.series ?? []).filter((second) => second.outstanding < 0);
   if (negative.length > 0) problems.push('open operations are negative');
-  if (!execution.cleanup.confirmed) problems.push('the test data was not removed');
+  const last = result.executions.length - 1;
+  result.executions.forEach((each, index) => {
+    const kept = index === last ? each.cleanup.retained === true && !each.cleanup.confirmed : each.cleanup.confirmed;
+    if (!kept) problems.push(`${each.workload.id}: cleanup ${JSON.stringify(each.cleanup)}`);
+  });
+  const cleaned = cleanedText?.trim() ? JSON.parse(cleanedText) : null;
+  if (!cleaned?.executions.every((each) => each.cleanup.confirmed)) problems.push('recover did not remove the kept test data');
+  if (cleaned && cleaned.verdict !== result.verdict) problems.push(`recover changed the verdict to ${cleaned.verdict}`);
+  if (open?.trim() !== '0') problems.push(`${open?.trim()} batches still open after recover`);
   return problems;
 }
 

@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.worker.model.RunSpec;
+import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -47,7 +48,8 @@ final class RunResults {
             if (execution.metrics() == null) {
                 execution.notes().forEach(note -> problems.add(name + note));
             }
-            if (!execution.cleanup().confirmed()) {
+            // Data kept on purpose is reported as the state of the cleanup, not as a problem of the run.
+            if (!execution.cleanup().confirmed() && !execution.cleanup().retained()) {
                 problems.add(name + "the test data is not removed. " + execution.cleanup().detail());
             }
         }
@@ -122,6 +124,30 @@ final class RunResults {
                 result.preset(), result.startedAt(), result.finishedAt(), Verdict.worstOf(verdicts),
                 result.provisional(), result.provisionalReasons(), result.cancelled(), result.limits(), executions,
                 problems, result.conformance());
+    }
+
+    /**
+     * Records the confirmed cleanup of a batch that was kept, in its execution and in a published result. Nothing else
+     * changes: the verdict does not depend on the cleanup.
+     */
+    static void cleanedLater(RunDirectory files, String workloadId, CleanupResult cleanup) {
+        files.readExecution(workloadId).filter(execution -> execution.cleanup().retained())
+                .ifPresent(execution -> files.writeExecution(withCleanup(execution, cleanup)));
+        if (!files.hasResult()) {
+            return;
+        }
+        RunResult result = files.readResult();
+        List<ExecutionResult> executions = result.executions().stream()
+                .map(execution -> execution.workload().id().equals(workloadId) && execution.cleanup().retained()
+                        ? withCleanup(execution, cleanup) : execution)
+                .toList();
+        files.writeResult(with(result, executions, result.problems()));
+    }
+
+    private static ExecutionResult withCleanup(ExecutionResult execution, CleanupResult cleanup) {
+        return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(), execution.verdict(),
+                execution.metrics(), execution.matching(), execution.checks(), execution.preparation(),
+                execution.generator(), cleanup, execution.notes());
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

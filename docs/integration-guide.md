@@ -37,7 +37,10 @@ it during a test. Kronos runs in a container, so an application on the same comp
 4. **The test users send their requests. Only this step is measured.** A workload such as "70% reservations, 20% reads,
    10% deposits", or "only deposits", describes only this step.
 5. **Audit** reports the stored facts, and Kronos compares them with the answers.
-6. **Cleanup** removes the test data, always, also after a failed or cancelled test.
+6. The report is shown. **The test data of the last execution stays** in your application for investigation.
+7. **Cleanup** removes it when you ask: "Clean up" in the report, under Reports or under My App. Between the executions
+   of one benchmark, and after a cancelled or failed one, Kronos calls Cleanup by itself. The cleanup never changes the
+   verdict.
 
 Editing, saving and previews never call your application. Only "Start the trial" and "Start benchmark" do.
 
@@ -297,7 +300,13 @@ Request: `{"runId": "…", "batchId": "20261216-101500-a1b2c3-trial"}`. Response
 - After `CLEAN`, nothing of this batch may change anything again. A late message must do nothing.
 - Still working? Answer `IN_PROGRESS`. Kronos asks again, for up to 40 seconds.
 - An unknown batch is also `CLEAN`. Cleanup can be repeated.
-- If Cleanup fails, Kronos starts no new test of this application until the data is gone. It tries again by itself.
+- Kronos remembers each batch until a cleanup is confirmed. A new benchmark of the same application, or of any
+  application at the same Base URL, first asks "Clean up and start new benchmark" or "Cancel". It starts only when every
+  confirmed batch is clean, and removes nothing else.
+- If Cleanup fails, the error is shown and the new benchmark does not start. Kronos retries leftovers of a crash by
+  itself, but never kept data. If it keeps failing, check the path and the key, then find the data of that batch in your
+  own application, database and cache and remove only that. Then click "Try again": Kronos closes the batch only when
+  Cleanup answers `CLEAN` and Audit shows nothing left.
 
 ## 7. Describe your business APIs
 
@@ -363,13 +372,13 @@ Complete configurations: [`standard-seed.json`](../contract/examples/standard-se
 - **View the spaces** also needs `board`: where the list is, which field is the space ID, and how a reserved space looks. One
   response has to list all 80 spaces with the IDs from Seed.
 
-**Requests without a valid login.** After each load, Kronos sends every API a few more requests, with a batch of their own:
-without a login, with a changed one and with a valid one. Nothing has to be described for this.
+**Requests without a valid login.** A benchmark does not test them (decision 100). The load sends the login that Seed
+returned, and nothing has to be described for requests without one. Your APIs should still refuse them with 401 or 403,
+for your own security.
 
-- Answer 401 or 403, and store nothing. Another refusal, such as 400, does not show that the login was the reason.
-- An API works without a login on purpose, for example a public list of spaces? Then add `"publicAccess": true` to it.
-- The report shows this as "Login check". It is not part of the result and in none of its numbers. With `applicationAuth`
-  `NONE`, nothing is sent.
+- `"publicAccess": true` on an API that works without a login on purpose is optional. It is kept in the configuration
+  and changes nothing in a benchmark.
+- Older reports may end with a "Login check". It was never part of the result.
 
 ## 8. Test it
 

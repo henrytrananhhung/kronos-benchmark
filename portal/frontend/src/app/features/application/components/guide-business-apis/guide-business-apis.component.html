@@ -160,21 +160,18 @@
 
 <h3>Requests without a valid login</h3>
 <p>
-  After each load, Kronos sends every API a few more requests, with test data of their own:
-  <strong>without a login</strong>, with a <strong>changed login</strong> and with a
-  <strong>valid one</strong>. Nothing has to be described for this.
+  <strong>A benchmark does not test them.</strong> The load sends the login that Seed returned, as
+  described, and nothing has to be described for requests without one. Your APIs should still refuse
+  requests without a valid login with 401 or 403, for your own security.
 </p>
 <ul>
   <li>
-    Answer <strong>401</strong> or <strong>403</strong>, and store nothing. Another refusal, such as
-    400, does not show that the login was the reason.
+    “This API works without a login on purpose” (<code>publicAccess</code>) is optional. It is kept
+    in the configuration and changes nothing in a benchmark.
   </li>
   <li>
-    An API works without a login on purpose, for example a public list of spaces? Tick “This API
-    works without a login on purpose” in its request.
-  </li>
-  <li>
-    The report shows this as “Login check”. It is not part of the result and in none of its numbers.
+    Older reports may show a “Login check”. It was never part of the result, and benchmarks no
+    longer run it.
   </li>
 </ul>
 

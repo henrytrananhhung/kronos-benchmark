@@ -229,7 +229,7 @@ const GROUPS: { title: string; when: string; entries: Problem[] }[] = [
   },
   {
     title: 'Cleanup',
-    when: 'Test data is still there, so Kronos starts no new test of this application.',
+    when: 'Test data is still there, so the new benchmark of this application or at this address does not start.',
     entries: [
       {
         message: 'The cleanup did not finish within 40 s',
@@ -246,7 +246,8 @@ const GROUPS: { title: string; when: string; entries: Problem[] }[] = [
       {
         message: 'The earlier batch … could not be cleaned up',
         cause: 'Cleanup failed, or the path or the key has changed since.',
-        action: 'Repair Cleanup and start again. Kronos then repeats it for the old batch first.',
+        action:
+          'Repair Cleanup, then click “Try again” at the run. If it still fails, remove only the data of that batch in your own application, database and cache, and try again: only a confirmed cleanup closes the batch.',
         section: 'cleanup',
       },
     ],

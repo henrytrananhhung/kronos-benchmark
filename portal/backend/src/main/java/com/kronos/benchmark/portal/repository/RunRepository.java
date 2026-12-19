@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
+import com.kronos.benchmark.portal.model.BatchMarker;
 import com.kronos.benchmark.portal.model.RunRecord;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -50,6 +51,22 @@ public class RunRepository {
         return Files.exists(data.cancelRequest(runId));
     }
 
+    /** Asks the worker to remove the kept test data of a run. Asking twice is the same file, so it changes nothing. */
+    public void requestCleanup(String runId) {
+        try {
+            Files.createDirectories(data.requests());
+            Files.createFile(data.cleanupRequest(runId));
+        } catch (FileAlreadyExistsException e) {
+            // Asking twice changes nothing.
+        } catch (IOException e) {
+            throw new KronosException("Cannot write the cleanup request of " + runId, e);
+        }
+    }
+
+    public boolean isCleanupRequested(String runId) {
+        return Files.exists(data.cleanupRequest(runId));
+    }
+
     /** All runs, newest first. */
     public List<RunRecord> findAll() {
         return Stream.concat(names(data.requests()).map(name -> name.replaceFirst("\\.json$", "")), names(data.runs()))
@@ -79,13 +96,17 @@ public class RunRepository {
         }
         JsonNode configuration = source.map(node -> node.path("configuration")).orElse(null);
         JsonNode application = configuration == null ? null : configuration.path("application");
+        JsonNode settlement = source.map(node -> node.at("/limits/settlementTimeoutSeconds")).orElse(null);
         return Optional.of(new RunRecord(runId,
                 application == null ? null : application.path("id").asString(),
                 application == null ? null : application.path("name").asString(),
                 source.map(node -> Preset.of(node.path("preset").asString())).orElse(null),
                 source.map(RunRepository::time).orElseGet(() -> RunIds.time(runId)),
                 queued, status.orElse(null), configuration,
-                source.map(node -> node.path("workloads")).orElse(null)));
+                source.map(node -> node.path("workloads")).orElse(null),
+                application == null || !application.path("baseUrl").isString() ? null
+                        : application.path("baseUrl").asString(),
+                settlement != null && settlement.isInt() ? settlement.asInt() : null));
     }
 
     private static Instant time(JsonNode source) {
@@ -114,23 +135,36 @@ public class RunRepository {
     /** Applications with test data that was not removed yet, except for the batch of the active run. */
     public List<String> blockedApplications() {
         String active = activeRun().orElse("");
-        return openBatches()
-                .filter(batch -> !batch.path("runId").asString().equals(active))
-                .map(batch -> batch.path("applicationId").asString())
+        return openBatches().stream()
+                .filter(batch -> !batch.runId().equals(active))
+                .map(BatchMarker::applicationId)
                 .distinct()
                 .toList();
     }
 
     /** Whether test data of this application may still exist, also that of the active run. */
     public boolean hasOpenBatch(String applicationId) {
-        return openBatches().anyMatch(batch -> batch.path("applicationId").asString().equals(applicationId));
+        return openBatches().stream().anyMatch(batch -> batch.applicationId().equals(applicationId));
     }
 
-    private Stream<JsonNode> openBatches() {
+    /** Every batch whose test data may still exist, the oldest first. */
+    public List<BatchMarker> openBatches() {
         return names(data.openBatches())
                 .filter(name -> name.endsWith(".json"))
+                .sorted()
                 .map(name -> read(data.openBatches().resolve(name), JsonNode.class))
-                .flatMap(Optional::stream);
+                .flatMap(Optional::stream)
+                .map(RunRepository::marker)
+                .toList();
+    }
+
+    private static BatchMarker marker(JsonNode node) {
+        JsonNode problemAt = node.path("problemAt");
+        return new BatchMarker(node.path("batchId").asString(), node.path("runId").asString(),
+                node.path("applicationId").asString(), node.at("/configuration/application/baseUrl").asString(""),
+                node.path("retained").asBoolean(false),
+                node.path("problem").isString() ? node.path("problem").asString() : null,
+                problemAt.isString() ? Instant.parse(problemAt.asString()) : null);
     }
 
     /** The worker replaces and deletes files at any time, so a missing one is normal. */

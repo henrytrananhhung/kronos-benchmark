@@ -1,8 +1,10 @@
 <h3>Purpose</h3>
 <p>
   Cleanup removes <strong>the test data of one batch</strong>: users, spaces, reservations, charges,
-  cache entries and waiting messages. Kronos calls it after every test, also when the test failed or
-  was cancelled. The format is the same for every application.
+  cache entries and waiting messages. The format is the same for every application. Kronos calls it
+  between the executions of a benchmark, and when a run is cancelled or does not reach its end.
+  <strong>The test data of the last execution stays</strong> for investigation, until you click
+  “Clean up” in the report, under Reports or under My App. The cleanup never changes the verdict.
 </p>
 
 <h3>Request sent by Kronos</h3>
@@ -31,11 +33,23 @@
   </li>
 </ul>
 
+<h3>Kept test data and a new benchmark</h3>
+<p>
+  Kronos remembers every batch until a cleanup is confirmed. A new benchmark of the same
+  application, or of any application at the same Base URL, first asks you: “Clean up and start new
+  benchmark” or “Cancel”. It starts only when every confirmed batch is clean, and removes nothing
+  you did not confirm. Other applications at other addresses can run meanwhile.
+</p>
+
 <h3>What happens when Cleanup fails</h3>
 <p>
-  Kronos remembers the open batch and <strong>starts no new test of this application</strong> until
-  the data is gone. It tries the cleanup again by itself. So old test data never disturbs a later
-  result. See <a routerLink="/my-app/guide/troubleshooting">troubleshooting</a>.
+  The report shows the error, and <strong>the new benchmark does not start</strong>. Test data left
+  over by mistake, for example after a crash, Kronos tries to remove again by itself. Kept test data
+  it removes only when you ask. If the cleanup keeps failing, check the cleanup path and the
+  management key, then look in your own application, database and cache for the data of that batch
+  and remove only that. Then click “Try again”: Kronos closes the batch only when your Cleanup API
+  answers <code>CLEAN</code> and the audit shows nothing left. See
+  <a routerLink="/my-app/guide/troubleshooting">troubleshooting</a>.
 </p>
 
 <h3>Common mistakes</h3>

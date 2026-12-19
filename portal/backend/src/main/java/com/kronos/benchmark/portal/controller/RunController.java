@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.portal.dto.request.StartRunRequest;
+import com.kronos.benchmark.portal.dto.response.PendingCleanup;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.dto.response.RunProgress;
 import com.kronos.benchmark.portal.dto.response.RunSummary;
@@ -22,6 +23,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
@@ -61,6 +63,19 @@ class RunController {
     @GetMapping("/runs/{runId}/cases")
     RunCases cases(@PathVariable String runId) {
         return runs.cases(runId);
+    }
+
+    /** Test data of earlier runs that stands in the way of a run of this application. */
+    @GetMapping("/runs/in-the-way")
+    List<PendingCleanup> inTheWay(@RequestParam String applicationId) {
+        return runs.inTheWay(applicationId);
+    }
+
+    /** Removes the test data that the run has kept, or tries again after a failed cleanup. */
+    @PostMapping("/runs/{runId}/cleanup")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    RunProgress cleanUp(@PathVariable String runId) {
+        return runs.cleanUp(runId);
     }
 
     @PostMapping("/runs/{runId}/cancel")

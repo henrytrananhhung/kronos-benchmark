@@ -89,7 +89,12 @@ final class ExecutionRunner {
         private final List<String> notes = new ArrayList<>();
     }
 
-    ExecutionResult run(Workload workload, Consumer<Stage> stage) {
+    /**
+     * @param last whether this is the last execution of the run. Its test data is kept for investigation until a person
+     *             asks for the cleanup, unless the run was cancelled. Every other execution is always cleaned up, because
+     *             the next one needs free spaces
+     */
+    ExecutionResult run(Workload workload, Consumer<Stage> stage, boolean last) {
         String batchId = spec.batchId(workload);
         Path runtime = runtimeDirectory.resolve(batchId);
         Progress progress = new Progress();
@@ -108,6 +113,12 @@ final class ExecutionRunner {
             progress.notes.add("Internal error in Kronos: " + e.getClass().getSimpleName());
         } finally {
             deleteLoginData(runtime);
+        }
+        boolean keep = last && !cancellation.isRequested();
+        if (keep) {
+            state.retain(batchId);
+            cleanup = CleanupResult.kept();
+        } else {
             stage.accept(Stage.CLEANUP);
             cleanup = cleanUp(batchId);
         }

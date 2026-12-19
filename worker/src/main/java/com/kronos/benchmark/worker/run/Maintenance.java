@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.run;
 
+import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
@@ -10,6 +11,7 @@ import com.kronos.benchmark.worker.lock.WorkerLock;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.StateStore;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -50,16 +52,55 @@ public final class Maintenance {
     }
 
     /**
-     * Recovers the open batches of one application, and completes runs whose worker died before it wrote the result.
+     * Recovers the open batches of one application, also kept ones, and completes runs whose worker died before it
+     * wrote the result. This is the command of a person.
      *
      * @param applicationId null when only one application has open batches
      */
     public Recovered recover(String applicationId) {
+        return recover(applicationId, true);
+    }
+
+    /** The same without the batches that are kept on purpose: what the worker does by itself. */
+    public Recovered recoverLeftovers(String applicationId) {
+        return recover(applicationId, false);
+    }
+
+    /**
+     * Removes the test data of one run, because a person asked for it. Every open batch of the run is cleaned at the
+     * address and with the settings of its run. A batch that cannot be cleaned keeps its marker and the reason.
+     *
+     * @return the problems, empty when everything is clean
+     */
+    public List<String> cleanUpRun(String runId) {
+        try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
+            new LoadLock(environment.stateDirectory()).requireFree();
+            StateStore state = state(lock);
+            Recovery recovery = new Recovery(environment, state);
+            List<String> problems = new ArrayList<>();
+            for (OpenBatch batch : state.openBatches()) {
+                if (!batch.runId().equals(runId)) {
+                    continue;
+                }
+                try {
+                    recovery.recover(batch, keys);
+                } catch (KronosException e) {
+                    problems.add(e.getMessage());
+                }
+            }
+            recovery.finishDeadRuns();
+            state.forgetDeadRun();
+            return problems;
+        }
+    }
+
+    private Recovered recover(String applicationId, boolean withKept) {
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             new LoadLock(environment.stateDirectory()).requireFree();
             StateStore state = state(lock);
             List<OpenBatch> batches = state.openBatches().stream()
                     .filter(batch -> applicationId == null || batch.applicationId().equals(applicationId))
+                    .filter(batch -> withKept || !batch.retained())
                     .toList();
             List<String> applications = batches.stream().map(OpenBatch::applicationId).distinct().toList();
             if (applications.size() > 1) {

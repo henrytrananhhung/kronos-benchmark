@@ -62,14 +62,14 @@ export class GuideWalkthroughComponent {
     },
     {
       title: 'Step “Integration trial”',
-      what: 'Press “Start the trial”. Now Kronos calls the application for the first time: Seed, a few hundred requests in 15 seconds, Audit and Cleanup.',
+      what: 'Press “Start the trial”. Now Kronos calls the application for the first time: Seed, a few hundred requests in 15 seconds and Audit. The test data stays for investigation.',
       done: 'The trial has passed. If not, its findings say what did not fit.',
       link: 'Integration trial',
       route: '/my-app/guide/trial',
     },
     {
       title: 'Correct and repeat',
-      what: 'Most first trials find something: a wrong field, a response without a rule, a total that does not fit. Change the setup or the application, and start again. Kronos always removes the old test data first.',
+      what: 'Most first trials find something: a wrong field, a response without a rule, a total that does not fit. Change the setup or the application, and start again. Kronos asks to clean up the test data of the last trial first, and starts once it is gone.',
       done: null,
       link: 'Troubleshooting',
       route: '/my-app/guide/troubleshooting',
