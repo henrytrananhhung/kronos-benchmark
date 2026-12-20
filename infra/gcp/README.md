@@ -5,10 +5,9 @@ the only public entry is HTTPS through a load balancer with Identity-Aware Proxy
 `config/kronos.env`, and existing organization resources can be reused, so a move into a Landing Zone changes that file,
 not the code. The local workflow (`compose.yaml` at the repository root) is unchanged.
 
-**State:** Checkpoints A (deployment, Google sign-in) and B (participants, ownership, target approval) are deployed, for the
-administrator only. Checkpoints C and D (infrastructure monitoring, decision 104) are built but **not deployed**; see
-[Deploying the monitoring](#deploying-the-monitoring-checkpoints-c-and-d). Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have
-passed.
+**State:** Checkpoints A (deployment, Google sign-in), B (participants, ownership, target approval), C and D (infrastructure
+monitoring, decision 104) are deployed, for the administrator only. The measurements of a participant's project are not
+tried yet. Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have passed.
 
 ```
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
@@ -149,7 +148,8 @@ disturb it. The snapshot `pre-deploy-…` is the last resort (`operations/backup
 
 ## Deploying the monitoring (Checkpoints C and D)
 
-**Not done yet.** Each step needs the owner's approval. Everything has to be committed, and no benchmark may be running.
+Done on 2026-12-20 in `kronos-benchmark-2026`, with this result: [status](../../docs/status.md#deployed-checkpoints-c-and-d-2026-12-20).
+For another installation that has an older version. Everything has to be committed, and no benchmark may be running.
 
 ```bash
 infra/gcp/provision/foundation.sh         # new: Monitoring, Cloud Run Admin and SQL Admin API; roles/monitoring.viewer for the
@@ -163,8 +163,8 @@ infra/gcp/verify/smoke.sh                 # expected: 31 PASS, the 25 from befor
 
 **If something fails:** a monitor that does not start is only a warning; benchmarks and reports work without it, and reports say
 that the monitor does not run. `deploy.sh rollback` returns to decision 103 and removes the monitor's container. The added files
-(`owners/monitoring/`, `owners/projects.json`, `data/monitoring/`) do not disturb the older version. Neither has been tried on
-Google Cloud.
+(`owners/monitoring/`, `owners/projects.json`, `data/monitoring/`) do not disturb the older version. The rollback has not been
+tried on Google Cloud.
 
 ## Security
 
