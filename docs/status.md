@@ -5,11 +5,11 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint B approved by the owner on 2026-12-20 on its local verification and committed locally, not deployed**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
-| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: deploying Checkpoint B, and checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Pushing: not approved |
+| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Pushing: not approved |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | The owner approves the deployment of Checkpoint B; then its [live verification](#remaining-live-verification) |
+| **Next task** | [Live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -1275,7 +1275,7 @@ for it); Cloud NAT under load; any benchmark (none ran; no target with Seed, Aud
 
 ## Phase 7 Checkpoint B (2026-12-20)
 
-Design (decision 102) and local result approved by the owner on 2026-12-20, committed locally; not pushed, not deployed. Use:
+Design (decision 102) and local result approved by the owner on 2026-12-20, committed locally (`984401d`) and deployed; not pushed. Use:
 [infra/gcp/README.md](../infra/gcp/README.md#participants).
 
 ### Built in Checkpoint B
@@ -1311,21 +1311,40 @@ The runs of the browser check were started in local mode and their owner file wa
 the mock has no HTTPS address. So **no run was started by a participant at an approved target end to end**; the tests of the portal cover
 the start up to the request file.
 
+### Deployed (2026-12-20)
+
+With the owner's approval, on the existing resources of `kronos-benchmark-2026`; nothing new was created except the two images
+and the pre-deploy snapshot. Platform **deactivated** afterwards (`INACTIVE`, VM TERMINATED).
+
+- **Version:** commit `984401d`, images tagged `984401d04312`: portal `sha256:1e415714…`, worker `sha256:aceb4bde…`.
+- **To go back:** `deploy.sh rollback` (Checkpoint A, portal `sha256:e8c50346…`, worker `sha256:3344151d…`), or the snapshot
+  `pre-deploy-984401d04312-20261220-015206`. Neither has been tried on Google Cloud.
+
+| Check (deployed) | Result |
+|---|---|
+| Control script | `vm.sh` and `platform.sh refresh` while Checkpoint A ran: installed `kronosctl` has the checksum of the repository, containers kept running |
+| `deploy.sh up` | Snapshot, pause, switch, healthy, resumed; no container restarts |
+| `smoke.sh` | 25 of 25 PASS |
+| Cloud settings of the runner | `KRONOS_REQUIRE_HTTPS=true`, `KRONOS_ALLOW_PRIVATE_TARGETS=false` |
+| Access | `access.json`: 1 administrator, 0 participants. `access.sh list` against Google Cloud: the IAP role agrees, no difference. `apply` not run, nothing to change |
+| Administrator through the real IAP | The new portal admitted a request with a valid IAP token and refused none; only the administrator is registered. The new pages were **not** looked at in a browser |
+| Data | The data disk held no applications, reports, keys or kept test data, before and after; so keeping existing ones was not put to the test |
+
 ### Remaining live verification
 
-Deploying needs the owner's approval; the exact commands are in
-[infra/gcp/README.md](../infra/gcp/README.md#deploying-checkpoint-b). No further participant is added before these checks pass.
-None of them needs an official 180 s load.
+Commands: steps 3 and 4 in [infra/gcp/README.md](../infra/gcp/README.md#deploying-checkpoint-b). No further participant is added
+before these checks pass. None of them needs an official 180 s load.
 
 **Needed first:** a second Google account of the organization as test participant, and an application in
 `parking-project-demo-2026`, whose integration is prepared separately. Kronos needs from it: a public `https://` address on
 port 443 with a valid certificate that answers without a Google identity token (Kronos sends none); Seed, Audit and
-Cleanup; its management key; and its configuration JSON. If it limits callers, it has to allow the egress address that
-`smoke.sh` prints.
+Cleanup; and its configuration JSON. The owner uses `managementAuth` `NONE`, so no management key is needed. Then anybody who
+knows the address can call Seed and Cleanup, unless the application limits callers; if it does, it has to allow the egress
+address that `smoke.sh` prints.
 
 | # | Check | Passes when |
 |---|---|---|
-| 1 | Deployment | `smoke.sh` 25 of 25, `status` ACTIVE, the runner has the two cloud settings, the administrator signs in and sees the data from before |
+| 1 | Administrator in a browser (the rest of the deployment check is done, see above) | Signs in; My App, Run Benchmark and Reports open without errors |
 | 2 | `access.sh` against Google Cloud (so far only a fake `gcloud`) | `list` shows only the expected difference; after `apply` the participant signs in through IAP; an account that is not listed is refused |
 | 3 | Isolation through the real IAP, two accounts | The participant sees no application, report or run ID of the administrator, and a copied report address says that it does not exist; an application ID of the administrator is refused as taken; a save in an outdated tab is refused |
 | 4 | Target approval | The participant imports the parking configuration; the start is refused until the administrator has approved its destination; with another address it waits again |

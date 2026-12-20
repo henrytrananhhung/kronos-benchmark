@@ -6,7 +6,7 @@ built. **All of it must be done and tested before anyone else can use a shared d
 
 The shared deployment is **Phase 7** (decision 101), brought forward before Phase 6. Checkpoint A (deployment, Google
 sign-in through IAP, administrators only) is deployed, see [infra/gcp](../infra/gcp/README.md). Checkpoint B (decision 102)
-is approved on its local verification, but not deployed. No participants before its live checks pass ([status](status.md#remaining-live-verification)).
+is deployed too, so far for the administrator only. No participants before its live checks pass ([status](status.md#remaining-live-verification)).
 
 ## 1. Target validation
 

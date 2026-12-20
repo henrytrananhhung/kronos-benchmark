@@ -5,9 +5,9 @@ the only public entry is HTTPS through a load balancer with Identity-Aware Proxy
 `config/kronos.env`, and existing organization resources can be reused, so a move into a Landing Zone changes that file,
 not the code. The local workflow (`compose.yaml` at the repository root) is unchanged.
 
-**State:** Checkpoint A (deployment, Google sign-in, administrators only) is deployed. Checkpoint B (participants, ownership,
-target approval) is approved and committed, and **not deployed yet**: [procedure](#deploying-checkpoint-b). Do not add
-participants before its live checks have passed.
+**State:** Checkpoints A (deployment, Google sign-in) and B (participants, ownership, target approval) are deployed, for the
+administrator only. Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have
+passed.
 
 ```
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
@@ -79,7 +79,9 @@ infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and re
 
 ## Deploying Checkpoint B
 
-Once, on top of the running Checkpoint A, and only with the owner's approval. All commands in Git Bash (Windows) or a Linux or
+Steps 1, 2 and 5 were done on 2026-12-20 ([result](../../docs/status.md#deployed-2026-12-20)). **Open: steps 3 and 4**, after
+`platform.sh reactivate`. Later versions need only `deploy.sh up`, and `vm.sh` with `refresh` before it when `kronosctl.sh` or
+`vm-startup.sh` changed. All commands in Git Bash (Windows) or a Linux or
 macOS shell, from the repository root, with Docker running and everything committed (`deploy.sh` refuses a changed tree).
 
 **1. Update the VM's control script, then Kronos.** The new `deploy.sh` calls `kronosctl access`, which the script on the VM
@@ -102,7 +104,8 @@ infra/gcp/operations/platform.sh ssh      # on the VM: sudo docker exec kronos-r
                                           # says true, and the same for KRONOS_ALLOW_PRIVATE_TARGETS says false
 ```
 
-In the browser: sign in; applications and reports from before are there (they have no owner, so only administrators see them).
+In the browser: sign in; My App and Reports open. Applications and reports from before would have no owner and be visible only
+to administrators.
 
 **3. Give access.** Set `KRONOS_PARTICIPANTS` in `config/kronos.env`, at first only the account for the live checks, then:
 
