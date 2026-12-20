@@ -1,12 +1,13 @@
 # Kronos on Google Cloud (Phase 7 prototype)
 
-A functional prototype, not the enterprise deployment. One private VM runs the existing Compose stack (portal and runner);
+A functional prototype, not the enterprise deployment. One private VM runs the Compose stack (portal, runner and monitor);
 the only public entry is HTTPS through a load balancer with Identity-Aware Proxy (IAP). Every name is a setting in
 `config/kronos.env`, and existing organization resources can be reused, so a move into a Landing Zone changes that file,
 not the code. The local workflow (`compose.yaml` at the repository root) is unchanged.
 
 **State:** Checkpoints A (deployment, Google sign-in) and B (participants, ownership, target approval) are deployed, for the
-administrator only. Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have
+administrator only. Checkpoints C and D (infrastructure monitoring, decision 104) are built but **not deployed**; see
+[Deploying the monitoring](#deploying-the-monitoring-checkpoints-c-and-d). Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have
 passed.
 
 ```
@@ -21,6 +22,7 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 | `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
 | `iam/` | `access.sh` (who may use Kronos) |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
+| `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
 | `verify/` | `smoke.sh` (outside and inside checks) |
 | `teardown/` | `teardown.sh` |
@@ -77,6 +79,28 @@ infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and re
   Their applications and reports stay, and administrators can clean up kept test data.
 - **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
 
+### Infrastructure measurements of a participant (optional)
+
+Benchmarks work the same without them. What is read and what it means is in
+[architecture](../../docs/architecture.md#infrastructure-monitoring) and [workloads](../../docs/workloads.md#evidence-about-causes).
+
+1. The owner of the application names the project and up to 3 Cloud Run services and 2 Cloud SQL instances: My App, "More",
+   "Infrastructure monitoring …".
+2. An administrator approves the project once for this owner, under "Review monitoring …". Kronos cannot prove who owns a
+   project, so approve only what you know. The approval prevents reading somebody else's project through the shared account.
+3. Somebody with `resourcemanager.projects.setIamPolicy` **in the participant's project** runs the commands that the dialog
+   shows. The same commands, or those for one custom role with only the three needed permissions:
+
+   ```bash
+   infra/gcp/monitoring/participant-access.sh grant  <project> [--custom-role]
+   infra/gcp/monitoring/participant-access.sh revoke <project> [--custom-role]
+   ```
+
+4. "Check access" in the dialog says for each resource whether it can be read. A new role can take a few minutes.
+
+The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
+service; Kronos neither stores nor logs them.
+
 ## Deploying Checkpoint B
 
 Steps 1, 2 and 5 were done on 2026-12-20 ([result](../../docs/status.md#deployed-2026-12-20)). **Open: steps 3 and 4**, after
@@ -123,6 +147,25 @@ when they pass, the same way as in step 3.
 Checkpoint A, which lets in administrators only, whatever `access.json` says. The files Checkpoint B adds (`owners/`) do not
 disturb it. The snapshot `pre-deploy-…` is the last resort (`operations/backup.sh restore`).
 
+## Deploying the monitoring (Checkpoints C and D)
+
+**Not done yet.** Each step needs the owner's approval. Everything has to be committed, and no benchmark may be running.
+
+```bash
+infra/gcp/provision/foundation.sh         # new: Monitoring, Cloud Run Admin and SQL Admin API; roles/monitoring.viewer for the
+                                          # Kronos account in the Kronos project, for the VM's own measurements
+infra/gcp/operations/platform.sh reactivate
+infra/gcp/provision/vm.sh                 # existing VM: only hands it the new kronosctl. Ignore its "Next:" line
+infra/gcp/operations/platform.sh refresh  # installs it, with the folders and the firewall rules of the monitor
+infra/gcp/deploy/deploy.sh up             # refuses when the VM still has the older kronosctl
+infra/gcp/verify/smoke.sh                 # expected: 31 PASS, the 25 from before and 6 for the monitor
+```
+
+**If something fails:** a monitor that does not start is only a warning; benchmarks and reports work without it, and reports say
+that the monitor does not run. `deploy.sh rollback` returns to decision 103 and removes the monitor's container. The added files
+(`owners/monitoring/`, `owners/projects.json`, `data/monitoring/`) do not disturb the older version. Neither has been tried on
+Google Cloud.
+
 ## Security
 
 - **Sign-in:** IAP lets in only accounts with `roles/iap.httpsResourceAccessor` on the backend service. The portal checks
@@ -134,7 +177,12 @@ disturb it. The snapshot `pre-deploy-…` is the last resort (`operations/backup
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
   IAP's range to SSH. Egress to private ranges is denied in the VPC. On the VM, the containers on `kr-app` cannot reach
   the metadata server (no service account token), private ranges or the VM itself (`kronosctl firewall`, applied before
-  Docker starts). The VM's service account has no keys and may only read images.
+  Docker starts). The VM's service account has no keys. It may read images and the measurements of the Kronos project, and
+  what participants give it in theirs.
+- **Monitor:** the only container with a Google token. It is alone on `kr-mon`, which reaches the metadata server and the
+  internet, but no private range and not the VM. It has its own user, a read-only file system and two folders: requests
+  (read-only) and its results. It sees no keys, runs, configurations or owners, and asks only Google's fixed addresses. The
+  portal may not write its results, only delete them, and both check every name.
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
   `access.json` are never in Git.
@@ -175,6 +223,10 @@ missing, or a Google Cloud sign-in that has expired (`gcloud auth login`). gclou
   benchmark, requested cleanups, kept test data, and overall `ACTIVE`, `INACTIVE` or `DEGRADED` (also when running but
   paused, or partly deactivated; the line says what to run), or `CHANGING` while the VM starts or stops.
 
+**Open collections:** deactivate does not wait for infrastructure measurements that Google has not published yet (about
+7 minutes after a load). It names how many are open, and they go on after the next reactivate. Google keeps these metrics for
+about six weeks; after that, the report says that there is no data.
+
 Each step prints a line. reactivate ends with `Result: ACTIVE` and the portal address, deactivate with `Result: INACTIVE`.
 When one fails, it says at which step, and running the same command again is safe.
 
@@ -199,6 +251,9 @@ snapshots unless `--delete-data` (final snapshot, typed confirmation). It never 
 | Boot disk 20 GB and data disk 50 GB, pd-balanced ($0.11 per GB-month) | 7.70 |
 | Snapshots ($0.061 per GB-month, incremental), Artifact Registry | about 1.50 |
 | **Total idle** | **about 32** |
+
+The monitor adds no resource. What Google charges for reading the Monitoring API was not examined; a collection makes a few dozen
+small queries per attempt.
 
 Running: n2-standard-8 = 8 vCPU × $0.038999 + 32 GB × $0.005226 = **$0.479/h**, plus NAT data processing
 ($0.045/GB, about $0.05 per sustained run). 40 hours a month: about $19, so about $51 in total. Around the clock: about

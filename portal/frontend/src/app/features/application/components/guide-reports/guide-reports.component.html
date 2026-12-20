@@ -125,6 +125,44 @@
   </dd>
 </dl>
 
+<h3>Infrastructure</h3>
+<p>
+  This part helps to find a cause. <strong>It never changes the result</strong>, and it is optional.
+  In a shared Kronos, the owner of an application can name its Cloud Run services and Cloud SQL
+  instances under My App → More → Infrastructure monitoring. An administrator approves the project
+  once, and the owner gives Kronos read access. The report then shows:
+</p>
+<dl class="terms">
+  <dt>Your Google Cloud resources</dt>
+  <dd>
+    Their configured sizes, and their instances, concurrent requests, processor, memory, connections
+    and requests during the load. Google publishes these some minutes after the load, so the report
+    first says “Pending” and fills in by itself. Everything else in the report is there at once.
+  </dd>
+  <dt>Average and highest minute</dt>
+  <dd>
+    Google measures once per minute. Shorter peaks stay invisible, and a race is shorter than one
+    minute: it often has no average, and its values cannot show the burst.
+  </dd>
+  <dt>Latency measured by Cloud Run</dt>
+  <dd>
+    Time inside Google, for every request of the service, also Seed and Audit. The answer times of
+    Kronos also contain the network. The two are shown apart and are not the same number.
+  </dd>
+  <dt>Load generator of Kronos</dt>
+  <dd>
+    In every report, also without Google Cloud: the processor, memory, network and virtual users of
+    Kronos itself, and whether there is a sign that Kronos was the limit. “No sign” is not a proof.
+  </dd>
+  <dt>Not available</dt>
+  <dd>
+    A value that is missing says why, for example a missing role. It is never shown as zero. After a
+    correction, “Collect again” reads the values of the same run without repeating it.
+  </dd>
+  <dt>Shared reports</dt>
+  <dd>They show the sizes and measurements, but no project, service or instance name.</dd>
+</dl>
+
 <h3>Test data</h3>
 <p>
   The report is shown as soon as Audit and Verify are done. The test data of the last execution

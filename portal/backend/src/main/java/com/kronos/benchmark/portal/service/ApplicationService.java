@@ -20,6 +20,7 @@ import com.kronos.benchmark.portal.dto.response.ApplicationSummary;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.LastRun;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.Target;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.TargetStatus;
+import com.kronos.benchmark.portal.dto.response.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.ApplicationOwner;
@@ -28,6 +29,7 @@ import com.kronos.benchmark.portal.model.StoredApplication;
 import com.kronos.benchmark.portal.model.TargetApproval;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
 import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
+import com.kronos.benchmark.portal.repository.MonitoringRepository;
 import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.repository.TargetApprovalRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
@@ -58,18 +60,23 @@ public class ApplicationService {
     private final ManagementKeyRepository keys;
     private final RunRepository runs;
     private final TargetApprovalRepository approvals;
+    private final MonitoringRepository monitoring;
     private final Clock clock;
     private final boolean shared;
+    private final boolean monitored;
     private final ConfigurationReader reader = new ConfigurationReader();
 
     ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
-            TargetApprovalRepository approvals, Clock clock, PortalProperties properties) {
+            TargetApprovalRepository approvals, MonitoringRepository monitoring, Clock clock,
+            PortalProperties properties) {
         this.applications = applications;
         this.keys = keys;
         this.runs = runs;
         this.approvals = approvals;
+        this.monitoring = monitoring;
         this.clock = clock;
         this.shared = properties.auth().mode() == AuthMode.IAP;
+        this.monitored = properties.monitoring().enabled();
     }
 
     public List<ApplicationSummary> findAll(CurrentUser user) {
@@ -223,6 +230,11 @@ public class ApplicationService {
         managed(id, user);
     }
 
+    /** The owner of an application that this person may manage, or null when none is known. Refuses everybody else. */
+    String managedOwner(String id, CurrentUser user) {
+        return managed(id, user).owner();
+    }
+
     /**
      * Removes the key first: a configuration without a key is harmless, a key without its configuration is lost. The
      * owner stays, so the ID stays reserved, but nobody may use the application any more.
@@ -342,7 +354,15 @@ public class ApplicationService {
                 checked.issues().stream().noneMatch(ValidationIssue::isError),
                 needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
                 lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all),
-                user.manages(stored.owner()), user.manages(stored.owner()) ? sharing(stored.id()) : null);
+                user.manages(stored.owner()), user.manages(stored.owner()) ? sharing(stored.id()) : null,
+                monitored && user.manages(stored.owner()) ? monitoringStatus(stored.id(), stored.owner()) : null);
+    }
+
+    MonitoringStatus monitoringStatus(String id, String owner) {
+        return monitoring.settings(id)
+                .map(target -> monitoring.approval(owner, target.projectId()).isPresent() ? MonitoringStatus.APPROVED
+                        : MonitoringStatus.WAITING)
+                .orElse(MonitoringStatus.NOT_SET_UP);
     }
 
     /** The response cases a run tested, and whether the application has changed since. */

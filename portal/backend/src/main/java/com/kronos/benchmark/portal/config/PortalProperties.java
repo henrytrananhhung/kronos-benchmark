@@ -15,12 +15,13 @@ import org.springframework.validation.annotation.Validated;
  * @param allowedHosts host names under which the portal answers
  * @param demo         the demos with one click. Off unless it is switched on, as for a shared deployment
  * @param auth         who is using the portal
+ * @param monitoring   measurements of Google Cloud for the reports. Off unless a monitor runs beside the portal
  */
 @Validated
 @ConfigurationProperties("portal")
 public record PortalProperties(
         @NotNull Path dataDirectory, @NotNull Path secretsDirectory, @NotEmpty Set<String> allowedHosts,
-        @NotNull @Valid Demo demo, @NotNull @Valid Auth auth) {
+        @NotNull @Valid Demo demo, @NotNull @Valid Auth auth, @NotNull @Valid Monitoring monitoring) {
 
     /** {@code LOCAL}: one person on this computer, without login. {@code IAP}: Google sign-in behind Identity-Aware Proxy. */
     public enum AuthMode { LOCAL, IAP }
@@ -37,6 +38,19 @@ public record PortalProperties(
             if (mode == AuthMode.IAP && (iapAudience == null || iapAudience.isBlank() || accessFile == null)) {
                 throw new IllegalArgumentException(
                         "With IAP sign-in, KRONOS_IAP_AUDIENCE and KRONOS_ACCESS_FILE must be set");
+            }
+        }
+    }
+
+    /**
+     * @param enabled        whether runs ask the monitor for measurements, and owners can name their infrastructure
+     * @param serviceAccount the account of Kronos that the owner of a project allows to read
+     */
+    public record Monitoring(boolean enabled, String serviceAccount) {
+
+        public Monitoring {
+            if (enabled && (serviceAccount == null || serviceAccount.isBlank())) {
+                throw new IllegalArgumentException("With monitoring, KRONOS_MONITORING_ACCOUNT must be set");
             }
         }
     }

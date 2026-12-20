@@ -284,26 +284,13 @@
   }
 </section>
 
-<section class="print-together mb-6" aria-labelledby="infrastructure-{{ workload.id }}">
-  <h3 id="infrastructure-{{ workload.id }}" class="mb-1">Infrastructure</h3>
-  <dl class="facts">
-    <dt>Your Cloud Run services</dt>
-    <dd>Not collected yet. Planned for a later version (Checkpoint C)</dd>
-    <dt>Your Cloud SQL database</dt>
-    <dd>Not collected yet. Planned for a later version (Checkpoint C)</dd>
-    <dt>Load generator of Kronos</dt>
-    <dd>
-      @if (result.generator; as generator) {
-        {{ generator.peakCpuPercent | number: '1.0-1' }}% processor and
-        {{ generator.peakMemoryMegabytes | number: '1.0-0' }} MB memory at most,
-        {{ generator.availableProcessors }} processors
-      } @else {
-        Not recorded
-      }
-    </dd>
-  </dl>
-  <p class="mt-1 muted">A value that was not collected is missing, never zero.</p>
-</section>
+<kronos-infrastructure-section
+  class="mb-6"
+  [execution]="result"
+  [infrastructure]="infrastructure()"
+  [problem]="infrastructureProblem()"
+  (collectAgain)="collectAgain.emit()"
+/>
 
 @if (limitations().length > 0) {
   <kronos-message

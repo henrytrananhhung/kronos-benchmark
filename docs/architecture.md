@@ -12,6 +12,9 @@
               measured load           (k6)
 ```
 
+In the shared deployment a third container, the **monitor** (the worker's image, command `monitor`), reads measurements from
+Google Cloud after a run, see [Infrastructure monitoring](#infrastructure-monitoring). The local version has none.
+
 - **Java makes every decision.** It prepares all requests before the load and verifies afterwards.
 - **k6 only sends, classifies and records.** It never talks to Java during the load.
 - **Portal and worker share only files**, so the worker is complete without the portal.
@@ -119,6 +122,38 @@ parking runs do today.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.
 
+## Infrastructure monitoring
+
+Optional supporting evidence (decision 104). It never changes a verdict, and no run, report or cleanup waits for it.
+
+```
+PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, then Monitoring, Cloud Run Admin and SQL Admin API
+   ▲                                     │
+   └────── data/monitoring/results ◄─────┘
+```
+
+- **The portal decides, the monitor reads.** `MonitoringService` keeps the settings (`owners/monitoring/<application>.json`)
+  and the approvals (`owners/projects.json`). At a start it writes a request with a copy of the target. When the run has
+  ended, it adds the load times of each execution from `result.json`. The worker and the run files know nothing about it.
+- **The monitor sees only these two folders:** requests read-only, results read-write. It has no runs, keys, owners or
+  configurations, its own user (10002) and network (`kr-mon`), and fixed destinations. Its token stays in memory. Both sides
+  check every name against strict patterns, because it becomes part of a filter or an address.
+- **A collection:** the configuration is read when the request appears (normally before the load) and again after it. The
+  first attempt is 7 minutes after the end of the load, because Google publishes up to 4 minutes late. It is repeated
+  every 2 minutes, at most 10 times, while an essential value is not visible yet. What is open when the monitor stops
+  goes on after its next start.
+- **A token per request** (a random ID) belongs to each result. "Collect again", "Turn off" and a withdrawn approval write a new one, so the
+  portal ignores an older answer. "Collect again" keeps values that a worse attempt cannot read again.
+- **A deleted report** loses its request and result. The monitor deletes every result without a request, so nothing comes back.
+- **Measurement window:** `timing` in `result.json` has the start and end of the load and of its measured part. Metrics are
+  read from 3 minutes before to 3 minutes after it, as one value per minute. An average uses only minutes completely inside
+  the measured part, "Highest minute" every minute that touches it.
+- **What a value is:** Configured, Observed (measured by Google), Derived (calculated from it) or Estimated (a percentile
+  from merged buckets). A missing value has a reason: not yet visible, no permission, not found, no data, API disabled, error.
+- **Who sees what:** owner and administrators change the settings. A shared report gets a reduced form with "Cloud Run service 1"
+  instead of names. The evidence ZIP contains `infrastructure.json`.
+- **Adding another service** takes one `ResourceCollector`, one `ResourceType` and its fields in the dialog.
+
 ## A run
 
 | Step | What happens | If it fails |
@@ -214,10 +249,11 @@ An application may answer "accepted" and decide later. The audit then names the 
 runs/<run-id>/
 ├── run-spec.json     what was requested, without credentials
 ├── status.json       current step, replaced atomically
-├── result.json       the authoritative result
+├── result.json       the authoritative result, with the load times (`timing`) and the load generator of each execution
 └── executions/<race | sustained-1, sustained-2, ... | trial>/
     ├── records.txt         one line per operation that k6 finished
     ├── summary.json        k6 totals
+    ├── generator.json      the load generator in every second, see workloads
     ├── audit.json          facts reported by the application
     ├── verification.json   every check with its evidence
     └── execution.json      the finished part of result.json, saved before the batch marker is removed

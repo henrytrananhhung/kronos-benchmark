@@ -23,12 +23,14 @@ import {
   timer,
 } from 'rxjs';
 import { ApiError, toApiError } from '../../../core/services/api-error';
+import { MonitoringService } from '../../../core/services/monitoring.service';
 import { RunsService } from '../../../core/services/runs.service';
 import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
 import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
+import { Infrastructure } from '../../../shared/models/monitoring.model';
 import { MIX_INITIALS } from '../../../shared/models/operations';
 import { RunProgress, Verdict } from '../../../shared/models/run.model';
 import { MixPipe } from '../../../shared/pipes/mix.pipe';
@@ -38,6 +40,9 @@ import { ReportAccessComponent } from '../components/report-access/report-access
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
 import { errorCount, runErrors } from '../../../shared/utils/outcomes';
+
+/** Google publishes its measurements some minutes after the load, so asking more often finds nothing. */
+const INFRASTRUCTURE_MILLIS = 30_000;
 
 const MEANINGS: Record<Verdict, string> = {
   PASS: 'No business rule was broken, and all evidence of what was stored is there.',
@@ -87,6 +92,11 @@ export class ReportPageComponent {
   /** The state of the run, for its test data. Apart from the result. */
   protected readonly progress = signal<RunProgress | null>(null);
   private readonly followAgain = new Subject<void>();
+  private readonly monitoring = inject(MonitoringService);
+  /** Evidence about the infrastructure. It arrives after the result and never changes it. */
+  protected readonly infrastructure = signal<Infrastructure | null>(null);
+  protected readonly infrastructureProblem = signal<ApiError | null>(null);
+  private readonly readInfrastructure = new Subject<void>();
   protected readonly meaning = computed(() => {
     const result = this.result();
     return result ? (MEANINGS[result.verdict] ?? '') : '';
@@ -122,6 +132,43 @@ export class ReportPageComponent {
         takeUntilDestroyed(),
       )
       .subscribe((progress) => this.progress.set(progress));
+    toObservable(this.runId)
+      .pipe(
+        switchMap((runId) =>
+          this.readInfrastructure.pipe(
+            startWith(undefined),
+            switchMap(() =>
+              timer(0, INFRASTRUCTURE_MILLIS).pipe(
+                exhaustMap(() =>
+                  this.monitoring.infrastructure(runId).pipe(
+                    catchError((error: unknown) => {
+                      this.infrastructureProblem.set(toApiError(error));
+                      return EMPTY;
+                    }),
+                  ),
+                ),
+                takeWhile(({ pending }) => pending, true),
+              ),
+            ),
+          ),
+        ),
+        takeUntilDestroyed(),
+      )
+      .subscribe((infrastructure) => {
+        this.infrastructureProblem.set(null);
+        this.infrastructure.set(infrastructure);
+      });
+  }
+
+  /** Asks for the measurements of this run once more, and follows them until they are there. */
+  protected collectAgain(): void {
+    this.monitoring.collectAgain(this.runId()).subscribe({
+      next: (infrastructure) => {
+        this.infrastructure.set(infrastructure);
+        this.readInfrastructure.next();
+      },
+      error: (error: unknown) => this.infrastructureProblem.set(toApiError(error)),
+    });
   }
 
   /** The worker was asked to clean up: follow it until it is done. */

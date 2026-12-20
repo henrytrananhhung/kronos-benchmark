@@ -232,7 +232,8 @@ final class ExecutionRunner {
 
     private static ExecutionResult beforeCleanup(Workload workload, String batchId, Progress progress) {
         return ExecutionResults.beforeCleanup(workload, batchId, progress.findings, progress.preparation,
-                progress.load == null ? null : progress.load.usage(), progress.notes);
+                progress.load == null ? null : progress.load.usage(),
+                progress.load == null ? null : progress.load.timing(), progress.notes);
     }
 
     private static void deleteLoginData(Path directory) {

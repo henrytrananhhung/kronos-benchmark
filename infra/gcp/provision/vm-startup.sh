@@ -97,7 +97,7 @@ if [[ "${fresh:-0}" == 1 ]]; then
 fi
 [[ -f "$MARKER" ]] || { log "$ROOT has a file system but no $MARKER: not a Kronos data disk, nothing starts"; exit 1; }
 
-# Portal and runner run as 10001. Keys only in secrets/. Config and deploy belong to root.
+# Portal and runner run as 10001. kronosctl makes the folders of the monitor (10002) before it starts. Keys only in secrets/. Config and deploy belong to root.
 install -d -o 10001 -g 10001 -m 0750 "$ROOT/data"
 install -d -o 10001 -g 10001 -m 0700 "$ROOT/secrets"
 install -d -o root -g root -m 0755 "$ROOT/config"
@@ -125,7 +125,7 @@ sysctl -q -p /etc/sysctl.d/90-kronos.conf
 # --- Kronos service -------------------------------------------------------------------------------------------------
 cat >/etc/systemd/system/kronos.service <<'UNIT'
 [Unit]
-Description=Kronos portal and runner
+Description=Kronos portal, runner and monitor
 Requires=docker.service kronos-firewall.service
 After=docker.service kronos-firewall.service network-online.target
 Wants=network-online.target

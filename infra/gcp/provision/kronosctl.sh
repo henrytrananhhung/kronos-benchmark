@@ -14,27 +14,33 @@ COMPOSE=(docker compose --project-name kronos --project-directory "$DEPLOY" --en
 
 die() { echo "kronosctl: $*" >&2; exit 1; }
 
-# Containers on kr-app (portal, runner) may reach the internet and the metadata server's DNS, nothing else on the
-# metadata address (no service account token), no private range and not the VM itself. Applied before Docker starts
-# and again before Kronos starts; Docker never changes DOCKER-USER.
+# Containers may reach the internet and the metadata server's DNS, no private range and not the VM itself. Only kr-mon
+# (monitor) also reaches the metadata server for a service account token; kr-app (portal, runner) never does. Applied
+# before Docker starts and again before Kronos starts; Docker never changes DOCKER-USER.
 firewall() {
   iptables -N DOCKER-USER 2>/dev/null || true
   iptables -F DOCKER-USER
-  iptables -A DOCKER-USER -i kr-app -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-  iptables -A DOCKER-USER -i kr-app -d 169.254.169.254/32 -p udp --dport 53 -j RETURN
-  iptables -A DOCKER-USER -i kr-app -d 169.254.169.254/32 -p tcp --dport 53 -j RETURN
-  local range
-  for range in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 \
-    192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
-    iptables -A DOCKER-USER -i kr-app -d "$range" -j DROP
-  done
-  iptables -A DOCKER-USER -j RETURN
-
   iptables -N KRONOS-INPUT 2>/dev/null || iptables -F KRONOS-INPUT
   iptables -C INPUT -j KRONOS-INPUT 2>/dev/null || iptables -I INPUT 1 -j KRONOS-INPUT
-  iptables -A KRONOS-INPUT -i kr-app -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
-  iptables -A KRONOS-INPUT -i kr-app -j DROP
+  iptables -A DOCKER-USER -i kr-mon -d 169.254.169.254/32 -p tcp --dport 80 -j RETURN
+  local bridge
+  for bridge in kr-app kr-mon; do restrict "$bridge"; done
+  iptables -A DOCKER-USER -j RETURN
   iptables -A KRONOS-INPUT -j RETURN
+}
+
+# The rules that all containers of Kronos share, for one bridge.
+restrict() {
+  local bridge="$1" range
+  iptables -A DOCKER-USER -i "$bridge" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  iptables -A DOCKER-USER -i "$bridge" -d 169.254.169.254/32 -p udp --dport 53 -j RETURN
+  iptables -A DOCKER-USER -i "$bridge" -d 169.254.169.254/32 -p tcp --dport 53 -j RETURN
+  for range in 0.0.0.0/8 10.0.0.0/8 100.64.0.0/10 127.0.0.0/8 169.254.0.0/16 172.16.0.0/12 192.0.0.0/24 \
+    192.0.2.0/24 192.168.0.0/16 198.18.0.0/15 198.51.100.0/24 203.0.113.0/24 224.0.0.0/4 240.0.0.0/4; do
+    iptables -A DOCKER-USER -i "$bridge" -d "$range" -j DROP
+  done
+  iptables -A KRONOS-INPUT -i "$bridge" -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  iptables -A KRONOS-INPUT -i "$bridge" -j DROP
 }
 
 preflight() {
@@ -51,7 +57,37 @@ up() {
     echo "kronosctl: nothing deployed yet (run deploy/deploy.sh up from an admin machine)"
     return 0
   fi
-  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d --wait --wait-timeout 300
+  monitoring_folders
+  # A rollback to a version without the monitor removes its container.
+  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d --wait --wait-timeout 300 --remove-orphans portal runner
+  if has_monitor; then
+    "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d monitor \
+      || echo "kronosctl: WARNING: the monitor did not start. Benchmarks and reports work without it" >&2
+  fi
+}
+
+has_monitor() { "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" config --services | grep -qx monitor; }
+
+# The portal (10001) writes requests and deletes results; the monitor (10002, same group) writes only results.
+monitoring_folders() {
+  local folder
+  install -d -o 10001 -g 10001 -m 0750 "$DATA/monitoring"
+  for folder in requests requests/runs requests/checks; do
+    install -d -o 10001 -g 10001 -m 0750 "$DATA/monitoring/$folder"
+  done
+  for folder in results results/runs results/checks; do
+    install -d -o 10002 -g 10001 -m 2770 "$DATA/monitoring/$folder"
+  done
+}
+
+# Runs whose infrastructure measurements are still being collected. They go on after a restart of the VM.
+open_collections() {
+  local request count=0
+  for request in "$DATA"/monitoring/requests/runs/*.json; do
+    [[ -e "$request" ]] || continue
+    grep -qsE '"finished" *: *true' "$DATA/monitoring/results/runs/$(basename "$request")" || count=$((count + 1))
+  done
+  echo "$count"
 }
 
 # Stops the containers and keeps them, their networks and all data. The runner gets 60 s to stop k6 cleanly.
@@ -129,9 +165,9 @@ rollback() {
   up
 }
 
-# The portal answers and the runner wrote a sign of life in the last 20 s.
+# The portal answers and the runner wrote a sign of life in the last 20 s. The monitor does not count: nothing needs it.
 healthy() {
-  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps --format '{{.Service}} {{.Health}}' | tee /dev/stderr \
+  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps --format '{{.Service}} {{.Health}}' portal runner | tee /dev/stderr \
     | awk '$2 != "healthy" { bad = 1 } END { exit bad }'
   local age=$(($(date +%s) - $(stat -c %Y "$DATA/state/heartbeat.json")))
   ((age < 20)) || die "the runner's last sign of life is $age s old"
@@ -196,6 +232,7 @@ check() {
     docker exec "$container" curl -fsS -o /dev/null -m 10 https://www.gstatic.com/iap/verify/public_key-jwk
     result $? "$name: internet and DNS through Cloud NAT"
   done
+  monitor_checks
   echo "egress address seen from the internet: $(docker exec "$runner" curl -fsS -m 10 https://checkip.amazonaws.com || echo unknown)"
   local code
   code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: localhost' "http://$vm_ip:8090/api/me")
@@ -211,6 +248,29 @@ check() {
   return "$failed"
 }
 
+# The monitor may get a token, and in return sees nothing but requests and its own results. Called by check.
+monitor_checks() {
+  local monitor seen code
+  monitor=$("${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps -q monitor)
+  [[ -n "$monitor" && "$(docker inspect -f '{{.State.Health.Status}}' "$monitor")" == healthy ]]
+  result $? "monitor is running, its sign of life fresh"
+  [[ -n "$monitor" ]] || return 0
+  # Only the status code: the token is never shown.
+  code=$(docker exec "$monitor" curl -s -o /dev/null -w '%{http_code}' -m 4 -H "Metadata-Flavor: Google" \
+    http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token)
+  [[ "$code" == 200 ]] && curl -fsS -H "Metadata-Flavor: Google" \
+    http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/scopes | grep -q cloud-platform
+  result $? "monitor: can get a token with the needed access scope"
+  expect_blocked "$monitor" "monitor: VM not reachable (portal port)" "http://$vm_ip:8090/actuator/health"
+  expect_blocked "$monitor" "monitor: private network not reachable" http://10.0.0.1/
+  seen=$(docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.RW}} {{end}}' "$monitor" | tr ' ' '\n' | sort | xargs)
+  [[ "$seen" == "/data/monitoring/requests:false /data/monitoring/results:true" ]]
+  result $? "monitor: sees only requests (read-only) and its results"
+  [[ "$(docker inspect -f '{{.Config.User}}' "$monitor")" == 10002:10001 ]] \
+    && ! docker inspect -f '{{json .Config.Env}}' "$monitor" | grep -q KRONOS_GOOGLE_STAND_IN
+  result $? "monitor: own user, and asks Google itself"
+}
+
 drained() { [[ -f "$DATA/state/maintenance.json" ]]; }
 
 count() { compgen -G "$1" | wc -l; }
@@ -220,6 +280,7 @@ status() {
   echo "drained (new benchmarks and cleanups paused): $(drained && echo yes || echo no)"
   echo "benchmarks: $(load_lock_held && echo 'one is running' || echo 'none running'), $(count "$DATA/requests/*.json") requested"
   echo "cleanups: $(count "$DATA/requests/*.cleanup") requested; kept test data: $(count "$DATA/state/open-batches/*.json") batch(es)"
+  echo "infrastructure measurements: $(open_collections) collection(s) not finished"
   idle || true
   if deployed; then
     "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps --format 'table {{.Service}}\t{{.Status}}\t{{.Image}}'
@@ -251,6 +312,7 @@ case "$command" in
   access) access "$@" ;;
   check) check ;;
   status) status ;;
+  open-collections) open_collections ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|access --admins <list> [...]|check|status|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|access --admins <list> [...]|check|status|open-collections|logs [lines] [service]" ;;
 esac

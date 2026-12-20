@@ -349,7 +349,43 @@
                 "k6ExitCode": { "type": "integer" },
                 "peakCpuPercent": { "type": ["number", "null"], "description": "Share of all available processors." },
                 "peakMemoryMegabytes": { "type": ["number", "null"] },
-                "availableProcessors": { "type": "integer" }
+                "availableProcessors": { "type": "integer" },
+                "averageCpuPercent": {
+                  "type": "number",
+                  "description": "Of k6 in the measured part. This and everything below is missing in results written before Phase 7, Checkpoint C."
+                },
+                "machine": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The whole computer of Kronos, whoever used it. Averages cover the measured part.",
+                  "properties": {
+                    "averageCpuPercent": { "type": "number" },
+                    "peakCpuPercent": { "type": "number" },
+                    "averageMemoryPercent": { "type": "number" },
+                    "peakMemoryPercent": { "type": "number" }
+                  }
+                },
+                "network": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "description": "The network of the worker's container during the whole load.",
+                  "required": ["receivedBytes", "sentBytes", "sentSegments", "retransmittedSegments", "failedConnections", "peakConnections"],
+                  "properties": {
+                    "receivedBytes": { "type": "integer" },
+                    "sentBytes": { "type": "integer" },
+                    "sentSegments": { "type": "integer" },
+                    "retransmittedSegments": { "type": "integer" },
+                    "failedConnections": { "type": "integer" },
+                    "peakConnections": { "type": "integer" }
+                  }
+                },
+                "peakVUs": { "type": "integer", "description": "The largest number of virtual users that k6 had." },
+                "transportErrors": {
+                  "type": "object",
+                  "description": "Requests without a usable answer by kind, warm-up included. Only the kinds that occurred.",
+                  "propertyNames": { "enum": ["DNS", "CONNECTION", "TLS", "TIMEOUT", "OTHER"] },
+                  "additionalProperties": { "$ref": "#/$defs/Count" }
+                }
               }
             },
             { "type": "null" }
@@ -368,7 +404,19 @@
             }
           }
         },
-        "notes": { "type": "array", "items": { "type": "string" } }
+        "notes": { "type": "array", "items": { "type": "string" } },
+        "timing": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "When the load ran, by the clock of the computer of Kronos. Missing in results written before Phase 7, Checkpoint C, and when k6 was never started.",
+          "required": ["loadStartedAt", "loadEndedAt"],
+          "properties": {
+            "loadStartedAt": { "$ref": "#/$defs/Timestamp" },
+            "measuredFrom": { "$ref": "#/$defs/Timestamp" },
+            "measuredTo": { "$ref": "#/$defs/Timestamp" },
+            "loadEndedAt": { "$ref": "#/$defs/Timestamp" }
+          }
+        }
       }
     },
     "Conformance": {

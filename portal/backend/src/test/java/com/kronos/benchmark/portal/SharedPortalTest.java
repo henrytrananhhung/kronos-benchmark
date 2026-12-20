@@ -3,6 +3,21 @@ package com.kronos.benchmark.portal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
+import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
+import com.kronos.benchmark.core.model.monitoring.Metric;
+import com.kronos.benchmark.core.model.monitoring.MissingReason;
+import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
+import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
+import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
+import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
+import com.kronos.benchmark.core.model.monitoring.ResourceResult;
+import com.kronos.benchmark.core.model.monitoring.ResourceType;
+import com.kronos.benchmark.core.model.monitoring.Setting;
+import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.run.GeneratorSample;
+import com.kronos.benchmark.core.model.run.GeneratorSamples;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
@@ -10,6 +25,7 @@ import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.security.IapTokenVerifier;
+import com.kronos.benchmark.portal.service.MonitoringService;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -76,6 +92,9 @@ class SharedPortalTest {
     @Autowired
     private RunRepository repository;
 
+    @Autowired
+    private MonitoringService monitoring;
+
     @DynamicPropertySource
     static void settings(DynamicPropertyRegistry registry) throws JOSEException, IOException {
         key = new ECKeyGenerator(Curve.P_256).keyID("k").generate();
@@ -92,6 +111,8 @@ class SharedPortalTest {
         registry.add("portal.auth.mode", () -> "IAP");
         registry.add("portal.auth.iap-audience", () -> AUDIENCE);
         registry.add("portal.auth.access-file", () -> directory.resolve("access.json").toString());
+        registry.add("portal.monitoring.enabled", () -> "true");
+        registry.add("portal.monitoring.service-account", () -> "kronos@example.iam.gserviceaccount.com");
         registry.add("portal.auth.iap-keys", () -> "http://127.0.0.1:" + keys.getAddress().getPort() + "/keys");
     }
 
@@ -263,6 +284,8 @@ class SharedPortalTest {
                     "workload": { "id": "trial", "type": "SUSTAINED", "users": 50 },
                     "metrics": { "submitted": 300, "answer": "PRIVATE-text", "latency": { "p95": 12.5, "mean": 9.5 } },
                     "cleanup": { "detail": "PRIVATE-cleanup" },
+                    "timing": { "loadStartedAt": "2026-12-20T10:00:27Z", "measuredFrom": "2026-12-20T10:00:30Z",
+                      "measuredTo": "2026-12-20T10:03:30Z", "loadEndedAt": "2026-12-20T10:03:32Z" },
                     "checks": [
                       { "id": "reservation.unique-space", "group": "RESERVATION", "status": "FAIL",
                         "description": "One user per space", "expected": "0 doubles", "actual": "2 doubles",
@@ -804,5 +827,288 @@ class SharedPortalTest {
         assertThat(get(BEN, "/api/applications").json()).as("a new application with the same ID is not shared")
                 .isEmpty();
         assertThat(create(BEN, "parking-anna", TARGET).outcome()).isEqualTo("409 ID_TAKEN");
+    }
+
+    private static final String PROJECT = "private-project-1";
+
+    private static Map<String, Object> settings(String projectId, String service) {
+        return Map.of("projectId", projectId, "resources",
+                List.of(Map.of("type", "CLOUD_RUN", "name", service, "region", "asia-southeast1")));
+    }
+
+    private Answer setUp(String person, String id, String projectId) {
+        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/monitoring",
+                settings(projectId, "private-service"));
+    }
+
+    private Answer approveProject(String person, String id, String projectId) {
+        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/monitoring/approval",
+                Map.of("projectId", projectId));
+    }
+
+    /** An application of Anna whose infrastructure may be read. */
+    private void monitored() {
+        ready(ANNA, "parking-anna", TARGET);
+        assertThat(setUp(ANNA, "parking-anna", PROJECT).outcome()).isEqualTo("200");
+        assertThat(approveProject(ADMIN, "parking-anna", PROJECT).outcome()).isEqualTo("200");
+    }
+
+    private MonitoringRequest request(String runId) {
+        return JsonFiles.read(data.monitoringRequest(runId), MonitoringRequest.class);
+    }
+
+    /** What the monitor writes at the end of a collection. */
+    private void collected(String runId, MissingReason cpuProblem) {
+        MonitoringRequest request = request(runId);
+        Metric cpu = new Metric("cpu", "CPU per instance, mean", Metric.Group.CPU, "%", "cpu", Metric.Kind.OBSERVED, true,
+                Metric.Aggregation.AVERAGE, 41.5, 77.5, List.of(new Metric.Point(0, 77.5)), null);
+        List<Snapshot> snapshots = List.of(
+                new Snapshot(Instant.parse("2026-12-20T09:59:00Z"), "private-service-00001",
+                        List.of(new Setting("cpu", "CPU per instance", "2", "vCPU"))),
+                new Snapshot(Instant.parse("2026-12-20T10:04:00Z"), "private-service-00002",
+                        List.of(new Setting("cpu", "CPU per instance", "4", "vCPU"))));
+        JsonFiles.write(data.monitoringResult(runId), new MonitoringResult("1", runId, request.token(), 1, null, true,
+                Instant.now(), List.of(new ResourceResult("cloud-run-1", ResourceType.CLOUD_RUN, PROJECT,
+                        "private-service", "asia-southeast1", snapshots, null, List.of(new ExecutionMetrics("trial",
+                        List.of(cpuProblem == null ? cpu : cpu.missing(cpuProblem))))))));
+    }
+
+    private JsonNode infrastructure(String person, String runId) {
+        Answer answer = get(person, "/api/runs/" + runId + "/infrastructure");
+        assertThat(answer.outcome()).isEqualTo("200");
+        return answer.json();
+    }
+
+    @Test
+    @DisplayName("only who manages the application sets up its monitoring, and only an administrator approves the project")
+    void monitoringRights() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        String path = "/api/applications/parking-anna/monitoring";
+
+        Answer saved = setUp(ANNA, "parking-anna", PROJECT);
+        assertThat(saved.json().path("status").asString()).isEqualTo("WAITING");
+        assertThat(saved.json().path("grantCommands")).hasSize(2).allSatisfy(command -> assertThat(command.asString())
+                .contains("add-iam-policy-binding " + PROJECT, "kronos@example.iam.gserviceaccount.com", ".viewer"));
+        assertThat(get(BEN, path).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(setUp(BEN, "parking-anna", PROJECT).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(CARL, path).outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(post(CARL, path + "/check").outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(approveProject(ANNA, "parking-anna", PROJECT).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(approveProject(ADMIN, "parking-anna", "another-project").outcome()).isEqualTo("409 PROJECT_CHANGED");
+        assertThat(approveProject(ADMIN, "parking-anna", PROJECT).json().path("status").asString()).isEqualTo("APPROVED");
+
+        assertThat(get(ANNA, "/api/applications/parking-anna").json().at("/summary/monitoring").asString())
+                .isEqualTo("APPROVED");
+        assertThat(get(BEN, "/api/applications/parking-anna").text()).doesNotContain(PROJECT);
+        assertThat(get(BEN, "/api/applications/parking-anna").json().at("/summary/monitoring").isNull()).isTrue();
+        assertThat(get(ANNA, "/api/applications/parking-anna").text()).as("the configuration knows nothing of it")
+                .doesNotContain(PROJECT);
+        // Another project of the same owner, and the same project of another owner, need their own approval.
+        assertThat(setUp(ANNA, "parking-anna", "another-project").json().path("status").asString()).isEqualTo("WAITING");
+        ready(BEN, "parking-ben", TARGET);
+        assertThat(setUp(BEN, "parking-ben", PROJECT).json().path("status").asString()).isEqualTo("WAITING");
+    }
+
+    @Test
+    @DisplayName("names that could change a filter or an address are refused")
+    void monitoringNames() {
+        ready(ANNA, "parking-anna", TARGET);
+        String path = "/api/applications/parking-anna/monitoring";
+        for (Map<String, Object> bad : List.of(settings("x/../other", "service"), settings(PROJECT, "a\" OR \"b"),
+                settings(PROJECT, "Service"), Map.of("projectId", PROJECT, "resources", List.of()),
+                Map.<String, Object>of("projectId", PROJECT, "resources", List.of(Map.of("type", "KRONOS_VM", "name", "vm"))))) {
+            assertThat(send(ANNA, HttpMethod.PUT, path, bad).outcome()).isEqualTo("422 INVALID_MONITORING");
+        }
+        assertThat(get(ANNA, path).json().path("status").asString()).isEqualTo("NOT_SET_UP");
+    }
+
+    @Test
+    @DisplayName("access is checked only in an approved project, and an older answer does not count")
+    void accessCheck() {
+        ready(ANNA, "parking-anna", TARGET);
+        setUp(ANNA, "parking-anna", PROJECT);
+        String path = "/api/applications/parking-anna/monitoring";
+        assertThat(post(ANNA, path + "/check").outcome()).isEqualTo("409 PROJECT_NOT_APPROVED");
+        approveProject(ADMIN, "parking-anna", PROJECT);
+        assertThat(post(ANNA, path + "/check").outcome()).isEqualTo("409 NO_MONITOR");
+        assertThat(data.accessCheckRequest("parking-anna")).doesNotExist();
+
+        JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now(), null));
+        assertThat(post(ANNA, path + "/check").json().path("checking").asBoolean()).isTrue();
+        AccessCheckRequest asked = JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class);
+        MonitoredResource service = asked.target().resources().getFirst();
+        List<AccessCheckResult.Entry> entries =
+                List.of(new AccessCheckResult.Entry(service, MissingReason.NO_PERMISSION, null));
+        JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult("old", Instant.now(), entries));
+        assertThat(get(ANNA, path).json().path("check").isNull()).isTrue();
+        JsonFiles.write(data.accessCheckResult("parking-anna"),
+                new AccessCheckResult(asked.token(), Instant.now(), entries));
+        assertThat(get(ANNA, path).json().at("/check/resources/0/configuration").asString()).isEqualTo("NO_PERMISSION");
+
+        setUp(ANNA, "parking-anna", PROJECT);
+        assertThat(get(ANNA, path).json().path("check").isNull()).as("settings were changed").isTrue();
+    }
+
+    @Test
+    @DisplayName("every run asks for measurements, with the application's resources only when its project is approved")
+    void monitoringRequests() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        String without = finishedRun(ANNA, "parking-anna");
+        assertThat(request(without).targetState()).isEqualTo(TargetState.NOT_SET_UP);
+        setUp(ANNA, "parking-anna", PROJECT);
+        String waiting = finishedRun(ANNA, "parking-anna");
+        assertThat(request(waiting).targetState()).isEqualTo(TargetState.NOT_APPROVED);
+        assertThat(infrastructure(ANNA, waiting).path("status").asString()).isEqualTo("NOT_APPROVED");
+        approveProject(ADMIN, "parking-anna", PROJECT);
+        String runId = queuedRun(ANNA, "parking-anna");
+        assertThat(request(runId).targetState()).isEqualTo(TargetState.INCLUDED);
+
+        monitoring.completeRequests();
+        assertThat(request(runId).executions()).as("the run has not ended").isNull();
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("WAITING");
+        String token = request(runId).token();
+        finish(runId);
+        monitoring.completeRequests();
+        assertThat(request(runId).token()).isEqualTo(token);
+        assertThat(request(runId).executions()).singleElement().satisfies(window -> {
+            assertThat(window.executionId()).isEqualTo("trial");
+            assertThat(window.timing().measuredTo()).isEqualTo("2026-12-20T10:03:30Z");
+        });
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("a monitoring that cannot write its files stops neither a start nor a report")
+    void brokenMonitoring() throws IOException {
+        monitored();
+        Files.createDirectories(data.monitoringRequests().getParent());
+        Files.deleteIfExists(data.monitoringRequests());
+        Files.writeString(data.monitoringRequests(), "a file where a folder should be");
+
+        String runId = finishedRun(ANNA, "parking-anna");
+
+        assertThat(get(ANNA, "/api/runs/" + runId + "/result").outcome()).isEqualTo("200");
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("NOT_RECORDED");
+    }
+
+    @Test
+    @DisplayName("everybody who may read the report sees the measurements, but only owner and administrator see names")
+    void namesArePrivate() throws IOException {
+        withCarl();
+        monitored();
+        grant(ANNA, "parking-anna", BEN);
+        String runId = queuedRun(BEN, "parking-anna");
+        finish(runId);
+        JsonFiles.write(data.generatorSamples(runId, "trial"), new GeneratorSamples(List.of(new GeneratorSample(
+                Instant.parse("2026-12-20T10:00:35Z").toEpochMilli(), 12.5, null, 3.5, 90.0, 10L, 20L, 0L, 0L, 5L))));
+        monitoring.completeRequests();
+        collected(runId, null);
+        assertThat(get(CARL, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(share(ANNA, runId, "SHARED").outcome()).isEqualTo("200");
+
+        for (String person : List.of(ANNA, ADMIN)) {
+            assertThat(infrastructure(person, runId).at("/resources/0/names/name").asString()).isEqualTo("private-service");
+        }
+        for (String person : List.of(BEN, CARL)) {
+            Answer answer = get(person, "/api/runs/" + runId + "/infrastructure");
+            assertThat(answer.text()).doesNotContain("private", "asia-southeast1", "gserviceaccount");
+            JsonNode resource = answer.json().at("/resources/0");
+            assertThat(resource.path("label").asString()).isEqualTo("Cloud Run service 1");
+            assertThat(resource.at("/executions/0/metrics/0/highestMinute").asDouble()).isEqualTo(77.5);
+            assertThat(resource.path("configurationChanged").asBoolean()).isTrue();
+            assertThat(resource.at("/configurations/0/moment").asString()).isEqualTo("BEFORE_LOAD");
+            assertThat(resource.at("/configurations/1/moment").asString()).isEqualTo("AFTER_LOAD");
+            assertThat(answer.json().at("/executions/0/generator/0/second").asInt()).isEqualTo(5);
+            assertThat(get(person, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        }
+        assertThat(infrastructure(BEN, runId).path("collectable").asBoolean()).isTrue();
+        assertThat(infrastructure(CARL, runId).path("collectable").asBoolean()).isFalse();
+        assertThat(post(CARL, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("403 FORBIDDEN");
+    }
+
+    @Test
+    @DisplayName("collecting again keeps the run and its verdict, and is refused while it works or without approval")
+    void collectAgain() throws IOException {
+        monitored();
+        String runId = finishedRun(ANNA, "parking-anna");
+        String path = "/api/runs/" + runId + "/infrastructure";
+        byte[] result = Files.readAllBytes(data.result(runId));
+        monitoring.completeRequests();
+        assertThat(post(ANNA, path).outcome()).isEqualTo("409 ALREADY_COLLECTING");
+        collected(runId, MissingReason.NO_PERMISSION);
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("UNAVAILABLE");
+        String token = request(runId).token();
+
+        assertThat(post(ANNA, path).outcome()).isEqualTo("202");
+        assertThat(request(runId).token()).isNotEqualTo(token);
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("PENDING");
+        collected(runId, null);
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("COLLECTED");
+
+        delete(ADMIN, "/api/applications/parking-anna/monitoring/approval");
+        assertThat(post(ANNA, path).outcome()).isEqualTo("409 PROJECT_NOT_APPROVED");
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).as("what is collected stays").isEqualTo("COLLECTED");
+        assertThat(Files.readAllBytes(data.result(runId))).isEqualTo(result);
+        assertThat(get(ANNA, "/api/runs/" + runId).json().at("/run/verdict").asString()).isEqualTo("PASS");
+    }
+
+    @Test
+    @DisplayName("withdrawing the approval and turning the monitoring off stop collections that have begun")
+    void withdrawApproval() throws IOException {
+        monitored();
+        String first = finishedRun(ANNA, "parking-anna");
+        monitoring.completeRequests();
+        String token = request(first).token();
+        assertThat(delete(ANNA, "/api/applications/parking-anna/monitoring/approval").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(delete(ADMIN, "/api/applications/parking-anna/monitoring/approval").outcome()).isEqualTo("200");
+        assertThat(request(first).targetState()).isEqualTo(TargetState.WITHDRAWN);
+        assertThat(request(first).token()).isNotEqualTo(token);
+        assertThat(infrastructure(ANNA, first).path("status").asString()).isEqualTo("WITHDRAWN");
+
+        approveProject(ADMIN, "parking-anna", PROJECT);
+        String second = finishedRun(ANNA, "parking-anna");
+        assertThat(delete(ANNA, "/api/applications/parking-anna/monitoring").json().path("status").asString())
+                .isEqualTo("NOT_SET_UP");
+        assertThat(request(second).targetState()).isEqualTo(TargetState.NOT_SET_UP);
+    }
+
+    @Test
+    @DisplayName("a deleted report loses its measurements, and nothing can ask for them again")
+    void deletedReport() throws IOException {
+        monitored();
+        String runId = finishedRun(ANNA, "parking-anna");
+        monitoring.completeRequests();
+        collected(runId, null);
+        assertThat(delete(ADMIN, "/api/runs/" + runId).outcome()).isEqualTo("204");
+
+        assertThat(data.monitoringRequest(runId)).doesNotExist();
+        assertThat(data.monitoringResult(runId)).doesNotExist();
+        assertThat(post(ANNA, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("404 NOT_FOUND");
+        monitoring.completeRequests();
+        assertThat(data.monitoringRequest(runId)).doesNotExist();
+
+        // A deletion that was interrupted after the run was marked.
+        String other = finishedRun(ANNA, "parking-anna");
+        JsonFiles.write(data.runOwnership(other), Map.of("owner", ANNA, "startedBy", ANNA, "startedAt", Instant.now(),
+                "visibility", "PRIVATE", "deletedBy", ADMIN, "deletedAt", Instant.now()));
+        monitoring.finishDeletions();
+        assertThat(data.monitoringRequest(other)).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("a run from before the monitoring says so, and cannot be collected without its load times")
+    void olderRun() throws IOException {
+        monitored();
+        String runId = finishedRun(ANNA, "parking-anna");
+        Files.delete(data.monitoringRequest(runId));
+        assertThat(infrastructure(ANNA, runId).path("status").asString()).isEqualTo("NOT_RECORDED");
+        assertThat(infrastructure(ANNA, runId).path("collectable").asBoolean()).isTrue();
+
+        JsonFiles.writeText(data.result(runId), "{\"executions\":[{\"workload\":{\"id\":\"trial\"}}]}");
+        assertThat(infrastructure(ANNA, runId).path("collectable").asBoolean()).isFalse();
+        assertThat(infrastructure(ANNA, runId).at("/executions/0/timing").isNull()).isTrue();
+        assertThat(post(ANNA, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("409 NO_LOAD_TIMES");
     }
 }

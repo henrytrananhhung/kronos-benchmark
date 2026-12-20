@@ -1,6 +1,8 @@
 package com.kronos.benchmark.portal.repository;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.GeneratorSample;
+import com.kronos.benchmark.core.model.run.GeneratorSamples;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
@@ -181,6 +183,12 @@ public class RunRepository {
     public Optional<Path> result(String runId) {
         return RunIds.isValid(runId) && Files.isRegularFile(data.result(runId))
                 ? Optional.of(data.result(runId)) : Optional.empty();
+    }
+
+    /** The load generator per second, in the order of time. Empty for older runs. */
+    public List<GeneratorSample> generatorSamples(String runId, String executionId) {
+        return read(data.generatorSamples(runId, executionId), GeneratorSamples.class).map(GeneratorSamples::samples)
+                .orElse(List.of());
     }
 
     /** The folder with all files of a run. None of them contains credentials. */

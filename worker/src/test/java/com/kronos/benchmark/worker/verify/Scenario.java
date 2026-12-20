@@ -149,7 +149,8 @@ final class Scenario {
         int iterations = workload.isRace() ? records.size() / 2 : records.size();
         LoadResult load = new LoadResult(START, records, 0,
                 k6Finished ? new K6Summary(iterations + lostRecords, dropped, records.size(), 1) : null,
-                new GeneratorUsage(k6Finished ? 0 : 137, null, null, 4));
+                new GeneratorUsage(k6Finished ? 0 : 137, null, null, 4, null, null, null, null, null),
+                null);
         AuditStatus status = new AuditStatus("batch", settled, settled ? outstanding : 7, Instant.EPOCH, Instant.EPOCH, "test",
                 DATE, auditPrice, "USD",
                 new AuditStatus.Totals(reservations.size() + extraTotal,

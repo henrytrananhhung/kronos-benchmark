@@ -119,7 +119,8 @@ class RecoveryTest {
         Matching matching = new Matching(80, 0, 0, 0);
         return ExecutionResults.beforeCleanup(workload, spec.batchId(workload),
                 new Verifier.Findings(metrics, new Matching.Summary(matching, matching), List.of(check), List.of()),
-                new Preparation(1_000, 10, 5), new GeneratorUsage(0, 12.5, 100.0, 16), List.of("a note"));
+                new Preparation(1_000, 10, 5), new GeneratorUsage(0, 12.5, 100.0, 16, null, null, null, null, null),
+                null, List.of("a note"));
     }
 
     private void open(Workload workload) {
@@ -242,7 +243,7 @@ class RecoveryTest {
                 List.of(new Metrics.Second(0, 1_000, 1_000, 1_001, -1, 0, 2.0, 3.0, null)), null);
         files.writeExecution(new ExecutionResult(race.workload(), race.planned(), race.batchId(), race.verdict(),
                 negative, race.matching(), race.checks(), race.preparation(), race.generator(), race.cleanup(),
-                race.notes(), race.correctness()));
+                race.notes(), race.correctness(), race.timing()));
         ExecutionResult healthy = ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN);
         files.writeExecution(healthy);
 

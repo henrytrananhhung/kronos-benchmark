@@ -56,7 +56,7 @@ class IdentityFilterTest {
     private AccessRepository access() {
         PortalProperties properties = new PortalProperties(directory, directory, Set.of("localhost"),
                 new PortalProperties.Demo(false, null), new PortalProperties.Auth(AuthMode.IAP, AUDIENCE, accessFile,
-                URI.create("https://keys.invalid")));
+                URI.create("https://keys.invalid")), new PortalProperties.Monitoring(false, null));
         return new AccessRepository(properties);
     }
 

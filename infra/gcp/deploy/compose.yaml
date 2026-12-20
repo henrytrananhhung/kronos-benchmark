@@ -1,4 +1,4 @@
-# Kronos on the VM: portal and runner from Artifact Registry, pinned by digest. The local compose.yaml at the repository
+# Kronos on the VM: portal, runner and monitor from Artifact Registry, pinned by digest. The local compose.yaml at the repository
 # root is unchanged and stays the way to run Kronos on one computer. Started only by kronos.service through kronosctl,
 # with /srv/kronos/config/kronos.env, which deploy.sh writes. No mocks, no demos, no private targets.
 name: kronos
@@ -30,6 +30,10 @@ services:
       # The health check of the load balancer and of Docker use localhost.
       KRONOS_ALLOWED_HOSTS: ${KRONOS_DOMAIN:?set by deploy.sh},localhost
       KRONOS_DEMO_ENABLED: "false"
+      # The optional infrastructure monitoring. The portal itself never talks to Google: it only writes requests.
+      KRONOS_MONITORING_ENABLED: "true"
+      # Shown to participants, who give this account read access. It has no key.
+      KRONOS_MONITORING_ACCOUNT: ${KRONOS_MONITORING_ACCOUNT:?set by deploy.sh}
     volumes:
       - { type: bind, source: /srv/kronos/data, target: /data, bind: { create_host_path: false } }
       - { type: bind, source: /srv/kronos/secrets, target: /secrets, bind: { create_host_path: false } }
@@ -64,9 +68,36 @@ services:
       start_period: 20s
       retries: 3
 
+  # Reads measurements from Google Cloud after a run. The only container that can get a token of the VM's service account,
+  # so it sees nothing else: no reports, no applications, no keys. Kronos works without it.
+  monitor:
+    <<: *hardening
+    image: ${KRONOS_WORKER_IMAGE:?set by deploy.sh}
+    command: monitor
+    # Its own user: it cannot change the requests of the portal, which reads its results through the group.
+    user: "10002:10001"
+    networks: [kr-mon]
+    cpuset: "0-1"
+    mem_limit: 512m
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - { type: bind, source: /srv/kronos/data/monitoring/requests, target: /data/monitoring/requests, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/data/monitoring/results, target: /data/monitoring/results, bind: { create_host_path: false } }
+    healthcheck:
+      test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(stat -c %Y /data/monitoring/results/heartbeat.json) )) -lt 120 ]"]
+      interval: 30s
+      timeout: 3s
+      start_period: 30s
+      retries: 3
+
 networks:
-  # A fixed bridge name: the host firewall (kronosctl firewall) refers to it.
+  # Fixed bridge names: the host firewall (kronosctl firewall) refers to them. Only kr-mon reaches the metadata server.
   kr-app:
     driver: bridge
     driver_opts:
       com.docker.network.bridge.name: kr-app
+  kr-mon:
+    driver: bridge
+    driver_opts:
+      com.docker.network.bridge.name: kr-mon

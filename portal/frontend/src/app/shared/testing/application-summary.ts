@@ -17,6 +17,7 @@ export function summaryOf(changes: Partial<ApplicationSummary> = {}): Applicatio
     lastRuns: [],
     managed: true,
     sharedWith: [],
+    monitoring: null,
     ...changes,
   };
 }

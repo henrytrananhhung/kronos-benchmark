@@ -1,6 +1,8 @@
 package com.kronos.benchmark.worker.load;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.GeneratorSamples;
+import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.lock.LoadLock;
@@ -9,6 +11,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
@@ -60,19 +63,41 @@ public final class K6Runner {
         // k6's own messages may contain request addresses, so they stay in protected memory.
         builder.redirectErrorStream(true).redirectOutput(runtimeDirectory.resolve("k6.log").toFile());
 
+        Instant loadStartedAt = now();
         Process process = start(builder);
         int exitCode;
         ResourceSampler sampler = new ResourceSampler(process.pid());
         try (sampler) {
             exitCode = waitFor(process, longest);
         }
+        Instant loadEndedAt = now();
         LOG.info("k6 ended with exit code {}", exitCode);
         RecordReader.Content content = RecordReader.read(records);
         boolean complete = exitCode == 0 && Files.exists(summary);
         Long measuredStart =
                 workload.isRace() ? content.measuredStartMillis() : arrivalStart(workload, content.records());
-        return new LoadResult(measuredStart, content.records(), content.unreadableLines(),
-                complete ? JsonFiles.read(summary, K6Summary.class) : null, sampler.usage(exitCode));
+        K6Summary totals = complete ? JsonFiles.read(summary, K6Summary.class) : null;
+        LoadTiming timing = timing(workload, loadStartedAt, measuredStart, content.records(), loadEndedAt);
+        JsonFiles.write(evidence.resolve(GeneratorSamples.FILE), new GeneratorSamples(sampler.samples()));
+        return new LoadResult(measuredStart, content.records(), content.unreadableLines(), totals,
+                sampler.usage(exitCode, timing, totals, TransportError.count(content.records())), timing);
+    }
+
+    /** A race is measured until its last answer, a constant load for its planned time. */
+    static LoadTiming timing(Workload workload, Instant loadStartedAt, Long measuredStart,
+            List<OperationRecord> records, Instant loadEndedAt) {
+        if (measuredStart == null) {
+            return new LoadTiming(loadStartedAt, null, null, loadEndedAt);
+        }
+        long end = workload.isRace()
+                ? records.stream().mapToLong(OperationRecord::endedMillis).max().orElse(measuredStart)
+                : measuredStart + workload.durationSeconds() * 1_000L;
+        return new LoadTiming(loadStartedAt, Instant.ofEpochMilli(measuredStart),
+                Instant.ofEpochMilli(Math.max(measuredStart, end)), loadEndedAt);
+    }
+
+    private static Instant now() {
+        return Instant.ofEpochMilli(System.currentTimeMillis());
     }
 
     /**

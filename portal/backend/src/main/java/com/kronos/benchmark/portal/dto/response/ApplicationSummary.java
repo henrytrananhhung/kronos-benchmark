@@ -19,12 +19,13 @@ import java.util.List;
  * @param managed  whether the person may change and delete it, its key, who may use it and the sharing of its reports.
  *                 False for a participant whom the owner lets run it
  * @param sharedWith who else may run it. Only for those who manage it; null for everybody else
+ * @param monitoring whether its infrastructure is monitored. Only for those who manage it, and null without a monitor
  */
 public record ApplicationSummary(
         String id, String name, String baseUrl, Instant updatedAt, String revision, String owner, Target target,
         boolean valid, boolean keyNeeded, boolean keySaved,
         List<ValidationIssue> issues, List<LastRun> lastRuns, boolean managed,
-        List<ApplicationOwner.Access> sharedWith) {
+        List<ApplicationOwner.Access> sharedWith, MonitoringStatus monitoring) {
 
     /**
      * @param origin     scheme, host and port of the base URL, or null when it has none yet

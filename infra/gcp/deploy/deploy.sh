@@ -77,6 +77,9 @@ up() {
   audience="/projects/$(project_number)/global/backendServices/$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
   domain_name="$(domain)"
   load_access
+  # The folders and firewall rules of the monitor come from the kronosctl on the VM, not from the images.
+  kronosctl open-collections >/dev/null \
+    || die "The VM has an older kronosctl. Run provision/vm.sh, then operations/platform.sh refresh, then this again"
 
   local snapshot
   snapshot="pre-deploy-$COMMIT-$(date -u +%Y%m%d-%H%M%S)"
@@ -97,6 +100,7 @@ KRONOS_WORKER_IMAGE=$worker
 KRONOS_VM_IP=$vm_ip
 KRONOS_DOMAIN=$domain_name
 KRONOS_IAP_AUDIENCE=$audience
+KRONOS_MONITORING_ACCOUNT=$SA_EMAIL
 EOF
   log "Administrators and participants in access.json"
   kronosctl access "${ACCESS_ARGS[@]}"

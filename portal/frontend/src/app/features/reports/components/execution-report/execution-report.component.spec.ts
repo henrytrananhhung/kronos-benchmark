@@ -306,7 +306,7 @@ describe('ExecutionReportComponent', () => {
     expect(text).toContain('Reported, not judged');
     expect(text).toMatch(/Errors\s*6/);
     expect(text).toMatch(/Error rate\s*0.6%/);
-    expect(text).toContain('Not collected yet');
+    expect(text).toContain('a value that was not collected is missing, never zero');
     const limits = element.querySelector('kronos-message.limitations')!;
     expect(limits.querySelector('.heading')!.textContent).toBe(
       'Measurement limitations and findings that need review',

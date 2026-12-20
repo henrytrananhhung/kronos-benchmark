@@ -37,7 +37,7 @@ class EvidenceBuilderTest {
     }
 
     private static LoadResult load(OperationRecord... records) {
-        return new LoadResult(START, List.of(records), 0, null, null);
+        return new LoadResult(START, List.of(records), 0, null, null, null);
     }
 
     private List<Attempt> attempts(String example, AuditFacts audit, OperationRecord... records) {

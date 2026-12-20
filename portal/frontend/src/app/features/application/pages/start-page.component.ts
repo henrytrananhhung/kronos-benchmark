@@ -33,6 +33,10 @@ import {
   sharedWithMe,
 } from '../../../shared/models/application.model';
 import { RunProgress, WorkerStatus } from '../../../shared/models/run.model';
+import {
+  MonitoringDialogComponent,
+  MonitoringDialogData,
+} from '../components/monitoring-dialog/monitoring-dialog.component';
 import { ShareDialogComponent } from '../components/share-dialog/share-dialog.component';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
@@ -249,6 +253,15 @@ export class StartPageComponent {
   protected share(application: ApplicationSummary): void {
     this.dialog
       .open(ShareDialogComponent, { data: application, width: '36rem' })
+      .afterClosed()
+      .subscribe(() => this.flow.refresh());
+  }
+
+  /** The optional monitoring of the Google Cloud resources. Administrators also approve the project there. */
+  protected monitor(application: ApplicationSummary): void {
+    const data: MonitoringDialogData = { application, administers: this.administers() };
+    this.dialog
+      .open(MonitoringDialogComponent, { data, width: '48rem', maxWidth: '95vw' })
       .afterClosed()
       .subscribe(() => this.flow.refresh());
   }

@@ -155,6 +155,11 @@ deactivate() {
       [[ "$was_drained" == true ]] || kronosctl undrain
       die "Not deactivated: the platform did not become idle. Nothing was stopped; benchmarks are accepted as before"
     fi
+    # They are on the data disk and go on after the next reactivate, so nothing waits for them.
+    local collections
+    collections="$(kronosctl open-collections 2>/dev/null | tr -dc '0-9' || true)"
+    [[ "${collections:-0}" == 0 ]] \
+      || log "Infrastructure measurements of $collections run(s) are not finished; they go on after the next reactivate"
     # The drain stays on the data disk until reactivate has seen Kronos healthy again.
     step "Stopping the Kronos containers"
     kronosctl stop || die "Stopping the containers failed; the VM keeps running and stays drained. Run deactivate again"

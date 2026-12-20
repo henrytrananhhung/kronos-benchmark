@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.load;
 
+import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.worker.result.GeneratorUsage;
 import java.util.List;
 
@@ -15,7 +16,8 @@ public record LoadResult(
         List<OperationRecord> records,
         int unreadableLines,
         K6Summary summary,
-        GeneratorUsage usage) {
+        GeneratorUsage usage,
+        LoadTiming timing) {
 
     public LoadResult {
         records = List.copyOf(records);

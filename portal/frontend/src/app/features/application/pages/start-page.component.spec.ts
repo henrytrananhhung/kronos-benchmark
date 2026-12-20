@@ -185,6 +185,23 @@ describe('StartPageComponent', () => {
     expect(element.querySelector('[aria-label="Continue with Team X"]')).toBeNull();
   });
 
+  it('offers monitoring only where Kronos can read from Google Cloud', () => {
+    show([summaryOf({ monitoring: null })]);
+    click('More for Team X');
+    expect(document.body.textContent).not.toContain('Infrastructure monitoring');
+  });
+
+  it('asks an administrator to review the monitoring that waits for approval', () => {
+    show([summaryOf({ monitoring: 'WAITING' })]);
+    expect(element.textContent).toContain('Monitoring waits for approval by an administrator');
+    expect(element.textContent).not.toContain('Review monitoring');
+
+    signIn(true);
+    click('Review the monitoring of Team X');
+    http.expectOne('/api/applications/team-x/monitoring');
+    expect(document.body.textContent).toContain('Infrastructure monitoring for “Team X”');
+  });
+
   it('tells the owner with how many people the application is shared, and offers to share it', () => {
     const shared = summaryOf({
       sharedWith: [

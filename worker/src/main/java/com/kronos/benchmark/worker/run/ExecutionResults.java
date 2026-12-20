@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.run;
 
+import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -24,19 +25,22 @@ final class ExecutionResults {
     private ExecutionResults() {
     }
 
-    /** @param findings null when the verification was not reached */
+    /**
+     * @param findings null when the verification was not reached
+     * @param timing   null when k6 was never started
+     */
     static ExecutionResult beforeCleanup(Workload workload, String batchId, Verifier.Findings findings,
-            Preparation preparation, GeneratorUsage generator, List<String> notes) {
+            Preparation preparation, GeneratorUsage generator, LoadTiming timing, List<String> notes) {
         ExecutionResult result = new ExecutionResult(workload, workload.planned(), batchId, Verdict.INCOMPLETE,
                 findings == null ? null : findings.metrics(), findings == null ? null : findings.matching(),
                 findings == null ? List.of() : findings.checks(), preparation, generator, OPEN, notes,
-                findings == null ? null : Verifier.correctness(findings.checks()));
+                findings == null ? null : Verifier.correctness(findings.checks()), timing);
         return withCleanup(result, OPEN);
     }
 
     /** For a worker that died before it had saved anything about this execution. */
     static ExecutionResult unfinished(Workload workload, String batchId) {
-        return beforeCleanup(workload, batchId, null, null, null,
+        return beforeCleanup(workload, batchId, null, null, null, null,
                 List.of("The worker ended before the test was finished"));
     }
 
@@ -53,6 +57,7 @@ final class ExecutionResults {
                 : Verifier.correctness(checks);
         return new ExecutionResult(result.workload(), planned, result.batchId(), verdict, result.metrics(),
                 result.matching(),
-                checks, result.preparation(), result.generator(), cleanup, result.notes(), correctness);
+                checks, result.preparation(), result.generator(), cleanup, result.notes(), correctness,
+                result.timing());
     }
 }

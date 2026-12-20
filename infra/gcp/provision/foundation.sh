@@ -20,7 +20,8 @@ fi
 
 log "APIs"
 "${GC[@]}" services enable compute.googleapis.com iap.googleapis.com artifactregistry.googleapis.com \
-  oslogin.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com
+  oslogin.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com \
+  monitoring.googleapis.com run.googleapis.com sqladmin.googleapis.com
 
 ensure_or_reuse "Artifact Registry repository" "${KRONOS_EXISTING_REPOSITORY:-}" \
   gcloud --project "$REPO_PROJECT" artifacts repositories describe "$REPO_NAME" --location "$REPO_LOCATION" -- \
@@ -32,13 +33,16 @@ ensure_or_reuse "Service account" "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" \
   "${GC[@]}" iam service-accounts create "${SA_EMAIL%%@*}" --display-name "Kronos platform (VM; no keys)"
 
 if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then
-  # Image pulls only. Monitoring roles come with Checkpoint C. The account never gets keys.
+  # The account never gets keys. Participants give it read access in their own projects, see monitoring/.
   log "Service account role: read images"
   gcloud --project "$REPO_PROJECT" --quiet artifacts repositories add-iam-policy-binding "$REPO_NAME" \
     --location "$REPO_LOCATION" --member "serviceAccount:$SA_EMAIL" --role roles/artifactregistry.reader \
     --format=none
+  log "Service account role: read the measurements of the Kronos VM"
+  "${GC[@]}" projects add-iam-policy-binding "$KRONOS_PROJECT" --member "serviceAccount:$SA_EMAIL" \
+    --role roles/monitoring.viewer --condition=None --format=none
 else
-  warn "Reused service account: make sure it can read $REGISTRY and has no keys"
+  warn "Reused service account: make sure it can read $REGISTRY, has roles/monitoring.viewer in $KRONOS_PROJECT and has no keys"
 fi
 
 IFS=, read -r -a admins <<<"${KRONOS_ADMINS:-}"

@@ -5,6 +5,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -15,17 +16,25 @@ public final class EvidenceArchive {
     private EvidenceArchive() {
     }
 
-    public static void write(Path folder, OutputStream output) throws IOException {
+    /** @param infrastructure what the monitor has collected, kept apart from the folder of the run */
+    public static void write(Path folder, Optional<Path> infrastructure, OutputStream output) throws IOException {
         List<Path> files;
         try (Stream<Path> paths = Files.walk(folder)) {
             files = paths.filter(Files::isRegularFile).sorted().toList();
         }
         try (ZipOutputStream zip = new ZipOutputStream(output)) {
             for (Path file : files) {
-                zip.putNextEntry(new ZipEntry(folder.relativize(file).toString().replace('\\', '/')));
-                Files.copy(file, zip);
-                zip.closeEntry();
+                add(zip, folder.relativize(file).toString().replace('\\', '/'), file);
+            }
+            if (infrastructure.isPresent()) {
+                add(zip, "infrastructure.json", infrastructure.get());
             }
         }
+    }
+
+    private static void add(ZipOutputStream zip, String name, Path file) throws IOException {
+        zip.putNextEntry(new ZipEntry(name));
+        Files.copy(file, zip);
+        zip.closeEntry();
     }
 }

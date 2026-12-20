@@ -11,6 +11,7 @@ import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
+import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
@@ -20,6 +21,7 @@ import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.load.K6Summary;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.load.OperationRecord;
+import com.kronos.benchmark.worker.load.TransportError;
 import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
@@ -167,6 +169,14 @@ class InventedOperationsTest {
                 JsonMappers.standard().readTree(TestData.text("standard-seed")));
     }
 
+    /** A load generator at its limit in every respect. */
+    private static final GeneratorUsage BUSY = new GeneratorUsage(0, 99.9, 4_000.0, 4, 98.5,
+            new GeneratorUsage.Machine(97.5, 100.0, 95.5, 99.5),
+            new GeneratorUsage.Network(1_000_000, 2_000_000, 5_000, 900, 70, 4_000), 4_000,
+            Map.of(TransportError.DNS, 5L, TransportError.TIMEOUT, 30L));
+    private static final LoadTiming TIMING = new LoadTiming(Instant.ofEpochMilli(START - 4_000),
+            Instant.ofEpochMilli(START), Instant.ofEpochMilli(START + 13_000), Instant.ofEpochMilli(START + 13_500));
+
     /** Everything that was planned is answered, one operation after the other. */
     private static Evidence evidence(Example example, Workload workload) {
         List<PlannedOperation> plan = plan(example, workload);
@@ -176,7 +186,7 @@ class InventedOperationsTest {
             return new OperationRecord(item.index(), sent, sent + 5, 200, Outcome.SUCCESS, null, 5, null, 0);
         }).toList();
         LoadResult load = new LoadResult(START, records, 0, new K6Summary(plan.size(), 0, plan.size(), 10),
-                new GeneratorUsage(0, null, null, 4));
+                new GeneratorUsage(0, null, null, 4, null, null, null, null, null), null);
         SeededBatch batch = TestData.batch(20, 80);
         List<Attempt> attempts = new EvidenceBuilder(configuration(example.operations()), workload, batch)
                 .attempts(plan, load, null);
@@ -204,8 +214,8 @@ class InventedOperationsTest {
         assertThat(Verifier.verdict(checks)).as(checks.toString()).isEqualTo(Verdict.PASS);
         RunSpec spec = spec(workload);
         ExecutionResult execution = new ExecutionResult(workload, workload.planned(), spec.batchId(workload),
-                Verdict.PASS, metrics, null, checks, new Preparation(91, 1_000, 5), evidence.load().usage(),
-                new CleanupResult(true, "Nothing was created"), List.of(), Verdict.PASS);
+                Verdict.PASS, metrics, null, checks, new Preparation(91, 1_000, 5), BUSY,
+                new CleanupResult(true, "Nothing was created"), List.of(), Verdict.PASS, TIMING);
         RunResult result = new RunResult("1", spec.benchmark(), spec.runId(),
                 configuration(example.operations()).application(), spec.preset(), Instant.EPOCH, Instant.EPOCH,
                 Verdict.PASS, true, List.of("Invented"), false, spec.limits(), List.of(execution), List.of(), null);
@@ -216,9 +226,27 @@ class InventedOperationsTest {
         ExecutionResult read =
                 JsonMappers.standard().treeToValue(written, RunResult.class).executions().getFirst();
         assertThat(read.workload()).isEqualTo(workload);
+        assertThat(read.generator()).isEqualTo(BUSY);
+        assertThat(read.timing()).isEqualTo(TIMING);
         assertThat(read.planned().counts()).isEqualTo(example.planned());
         assertThat(read.planned().counts().keySet()).containsExactlyElementsOf(example.operations().ids());
         assertThat(read.metrics().byOperation().keySet()).isEqualTo(metrics.byOperation().keySet());
+    }
+
+    @Test
+    @DisplayName("the evidence about the load generator changes no check, however busy the computer was")
+    void generatorEvidence() {
+        Example example = examples().findFirst().orElseThrow();
+        Evidence quiet = evidence(example, example.workload());
+        LoadResult load = quiet.load();
+        Evidence busy = new Evidence(quiet.workload(), quiet.limits(), quiet.batch(),
+                new LoadResult(load.measuredStartMillis(), load.records(), load.unreadableLines(), load.summary(), BUSY,
+                        TIMING),
+                quiet.attempts(), null, "Not part of this test", null, null);
+        Metrics metrics = MetricsCalculator.calculate(quiet, example.operations());
+
+        assertThat(MetricsCalculator.calculate(busy, example.operations())).isEqualTo(metrics);
+        assertThat(PerformanceVerifier.verify(busy, metrics)).isEqualTo(PerformanceVerifier.verify(quiet, metrics));
     }
 
     @Test

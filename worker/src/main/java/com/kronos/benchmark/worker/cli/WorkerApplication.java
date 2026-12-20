@@ -17,7 +17,7 @@ import picocli.CommandLine.Command;
         footer = {"", "Exit codes: 0 PASS, 1 FAIL, 2 wrong usage or configuration, 3 INVALID, 4 INCOMPLETE,",
             "5 refused or internal error"},
         subcommands = {ValidateCommand.class, RunCommand.class, CleanupCommand.class, RecoverCommand.class,
-            WatchCommand.class})
+            WatchCommand.class, MonitorCommand.class})
 public final class WorkerApplication implements Runnable {
 
     @CommandLine.Spec

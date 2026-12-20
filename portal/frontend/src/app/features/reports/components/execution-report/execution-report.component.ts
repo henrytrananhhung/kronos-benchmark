@@ -1,11 +1,14 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ApiError } from '../../../../core/services/api-error';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { Infrastructure } from '../../../../shared/models/monitoring.model';
 import { Check, ExecutionResult, Outcome } from '../../../../shared/models/result.model';
 import { OPERATIONS, operationsIn, REFUSAL_REASONS } from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
+import { InfrastructureSectionComponent } from '../infrastructure-section/infrastructure-section.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 
 const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
@@ -43,6 +46,7 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
   imports: [
     ChecksTableComponent,
     DecimalPipe,
+    InfrastructureSectionComponent,
     MessageComponent,
     StatusIndicatorComponent,
     TimeChartComponent,
@@ -54,6 +58,10 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
 })
 export class ExecutionReportComponent {
   readonly execution = input.required<ExecutionResult>();
+  /** Evidence about the infrastructure, which arrives later than the result. Null until the portal has answered. */
+  readonly infrastructure = input<Infrastructure | null>(null);
+  readonly infrastructureProblem = input<ApiError | null>(null);
+  readonly collectAgain = output<void>();
 
   /** Present when the application accepted requests and finished them later. */
   protected readonly completion = computed(() => this.execution().metrics?.completion ?? null);
@@ -276,7 +284,7 @@ export class ExecutionReportComponent {
         });
       }
     }
-    if (result.generator) {
+    if (result.generator && result.generator.averageCpuPercent === undefined) {
       list.push({
         serious: false,
         text: 'Only the highest processor and memory use of the load generator is recorded, not its use over time.',

@@ -15,6 +15,7 @@ import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.portal.dto.request.StartRunRequest;
 import com.kronos.benchmark.portal.dto.response.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.response.CleanupState;
+import com.kronos.benchmark.portal.dto.response.InfrastructureResponse;
 import com.kronos.benchmark.portal.dto.response.PendingCleanup;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.dto.response.RunProgress;
@@ -63,12 +64,15 @@ public class RunService {
     private final RunRepository runs;
     private final ApplicationService applications;
     private final AccessRepository access;
+    private final MonitoringService monitoring;
     private final Clock clock;
 
-    RunService(RunRepository runs, ApplicationService applications, AccessRepository access, Clock clock) {
+    RunService(RunRepository runs, ApplicationService applications, AccessRepository access,
+            MonitoringService monitoring, Clock clock) {
         this.runs = runs;
         this.applications = applications;
         this.access = access;
+        this.monitoring = monitoring;
         this.clock = clock;
     }
 
@@ -239,6 +243,7 @@ public class RunService {
         runs.saveOwnership(runId, RunOwnership.of(ready.owner(), user.email(), now));
         runs.request(new RunRequest("1", runId, now, request.preset(), options, application.document(),
                 request.cleanUpFirst()));
+        monitoring.runStarted(runId, request.applicationId(), ready.owner());
         return find(runId, user);
     }
 
@@ -318,6 +323,7 @@ public class RunService {
                             + "Clean it up first");
         }
         applications.delete(id, user);
+        monitoring.applicationDeleted(id);
     }
 
     /** Who may run the application besides its owner. Only for those who manage it, and only in a shared deployment. */
@@ -384,6 +390,7 @@ public class RunService {
         }
         LOG.info("{} deletes the report of run {} ({})", user.email(), runId, run.applicationId());
         runs.delete(runId, run.ownership().deleted(user.email(), clock.instant()));
+        monitoring.runDeleted(runId);
     }
 
     public RunProgress cancel(String runId, CurrentUser user) {
@@ -444,6 +451,16 @@ public class RunService {
         }
         resultFile(runId);
         return runs.folder(runId);
+    }
+
+    /** What the infrastructure did during the run, for everybody who may read the report. Names only for its owner. */
+    public InfrastructureResponse infrastructure(String runId, CurrentUser user) {
+        return monitoring.infrastructure(readable(runId, user), user);
+    }
+
+    /** Collects the measurements once more, for whoever manages the run. The benchmark is not repeated. */
+    public InfrastructureResponse collectInfrastructure(String runId, CurrentUser user) {
+        return monitoring.collectAgain(managed(runId, user), user);
     }
 
     /** The response cases the run was started with, to judge its findings against. */

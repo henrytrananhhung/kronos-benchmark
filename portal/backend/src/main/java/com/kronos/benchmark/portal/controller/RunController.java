@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.portal.dto.request.StartRunRequest;
 import com.kronos.benchmark.portal.dto.request.VisibilityRequest;
+import com.kronos.benchmark.portal.dto.response.InfrastructureResponse;
 import com.kronos.benchmark.portal.dto.response.PendingCleanup;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.dto.response.RunProgress;
@@ -9,10 +10,12 @@ import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.EvidenceArchive;
+import com.kronos.benchmark.portal.service.MonitoringService;
 import com.kronos.benchmark.portal.service.RunService;
 import jakarta.validation.Valid;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -37,9 +40,11 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 class RunController {
 
     private final RunService runs;
+    private final MonitoringService monitoring;
 
-    RunController(RunService runs) {
+    RunController(RunService runs, MonitoringService monitoring) {
         this.runs = runs;
+        this.monitoring = monitoring;
     }
 
     @GetMapping("/worker")
@@ -113,14 +118,29 @@ class RunController {
                 .body(runs.result(runId, user));
     }
 
+    /** Measurements of the infrastructure. They come some minutes after the end, so the page asks again while they do. */
+    @GetMapping("/runs/{runId}/infrastructure")
+    InfrastructureResponse infrastructure(@PathVariable String runId,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.infrastructure(runId, user);
+    }
+
+    @PostMapping("/runs/{runId}/infrastructure")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    InfrastructureResponse collectInfrastructure(@PathVariable String runId,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.collectInfrastructure(runId, user);
+    }
+
     @GetMapping("/runs/{runId}/evidence")
     ResponseEntity<StreamingResponseBody> evidence(@PathVariable String runId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         Path folder = runs.evidence(runId, user);
+        Optional<Path> infrastructure = monitoring.resultFile(runId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, attachment("kronos-" + runId + "-evidence.zip"))
                 .contentType(MediaType.parseMediaType("application/zip"))
-                .body(output -> EvidenceArchive.write(folder, output));
+                .body(output -> EvidenceArchive.write(folder, infrastructure, output));
     }
 
     private static String attachment(String name) {

@@ -1,0 +1,283 @@
+import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { MatButtonModule } from '@angular/material/button';
+import { ApiError } from '../../../../core/services/api-error';
+import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import {
+  GeneratorSample,
+  Infrastructure,
+  InfrastructureStatus,
+} from '../../../../shared/models/monitoring.model';
+import { ExecutionResult } from '../../../../shared/models/result.model';
+import { generatorConclusion, natDropsOf, transportErrors } from '../../utils/load-generator';
+import { amount, line, resourceView, ResourceView } from '../../utils/resource-metrics';
+import { ChartLine, TimeChartComponent } from '../time-chart/time-chart.component';
+
+const MEGABYTE = 1_000_000;
+
+const STATES: Record<InfrastructureStatus, { symbol: string; label: string; text: string }> = {
+  OFF: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'Not offered here',
+    text: 'This Kronos does not read measurements from Google Cloud.',
+  },
+  NOT_RECORDED: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'Not recorded',
+    text: 'No measurements of the Google Cloud resources exist for this run.',
+  },
+  NOT_SET_UP: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'Not set up',
+    text: 'It is optional. The owner of the application can name the Cloud Run services and Cloud SQL instances under My App → More → Infrastructure monitoring. That counts for the next run.',
+  },
+  NOT_APPROVED: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'Not approved',
+    text: 'When the run started, no administrator had approved the Google Cloud project yet.',
+  },
+  WITHDRAWN: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'Stopped',
+    text: 'The monitoring was turned off or its approval was withdrawn before everything was collected.',
+  },
+  WAITING: {
+    symbol: 'WAITING',
+    label: 'Waiting for the end of the run',
+    text: 'Google publishes its measurements some minutes after the load.',
+  },
+  NO_LOAD: {
+    symbol: 'NOT_APPLICABLE',
+    label: 'No load times recorded',
+    text: 'Without them, Kronos cannot tell which measurements belong to this run.',
+  },
+  PENDING: {
+    symbol: 'WAITING',
+    label: 'Pending',
+    text: 'Google publishes its measurements some minutes after the load. The result above is final and does not wait for them.',
+  },
+  COLLECTED: { symbol: 'OK', label: 'Collected', text: '' },
+  PARTIAL: {
+    symbol: 'INCOMPLETE',
+    label: 'Partly collected',
+    text: 'Some measurements are missing. Each one says why.',
+  },
+  UNAVAILABLE: {
+    symbol: 'INCOMPLETE',
+    label: 'Not available',
+    text: 'Google gave no usable measurement.',
+  },
+};
+
+const CONCLUSIONS = {
+  SIGNS: { kind: 'warning', heading: 'Signs of a limit on the side of Kronos' },
+  UNCLEAR: { kind: 'info', heading: 'It cannot be said whether Kronos was a limit' },
+  NONE: {
+    kind: 'info',
+    heading: 'No sign of a limit on the side of Kronos, which does not prove that there was none',
+  },
+  NOT_RECORDED: { kind: 'info', heading: 'Nothing is recorded about the load generator' },
+} as const;
+
+interface ChartView {
+  title: string;
+  unit: string;
+  lines: ChartLine[];
+}
+
+/**
+ * What the infrastructure of the application and of Kronos did during one workload. Evidence only: nothing here is
+ * judged, and a missing value always says why it is missing.
+ */
+@Component({
+  selector: 'kronos-infrastructure-section',
+  imports: [
+    DatePipe,
+    DecimalPipe,
+    MatButtonModule,
+    MessageComponent,
+    NgTemplateOutlet,
+    StatusIndicatorComponent,
+    TimeChartComponent,
+  ],
+  templateUrl: './infrastructure-section.component.html',
+  styleUrl: './infrastructure-section.component.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  host: { class: 'block' },
+})
+export class InfrastructureSectionComponent {
+  readonly execution = input.required<ExecutionResult>();
+  /** Null until the portal has answered. */
+  readonly infrastructure = input<Infrastructure | null>(null);
+  readonly problem = input<ApiError | null>(null);
+  readonly collectAgain = output<void>();
+
+  protected readonly state = computed(() => {
+    const infrastructure = this.infrastructure();
+    return infrastructure ? STATES[infrastructure.status] : null;
+  });
+  protected readonly race = computed(() => this.execution().workload.type === 'RACE');
+
+  private readonly recorded = computed(
+    () =>
+      this.infrastructure()?.executions.find(({ id }) => id === this.execution().workload.id) ??
+      null,
+  );
+  /** Length of the measured load in seconds. Zero when it is not known, so that only its start is marked. */
+  protected readonly load = computed(() => {
+    const timing = this.recorded()?.timing;
+    return timing?.measuredFrom && timing.measuredTo
+      ? (Date.parse(timing.measuredTo) - Date.parse(timing.measuredFrom)) / 1_000
+      : 0;
+  });
+  protected readonly timing = computed(() => this.recorded()?.timing ?? null);
+
+  protected readonly resources = computed<ResourceView[]>(() =>
+    (this.infrastructure()?.resources ?? []).map((resource) =>
+      resourceView(resource, this.execution().workload.id),
+    ),
+  );
+  /** The computer of Kronos as Google sees it. */
+  protected readonly kronos = computed(() => {
+    const kronos = this.infrastructure()?.kronos;
+    return kronos ? resourceView(kronos, this.execution().workload.id) : null;
+  });
+
+  /** Nothing of Google's measurements is known before the collection. */
+  protected readonly kronosRows = computed(() => {
+    const kronos = this.kronos();
+    return kronos ? kronos.main.concat(kronos.details) : [];
+  });
+
+  /** The same time for all charts of this workload, so that they can be compared. */
+  protected readonly range = computed(() => {
+    const seconds = this.resources().flatMap((resource) => resource.seconds);
+    return { from: Math.min(0, ...seconds), to: Math.max(this.load(), 1, ...seconds) };
+  });
+  protected readonly charts = computed(() =>
+    [
+      this.chart('Instances, active and idle', 'instances', 'instances'),
+      this.chart('Concurrent requests per instance, mean', 'requests', 'concurrency'),
+      this.chart('CPU, mean', '%', 'cpu'),
+    ].filter(({ lines }) => lines.length > 0),
+  );
+  protected readonly detailCharts = computed(() =>
+    [
+      ...this.resources().map((resource) => ({
+        title: `Requests by answer: ${resource.title}`,
+        unit: 'requests/s',
+        lines: ['2xx', '3xx', '4xx', '5xx'].flatMap((name, index) =>
+          line(this.metric(resource, `answers${name}`), name, index),
+        ),
+      })),
+      this.chart('Memory, mean', '%', 'memory'),
+      this.chart('Database connections', 'connections', 'connections'),
+      this.chart('Disk, written', 'MB/s', 'diskWritten'),
+    ].filter(({ lines }) => lines.length > 0),
+  );
+  protected readonly latencyCharts = computed(() =>
+    this.resources()
+      .map((resource) => ({
+        title: `Cloud Run latency: ${resource.title}`,
+        unit: 'ms',
+        lines: ['50', '95', '99'].flatMap((share, index) =>
+          line(this.metric(resource, `latencyP${share}`), `p${share}`, index),
+        ),
+      }))
+      .filter(({ lines }) => lines.length > 0),
+  );
+  protected readonly withLatency = computed(() =>
+    this.resources().filter(({ latency }) => latency.length > 0),
+  );
+  /** A load shorter than about two minutes may contain no full minute of Google's measurements. */
+  protected readonly noFullMinute = computed(() => {
+    const measured = this.resources()
+      .flatMap(({ metrics }) => metrics)
+      .filter(({ missing }) => !missing);
+    return measured.length > 0 && measured.every(({ overall }) => (overall ?? null) === null);
+  });
+  /** The configuration of some resource was only read after the load, so it may have been another one then. */
+  protected readonly readLate = computed(() =>
+    (this.infrastructure()?.resources ?? []).some(
+      ({ configurations }) => configurations[0]?.moment === 'AFTER_LOAD',
+    ),
+  );
+
+  protected readonly conclusion = computed(() => {
+    const found = generatorConclusion(this.execution(), this.infrastructure()?.kronos ?? null);
+    return { ...CONCLUSIONS[found.kind], facts: found.facts };
+  });
+  protected readonly transport = computed(() => transportErrors(this.execution()));
+  protected readonly natDrops = computed(() =>
+    natDropsOf(this.infrastructure()?.kronos ?? null, this.execution().workload.id),
+  );
+  protected readonly retransmitted = computed(() => {
+    const network = this.execution().generator?.network;
+    return network && network.sentSegments > 0
+      ? (network.retransmittedSegments / network.sentSegments) * 100
+      : null;
+  });
+
+  private readonly samples = computed(() => this.recorded()?.generator ?? []);
+  protected readonly generatorRange = computed(() => {
+    const seconds = this.samples().map(({ second }) => second);
+    return { from: Math.min(0, ...seconds), to: Math.max(this.load(), 1, ...seconds) };
+  });
+  protected readonly generatorCharts = computed<ChartView[]>(() =>
+    [
+      {
+        title: 'Processor of the load generator',
+        unit: '%',
+        lines: [
+          ...this.sampled('Whole computer', 0, (values) => values.machineCpuPercent),
+          ...this.sampled('k6, of the processors it may use', 1, (values) => values.k6CpuPercent),
+        ],
+      },
+      {
+        title: 'Network of the load generator, in each second',
+        unit: 'MB',
+        lines: [
+          ...this.sampled('Received', 0, (values) => megabytes(values.receivedBytes)),
+          ...this.sampled('Sent', 1, (values) => megabytes(values.sentBytes)),
+        ],
+      },
+      {
+        title: 'Open connections of the load generator',
+        unit: 'connections',
+        lines: this.sampled('Open connections', 0, (values) => values.connections),
+      },
+    ].filter(({ lines }) => lines.length > 0),
+  );
+
+  protected readonly amount = amount;
+  protected readonly megabytes = megabytes;
+
+  private metric(resource: ResourceView, id: string) {
+    return resource.metrics.find((metric) => metric.id === id);
+  }
+
+  /** The same measurement of all resources that have it. Each resource keeps its colour in all charts. */
+  private chart(title: string, unit: string, id: string): ChartView {
+    return {
+      title,
+      unit,
+      lines: this.resources().flatMap((resource, index) =>
+        line(this.metric(resource, id), resource.title, index),
+      ),
+    };
+  }
+
+  private sampled(
+    label: string,
+    colour: number,
+    read: (values: GeneratorSample) => number | null,
+  ): ChartLine[] {
+    const points = this.samples().map(({ second, values }) => ({ x: second, y: read(values) }));
+    return points.some(({ y }) => y !== null) ? [{ label, colour, points }] : [];
+  }
+}
+
+function megabytes(bytes: number | null | undefined): number | null {
+  return bytes === null || bytes === undefined ? null : bytes / MEGABYTE;
+}

@@ -1,0 +1,205 @@
+<h2 mat-dialog-title>
+  Infrastructure monitoring for “{{ application.name || application.id }}” (optional)
+</h2>
+<mat-dialog-content>
+  <p>
+    After each run, Kronos can read the size and the use of your Google Cloud resources and show
+    them in the report. It only reads, and nothing of it changes a result. Benchmarks work the same
+    without it.
+  </p>
+  @if (error(); as problem) {
+    <kronos-message class="mb-3" kind="error">{{ problem.message }}</kronos-message>
+  }
+  @if (settings(); as current) {
+    <h3>1. What Kronos reads</h3>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <mat-form-field class="w-full">
+        <mat-label>Google Cloud project ID</mat-label>
+        <input matInput formControlName="projectId" autocomplete="off" spellcheck="false" />
+        <mat-hint>The ID, not the name or the number. All resources are in this project</mat-hint>
+      </mat-form-field>
+
+      <fieldset formArrayName="cloudRun">
+        <legend>Cloud Run services (at most {{ current.limits.CLOUD_RUN }})</legend>
+        @for (service of form.controls.cloudRun.controls; track service; let index = $index) {
+          <div class="resource" [formGroupName]="index">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>Service name</mat-label>
+              <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
+            </mat-form-field>
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>Region, such as asia-southeast1</mat-label>
+              <input matInput formControlName="region" autocomplete="off" spellcheck="false" />
+            </mat-form-field>
+            <button
+              mat-button
+              type="button"
+              [attr.aria-label]="'Remove Cloud Run service ' + (index + 1)"
+              (click)="remove(form.controls.cloudRun, index)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+        @if (form.controls.cloudRun.length < (current.limits.CLOUD_RUN ?? 0)) {
+          <button mat-button type="button" (click)="add(form.controls.cloudRun)">
+            Add a Cloud Run service
+          </button>
+        }
+      </fieldset>
+
+      <fieldset formArrayName="cloudSql">
+        <legend>Cloud SQL instances (at most {{ current.limits.CLOUD_SQL }})</legend>
+        @for (instance of form.controls.cloudSql.controls; track instance; let index = $index) {
+          <div class="resource" [formGroupName]="index">
+            <mat-form-field subscriptSizing="dynamic">
+              <mat-label>Instance ID</mat-label>
+              <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
+            </mat-form-field>
+            <button
+              mat-button
+              type="button"
+              [attr.aria-label]="'Remove Cloud SQL instance ' + (index + 1)"
+              (click)="remove(form.controls.cloudSql, index)"
+            >
+              Remove
+            </button>
+          </div>
+        }
+        @if (form.controls.cloudSql.length < (current.limits.CLOUD_SQL ?? 0)) {
+          <button mat-button type="button" (click)="add(form.controls.cloudSql)">
+            Add a Cloud SQL instance
+          </button>
+        }
+      </fieldset>
+
+      <div class="flex flex-wrap items-center gap-3">
+        <button mat-flat-button type="submit" [disabled]="busy() || !changed()">Save</button>
+        @if (current.status !== 'NOT_SET_UP') {
+          <button mat-stroked-button type="button" [disabled]="busy()" (click)="turnOff()">
+            Turn off
+          </button>
+        }
+        @if (changed()) {
+          <span>Not saved yet</span>
+        }
+      </div>
+    </form>
+
+    @if (current.status !== 'NOT_SET_UP') {
+      <h3>2. Approval of the project</h3>
+      <p class="flex flex-wrap items-center gap-3">
+        @if (current.status === 'APPROVED') {
+          <kronos-status-indicator status="OK" label="Approved" />
+          <span class="muted"
+            >by {{ current.approvedBy }}, {{ current.approvedAt | date: 'd MMM y' }}</span
+          >
+          @if (administers) {
+            <button mat-stroked-button type="button" [disabled]="busy()" (click)="withdraw()">
+              Withdraw the approval
+            </button>
+          }
+        } @else {
+          <kronos-status-indicator status="WAITING" label="Waits for an administrator" />
+          @if (administers && current.projectId) {
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="busy() || changed()"
+              (click)="approve(current.projectId)"
+            >
+              Approve project {{ current.projectId }}
+            </button>
+          }
+        }
+      </p>
+      @if (administers) {
+        <p>
+          The approval counts for this project and all applications of
+          {{ application.owner ?? 'this owner' }}. It gives nobody access to an application or a
+          report.
+        </p>
+      } @else if (current.status === 'WAITING') {
+        <p>
+          An administrator of Kronos approves each project once. Until then Kronos reads nothing
+          there. You can already do step 3.
+        </p>
+      }
+
+      <h3>3. Read access in Google Cloud</h3>
+      <p>
+        Somebody who may change the access of the project runs these commands once. They give the
+        Kronos account read-only roles of Google and no key.
+      </p>
+      <kronos-copy-block title="Give read access" [text]="current.grantCommands.join('\n')" />
+      <kronos-copy-block
+        title="Take it back later"
+        [text]="current.revokeCommands.join('\n')"
+        [collapsed]="true"
+      />
+      <details class="mb-3">
+        <summary>What these roles allow</summary>
+        <p class="mt-2">
+          They allow Kronos to read all measurements of this project and the configuration of its
+          Cloud Run services and Cloud SQL instances, but no data of a database. Google also returns
+          the plain environment values of a service with its configuration. Kronos keeps only the
+          sizes and limits that the report shows, and neither stores nor logs the rest.
+        </p>
+        <p>
+          A custom role can allow less: <code>monitoring.timeSeries.list</code>,
+          <code>run.services.get</code> and <code>cloudsql.instances.get</code>.
+        </p>
+      </details>
+
+      <h3>4. Check the access</h3>
+      <p class="flex flex-wrap items-center gap-3">
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="
+            busy() ||
+            changed() ||
+            current.checking ||
+            current.status !== 'APPROVED' ||
+            !current.monitorRunning
+          "
+          (click)="check()"
+        >
+          Check access
+        </button>
+        @if (current.checking) {
+          <span role="status">Checking …</span>
+        } @else if (current.status !== 'APPROVED') {
+          <span>Possible after the approval</span>
+        } @else if (!current.monitorRunning) {
+          <span>The monitor of Kronos does not run at the moment. Ask an administrator</span>
+        } @else if (current.check; as check) {
+          <span class="muted">Checked {{ check.checkedAt | date: 'd MMM, HH:mm' }}</span>
+        }
+      </p>
+      @if (!current.checking && checked().length > 0) {
+        <ul class="checked" aria-label="Result of the access check">
+          @for (resource of checked(); track $index) {
+            <li>
+              <kronos-status-indicator
+                [status]="resource.ok ? 'OK' : 'PROBLEM'"
+                [label]="resource.name"
+              />
+              <span>{{ resource.text }}</span>
+            </li>
+          }
+        </ul>
+        @if (refused()) {
+          <p>
+            A new role can take a few minutes to work. Run the commands of step 3, then check again.
+          </p>
+        }
+      }
+    }
+  } @else if (!error()) {
+    <p>Loading …</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-flat-button type="button" mat-dialog-close>Done</button>
+</mat-dialog-actions>

@@ -199,6 +199,26 @@
                       </div>
                     }
                   }
+                  @if (row.application.monitoring === 'WAITING') {
+                    <div>
+                      <kronos-status-indicator
+                        status="WAITING"
+                        label="Monitoring waits for approval by an administrator"
+                      />
+                    </div>
+                    @if (administers()) {
+                      <button
+                        mat-stroked-button
+                        type="button"
+                        [attr.aria-label]="'Review the monitoring of ' + row.application.name"
+                        (click)="monitor(row.application)"
+                      >
+                        Review monitoring …
+                      </button>
+                    }
+                  } @else if (row.application.monitoring === 'APPROVED') {
+                    <div class="note">Infrastructure monitoring is on</div>
+                  }
                 </td>
                 <td data-label="Integration trial">
                   <kronos-status-indicator [status]="row.trial.status" [label]="row.trial.label" />
@@ -267,6 +287,11 @@
                     @if (inCloud()) {
                       <button mat-menu-item type="button" (click)="share(row.application)">
                         Share …
+                      </button>
+                    }
+                    @if (row.application.monitoring) {
+                      <button mat-menu-item type="button" (click)="monitor(row.application)">
+                        Infrastructure monitoring …
                       </button>
                     }
                     <button mat-menu-item type="button" (click)="flow.duplicate(row.application)">

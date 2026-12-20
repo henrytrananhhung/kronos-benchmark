@@ -1,3 +1,4 @@
+import { MonitoringStatus } from './monitoring.model';
 import { Preset, Verdict } from './run.model';
 import { ValidationIssue } from './validation-issue.model';
 
@@ -28,6 +29,8 @@ export interface ApplicationSummary {
   managed: boolean;
   /** Who else may run it. Only for those who manage it; null otherwise. */
   sharedWith: SharedAccess[] | null;
+  /** Only for those who manage it, and only where this Kronos can read from Google Cloud; null otherwise. */
+  monitoring: MonitoringStatus | null;
 }
 
 /** A registered participant whom the owner lets open the application and start runs of it. */

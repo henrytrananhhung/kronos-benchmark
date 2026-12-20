@@ -116,7 +116,7 @@ final class RunResults {
         return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(),
                 Verdict.worstOf(List.of(Verdict.INCOMPLETE, execution.verdict())), null, execution.matching(),
                 execution.checks(), execution.preparation(), execution.generator(), execution.cleanup(),
-                execution.notes(), execution.correctness());
+                execution.notes(), execution.correctness(), execution.timing());
     }
 
     private static RunResult with(RunResult result, List<ExecutionResult> executions, List<String> problems) {
@@ -149,7 +149,8 @@ final class RunResults {
     private static ExecutionResult withCleanup(ExecutionResult execution, CleanupResult cleanup) {
         return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(), execution.verdict(),
                 execution.metrics(), execution.matching(), execution.checks(), execution.preparation(),
-                execution.generator(), cleanup, execution.notes(), execution.correctness());
+                execution.generator(), cleanup, execution.notes(), execution.correctness(),
+                execution.timing());
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

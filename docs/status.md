@@ -5,12 +5,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoints C and D (infrastructure monitoring, decision 104) implemented and verified locally on 2026-12-20, not committed, not deployed**, see [below](#infrastructure-monitoring-checkpoints-c-and-d-2026-12-20); **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to this status), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review |
-| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Further pushes need the owner's approval |
+| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: commit, deployment and live checks of C and D, each on its own; no participants before the live checks of B pass. Further pushes need the owner's approval |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | The [live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
-| **Uncommitted work** | None |
+| **Next task** | The owner's review of Checkpoints C and D. Then their [live verification](#live-verification-of-c-and-d) together with that [of Checkpoint B](#remaining-live-verification), once the parking application is deployed |
+| **Uncommitted work** | All of Checkpoints C and D, on top of `ce5d04d` |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
@@ -1357,7 +1357,7 @@ address that `smoke.sh` prints.
 | 10 | `deactivate`, `reactivate` | Owners, approvals and reports are still there |
 | 11 | Decision 103 through the real IAP, with a second participant | The owner shares an application; the person with access starts a trial; owner and administrator see the busy banner with who runs it, the third account only "busy"; Step 5 updates after an approval without a reload; revocation stops new starts only |
 
-Not part of it: Cloud NAT and the VM under the official load (Phase 6), and monitoring (Checkpoint C, not started).
+Not part of it: Cloud NAT and the VM under the official load (Phase 6), and monitoring, which has [checks of its own](#live-verification-of-c-and-d).
 
 Left on the owner's computer: the volumes `kronos-cpb_data` and `kronos-cpb_secrets` of the temporary stack (test data
 and a throwaway key only), and the rebuilt images `kronos-portal:local` and `kronos-worker:local`. The volumes of the project
@@ -1452,6 +1452,86 @@ created except the two images and the pre-deploy snapshot. Platform **deactivate
 
 Not checked here: the new pages in a browser through the real IAP (needs a Google sign-in), and sharing and the busy state
 with a second account; both are part of the [live verification](#remaining-live-verification) (check 11).
+
+## Infrastructure monitoring (Checkpoints C and D, 2026-12-20)
+
+Approved by the owner on 2026-12-20 as one checkpoint, implemented on top of `ce5d04d`. **Not committed, not pushed, not
+deployed; nothing on Google Cloud was changed.** Why: [decision 104](decisions.md). How:
+[architecture](architecture.md#infrastructure-monitoring). What the values mean: [workloads](workloads.md#evidence-about-causes).
+
+### Built (C and D)
+
+- **Worker:** load times per execution, samples of the load generator every second and at the end of k6, kinds of requests
+  without an answer; the command `monitor` with collectors for Cloud Run, Cloud SQL and the Kronos VM.
+- **Portal:** settings and access check per application, approval of a project per owner, "Collect again", deletion with the
+  report, a form without names for shared reports, `infrastructure.json` in the evidence ZIP. My App has the dialog and the
+  approval; the report has the section "Infrastructure" with sizes, tables, charts along the load and the load generator.
+- **`infra/gcp`:** monitor container with its own user, network, firewall rules and folders; APIs and one role for the Kronos
+  project; 6 more checks in `smoke.sh`; `monitoring/participant-access.sh`. `participant-access.sh` needs the executable bit at the
+  commit: `git add --chmod=+x infra/gcp/monitoring/participant-access.sh`.
+
+Unchanged: participant contract, configuration JSON, plugin, workloads, verdict rules, definition version 3.
+
+### Verified locally (C and D)
+
+After the last code change: `./gradlew build` (811 Java tests, 1 skipped on Windows, 0 failures), `ng test` (66 files, 486
+tests), `ng build`, `format:check`. Before it, and not repeated because nothing of it changed: 11 k6 script tests, `bash -n` and
+`shellcheck` (only two old notes), `docker compose config`, and in a throwaway Debian container the firewall rules and folder rights.
+
+With the real images, the synchronous mock and a stand-in for Google's APIs and IAP in a throwaway stack:
+
+| Check | Result |
+|---|---|
+| Runs | Trial, two races with 200 users, 100 operations/s for 180 s (18,000 sent, 0 dropped), another trial: all PASS. Every `result.json` was written before its collection began and never changed afterwards |
+| Monitor stopped during a race | PASS as usual. After the monitor's start the configuration was read "after the load", and the report says so |
+| Pending to Collected | First attempt at the announced time, 7 minutes after the load, for trial, race and 180 s run; also after the monitor was replaced in between. The open page updated itself |
+| Values | Averages of the 180 s run use only the two minutes inside the load; calculated by hand for requests, instances and CPU. A race has no average and says why |
+| Load generator | 180 s run: 0.6% processor of k6, 2.2% of the computer, about 100 connections, 104 MB. Race: 588 bytes per reservation, 42.5% of the computer during the burst |
+| Report deleted while pending | 404 at once; request and result are gone and did not come back after their time had passed |
+| No permission | Access check and report name the reason for each resource. After the grant, "Collect again" collected everything |
+| Approval withdrawn while pending | "Stopped"; nothing of the application was collected. After a new approval "Collect again" worked |
+| Shared report through signed IAP tokens | JSON, result and page hold no project, service, instance, region or revision name; no "Collect again" and no ZIP. Before sharing 404; settings 404 |
+| Secrets | The environment value, the token and the error text that the stand-in returned are in no stored file and no log |
+| Chrome | Dialog, approval, withdrawal, access check, notes in My App, report main part, details, charts with shaded load, print view: no console error and nothing cut off |
+
+**Found and fixed by these runs:**
+
+- The load generator was read only once per second, so the burst of a race, which ends within a second, was missing: not one
+  byte of the 200 reservations was recorded. Now one more reading follows the end of k6.
+- A pending report showed an empty table and a remark about Cloud NAT before Google had been asked.
+- "1 instances" beside a label that says instances; the first and last point of a chart were cut in half.
+
+### Not tested, and limits (C and D)
+
+- **Nothing was tried with Google Cloud:** real answers, names and delays of the metrics, real roles, the token of the VM, the
+  monitor's firewall rules and the 6 new smoke checks on the VM, the deployment order, the rollback.
+- No load near the official one was watched. What the sampler costs there is not known; at 100 operations/s it was not noticeable.
+- Cloud NAT reports no value when nothing was dropped, so "no value" cannot be told from "not measured".
+- A configuration that changed and changed back during the load is not noticed.
+- The viewer roles let Kronos read the measurements of the participant's whole project. The price of these queries was not examined.
+- The local version has no monitor and shows only the load generator.
+
+Left on the owner's computer: the volume `kronos-cdtest_root` of the throwaway stack (test data and a throwaway key only); removing
+volumes is refused for the assistant, so the owner runs `docker volume rm kronos-cdtest_root`. Its containers, network and images
+are removed. The volumes of the project `kronos` were not touched, and the images `kronos-*:local` do not have this work yet.
+
+### Live verification of C and D
+
+Each step needs the owner's approval on its own. Commands for steps 1 and 2:
+[infra/gcp/README.md](../infra/gcp/README.md#deploying-the-monitoring-checkpoints-c-and-d).
+
+| # | Step | Passes when |
+|---|---|---|
+| 1 | `foundation.sh`: three APIs, `roles/monitoring.viewer` in the Kronos project | No error; nothing else changes |
+| 2 | `reactivate`, `vm.sh`, `refresh`, `deploy.sh up`, `smoke.sh` | 31 of 31; applications and reports as before |
+| 3 | Activate the parking application. Enter project, service and instance in the dialog; the administrator approves `parking-project-demo-2026` | Before the approval "Check access" is not possible |
+| 4 | "Check access" **before** the roles are given | Says "no permission" for both resources |
+| 5 | Give the roles in `parking-project-demo-2026` (`participant-access.sh grant`), then "Check access" | Both resources can be read, at the latest after some minutes |
+| 6 | One trial | The report appears at once as Pending, then Collected about 7 minutes after the load. Three values agree with Metrics Explorer: requests, instances, database CPU of the same minute |
+| 7 | Share that report with a second account | No names in page and JSON |
+| 8 | One official 180 s run, when the owner wants one | Dropped operations, NAT drops and the load generator are recorded, no sign that the monitor disturbs the load |
+| 9 | `deactivate` while a collection is pending, then `reactivate` | deactivate names it; the collection ends afterwards |
+| 10 | `participant-access.sh revoke`, "Collect again" | Says "no permission"; values from before stay |
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 
@@ -1576,7 +1656,9 @@ check of `kronosctl` and `koalaman/shellcheck:v0.10.0` for the scripts.
 - A run that never started shows no application or workload in the history.
 - The visual editor cannot be used while the JSON is broken or has a number that a browser would round. It says so.
 - A run whose worker died shows RUNNING until a worker starts, the next run begins or `recover` completes it.
-- The peak numbers of k6 are sampled once per second.
+- The load generator is sampled once per second and once when k6 ends. The memory of k6 in its last part of a second is not
+  known. A race shorter than 0.1 s after the last full second has no processor share.
+- Google measures Cloud Run and Cloud SQL once per minute: shorter peaks, and the burst of a race, stay invisible there.
 - First come, first served cannot be verified from outside.
 
 ## Before a shared cloud deployment

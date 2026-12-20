@@ -1,5 +1,6 @@
 package com.kronos.benchmark.core.storage;
 
+import com.kronos.benchmark.core.model.run.GeneratorSamples;
 import java.nio.file.Path;
 
 /** Where portal and worker find their shared files. None of them may contain credentials. */
@@ -84,6 +85,58 @@ public record DataLayout(Path root) {
         return state().resolve("active-run.json");
     }
 
+    /** The infrastructure that an application names for its reports. Only for the portal. */
+    public Path monitoringSettings(String applicationId) {
+        return owners().resolve("monitoring").resolve(applicationId + ".json");
+    }
+
+    /** The Google Cloud projects that administrators have approved. Only for the portal. */
+    public Path projectApprovals() {
+        return owners().resolve("projects.json");
+    }
+
+    /**
+     * Written only by the portal. Together with the results this is all that the monitor sees: it has no access to runs,
+     * configurations or secrets.
+     */
+    public Path monitoringRequests() {
+        return root.resolve("monitoring").resolve("requests").resolve("runs");
+    }
+
+    public Path monitoringRequest(String runId) {
+        return monitoringRequests().resolve(runId + ".json");
+    }
+
+    /** Written by the monitor, and deleted by the portal together with a report. */
+    public Path monitoringResults() {
+        return root.resolve("monitoring").resolve("results").resolve("runs");
+    }
+
+    public Path monitoringResult(String runId) {
+        return monitoringResults().resolve(runId + ".json");
+    }
+
+    public Path accessCheckRequests() {
+        return root.resolve("monitoring").resolve("requests").resolve("checks");
+    }
+
+    public Path accessCheckRequest(String applicationId) {
+        return accessCheckRequests().resolve(applicationId + ".json");
+    }
+
+    public Path accessCheckResults() {
+        return root.resolve("monitoring").resolve("results").resolve("checks");
+    }
+
+    public Path accessCheckResult(String applicationId) {
+        return accessCheckResults().resolve(applicationId + ".json");
+    }
+
+    /** Sign of life of the monitor, next to its results because it can write nowhere else. */
+    public Path monitorHeartbeat() {
+        return root.resolve("monitoring").resolve("results").resolve("heartbeat.json");
+    }
+
     public Path runs() {
         return root.resolve("runs");
     }
@@ -102,5 +155,10 @@ public record DataLayout(Path root) {
 
     public Path result(String runId) {
         return run(runId).resolve("result.json");
+    }
+
+    /** The load generator per second of one execution. Missing in runs before Phase 7, Checkpoint C. */
+    public Path generatorSamples(String runId, String executionId) {
+        return run(runId).resolve("executions").resolve(executionId).resolve(GeneratorSamples.FILE);
     }
 }

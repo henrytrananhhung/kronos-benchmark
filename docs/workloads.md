@@ -44,6 +44,26 @@ needs a separate review of the application's design.
   and the completion apart), then the measurement's limitations. Results before definition version 3 show their own
   verdict, and an average they lack as "Not recorded".
 
+## Evidence about causes
+
+Recorded to find a cause, shown under "Infrastructure" in the report, and **never judged**: no limit for CPU, memory,
+instances or connections exists (decision 104).
+
+| Evidence | When | What it can say |
+|---|---|---|
+| Load generator (`generator.json`, `generator` in `result.json`) | Every run, also locally | Every second: processor and memory of the computer and of k6, network bytes, TCP segments sent again, failed connections, open connections. Per execution: the most virtual users and the kinds of requests without an answer (DNS, connection, TLS, timeout) |
+| Load times (`timing`) | Every run | Start and end of the load and of its measured part, by the clock of Kronos |
+| Cloud Run and Cloud SQL | Only in the shared deployment, when the owner set it up and the project is approved | Configuration before and after the load; use per minute |
+| The computer of Kronos as Google sees it | Every run in the shared deployment | Processor, network and packets dropped by Cloud NAT per minute |
+
+- **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no
+  memory of k6, and no processor share when it is shorter than 0.1 s, where Linux's steps of 10 ms would only be rounding.
+- **Google has one value per minute.** A race, or a trial, usually contains no full minute: then there is no average, and
+  the "Highest minute" also contains Seed and Audit. Only the load generator's values show the burst.
+- **The report names a sign of a limit on the side of Kronos only from facts:** dropped operations although virtual users
+  were free, packets dropped by Cloud NAT, or an error of k6 itself. "No sign" does not prove that there was none.
+- Two high values at the same time make a cause likely. They do not prove it.
+
 ## Official sustained load
 
 | Setting | Required | Recommended default |

@@ -28,6 +28,10 @@ portal:
     iap-audience: ${KRONOS_IAP_AUDIENCE:}
     access-file: ${KRONOS_ACCESS_FILE:/config/access.json}
     iap-keys: https://www.gstatic.com/iap/verify/public_key-jwk
+  # Measurements of Google Cloud for the reports. They need the monitor beside the portal, which only infra/gcp has.
+  monitoring:
+    enabled: ${KRONOS_MONITORING_ENABLED:false}
+    service-account: ${KRONOS_MONITORING_ACCOUNT:}
   # The demos with one click. Off by default, as they must be in a shared deployment. The local Compose file switches
   # them on and gives the portal the mocks' key. It is used only for the addresses of the local mocks and never reaches
   # the browser.

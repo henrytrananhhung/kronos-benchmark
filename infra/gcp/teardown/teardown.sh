@@ -101,7 +101,11 @@ if [[ -z "${KRONOS_EXISTING_REPOSITORY:-}" ]]; then
     "${GC[@]}" artifacts repositories delete "$REPO_NAME" --location "$REPO_LOCATION"
 fi
 if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then
+  "${GC[@]}" projects remove-iam-policy-binding "$KRONOS_PROJECT" --member "serviceAccount:$SA_EMAIL" \
+    --role roles/monitoring.viewer --condition=None --format=none 2>/dev/null \
+    || log "Service account role roles/monitoring.viewer: not granted"
   remove "service account" "${GC[@]}" iam service-accounts describe "$SA_EMAIL" -- \
     "${GC[@]}" iam service-accounts delete "$SA_EMAIL"
 fi
 log "Teardown done. The project itself and administrator IAM bindings are unchanged"
+log "Participants may take back the read access in their projects: monitoring/participant-access.sh revoke <project>"

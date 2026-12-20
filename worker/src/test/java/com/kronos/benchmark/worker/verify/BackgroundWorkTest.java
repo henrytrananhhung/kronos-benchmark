@@ -83,7 +83,7 @@ class BackgroundWorkTest {
                 new AuditStatus.Evidence(ChargeEvidence.TRANSACTIONS, BalanceEvidence.AVAILABLE));
         AuditFacts audit = TestData.facts(status, Duration.ZERO, audited);
         LoadResult load = new LoadResult(START, records, 0,
-                new K6Summary(records.size(), 0, records.size(), 1), new GeneratorUsage(0, null, null, 4));
+                new K6Summary(records.size(), 0, records.size(), 1), new GeneratorUsage(0, null, null, 4, null, null, null, null, null), null);
         List<Attempt> attempts = new EvidenceBuilder(configuration, TRIAL, batch).attempts(plan, load, audit);
         return new Evidence(TRIAL, Limits.PROPOSED, batch, load, attempts, audit, null, null, "not read");
     }

@@ -1,0 +1,63 @@
+package com.kronos.benchmark.portal.controller;
+
+import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.portal.dto.request.MonitoringSettingsRequest;
+import com.kronos.benchmark.portal.dto.request.ProjectApprovalRequest;
+import com.kronos.benchmark.portal.dto.response.MonitoringResponse;
+import com.kronos.benchmark.portal.security.CurrentUser;
+import com.kronos.benchmark.portal.service.MonitoringService;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** The optional monitoring of one application, for its owner and administrators. */
+@RestController
+@RequestMapping("/api/applications/{id}/monitoring")
+class MonitoringController {
+
+    private final MonitoringService monitoring;
+
+    MonitoringController(MonitoringService monitoring) {
+        this.monitoring = monitoring;
+    }
+
+    @GetMapping
+    MonitoringResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.find(id, user);
+    }
+
+    @PutMapping
+    MonitoringResponse save(@PathVariable String id, @Valid @RequestBody MonitoringSettingsRequest request,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.save(id, new MonitoringTarget(request.projectId(), request.resources()), user);
+    }
+
+    @DeleteMapping
+    MonitoringResponse turnOff(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.turnOff(id, user);
+    }
+
+    /** Only for administrators: allows Kronos to read in this project for the owner of the application. */
+    @PutMapping("/approval")
+    MonitoringResponse approve(@PathVariable String id, @Valid @RequestBody ProjectApprovalRequest request,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.approve(id, request.projectId(), user);
+    }
+
+    @DeleteMapping("/approval")
+    MonitoringResponse withdraw(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.withdraw(id, user);
+    }
+
+    @PostMapping("/check")
+    MonitoringResponse check(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.check(id, user);
+    }
+}

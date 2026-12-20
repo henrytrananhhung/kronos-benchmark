@@ -44,7 +44,7 @@ Each fact has one home. Link to it instead of copying it.
 |---|---|---|
 | `contract` | OpenAPI, JSON Schemas, examples. Resources only | nothing |
 | `core` | Plain Java library: configuration models, validation, mapping, templates, request building, money | `contract` |
-| `worker` | Picocli CLI: seed, prepare, run k6, audit, verify, clean up, write results | `core` |
+| `worker` | Picocli CLI: seed, prepare, run k6, audit, verify, clean up, write results. Command `monitor`: reads Google Cloud measurements after a run, in a container of its own, only in the cloud | `core` |
 | `mock-app` | Reference participant (Spring Boot, in memory) | `contract`, in tests only. Never `core` |
 | `portal/frontend` | Angular application: My App, Run Benchmark, Reports | HTTP only |
 | `portal/backend` | Spring Boot API: configurations, keys, previews, run requests, results. Serves the Angular files | `core` |
@@ -54,7 +54,7 @@ Changing any of these needs the owner's approval:
 1. **Java decides, k6 sends.** Java prepares every request before the load and verifies afterwards. k6 only sends,
    classifies and records. There are no Java-to-k6 calls during measured load.
 2. **Portal and worker share only files.** The portal never calls a participant application and never mounts the Docker
-   socket. The worker is complete without the portal.
+   socket. The worker is complete without the portal. Only the monitor gets a Google token; its evidence never changes a verdict (decision 104).
 3. **Only a released file lock proves that a worker has stopped.** No force option and no timestamp overrides a held lock.
    k6 holds its own lock, so an orphaned k6 blocks every new run.
 4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine.

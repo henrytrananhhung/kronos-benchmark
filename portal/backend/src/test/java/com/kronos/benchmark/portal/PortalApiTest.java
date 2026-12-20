@@ -481,6 +481,21 @@ class PortalApiTest {
         assertThat(lastRuns().at("/0/outdated").asBoolean()).isFalse();
     }
 
+    @Test
+    @DisplayName("on one computer there is no monitoring, and a run leaves nothing of it behind")
+    void noMonitoring() throws IOException {
+        ready();
+        String runId = start();
+        finish(runId);
+
+        assertThat(get("/api/applications").json().at("/0/monitoring").isNull()).isTrue();
+        assertThat(get("/api/applications/mock-standard/monitoring").status()).isEqualTo(404);
+        JsonNode infrastructure = get("/api/runs/" + runId + "/infrastructure").json();
+        assertThat(infrastructure.path("status").asString()).isEqualTo("OFF");
+        assertThat(infrastructure.path("collectable").asBoolean()).isFalse();
+        assertThat(directory.resolve("data/monitoring")).doesNotExist();
+    }
+
     private Answer delete() {
         return send(HttpMethod.DELETE, "/api/applications/mock-standard", null);
     }

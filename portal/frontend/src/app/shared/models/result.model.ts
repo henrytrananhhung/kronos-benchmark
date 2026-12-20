@@ -67,10 +67,33 @@ export interface ExecutionResult {
     peakCpuPercent: number | null;
     peakMemoryMegabytes: number | null;
     availableProcessors: number | null;
+    /** Everything from here on is missing in results written before the infrastructure monitoring. */
+    averageCpuPercent?: number;
+    /** The whole computer, whoever used it. */
+    machine?: {
+      averageCpuPercent?: number;
+      peakCpuPercent?: number;
+      averageMemoryPercent?: number;
+      peakMemoryPercent?: number;
+    };
+    network?: {
+      receivedBytes: number;
+      sentBytes: number;
+      sentSegments: number;
+      retransmittedSegments: number;
+      failedConnections: number;
+      peakConnections: number;
+    };
+    peakVUs?: number;
+    /** Requests without a usable answer, by kind. Only the kinds that occurred. */
+    transportErrors?: Partial<Record<TransportError, number>>;
   } | null;
   cleanup: CleanupResult | null;
   notes: string[];
 }
+
+/** Why a request got no usable answer at the network level. */
+export type TransportError = 'DNS' | 'CONNECTION' | 'TLS' | 'TIMEOUT' | 'OTHER';
 
 export interface Workload {
   id: string;

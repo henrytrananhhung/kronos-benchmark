@@ -1,0 +1,377 @@
+@let result = execution();
+@let id = result.workload.id;
+<section [attr.aria-labelledby]="'infrastructure-' + id">
+  <h3 id="infrastructure-{{ id }}" class="mb-1">Infrastructure</h3>
+  <p class="mb-3">
+    Evidence for finding a cause. It never changes the result, and a value that was not collected is
+    missing, never zero.
+  </p>
+
+  <h4 class="mb-1">Your Google Cloud resources</h4>
+  @if (problem(); as error) {
+    <kronos-message kind="warning">{{ error.message }}</kronos-message>
+  }
+  @if (infrastructure(); as evidence) {
+    <p class="state">
+      <kronos-status-indicator [status]="state()!.symbol" [label]="state()!.label" />
+      <span>
+        {{ state()!.text }}
+        @if (evidence.status === 'PENDING') {
+          @if (!evidence.monitorRunning) {
+            <strong>The monitor of Kronos does not run at the moment.</strong> The collection goes
+            on by itself when it runs again.
+          } @else if (evidence.expectedAt) {
+            <strong>Expected about {{ evidence.expectedAt | date: 'HH:mm' }}.</strong> This page
+            updates by itself.
+          }
+        }
+      </span>
+      @if (evidence.collectable) {
+        <button
+          mat-stroked-button
+          type="button"
+          class="print:hidden"
+          [attr.aria-label]="'Collect the infrastructure measurements again: ' + id"
+          (click)="collectAgain.emit()"
+        >
+          Collect again
+        </button>
+      }
+    </p>
+  } @else if (!problem()) {
+    <p>Loading …</p>
+  }
+
+  @for (resource of resources(); track resource.id) {
+    <section class="resource print-together">
+      <h5>{{ resource.title }}</h5>
+      @if (resource.place; as place) {
+        <p class="muted">{{ place }}</p>
+      }
+      <p class="sizes">
+        <strong>Configured:</strong>
+        @for (size of resource.sizes; track size.label) {
+          <span class="size">{{ size.label }} {{ size.value }}</span>
+        }
+        <span class="muted">{{ resource.sizesNote }}</span>
+      </p>
+      @if (resource.changes.length > 0) {
+        <kronos-message class="my-2" kind="warning">
+          The configuration was different at the last reading:
+          {{ resource.changes.join('; ') }}. The measurements may belong to both.
+        </kronos-message>
+      }
+      @if (resource.main.length > 0) {
+        <ng-container
+          [ngTemplateOutlet]="table"
+          [ngTemplateOutletContext]="{ rows: resource.main, overall: 'Average' }"
+        />
+      }
+    </section>
+  }
+  @if (noFullMinute()) {
+    <p class="mb-3">
+      <strong>No averages:</strong> Google measures once per minute, and no minute lies completely
+      inside this load.
+      @if (race()) {
+        The minutes also contain Seed and Audit, so they cannot show the burst of the race.
+      }
+    </p>
+  }
+  @if (charts().length > 0) {
+    <div class="charts">
+      @for (chart of charts(); track chart.title) {
+        <kronos-time-chart
+          [title]="chart.title"
+          [unit]="chart.unit"
+          [lines]="chart.lines"
+          [load]="load()"
+          [range]="range()"
+        />
+      }
+    </div>
+  }
+
+  <section class="print-together" aria-labelledby="generator-{{ id }}">
+    <h4 id="generator-{{ id }}" class="mt-5 mb-2">Load generator of Kronos</h4>
+    <kronos-message class="mb-3" [kind]="conclusion().kind" [heading]="conclusion().heading">
+      @if (conclusion().facts.length > 0) {
+        <ul class="m-0 pl-5">
+          @for (fact of conclusion().facts; track fact) {
+            <li>{{ fact }}</li>
+          }
+        </ul>
+      }
+    </kronos-message>
+    @if (result.metrics || result.generator) {
+      <dl class="facts">
+        @if (result.metrics; as metrics) {
+          <dt>Load</dt>
+          <dd>
+            {{ metrics.scheduled | number }} operations planned,
+            {{ metrics.submitted | number }} sent, {{ metrics.dropped | number }} dropped
+          </dd>
+        }
+        @if (result.generator; as generator) {
+          <dt>Virtual users</dt>
+          <dd>
+            @if (generator.peakVUs !== undefined) {
+              {{ generator.peakVUs | number }} at most, of {{ result.workload.maxVUs | number }}
+            } @else {
+              Not recorded
+            }
+          </dd>
+          <dt>k6</dt>
+          <dd>
+            Processor
+            {{
+              generator.averageCpuPercent === undefined
+                ? 'average not recorded'
+                : amount(generator.averageCpuPercent, '%') + ' on average'
+            }}, {{ amount(generator.peakCpuPercent, '%') ?? 'not recorded' }} at its highest, of
+            {{ generator.availableProcessors }} processors. Memory
+            {{ amount(generator.peakMemoryMegabytes, 'MB') ?? 'not recorded' }} at most
+          </dd>
+          <dt>Whole computer</dt>
+          <dd>
+            @if (generator.machine; as machine) {
+              Processor {{ amount(machine.averageCpuPercent, '%') ?? 'not recorded' }} on average,
+              {{ amount(machine.peakCpuPercent, '%') ?? 'not recorded' }} at its highest. Memory
+              {{ amount(machine.averageMemoryPercent, '%') ?? 'not recorded' }} on average,
+              {{ amount(machine.peakMemoryPercent, '%') ?? 'not recorded' }} at most
+            } @else {
+              Not recorded
+            }
+          </dd>
+          <dt>Network</dt>
+          <dd>
+            @if (generator.network; as network) {
+              {{ amount(megabytes(network.receivedBytes), 'MB') }} received,
+              {{ amount(megabytes(network.sentBytes), 'MB') }} sent.
+              {{ network.retransmittedSegments | number }} TCP segments sent again{{
+                retransmitted() ? ' (' + (retransmitted() | number: '1.0-2') + '%)' : ''
+              }}, {{ network.failedConnections | number }} connections failed,
+              {{ network.peakConnections | number }} open at most
+            } @else {
+              Not recorded
+            }
+          </dd>
+          <dt>Requests without a usable answer</dt>
+          <dd>
+            @if (transport(); as errors) {
+              {{ errors }}
+            } @else if (generator.transportErrors) {
+              None
+            } @else {
+              Kinds not recorded
+            }
+          </dd>
+        }
+        @if (kronosRows().length > 0) {
+          <dt>Packets dropped by Cloud NAT</dt>
+          <dd>
+            @if (natDrops() === null) {
+              No value from Google. It also reports nothing when nothing was dropped
+            } @else {
+              {{ natDrops() | number }}
+            }
+          </dd>
+        }
+      </dl>
+    }
+  </section>
+
+  @if (resources().length > 0 || generatorCharts().length > 0) {
+    <details class="report-details mt-4">
+      <summary>Detailed infrastructure measurements</summary>
+
+      @if (withLatency().length > 0) {
+        <h4 class="mt-4 mb-1">Latency measured by Cloud Run</h4>
+        <p class="mb-2">
+          <strong>Not the answer times of this report.</strong> Google measures from the arrival of
+          a request at the service until its answer, for all requests of the service. The answer
+          times of Kronos also contain the network and the connection set-up, and only the requests
+          of the measured load.
+        </p>
+        @for (resource of withLatency(); track resource.id) {
+          <h5>{{ resource.title }}</h5>
+          <ng-container
+            [ngTemplateOutlet]="table"
+            [ngTemplateOutletContext]="{ rows: resource.latency, overall: 'Whole load' }"
+          />
+        }
+        <div class="charts">
+          @for (chart of latencyCharts(); track chart.title) {
+            <kronos-time-chart
+              [title]="chart.title"
+              [unit]="chart.unit"
+              [lines]="chart.lines"
+              [load]="load()"
+              [range]="range()"
+            />
+          }
+        </div>
+      }
+
+      @for (resource of resources(); track resource.id) {
+        @if (resource.details.length > 0) {
+          <h4 class="mt-4 mb-1">More about {{ resource.title }}</h4>
+          <ng-container
+            [ngTemplateOutlet]="table"
+            [ngTemplateOutletContext]="{ rows: resource.details, overall: 'Whole load' }"
+          />
+        }
+      }
+      @if (detailCharts().length > 0) {
+        <div class="charts">
+          @for (chart of detailCharts(); track chart.title) {
+            <kronos-time-chart
+              [title]="chart.title"
+              [unit]="chart.unit"
+              [lines]="chart.lines"
+              [load]="load()"
+              [range]="range()"
+            />
+          }
+        </div>
+      }
+
+      @for (resource of resources(); track resource.id) {
+        @if (resource.seconds.length > 0) {
+          <h4 class="mt-4 mb-1">Each minute of {{ resource.title }}</h4>
+          <ng-container
+            [ngTemplateOutlet]="minutes"
+            [ngTemplateOutletContext]="{
+              seconds: resource.seconds,
+              rows: resource.main.concat(resource.latency, resource.details),
+            }"
+          />
+        }
+      }
+
+      @if (kronosRows().length > 0) {
+        <h4 class="mt-4 mb-1">The computer of Kronos, measured by Google</h4>
+        <ng-container
+          [ngTemplateOutlet]="table"
+          [ngTemplateOutletContext]="{
+            rows: kronosRows(),
+            overall: 'Whole load',
+          }"
+        />
+      }
+      @if (generatorCharts().length > 0) {
+        <h4 class="mt-4 mb-1">The load generator, measured by Kronos every second</h4>
+        <div class="charts">
+          @for (chart of generatorCharts(); track chart.title) {
+            <kronos-time-chart
+              [title]="chart.title"
+              [unit]="chart.unit"
+              [lines]="chart.lines"
+              [load]="load()"
+              [range]="generatorRange()"
+            />
+          }
+        </div>
+      }
+
+      <h4 class="mt-4 mb-1">How to read these values</h4>
+      <ul class="m-0 pl-5">
+        @if (timing(); as times) {
+          <li>
+            The measured load ran from
+            {{ times.measuredFrom ? (times.measuredFrom | date: 'HH:mm:ss') : 'an unknown time' }}
+            to {{ times.measuredTo ? (times.measuredTo | date: 'HH:mm:ss') : 'an unknown time' }},
+            by the clock of Kronos.
+          </li>
+        }
+        @if (resources().length > 0) {
+          <li>
+            Google measures once per minute. A shorter peak stays invisible: “Highest minute” is not
+            the highest moment.
+          </li>
+          <li>
+            Averages use only the minutes that lie completely inside the load. “Highest minute” uses
+            every minute that touches it.
+          </li>
+          <li>
+            Google counts everything that a resource does: also the warm-up, Seed, Audit and other
+            users. So its numbers are not the counts of Kronos.
+          </li>
+          <li>
+            <strong>Observed</strong> was measured by Google. <strong>Derived</strong> was
+            calculated by Kronos from it. <strong>Estimated</strong> is a percentile from groups of
+            values, so it is only as exact as these groups.
+          </li>
+          <li>
+            The configuration is what was set when Kronos read it.
+            @if (readLate()) {
+              <strong>Here it was read only after the load</strong>, so it may have been another one
+              during the load.
+            }
+          </li>
+        }
+        <li>
+          High use and slow answers at the same time make a cause likely. They do not prove it.
+        </li>
+      </ul>
+    </details>
+  }
+</section>
+
+<ng-template #table let-rows="rows" let-overall="overall">
+  <div class="mb-3 overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Measurement</th>
+          <th scope="col" class="number">{{ overall }}</th>
+          <th scope="col" class="number">Highest minute</th>
+          <th scope="col">Configured</th>
+          <th scope="col">Kind</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.id) {
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            @if (row.missing) {
+              <td colspan="2">Not available: {{ row.missing }}</td>
+            } @else {
+              <td class="number">{{ row.overall }}</td>
+              <td class="number">{{ row.highest }}</td>
+            }
+            <td>{{ row.configured }}</td>
+            <td>{{ row.kind }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>
+
+<ng-template #minutes let-rows="rows" let-seconds="seconds">
+  <div class="mb-3 overflow-x-auto">
+    <table class="data-table">
+      <thead>
+        <tr>
+          <th scope="col">Middle of the minute, in seconds since the start</th>
+          @for (second of seconds; track second) {
+            <th scope="col" class="number">{{ second }}</th>
+          }
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows; track row.id) {
+          @if (!row.missing) {
+            <tr>
+              <th scope="row">{{ row.label }} ({{ row.unit }})</th>
+              @for (value of row.minutes; track $index) {
+                <td class="number">{{ value }}</td>
+              }
+            </tr>
+          }
+        }
+      </tbody>
+    </table>
+  </div>
+</ng-template>

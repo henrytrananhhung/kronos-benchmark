@@ -2,6 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
+import { infrastructureOf } from '../../../shared/testing/infrastructure';
 import { ReportPageComponent } from './report-page.component';
 
 const RESULT = {
@@ -254,5 +255,56 @@ describe('ReportPageComponent', () => {
 
     expect(element.textContent).toContain('does not exist');
     expect(element.querySelector('kronos-message a')?.getAttribute('href')).toBe('/run?run=r1');
+  });
+
+  it('follows pending infrastructure measurements, and collects them again on request', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, request, element } = create();
+      const http = TestBed.inject(HttpTestingController);
+      const url = '/api/runs/r1/infrastructure';
+      request.flush({ ...RESULT, executions: [RESULT.executions[0]] });
+      vi.advanceTimersByTime(0);
+      http
+        .expectOne(url)
+        .flush(infrastructureOf({ status: 'PENDING', pending: true, resources: [] }));
+      fixture.detectChanges();
+      expect(element.textContent).toContain('Pending');
+
+      vi.advanceTimersByTime(30_000);
+      http.expectOne(url).flush(infrastructureOf({ status: 'PARTIAL', collectable: true }));
+      fixture.detectChanges();
+      expect(element.textContent).toContain('Partly collected');
+      vi.advanceTimersByTime(60_000);
+      http.expectNone(url);
+
+      element.querySelector<HTMLButtonElement>('.state button')!.click();
+      http
+        .expectOne({ method: 'POST', url })
+        .flush(infrastructureOf({ status: 'PENDING', pending: true }));
+      vi.advanceTimersByTime(0);
+      http.expectOne({ method: 'GET', url }).flush(infrastructureOf());
+      fixture.detectChanges();
+      expect(element.textContent).toContain('Collected');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('keeps the report when the infrastructure cannot be read', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, request, element } = create();
+      request.flush(RESULT);
+      vi.advanceTimersByTime(0);
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/runs/r1/infrastructure')
+        .flush(null, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(element.textContent).toContain('The portal answered with an error (HTTP 500)');
+      expect(element.textContent).toContain('Provisional');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
