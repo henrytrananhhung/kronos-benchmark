@@ -5,19 +5,20 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
-| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
-| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Pushing: not approved |
+| **Current phase** | Phase 7 (Google Cloud prototype), **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to this status), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review |
+| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Further pushes need the owner's approval |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | With the owner's approval: the [deployment of decision 103](#deployment-prepared-not-done) for the administrator. Afterwards the [live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
-| **Uncommitted work** | None. Decision 103 is committed locally as `242586b` (approved by the owner on 2026-12-20), not pushed or deployed, see [below](#evaluation-report-and-application-sharing-decision-103-2026-12-20) |
+| **Next task** | The [live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
+| **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
 owner's approval, as a normal fast-forward (`b025813..bf31cc1`), after a pre-push review. That review found no credentials,
 personal paths, local evidence or unintended files, and checked the build and tests from a fresh clone and the published
 0.1.1 digest. Later commits were pushed the same way after their checks, the last on 2026-12-19 (`d5e9c96..58fe44e`,
-plugin 0.3.0). The pushed commits include the plugin's full source, so the source is public. Installing it uses
+plugin 0.3.0). Phase 7 Checkpoints A and B and decision 103 followed on 2026-12-20, from `b559bd1`, after a pre-push review of
+the outgoing commits. The pushed commits include the plugin's full source, so the source is public. Installing it uses
 the plugin's separate distribution repository, which holds releases 0.1.0 to 0.1.3, 0.2.0 and 0.3.0 (each pushed with the owner's approval).
 That repository was created private, but GitHub reported it **public** when the 0.2.0 release was checked; see
 [Plugin 0.2.0 published](#plugin-020-published-2026-12-18).
@@ -1354,6 +1355,7 @@ address that `smoke.sh` prints.
 | 8 | Sharing | A shared report of the participant shows a second participant no address, batch ID or evidence; private again, it is gone for them. With one test account: the administrator shares, the participant reads |
 | 9 | Removal | Out of `KRONOS_PARTICIPANTS` and `access.sh apply`: refused at the next request, the report stays for the administrator |
 | 10 | `deactivate`, `reactivate` | Owners, approvals and reports are still there |
+| 11 | Decision 103 through the real IAP, with a second participant | The owner shares an application; the person with access starts a trial; owner and administrator see the busy banner with who runs it, the third account only "busy"; Step 5 updates after an approval without a reload; revocation stops new starts only |
 
 Not part of it: Cloud NAT and the VM under the official load (Phase 6), and monitoring (Checkpoint C, not started).
 
@@ -1364,7 +1366,8 @@ and a throwaway key only), and the rebuilt images `kronos-portal:local` and `kro
 ## Evaluation, report and application sharing (decision 103, 2026-12-20)
 
 Approved by the owner on 2026-12-20, implemented and verified locally on top of `436fe98`, and committed locally as
-`242586b` after the owner approved the verification. **Not pushed or deployed.** What changed and why is in [decision 103](decisions.md); the rules in [workloads](workloads.md#how-a-result-is-judged).
+`242586b` after the owner approved the verification. Deployed for the administrator and pushed on 2026-12-20, see
+[below](#deployed-decision-103-2026-12-20). What changed and why is in [decision 103](decisions.md); the rules in [workloads](workloads.md#how-a-result-is-judged).
 
 ### Built
 
@@ -1423,31 +1426,32 @@ The owner approved the implementation and its verification on 2026-12-20.
 Left on the owner's computer: the rebuilt images `kronos-portal:local`, `kronos-mock:local` and `kronos-worker:local`. The
 throwaway containers and network were removed; the volumes of the project were not touched.
 
-### Deployment (prepared, not done)
+### Deployed (decision 103, 2026-12-20)
 
-Needs the owner's approval. Nothing in `infra/` changed, so the VM's control script stays as it is and `deploy.sh up` is
-enough; it builds both images from the committed tree, tagged with the commit. Steps, in Git Bash from the repository root
-with Docker running and a clean tree:
+With the owner's approval, with the existing scripts on the existing resources of `kronos-benchmark-2026`; nothing new was
+created except the two images and the pre-deploy snapshot. Platform **deactivated** afterwards (`INACTIVE`, VM TERMINATED).
 
-```bash
-infra/gcp/operations/platform.sh reactivate   # Result: ACTIVE
-infra/gcp/deploy/deploy.sh up                 # images, snapshot pre-deploy-…, pause, switch, health, resume
-infra/gcp/verify/smoke.sh                     # 25 of 25 PASS expected
-infra/gcp/operations/platform.sh status       # Overall: ACTIVE
-```
+- **Version:** HEAD `355ccd8`. `deploy.sh` tags the images with the last commit that changed what they contain, `242586b`
+  (`355ccd8` changed only this file): portal `sha256:d4375589…`, worker `sha256:26d805ce…`; the registry tags
+  `242586bec1b9` point to exactly these digests.
+- **To go back:** `deploy.sh rollback` (Checkpoint B, portal `sha256:1e415714…`, worker `sha256:aceb4bde…`), or the snapshot
+  `pre-deploy-242586bec1b9-20261220-045236`. Neither has been tried on Google Cloud. Checkpoint B ignores the added
+  `sharedWith` (Jackson 3.1.8 ignores unknown fields by default; checked on its own, not with the old images); a `REPORTED`
+  check shows there only its name.
 
-Then as administrator in the browser: My App, Run Benchmark and Reports open; the old reports, if any, keep their verdict
-and show "Not recorded" for the average. Record the commit, image digests and results here, then
-`infra/gcp/operations/platform.sh deactivate` (Result: INACTIVE). No participant is added by this deployment.
+| Check (deployed) | Result |
+|---|---|
+| Outgoing commits | 10 commits reviewed before the push: no key, token, billing or organization ID, no real address except the Git author's, which is already public; IP addresses only reserved and test ranges; the portal address only as a placeholder |
+| `platform.sh reactivate` | `Result: ACTIVE`; Checkpoint B (`984401d04312`) healthy before the deploy |
+| `deploy.sh up` | Images built and pushed, snapshot, pause, switch, both containers healthy, resumed; exit 0 |
+| `smoke.sh` | 25 of 25 PASS |
+| `platform.sh status` | `Overall: ACTIVE`; portal and worker healthy; the load balancer sees the portal healthy; no benchmark, request or kept test data |
+| Cloud settings of the runner | `KRONOS_REQUIRE_HTTPS=true`, `KRONOS_ALLOW_PRIVATE_TARGETS=false` |
+| Data | Before and after the deploy: 1 application, 1 run, 1 application owner, 6 run ownerships, the target approvals, no key, no kept test data; one checksum over all these files is the same before and after |
+| `platform.sh deactivate` | `Result: INACTIVE`, VM TERMINATED |
 
-- **Data:** no migration. New fields are optional; files without them keep their meaning.
-- **Going back:** `deploy.sh rollback` returns to Checkpoint B (`984401d`), or the new pre-deploy snapshot as the last resort.
-  Checkpoint B ignores the added `sharedWith` (Jackson 3.1.8 ignores unknown fields by default; checked on its own, not with
-  the old images), so shared access simply stops. Reports written by version 3 still open there; a `REPORTED` check shows
-  only its name, without a symbol. Neither way back has been tried on Google Cloud.
-- **Not covered by the deployment check:** sharing, the busy state and approval in the browser through the real IAP; they
-  belong to the [live verification](#remaining-live-verification) with a participant (checks 3, 4, 6 and 8, plus sharing
-  an application).
+Not checked here: the new pages in a browser through the real IAP (needs a Google sign-in), and sharing and the busy state
+with a second account; both are part of the [live verification](#remaining-live-verification) (check 11).
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 
