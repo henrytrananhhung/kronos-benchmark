@@ -13,12 +13,16 @@ GCP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 REPO_DIR="$(cd "$GCP_DIR/../.." && pwd)"
 CONFIG_FILE="${KRONOS_CONFIG:-$GCP_DIR/config/kronos.env}"
 
-log() { printf '\033[1m==> %s\033[0m\n' "$*" >&2; }
+if [[ -t 2 ]]; then
+  log() { printf '\033[1m==> %s\033[0m\n' "$*" >&2; }
+else
+  log() { printf '==> %s\n' "$*" >&2; }
+fi
 warn() { printf 'WARNING: %s\n' "$*" >&2; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 
 load_config() {
-  [[ -f "$CONFIG_FILE" ]] || die "No $CONFIG_FILE. Copy config/kronos.env.example to config/kronos.env and fill it in"
+  [[ -f "$CONFIG_FILE" ]] || die "Missing configuration: $(local_path "$CONFIG_FILE"). Copy infra/gcp/config/kronos.env.example to infra/gcp/config/kronos.env and fill it in (see infra/gcp/README.md)"
   set -a
   # shellcheck source=/dev/null
   source "$CONFIG_FILE"
@@ -140,8 +144,16 @@ confirm_typed() {
 require_tools() {
   local tool
   for tool in "$@"; do
-    command -v "$tool" >/dev/null || die "$tool is needed and was not found"
+    command -v "$tool" >/dev/null || die "$tool is needed and was not found on the PATH$(
+      [[ "$tool" == gcloud ]] && printf '. Install the Google Cloud CLI (https://cloud.google.com/sdk/docs/install), then open a new terminal')"
   done
+}
+
+# Stops early with the fix when gcloud has no account or its sign-in has expired. Input from a pipe, because on Windows
+# gcloud treats /dev/null as a console and waits, unseen, for a re-authentication password.
+require_login() {
+  : | gcloud auth print-access-token >/dev/null 2>&1 \
+    || die "Google Cloud sign-in is missing or has expired. Run: gcloud auth login   Then run this command again"
 }
 
 lb_address() {

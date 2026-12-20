@@ -19,7 +19,7 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
 | `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
-| `operations/` | `platform.sh` (deactivate, reactivate, status, logs, ssh, drain), `backup.sh` (snapshot, list, restore) |
+| `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
 | `verify/` | `smoke.sh` (outside and inside checks) |
 | `teardown/` | `teardown.sh` |
 
@@ -69,16 +69,29 @@ certificate to the HTTPS proxy.
 
 ## Operation
 
-The platform runs on demand. One command each, safe to repeat, from the repository root:
+The platform runs on demand. One command each, safe to repeat, from the repository root. `help` lists all commands.
+
+**Windows, PowerShell:**
+
+```powershell
+.\infra\gcp\operations\platform.cmd reactivate
+.\infra\gcp\operations\platform.cmd deactivate
+.\infra\gcp\operations\platform.cmd status
+```
+
+**Windows, Command Prompt:** the same without `.\`, for example `infra\gcp\operations\platform.cmd status`.
+
+**Git Bash, Linux, macOS, Cloud Shell:**
 
 ```bash
-infra/gcp/operations/platform.sh deactivate   # Cloud Shell, Linux, macOS
 infra/gcp/operations/platform.sh reactivate
+infra/gcp/operations/platform.sh deactivate
 infra/gcp/operations/platform.sh status
 ```
 
-On Windows the same in Git Bash, or from PowerShell: `& "C:\Program Files\Git\bin\bash.exe" infra/gcp/operations/platform.sh status`
-(gcloud uses PuTTY for SSH there).
+`platform.cmd` finds Git Bash (next to `git` on the PATH, then where Git for Windows is installed) and runs `platform.sh`
+with the same arguments and exit code, from any folder. Errors name the fix: Git Bash missing, `config/kronos.env`
+missing, or a Google Cloud sign-in that has expired (`gcloud auth login`). gcloud uses PuTTY for SSH on Windows.
 
 - **deactivate** pauses new benchmarks and cleanups, waits until none runs (it never interrupts one; after
   `KRONOS_DRAIN_TIMEOUT_MINUTES` it gives up, allows them again and stops nothing), stops Kronos and the VM, scales the
@@ -87,7 +100,11 @@ On Windows the same in Git Bash, or from PowerShell: `& "C:\Program Files\Git\bi
 - **reactivate** restores that scaling, starts the VM and Kronos, checks the data disk, the portal and the worker's sign of
   life, then allows benchmarks again and prints the portal address once the load balancer sees it.
 - **status** shows the VM, portal and worker health, the load balancer's view, Cloud Run scaling, a running or requested
-  benchmark, requested cleanups, kept test data, and overall `AVAILABLE`, `PAUSED`, `DEGRADED` or `DEACTIVATED`.
+  benchmark, requested cleanups, kept test data, and overall `ACTIVE`, `INACTIVE` or `DEGRADED` (also when running but
+  paused, or partly deactivated; the line says what to run), or `CHANGING` while the VM starts or stops.
+
+Each step prints a line. reactivate ends with `Result: ACTIVE` and the portal address, deactivate with `Result: INACTIVE`.
+When one fails, it says at which step, and running the same command again is safe.
 
 Only resources named in `kronos.env` are touched; never participant applications, other projects or reused resources.
 Disks, configuration, reports, keys, network, IAM, certificate and kept test data stay as they are. While deactivated,
