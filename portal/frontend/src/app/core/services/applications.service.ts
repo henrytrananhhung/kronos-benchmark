@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
 import {
+  ApplicationAccess,
   ApplicationSummary,
   DemoAvailability,
   DemoMode,
@@ -43,6 +44,26 @@ export class ApplicationsService {
   /** Only for administrators: refuses new benchmarks at the destination of this application. */
   revokeTarget(id: string): Observable<SavedApplication> {
     return this.http.delete<SavedApplication>(`${this.url(id)}/target-approval`);
+  }
+
+  /** For the owner and administrators: who else may run the application. */
+  access(id: string): Observable<ApplicationAccess> {
+    return this.http.get<ApplicationAccess>(`${this.url(id)}/access`);
+  }
+
+  /** Lets a registered participant open the application and start runs of it, without changing it. */
+  grantAccess(id: string, email: string): Observable<ApplicationAccess> {
+    return this.http.put<ApplicationAccess>(
+      `${this.url(id)}/access/${encodeURIComponent(email)}`,
+      null,
+    );
+  }
+
+  /** New runs of this person are refused from now on. Runs started before go on. */
+  revokeAccess(id: string, email: string): Observable<ApplicationAccess> {
+    return this.http.delete<ApplicationAccess>(
+      `${this.url(id)}/access/${encodeURIComponent(email)}`,
+    );
   }
 
   saveKey(id: string, key: string): Observable<void> {

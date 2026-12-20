@@ -18,9 +18,12 @@ public final class ParkingBenchmark {
 
     /**
      * Written into every run. Increase the version when a requirement, an operation or a correctness rule changes.
-     * Version 2 changed only the rules for work that an application accepts first and finishes later.
+     * Version 2 changed only the rules for work that an application accepts first and finishes later. Version 3
+     * separates business correctness from request handling (decision 103): the race judges only the stored state,
+     * errors and proposed limits are reported without changing the verdict, a refusal beside an error for the same
+     * space or user is left open, and a negative closing balance fails.
      */
-    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "2");
+    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "3");
 
     /** A user reserves one space for the fixed price. */
     public static final BenchmarkOperation RESERVE =

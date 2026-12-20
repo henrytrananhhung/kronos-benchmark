@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.verify;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
@@ -189,8 +190,22 @@ class VerifierTest {
                     run.reserve(1, "u3", "s1", Outcome.SUCCESS, null, "r3");
                     run.extraTotal = 1;
                 }),
-                damage("an answer is an error", "performance.served", Status.FAIL,
+                damage("an answer is an error", "performance.served", Status.REPORTED,
                         run -> run.reserve(1, "u2", "s1", Outcome.TECHNICAL_ERROR, null, null)),
+                damage("every deposit is an error", "performance.served", Status.INCOMPLETE, run -> {
+                    run.deposit(4, "u3", 2_000, Outcome.TECHNICAL_ERROR);
+                    run.account("u3", 0, 0, 0);
+                }),
+                damage("a refusal beside an error for the same space", "reservation.true-rejections",
+                        Status.INCOMPLETE, run -> {
+                            run.reserve(1, "u2", "s3", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
+                            run.reserve(2, "u1", "s3", Outcome.TECHNICAL_ERROR, null, null);
+                        }),
+                damage("a reservation is charged without enough money", "financial.balance", Status.FAIL, run -> {
+                    run.accounts.removeIf(account -> account.userId().equals("u1"));
+                    run.accounts.add(new com.kronos.benchmark.core.model.evidence.AuditAccount("u1", "v-u1", 10_000L,
+                            0L, 0L, 11_000L, -1_000L));
+                }),
                 damage("k6 did not send enough", "performance.load-delivered", Status.INVALID, run -> {
                     run.attempts.removeLast();
                     run.attempts.removeLast();
@@ -214,7 +229,9 @@ class VerifierTest {
 
         assertThat(checks).filteredOn(check -> check.id().equals(rule)).singleElement()
                 .satisfies(check -> assertThat(check.status()).as(check.actual()).isEqualTo(expected));
-        assertThat(Verifier.verdict(checks)).as(unusual(checks)).isEqualTo(Verdict.valueOf(expected.name()));
+        // A reported measurement never changes the verdict.
+        Verdict verdict = expected == Status.REPORTED ? Verdict.PASS : Verdict.valueOf(expected.name());
+        assertThat(Verifier.verdict(checks)).as(unusual(checks)).isEqualTo(verdict);
     }
 
     /** Names the rules behind an unexpected verdict. */
@@ -224,6 +241,27 @@ class VerifierTest {
                         || check.status() == Status.INVALID)
                 .map(check -> check.id() + " " + check.status() + " " + check.offenders())
                 .collect(Collectors.joining("\n"));
+    }
+
+    @Test
+    @DisplayName("business correctness has its own verdict, apart from the handling of requests and the delivered load")
+    void correctnessApart() {
+        Scenario errors = new Scenario();
+        errors.reserve(1, "u2", "s1", Outcome.TECHNICAL_ERROR, null, null);
+        assertThat(Verifier.correctness(Verifier.verify(errors.build(), 0).checks())).isEqualTo(Verdict.PASS);
+
+        Scenario undelivered = new Scenario();
+        undelivered.attempts.removeLast();
+        undelivered.attempts.removeLast();
+        undelivered.account("u3", 0, 0, 0);
+        undelivered.dropped = 2;
+        List<Check> checks = Verifier.verify(undelivered.build(), 0).checks();
+        assertThat(Verifier.verdict(checks)).isEqualTo(Verdict.INVALID);
+        assertThat(Verifier.correctness(checks)).isEqualTo(Verdict.PASS);
+
+        Scenario doubleCharge = new Scenario();
+        doubleCharge.charges.add(new com.kronos.benchmark.core.model.evidence.AuditCharge("c-x", "u1", "r1", 1_000));
+        assertThat(Verifier.correctness(Verifier.verify(doubleCharge.build(), 0).checks())).isEqualTo(Verdict.FAIL);
     }
 
     @Test
@@ -246,10 +284,15 @@ class VerifierTest {
         assertOnlyNotServed(scenario);
     }
 
+    /**
+     * No rule fails. Only the requests are open: the only deposit of the run got no answer, so not one deposit shows that
+     * the application handles them.
+     */
     private static void assertOnlyNotServed(Scenario scenario) {
-        assertThat(Verifier.verify(scenario.build(), 0).checks())
-                .filteredOn(check -> check.status() == Status.FAIL)
-                .extracting(Check::id).containsExactly("performance.served");
+        List<Check> checks = Verifier.verify(scenario.build(), 0).checks();
+        assertThat(checks).filteredOn(check -> check.status() != Status.PASS && check.status() != Status.NOT_APPLICABLE
+                        && check.status() != Status.NOT_VERIFIED)
+                .extracting(Check::id, Check::status).containsExactly(tuple("performance.served", Status.INCOMPLETE));
     }
 
     @Test

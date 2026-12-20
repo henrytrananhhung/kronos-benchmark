@@ -387,7 +387,10 @@ for your own security.
 2. **Benchmarks:** official race, official sustained load, full, or custom. Requirements and recommended settings are in
    [workloads](workloads.md).
 3. **Report:** `PASS`, `FAIL` (a broken rule is proven), `INCOMPLETE` (evidence is missing) or `INVALID` (Kronos did not deliver
-   the load; not your fault). A refusal such as "space taken" is correct behaviour, not an error.
+   the load; not your fault). A refusal such as "space taken" is correct behaviour, not an error. The verdict judges
+   what your application stored. Errors, missing answers and answer times are shown beside it, "reported, not judged",
+   until limits for them are approved. First come, first served is not verified by Kronos: the order is decided inside
+   your application, for example by a lock or a queue, and needs a separate review of its design.
 
 The guide in the portal lists the messages of Kronos with their likely cause under "Troubleshooting".
 

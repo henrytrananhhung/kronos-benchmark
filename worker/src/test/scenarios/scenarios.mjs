@@ -41,10 +41,11 @@ const SCENARIOS = {
   'async-race': { app: 'mock-async', run: '--preset race', verdict: 'PASS', checks: { [RACE]: 'PASS' } },
   'hybrid-race': { app: 'mock-hybrid', run: '--preset race', verdict: 'PASS', checks: { [RACE]: 'PASS' } },
   'async-steady': { app: 'mock-async', run: LONG, verdict: 'PASS', checks: { [PACE]: 'PASS' } },
-  // 40 of the 50 operations per second are accepted work, and only 32 are finished.
+  // 40 of the 50 operations per second are accepted work, and only 32 are finished. The rule for growing open work is
+  // a proposal: reported, not judged (decision 103).
   'async-backlog': {
     app: 'mock-async', set: { MOCK_PROCESSING_PER_SECOND: '32' }, run: LONG,
-    verdict: 'FAIL', checks: { [PACE]: 'FAIL', [SETTLED]: 'PASS', [PENDING]: 'PASS', [SERVED]: 'PASS' },
+    verdict: 'PASS', checks: { [PACE]: 'REPORTED', [SETTLED]: 'PASS', [PENDING]: 'PASS', [SERVED]: 'PASS' },
   },
   'clock-ahead': { app: 'mock-async', set: { MOCK_CLOCK_OFFSET: '60s' }, verdict: 'PASS', checks: {} },
   'clock-behind': { app: 'mock-async', set: { MOCK_CLOCK_OFFSET: '-60s' }, verdict: 'PASS', checks: {} },
@@ -56,7 +57,7 @@ const SCENARIOS = {
   },
   'no-audit-long': {
     app: 'mock-async', faults: 'NO_AUDIT', run: LONG, verdict: 'INCOMPLETE',
-    checks: { [SERVED]: 'INCOMPLETE', [PACE]: 'INCOMPLETE' },
+    checks: { [SERVED]: 'INCOMPLETE', [PACE]: 'REPORTED' },
   },
   'work-never-ends': {
     app: 'mock-async', faults: 'WORK_NEVER_ENDS', verdict: 'INCOMPLETE',

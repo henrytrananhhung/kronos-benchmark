@@ -48,6 +48,12 @@ final class ReservationVerifier {
             "No reservations outside this batch on the booking date", EvidenceSource.PARTICIPANT_REPORTED);
     private static final Rule ARRIVAL_ORDER = rule("first-come-first-served", "The first request gets the space",
             "Order of arrival decides", EvidenceSource.NONE);
+    /** Why first come, first served is never judged from outside. It says nothing about whether it was built. */
+    static final String ARRIVAL_ORDER_NOT_VERIFIED = "Not verified by Kronos. The order in which the application "
+            + "handles requests is decided inside it, for example by a fair lock, a database lock or a queue, and the "
+            + "network may change the order on the way. The send times that Kronos measures do not show that order, "
+            + "so this result says nothing about whether the rule is implemented. Whether it is implemented needs a "
+            + "separate review of the application's design";
 
     private final Evidence evidence;
     private final List<AuditReservation> stored;
@@ -88,24 +94,24 @@ final class ReservationVerifier {
         }
         checks.add(verifier.withFacts(BOARD, verifier::board));
         checks.add(verifier.withFacts(ISOLATED, verifier::isolated));
-        checks.add(ARRIVAL_ORDER.result(Status.NOT_VERIFIED,
-                "Cannot be seen from outside, because the network may change the order of requests"));
+        checks.add(ARRIVAL_ORDER.result(Status.NOT_VERIFIED, ARRIVAL_ORDER_NOT_VERIFIED));
         return checks;
     }
 
     /**
      * The race expectation follows from its users and the 80 spaces: every space gets one winner while there are
-     * enough users, and every other user a business refusal. 1,000 users give 80 and 920, 30 users give 30 and 0.
+     * enough users. 1,000 users give 80 stored reservations, 30 users give 30. Only the stored state is judged here;
+     * whether every user got an answer is reported by performance.served.
      */
     private static Rule raceTotal(Workload workload) {
         int winners = winners(workload);
         String description = winners == workload.spaces() ? "The race has exactly one winner per space"
                 : "Every user of the race gets a space";
-        return rule("race-total", description, winners + " successes, " + (workload.users() - winners)
-                + " business refusals and " + winners + " stored reservations", EvidenceSource.BOTH);
+        return rule("race-total", description, winners + " stored reservations, one for every space that a user "
+                + "asked for", EvidenceSource.BOTH);
     }
 
-    private static int winners(Workload workload) {
+    static int winners(Workload workload) {
         return Math.min(workload.users(), workload.spaces());
     }
 
@@ -229,17 +235,46 @@ final class ReservationVerifier {
     private Check trueRejections(Rule rule) {
         Set<String> reservedSpaces = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
         Set<String> usersWithSpace = stored.stream().map(AuditReservation::userId).collect(Collectors.toSet());
-        List<Attempt> refused =
-                evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.outcome() == Outcome.REJECTED).toList();
-        List<String> offenders = refused.stream()
-                .filter(item -> (item.reason() == RejectionReason.SPACE_TAKEN
-                                && !reservedSpaces.contains(item.spaceId()))
-                        || (item.reason() == RejectionReason.ALREADY_HAS_SPACE
-                                && !usersWithSpace.contains(item.userId())))
-                .map(Attempt::describe)
-                .toList();
-        return judgeAbsence(rule, refused.size() + " refusals compared", offenders,
-                "The application refused a request although the space or the user was free");
+        List<Attempt> requests = evidence.of(ParkingBenchmark.RESERVE).toList();
+        List<Attempt> refused = requests.stream().filter(item -> item.outcome() == Outcome.REJECTED).toList();
+        // A request that ended without a business answer may have held the space or the user for a moment.
+        Set<String> spacesInDoubt = requests.stream().filter(ReservationVerifier::withoutBusinessAnswer)
+                .map(Attempt::spaceId).collect(Collectors.toSet());
+        Set<String> usersInDoubt = requests.stream().filter(ReservationVerifier::withoutBusinessAnswer)
+                .map(Attempt::userId).collect(Collectors.toSet());
+        List<String> proven = new ArrayList<>();
+        List<String> unproven = new ArrayList<>();
+        for (Attempt item : refused) {
+            boolean spaceFree = item.reason() == RejectionReason.SPACE_TAKEN && !reservedSpaces.contains(item.spaceId());
+            boolean userFree =
+                    item.reason() == RejectionReason.ALREADY_HAS_SPACE && !usersWithSpace.contains(item.userId());
+            if (!spaceFree && !userFree) {
+                continue;
+            }
+            boolean inDoubt = spaceFree ? spacesInDoubt.contains(item.spaceId()) : usersInDoubt.contains(item.userId());
+            (inDoubt ? unproven : proven).add(item.describe() + (inDoubt
+                    ? ", but another request for it ended without a business answer and may have held it" : ""));
+        }
+        String actual = refused.size() + " refusals compared";
+        String hint = "The application refused a request although the space or the user was free";
+        if (!evidence.isComplete(AuditSection.RESERVATIONS)) {
+            List<String> all = new ArrayList<>(proven);
+            all.addAll(unproven);
+            return rule.judge(actual, List.of(), all, hint);
+        }
+        if (proven.isEmpty() && !unproven.isEmpty()) {
+            return rule.result(Status.INCOMPLETE, actual + ". Kronos cannot tell whether these refusals were true, "
+                    + "because other requests for the same space or user ended in an error or without an answer",
+                    unproven, "Look at the errors of the other requests for these spaces or users");
+        }
+        return rule.judge(actual, proven, hint);
+    }
+
+    /** An error, no answer, or accepted work without a final outcome: the application may have done something. */
+    private static boolean withoutBusinessAnswer(Attempt attempt) {
+        return attempt.record() != null && (attempt.outcome() == Outcome.CAPACITY_ERROR
+                || attempt.outcome() == Outcome.TECHNICAL_ERROR || attempt.outcome() == Outcome.UNKNOWN
+                || attempt.outcome() == Outcome.PENDING);
     }
 
     private Check expectedRejections() {
@@ -251,37 +286,56 @@ final class ReservationVerifier {
                 "Users are funded and booking is open. Check the seed and the response rules");
     }
 
+    /**
+     * Judges only what is stored: one reservation for every space that users asked for, as long as there are enough
+     * users. Errors and missing answers do not fail the race by themselves; performance.served reports them. A space
+     * that stayed free is proven wrong when the application answered a request for it. When every request for it ended
+     * without any answer, Kronos cannot tell whether they reached the application, so that is left open.
+     */
     private Check raceTotal(Rule rule) {
-        long refused = evidence.of(ParkingBenchmark.RESERVE).filter(item ->
-                item.outcome() == Outcome.REJECTED && item.reason().expected()).count();
         int winners = winners(evidence.workload());
-        boolean rightAnswers = confirmed.size() == winners && refused == evidence.workload().users() - winners;
-        boolean right = rightAnswers && stored.size() == winners;
-        String actual = confirmed.size() + " successes, " + refused + " business refusals, " + stored.size() + " stored";
-        if (evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.record() != null).count()
-                < evidence.workload().users()) {
+        List<Attempt> requests = evidence.of(ParkingBenchmark.RESERVE).toList();
+        long answered = requests.stream().filter(item -> item.record() != null).count();
+        String actual = stored.size() + " stored, " + confirmed.size() + " confirmed by the answers";
+        if (answered < evidence.workload().users()) {
             return rule.result(Status.INCOMPLETE, actual + ". Not every user has sent a request");
         }
-        long open = evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.outcome() == Outcome.PENDING).count();
-        if (open > 0 && couldStillBeRight(winners, refused, open)) {
+        if (stored.size() > winners) {
+            return rule.result(Status.FAIL, actual, List.of(), "There are more reservations than spaces in the race");
+        }
+        long open = requests.stream().filter(item -> item.outcome() == Outcome.PENDING).count();
+        if (open > 0) {
             return rule.result(Status.INCOMPLETE, actual + ". " + open + " accepted requests have no final outcome");
         }
-        List<String> others = evidence.of(ParkingBenchmark.RESERVE)
-                .filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
-        if (rightAnswers && stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS)) {
+        if (stored.size() == winners) {
+            return rule.result(Status.PASS, actual);
+        }
+        if (!evidence.isComplete(AuditSection.RESERVATIONS)) {
             return rule.result(Status.INCOMPLETE, actual + ". Reservations are missing in the audit");
         }
-        return rule.result(right ? Status.PASS : Status.FAIL, actual, others,
-                right ? null : "Every user must get a space or a business refusal, not an error");
-    }
-
-    /** Whether the race would be correct if the open requests ended in the right way. */
-    private boolean couldStillBeRight(int winners, long refused, long open) {
-        long losers = evidence.workload().users() - winners;
-        boolean storedFits = stored.size() == winners
-                || (stored.size() < winners && !evidence.isComplete(AuditSection.RESERVATIONS));
-        return storedFits && confirmed.size() <= winners && refused <= losers
-                && confirmed.size() + refused + open == evidence.workload().users();
+        Set<String> reserved = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
+        Map<String, List<Attempt>> bySpace = requests.stream().filter(item -> !reserved.contains(item.spaceId()))
+                .collect(Collectors.groupingBy(Attempt::spaceId, TreeMap::new, Collectors.toList()));
+        List<String> proven = new ArrayList<>();
+        List<String> unproven = new ArrayList<>();
+        bySpace.forEach((space, asked) -> {
+            long withAnswer = asked.stream().filter(item -> item.record().outcome() != Outcome.UNKNOWN).count();
+            if (withAnswer > 0) {
+                proven.add("space " + space + " stayed free, although the application answered " + withAnswer + " of "
+                        + asked.size() + " requests for it");
+            } else {
+                unproven.add("space " + space + " stayed free; none of its " + asked.size()
+                        + " requests got an answer");
+            }
+        });
+        if (!proven.isEmpty()) {
+            return rule.result(Status.FAIL, actual + ". " + bySpace.size() + " spaces stayed free", proven,
+                    "Every space must go to one of the users who asked for it");
+        }
+        return rule.result(Status.INCOMPLETE, actual + ". " + bySpace.size() + " spaces stayed free, and no request "
+                + "for them got an answer. Kronos cannot tell whether they reached the application; this needs a "
+                + "separate review of the network and of the application's logs", unproven,
+                "Look at the requests without an answer in the evidence");
     }
 
     private Check board(Rule rule) {

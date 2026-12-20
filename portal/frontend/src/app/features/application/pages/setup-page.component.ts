@@ -139,6 +139,12 @@ export class SetupPageComponent {
     if (id !== this.store.summary()?.id) {
       this.loadError.set(null);
       this.store.open(id).subscribe({
+        next: ({ configuration }) => {
+          if (configuration === null) {
+            // Shared with this person for running only: trials and benchmarks start under Run Benchmark.
+            void this.router.navigate(['/run'], { queryParams: { application: id } });
+          }
+        },
         error: (error: unknown) => {
           this.store.close();
           this.loadError.set(toApiError(error));

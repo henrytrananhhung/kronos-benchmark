@@ -10,23 +10,30 @@ import {
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatRadioModule } from '@angular/material/radio';
 import { RouterLink } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, map, Observable, of, switchMap, timer } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, Observable, of, timer } from 'rxjs';
 import { toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { RunsService } from '../../../core/services/runs.service';
 import { SessionService } from '../../../core/services/session.service';
 import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
 import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
-import { stageLabel } from '../../../shared/components/run-progress/run-progress.component';
+import { BusyNoticeComponent } from '../../../shared/components/busy-notice/busy-notice.component';
 import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { ApplicationSummary, DemoMode, keyReady } from '../../../shared/models/application.model';
+import {
+  ApplicationSummary,
+  DemoMode,
+  keyReady,
+  sharedWithMe,
+} from '../../../shared/models/application.model';
 import { RunProgress, WorkerStatus } from '../../../shared/models/run.model';
+import { ShareDialogComponent } from '../components/share-dialog/share-dialog.component';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { ENTRY_STEPS, firstOpenStep, openPoints, stepState } from '../utils/setup';
@@ -69,6 +76,7 @@ const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
     PendingCleanupComponent,
     RouterLink,
     StatusIndicatorComponent,
+    BusyNoticeComponent,
   ],
   templateUrl: './start-page.component.html',
   styleUrl: './start-page.component.scss',
@@ -81,13 +89,6 @@ export class StartPageComponent {
   private readonly runs = inject(RunsService);
 
   protected readonly worker = signal<WorkerStatus | null>(null);
-  /** The benchmark that is running now, of any application. */
-  protected readonly active = signal<RunProgress | null>(null);
-  /** A benchmark waits or runs that has no progress to show here: somebody else's, or one that only waits. */
-  protected readonly busyElsewhere = computed(
-    () => this.worker()?.busy === true && !this.worker()?.activeRunId,
-  );
-  protected readonly stageLabel = stageLabel;
 
   private readonly session = toSignal(
     inject(SessionService)
@@ -98,6 +99,9 @@ export class StartPageComponent {
   protected readonly administers = computed(
     () => this.session()?.mode === 'IAP' && this.session()?.admin === true,
   );
+  /** Applications can be shared only in a shared Kronos. */
+  protected readonly inCloud = computed(() => this.session()?.mode === 'IAP');
+  private readonly dialog = inject(MatDialog);
 
   protected readonly modes = MODES;
   protected readonly mode = signal<DemoMode>('SYNCHRONOUS');
@@ -112,6 +116,7 @@ export class StartPageComponent {
   protected readonly unsavedName = computed(
     () => this.store.textAt(['application', 'name']) || 'your new application',
   );
+  protected readonly hasShared = computed(() => (this.flow.saved() ?? []).some(sharedWithMe));
   protected readonly rows = computed(() =>
     (this.flow.saved() ?? []).map((application) => {
       const points = openPoints(application.issues);
@@ -120,8 +125,15 @@ export class StartPageComponent {
       ).length;
       const trial = trialStatement(application.lastRuns);
       const open = firstOpenStep(application.issues, keyReady(application));
+      const sharedWith = application.sharedWith?.length ?? 0;
       return {
         application,
+        /** The owner only lets this person run it. */
+        runOnly: sharedWithMe(application),
+        sharing:
+          sharedWith === 0
+            ? null
+            : `Shared with ${sharedWith} ${sharedWith === 1 ? 'person' : 'people'}`,
         open,
         setup:
           open === null
@@ -135,6 +147,7 @@ export class StartPageComponent {
         pending: (this.worker()?.pendingCleanups ?? []).filter(
           ({ applicationId }) => applicationId === application.id,
         ),
+        busy: this.busyRow(application.id),
       };
     }),
   );
@@ -145,18 +158,31 @@ export class StartPageComponent {
     timer(0, POLL_MILLIS)
       .pipe(
         exhaustMap(() => this.quietly(this.runs.worker())),
-        switchMap((worker) =>
-          (worker.activeRunId
-            ? this.runs.find(worker.activeRunId).pipe(catchError(() => of(null)))
-            : of(null)
-          ).pipe(map((active) => ({ worker, active }))),
-        ),
         takeUntilDestroyed(inject(DestroyRef)),
       )
-      .subscribe(({ worker, active }) => {
+      .subscribe((worker) => {
+        const ended = this.worker()?.busy === true && !worker.busy;
         this.worker.set(worker);
-        this.active.set(active);
+        // The last runs of the applications have changed: show their results without a reload.
+        if (ended) {
+          this.flow.refresh();
+        }
       });
+  }
+
+  /** The run that keeps Kronos busy, when it is one of this application and the person may know it. */
+  private busyRow(applicationId: string): { queued: boolean; label: string } | null {
+    const run = this.worker()?.busyWith;
+    if (!this.worker()?.busy || !run || run.applicationId !== applicationId) {
+      return null;
+    }
+    const who = run.yours ? 'you' : (run.startedBy ?? 'another person');
+    return {
+      queued: run.queued,
+      label: run.queued
+        ? `Benchmark by ${who} waits to start`
+        : `Benchmark by ${who} is running now`,
+    };
   }
 
   /** Asked again at the next poll. */
@@ -217,6 +243,14 @@ export class StartPageComponent {
     if (file) {
       void file.text().then((text) => this.flow.startWith(text));
     }
+  }
+
+  /** Asks the backend who may run the application, and reads the list again afterwards. */
+  protected share(application: ApplicationSummary): void {
+    this.dialog
+      .open(ShareDialogComponent, { data: application, width: '36rem' })
+      .afterClosed()
+      .subscribe(() => this.flow.refresh());
   }
 
   protected continueWith(application: ApplicationSummary): void {

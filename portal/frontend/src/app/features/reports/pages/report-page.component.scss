@@ -44,3 +44,10 @@
   font: var(--mat-sys-body-large);
   letter-spacing: normal;
 }
+
+.errors {
+  margin: 0.5rem 0 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--state-warning);
+  background: color-mix(in srgb, var(--state-warning) 10%, var(--mat-sys-surface));
+}

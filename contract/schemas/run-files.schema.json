@@ -158,7 +158,10 @@
       "properties": {
         "id": { "type": "string" },
         "group": { "enum": ["RESERVATION", "FINANCIAL", "RECONCILIATION", "PERFORMANCE", "CLEANUP", "AUTHENTICATION"] },
-        "status": { "enum": ["PASS", "FAIL", "INCOMPLETE", "INVALID", "NOT_APPLICABLE", "NOT_VERIFIED"] },
+        "status": {
+          "enum": ["PASS", "FAIL", "INCOMPLETE", "INVALID", "NOT_APPLICABLE", "NOT_VERIFIED", "REPORTED"],
+          "description": "REPORTED: shown, not judged, because its limit is only proposed. It never changes the verdict. Since benchmark definition version 3."
+        },
         "description": { "type": "string" },
         "expected": { "type": "string" },
         "actual": { "type": "string" },
@@ -182,7 +185,11 @@
         "p50": { "type": ["number", "null"] },
         "p95": { "type": ["number", "null"] },
         "p99": { "type": ["number", "null"] },
-        "max": { "type": ["number", "null"] }
+        "max": { "type": ["number", "null"] },
+        "mean": {
+          "type": ["number", "null"],
+          "description": "Average of all single measurements. Missing in results written before benchmark definition version 3."
+        }
       }
     },
     "Outcomes": {
@@ -297,6 +304,10 @@
         },
         "batchId": { "type": "string" },
         "verdict": { "$ref": "#/$defs/Verdict" },
+        "correctness": {
+          "$ref": "#/$defs/Verdict",
+          "description": "Verdict of the business correctness checks alone (groups RESERVATION, FINANCIAL, RECONCILIATION). Missing in results written before benchmark definition version 3."
+        },
         "metrics": { "anyOf": [{ "$ref": "#/$defs/Metrics" }, { "type": "null" }] },
         "matching": {
           "anyOf": [

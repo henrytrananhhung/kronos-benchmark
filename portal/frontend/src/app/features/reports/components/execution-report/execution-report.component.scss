@@ -52,3 +52,79 @@
     grid-template-columns: repeat(3, 1fr);
   }
 }
+
+.section-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  margin-bottom: 0.25rem;
+}
+
+// One rule per line: its status in words and symbol, what it means and, when it did not pass, what was found.
+.rules {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.75rem;
+  }
+
+  kronos-status-indicator {
+    min-width: 11rem;
+  }
+
+  .rule {
+    font-weight: 500;
+  }
+
+  .finding {
+    flex-basis: 100%;
+    padding-left: 11.75rem;
+    color: var(--mat-sys-on-surface-variant);
+
+    @media (max-width: 40rem) {
+      padding-left: 0;
+    }
+  }
+}
+
+.tiles > div[data-alert] {
+  border-color: var(--state-warning);
+  border-left-width: 4px;
+}
+
+.latency .overall {
+  th,
+  td {
+    border-top: 2px solid var(--mat-sys-outline);
+    font-weight: 600;
+  }
+}
+
+.limitations li + li {
+  margin-top: 0.25rem;
+}
+
+.limitations li.serious {
+  font-weight: 500;
+}
+
+.report-details > summary {
+  padding: 0.625rem 0.875rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 6px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.report-details[open] > summary {
+  margin-bottom: 0.5rem;
+}

@@ -15,6 +15,8 @@ export function summaryOf(changes: Partial<ApplicationSummary> = {}): Applicatio
     keySaved: true,
     issues: [],
     lastRuns: [],
+    managed: true,
+    sharedWith: [],
     ...changes,
   };
 }

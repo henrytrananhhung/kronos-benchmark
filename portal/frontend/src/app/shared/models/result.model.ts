@@ -53,6 +53,11 @@ export interface ExecutionResult {
   /** Missing in a report that somebody else shared. */
   batchId?: string;
   verdict: Verdict;
+  /**
+   * Verdict of the business correctness checks alone (reservation, financial, reconciliation). Missing in results
+   * written before benchmark definition version 3.
+   */
+  correctness?: Verdict;
   metrics: Metrics | null;
   matching: { reservations: Matches; deposits: Matches } | null;
   checks: Check[];
@@ -126,6 +131,8 @@ export interface Latency {
   p95: number | null;
   p99: number | null;
   max: number | null;
+  /** Average of all single measurements. Missing in results before benchmark definition version 3. */
+  mean?: number | null;
 }
 
 export type Outcome =
@@ -142,6 +149,8 @@ export interface OperationMetrics {
     p95: number;
     p99: number;
     max: number;
+    /** Missing in results before benchmark definition version 3. */
+    mean?: number | null;
   } | null;
 }
 
@@ -170,7 +179,8 @@ export type CheckGroup =
 export interface Check {
   id: string;
   group: CheckGroup;
-  status: Verdict | 'NOT_APPLICABLE' | 'NOT_VERIFIED';
+  /** REPORTED: shown, not judged, because its limit is only a proposal. Never changes the verdict. Since version 3. */
+  status: Verdict | 'NOT_APPLICABLE' | 'NOT_VERIFIED' | 'REPORTED';
   description: string;
   expected: string;
   actual: string;

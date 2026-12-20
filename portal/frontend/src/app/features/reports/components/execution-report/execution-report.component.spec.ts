@@ -96,7 +96,7 @@ describe('ExecutionReportComponent', () => {
   it('shows delivery, refusals, errors and the proof of a violation', () => {
     const text = show(RESULT).textContent.replace(/\s+/g, ' ');
 
-    expect(text).toContain('of 1,010 planned, 4 dropped by Kronos');
+    expect(text).toContain('of 1,010 planned · 4 dropped by Kronos');
     expect(text).toContain('space taken 920');
     expect(text).toMatch(/Errors\s*6/);
     expect(text).toContain('25 affected:');
@@ -223,15 +223,103 @@ describe('ExecutionReportComponent', () => {
       [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
     );
 
-    expect(rows[0]).toBe('Reservations 7,200 7,199 1 2 2,110 2,250 2,300 2,400');
-    expect(rows[1]).toBe('Deposits 1 0 1 2 – – – –');
+    expect(rows[0]).toBe('Reservations 7,200 7,199 1 2 Not recorded 2,110 2,250 2,300 2,400');
+    expect(rows[1]).toBe('Deposits 1 0 1 2 – – – – –');
     expect(rows[2]).toContain('All 7,200');
     const text = later.textContent!.replace(/\s+/g, ' ');
     expect(text).toContain('Open when the load ended: 95.');
     expect(text).toContain('changed by 8.0 operations per second');
     expect(text).toContain('nothing is open 4.2 s after the load');
     expect(element.textContent).toContain('Not finished');
-    expect(element.textContent!.replace(/\s+/g, ' ')).toMatch(/95% answered within\s*3.3 ms/);
+    const overall = element.querySelector('table.latency tr.overall')!.textContent!;
+    expect(overall.replace(/\s+/g, ' ')).toContain('3.3');
+  });
+
+  /** The text of each row of the table of answer times. */
+  function latencyRows(element: HTMLElement): string[] {
+    return [...element.querySelectorAll('table.latency tbody tr')].map((row) =>
+      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+    );
+  }
+
+  it('shows the answer times of each operation and of all together, as the worker calculated them', () => {
+    const reserve = { ...RESERVE, latency: { ...LATENCY, mean: 2.5 } };
+    const deposit = {
+      ...RESERVE,
+      submitted: 10,
+      latency: { samples: 10, min: 1, p50: 9, p95: 12, p99: 15, max: 20, mean: 10 },
+    };
+    // The overall distribution comes from all single answers; the page must not average the rows.
+    const total = {
+      ...RESERVE,
+      latency: { samples: 13, min: 1, p50: 7, p95: 11, p99: 14, max: 20, mean: 8.27 },
+    };
+    const element = show({
+      ...RESULT,
+      metrics: { ...RESULT.metrics!, total, byOperation: { reserve, deposit } },
+    });
+
+    expect(latencyRows(element)).toEqual([
+      'Reservations 3 2.5 2 3.3 4 5',
+      'Deposits 10 10 9 12 15 20',
+      'All business operations 13 8.3 7 11 14 20',
+    ]);
+  });
+
+  it('says "Not recorded" for an average that an older result does not have', () => {
+    expect(latencyRows(show(RESULT))).toEqual([
+      'Reservations 3 Not recorded 2 3.3 4 5',
+      'All business operations 3 Not recorded 2 3.3 4 5',
+    ]);
+  });
+
+  it('separates business correctness from requests, and names what needs a separate look', () => {
+    const served = {
+      id: 'performance.served',
+      group: 'PERFORMANCE' as const,
+      status: 'REPORTED' as const,
+      description: 'Every user of the race got an answer',
+      expected: 'A success or a business refusal for every user',
+      actual: '994 of 1000 users got a space or a business refusal',
+      evidence: 'BOTH' as const,
+      offenders: [],
+      offenderCount: 0,
+      hint: null,
+    };
+    const unique = { ...RESULT.checks[0], status: 'PASS' as const };
+    const element = show({
+      ...RESULT,
+      verdict: 'PASS',
+      correctness: 'PASS',
+      checks: [unique, served],
+    });
+    const text = element.textContent!.replace(/\s+/g, ' ');
+
+    const sections = [...element.querySelectorAll('h3')].map((heading) =>
+      heading.textContent!.trim(),
+    );
+    expect(sections.slice(0, 3)).toEqual([
+      'Business correctness',
+      'Requests and performance',
+      'Infrastructure',
+    ]);
+    expect(text).toContain('Reported, not judged');
+    expect(text).toMatch(/Errors\s*6/);
+    expect(text).toMatch(/Error rate\s*0.6%/);
+    expect(text).toContain('Not collected yet');
+    const limits = element.querySelector('kronos-message.limitations')!;
+    expect(limits.querySelector('.heading')!.textContent).toBe(
+      'Measurement limitations and findings that need review',
+    );
+    expect(limits.textContent).toContain('3 requests got no answer');
+    expect(limits.textContent).toContain(
+      'Kronos cannot tell whether they reached your application',
+    );
+    expect(limits.textContent).toContain('Kronos dropped 4 planned operations');
+    expect(limits.textContent).toContain('994 of 1000 users');
+    const details = element.querySelector<HTMLDetailsElement>('details.report-details')!;
+    expect(details.open).toBe(false);
+    expect(details.textContent).toContain('All checks with their evidence');
   });
 
   it('says so when accepted work was never reported as finished, and shows no invented time', () => {

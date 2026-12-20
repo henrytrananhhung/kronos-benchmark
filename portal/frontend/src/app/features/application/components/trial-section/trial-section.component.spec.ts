@@ -294,6 +294,58 @@ describe('TrialSectionComponent', () => {
     expect(element.textContent).not.toContain('Next: choose a benchmark');
   });
 
+  it('names the errors of a passed trial, which do not change its verdict', () => {
+    const lastRuns = [
+      {
+        runId: 't1',
+        preset: 'trial' as const,
+        requestedAt: '2026-12-16T10:00:00Z',
+        verdict: 'PASS' as const,
+        outdated: false,
+      },
+    ];
+    open(lastRuns);
+    show();
+    http.expectOne('/api/runs/t1').flush({
+      run: { runId: 't1', state: 'FINISHED', verdict: 'PASS', preset: 'trial' },
+      stage: 'PUBLISH',
+      workerResponds: true,
+      cancellable: false,
+      executionCount: 1,
+    });
+    http.expectOne('/api/runs/t1/result').flush({
+      runId: 't1',
+      verdict: 'PASS',
+      startedAt: '2026-12-16T10:00:00Z',
+      problems: [],
+      executions: [
+        {
+          checks: [],
+          metrics: {
+            byOperation: {},
+            total: {
+              outcomes: {
+                SUCCESS: 40,
+                REJECTED: 8,
+                PENDING: 0,
+                CAPACITY_ERROR: 0,
+                TECHNICAL_ERROR: 2,
+                UNKNOWN: 1,
+              },
+            },
+          },
+        },
+      ],
+    });
+    http.expectOne('/api/applications/team-x').flush({
+      summary: summaryOf({ lastRuns }),
+      configuration: CONFIGURATION,
+    });
+    answerCases(CASES);
+
+    expect(element.textContent).toContain('Passed, with 3 errors');
+  });
+
   it('judges an older trial by the cases it tested, and marks it outdated although it is not the last one', () => {
     open();
     show('t0');
@@ -373,5 +425,97 @@ describe('TrialSectionComponent', () => {
 
     expect(element.textContent).toContain('You have changes that are not saved');
     expect(element.querySelector('tbody tr')!.textContent).toContain('Space already taken');
+  });
+
+  describe('the approval of the target', () => {
+    const waiting = summaryOf({
+      target: { origin: 'https://team-x', status: 'WAITING', approvedBy: null, approvedAt: null },
+    });
+    const approved = summaryOf({
+      target: {
+        origin: 'https://team-x',
+        status: 'APPROVED',
+        approvedBy: 'admin@example.org',
+        approvedAt: '2026-12-20T10:00:00Z',
+      },
+    });
+
+    function openWaiting(): void {
+      store.open('team-x').subscribe();
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: waiting, configuration: CONFIGURATION });
+      http.match('/api/previews').forEach((request) => request.flush({}));
+    }
+
+    it('reads a waiting target again on entry and offers the start once it is approved', () => {
+      openWaiting();
+      show();
+      // On entry, the target that waits is read again at once: an approval given meanwhile counts.
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: approved, configuration: CONFIGURATION });
+      fixture.detectChanges();
+
+      expect(element.textContent).not.toContain('has to approve');
+      expect(button('Start the trial')!.disabled).toBe(false);
+      vi.advanceTimersByTime(10_000);
+      http.match('/api/worker').forEach((request) => request.flush(WORKER));
+      http.expectNone('/api/applications/team-x');
+    });
+
+    it('keeps asking every 5 seconds while it waits, and shows a revocation', () => {
+      store.open('team-x').subscribe();
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: approved, configuration: CONFIGURATION });
+      http.match('/api/previews').forEach((request) => request.flush({}));
+      show();
+      http.expectNone('/api/applications/team-x');
+      expect(button('Start the trial')!.disabled).toBe(false);
+
+      // An administrator revoked it; the list on My App was read again.
+      store.updateSummary(waiting);
+      fixture.detectChanges();
+      expect(element.textContent).toContain('An administrator has to approve https://team-x once');
+      expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+        'before Kronos sends load to it. Kronos notices the approval by itself: this page updates without a reload.',
+      );
+      expect(button('Start the trial')).toBeUndefined();
+
+      vi.advanceTimersByTime(5_000);
+      http.match('/api/worker').forEach((request) => request.flush(WORKER));
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: waiting, configuration: CONFIGURATION });
+      fixture.detectChanges();
+      expect(button('Start the trial')).toBeUndefined();
+    });
+
+    it('tells an administrator where to approve it', () => {
+      openWaiting();
+      show();
+      http.expectOne('/api/me').flush({ email: 'admin@example.org', admin: true, mode: 'IAP' });
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: waiting, configuration: CONFIGURATION });
+      fixture.detectChanges();
+
+      expect(element.textContent).toContain('Approve it under My App');
+      expect(element.textContent).not.toContain('An administrator has to approve');
+    });
+
+    it('keeps unsaved text when the summary is read again', () => {
+      openWaiting();
+      store.set(['application', 'name'], 'Changed');
+      show();
+      http
+        .expectOne('/api/applications/team-x')
+        .flush({ summary: approved, configuration: CONFIGURATION });
+
+      expect(store.textAt(['application', 'name'])).toBe('Changed');
+      expect(store.dirty()).toBe(true);
+      expect(store.summary()!.target.status).toBe('APPROVED');
+    });
   });
 });

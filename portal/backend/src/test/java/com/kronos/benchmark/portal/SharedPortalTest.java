@@ -61,6 +61,7 @@ class SharedPortalTest {
     private static final String ANNA = "anna@example.com";
     private static final String BEN = "ben@example.com";
     private static final String ADMIN = "admin@example.com";
+    private static final String CARL = "carl@example.com";
     private static final String TARGET = "https://parking.example.org";
 
     @TempDir
@@ -258,9 +259,9 @@ class SharedPortalTest {
                   "problems": ["seed answered PRIVATE-answer"],
                   "conformance": { "detail": "PRIVATE-login" },
                   "executions": [ {
-                    "batchId": "PRIVATE-batch", "verdict": "FAIL", "notes": ["PRIVATE-note"],
+                    "batchId": "PRIVATE-batch", "verdict": "FAIL", "correctness": "FAIL", "notes": ["PRIVATE-note"],
                     "workload": { "id": "trial", "type": "SUSTAINED", "users": 50 },
-                    "metrics": { "submitted": 300, "answer": "PRIVATE-text", "latency": { "p95": 12.5 } },
+                    "metrics": { "submitted": 300, "answer": "PRIVATE-text", "latency": { "p95": 12.5, "mean": 9.5 } },
                     "cleanup": { "detail": "PRIVATE-cleanup" },
                     "checks": [
                       { "id": "reservation.unique-space", "group": "RESERVATION", "status": "FAIL",
@@ -424,6 +425,8 @@ class SharedPortalTest {
         assertThat(result.path("verdict").asString()).isEqualTo("FAIL");
         JsonNode execution = result.at("/executions/0");
         assertThat(execution.at("/metrics/latency/p95").asDouble()).isEqualTo(12.5);
+        assertThat(execution.at("/metrics/latency/mean").asDouble()).isEqualTo(9.5);
+        assertThat(execution.path("correctness").asString()).isEqualTo("FAIL");
         assertThat(execution.at("/checks/0/actual").asString()).isEqualTo("2 doubles");
         assertThat(execution.at("/checks/0/offenderCount").asInt()).isEqualTo(2);
         assertThat(execution.at("/checks/1/actual").asString()).startsWith("Evidence is missing");
@@ -621,5 +624,185 @@ class SharedPortalTest {
 
         assertThat(startRun(ANNA, "parking-anna").outcome()).isEqualTo("409 RUN_LIMIT");
         assertThat(startRun(ADMIN, "parking-anna").outcome()).isEqualTo("202");
+    }
+
+    private Answer grant(String person, String id, String email) {
+        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/access/" + email, null);
+    }
+
+    private Answer revoke(String person, String id, String email) {
+        return delete(person, "/api/applications/" + id + "/access/" + email);
+    }
+
+    private void withCarl() throws IOException {
+        access("{\"admins\": [\"" + ADMIN + "\"], \"participants\": [\"" + ANNA + "\", \"" + BEN + "\", \""
+                + CARL + "\"]}");
+    }
+
+    @Test
+    @DisplayName("an application is private until its owner shares it with a registered participant")
+    void shareApplication() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        assertThat(get(BEN, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
+
+        JsonNode access = get(ANNA, "/api/applications/parking-anna/access").json();
+        assertThat(access.path("sharedWith")).isEmpty();
+        assertThat(access.path("candidates").toString()).contains(BEN).contains(CARL).doesNotContain(ANNA);
+        assertThat(grant(ANNA, "parking-anna", "outsider@example.com").outcome()).isEqualTo("422 NOT_A_PARTICIPANT");
+        assertThat(grant(ANNA, "parking-anna", ANNA).outcome()).isEqualTo("422 NOT_A_PARTICIPANT");
+        assertThat(grant(ANNA, "parking-anna", "Ben@Example.com").outcome()).isEqualTo("200");
+        assertThat(grant(ANNA, "parking-anna", BEN).json().path("sharedWith")).hasSize(1);
+
+        JsonNode summary = get(BEN, "/api/applications").json().get(0);
+        assertThat(summary.path("id").asString()).isEqualTo("parking-anna");
+        assertThat(summary.path("owner").asString()).isEqualTo(ANNA);
+        assertThat(summary.path("managed").asBoolean()).isFalse();
+        assertThat(summary.path("sharedWith").isNull()).as("who else has access is for the owner").isTrue();
+        assertThat(summary.at("/target/status").asString()).isEqualTo("APPROVED");
+        JsonNode owners = get(ANNA, "/api/applications").json().get(0);
+        assertThat(owners.path("managed").asBoolean()).isTrue();
+        assertThat(owners.at("/sharedWith/0/email").asString()).isEqualTo(BEN);
+        assertThat(get(CARL, "/api/applications").json()).isEmpty();
+        assertThat(get(CARL, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("who may run a shared application runs it, and cannot change it, its key, its access or its reports")
+    void sharedRights() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        String private0 = finishedRun(ANNA, "parking-anna");
+        grant(ANNA, "parking-anna", BEN);
+
+        String runId = queuedRun(BEN, "parking-anna");
+        JsonNode run = get(BEN, "/api/runs/" + runId).json().path("run");
+        assertThat(run.path("owner").asString()).as("the run belongs to the application's owner").isEqualTo(ANNA);
+        assertThat(run.path("startedBy").asString()).isEqualTo(BEN);
+        assertThat(run.path("managed").asBoolean()).isTrue();
+        assertThat(run.path("mayShare").asBoolean()).isFalse();
+        assertThat(post(BEN, "/api/runs/" + runId + "/cancel").outcome()).isEqualTo("202");
+        finish(runId);
+        Files.deleteIfExists(data.cancelRequest(runId));
+        assertThat(get(BEN, "/api/runs/" + runId + "/result").outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/runs/" + runId + "/result").text()).contains("PRIVATE-batch");
+        assertThat(get(BEN, "/api/runs/" + runId + "/evidence").outcome()).as("the evidence holds the setup")
+                .isEqualTo("403 FORBIDDEN");
+        assertThat(get(ANNA, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("200");
+        keepTestData(runId, "parking-anna", TARGET);
+        assertThat(post(BEN, "/api/runs/" + runId + "/cleanup").outcome()).isEqualTo("202");
+
+        JsonNode opened = get(BEN, "/api/applications/parking-anna").json();
+        assertThat(opened.path("configuration").isNull()).as("no copy of the owner's setup").isTrue();
+        String revision = opened.at("/summary/revision").asString();
+        assertThat(change(BEN, "parking-anna", configuration("parking-anna", TARGET).replace("USD", "SGD"), revision)
+                .outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(saveKey(BEN, "parking-anna").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(delete(BEN, "/api/applications/parking-anna").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(BEN, "/api/applications/parking-anna/access").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(grant(BEN, "parking-anna", CARL).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(revoke(BEN, "parking-anna", BEN).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(approve(BEN, "parking-anna", TARGET).outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(delete(BEN, "/api/applications/parking-anna/target-approval").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(share(BEN, runId, "SHARED").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(delete(BEN, "/api/runs/" + runId).outcome()).isEqualTo("403 FORBIDDEN");
+
+        assertThat(get(BEN, "/api/runs/" + private0).outcome()).as("the owner's own runs stay private")
+                .isEqualTo("404 NOT_FOUND");
+        assertThat(get(BEN, "/api/runs").json().toString()).contains(runId).doesNotContain(private0);
+        assertThat(get(ANNA, "/api/runs/" + runId).json().at("/run/startedBy").asString()).isEqualTo(BEN);
+        assertThat(get(ANNA, "/api/runs/" + runId).json().at("/run/mayShare").asBoolean()).isTrue();
+        assertThat(share(ANNA, runId, "SHARED").outcome()).isEqualTo("200");
+        JsonNode shared = get(CARL, "/api/runs/" + runId).json().path("run");
+        assertThat(shared.path("startedBy").isNull()).as("readers of a shared report do not learn who started it")
+                .isTrue();
+        assertThat(shared.path("managed").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("revoking stops new runs, and the person keeps following, cleaning up and reading the runs started before")
+    void revokeAccess() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        String runId = queuedRun(BEN, "parking-anna");
+
+        assertThat(revoke(ANNA, "parking-anna", BEN).json().path("sharedWith")).isEmpty();
+        assertThat(get(BEN, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
+        status(runId, RunStatus.State.RUNNING);
+        assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
+        Answer active = get(BEN, "/api/runs/" + runId);
+        assertThat(active.outcome()).as("the active run goes on, and stays readable").isEqualTo("200");
+        assertThat(active.json().at("/run/state").asString()).isEqualTo("RUNNING");
+
+        finish(runId);
+        keepTestData(runId, "parking-anna", TARGET);
+        assertThat(get(BEN, "/api/runs/" + runId + "/result").outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/worker").json().path("pendingCleanups").toString()).contains(runId);
+        assertThat(get(ANNA, "/api/runs/in-the-way?applicationId=parking-anna").json().toString()).contains(runId);
+        assertThat(post(BEN, "/api/runs/" + runId + "/cleanup").outcome()).isEqualTo("202");
+        assertThat(revoke(ANNA, "parking-anna", BEN).outcome()).as("revoking twice changes nothing").isEqualTo("200");
+    }
+
+    @Test
+    @DisplayName("who may run the application learns which run keeps Kronos busy; everybody else learns only that it is")
+    void busyWithSharedApplication() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        String runId = queuedRun(BEN, "parking-anna");
+
+        JsonNode owner = get(ANNA, "/api/worker").json();
+        assertThat(owner.path("busy").asBoolean()).isTrue();
+        assertThat(owner.at("/busyWith/applicationId").asString()).isEqualTo("parking-anna");
+        assertThat(owner.at("/busyWith/queued").asBoolean()).isTrue();
+        assertThat(owner.at("/busyWith/yours").asBoolean()).isFalse();
+        assertThat(owner.at("/busyWith/startedBy").asString()).isEqualTo(BEN);
+
+        JsonNode starter = get(BEN, "/api/worker").json();
+        assertThat(starter.at("/busyWith/yours").asBoolean()).isTrue();
+        assertThat(starter.at("/busyWith/startedBy").isNull()).as("only the owner sees who started it").isTrue();
+
+        JsonNode stranger = get(CARL, "/api/worker").json();
+        assertThat(stranger.path("busy").asBoolean()).isTrue();
+        assertThat(stranger.path("busyWith").isNull()).isTrue();
+        assertThat(stranger.toString()).doesNotContain("parking-anna").doesNotContain(runId);
+
+        status(runId, RunStatus.State.RUNNING);
+        revoke(ANNA, "parking-anna", BEN);
+        JsonNode revoked = get(BEN, "/api/worker").json();
+        assertThat(revoked.at("/busyWith/runId").asString()).as("the starter still follows the run").isEqualTo(runId);
+        assertThat(revoked.at("/busyWith/queued").asBoolean()).isFalse();
+
+        finish(runId);
+        assertThat(get(ANNA, "/api/worker").json().path("busyWith").isNull()).isTrue();
+    }
+
+    @Test
+    @DisplayName("kept test data of a person with access blocks the owner only until the owner agrees to its cleanup")
+    void keptByPersonWithAccess() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        String ownersRun = finishedRun(ANNA, "parking-anna");
+        keepTestData(ownersRun, "parking-anna", TARGET);
+
+        Answer refused = startRun(BEN, "parking-anna");
+        assertThat(refused.outcome()).isEqualTo("409 KEPT_BY_SOMEBODY_ELSE");
+        assertThat(refused.text()).contains("owner of the application").doesNotContain(ownersRun);
+        assertThat(post(BEN, "/api/runs/" + ownersRun + "/cleanup").outcome()).isEqualTo("404 NOT_FOUND");
+    }
+
+    @Test
+    @DisplayName("deleting a shared application ends every access, and its ID stays reserved")
+    void deleteShared() {
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        assertThat(delete(ANNA, "/api/applications/parking-anna").outcome()).isEqualTo("204");
+
+        assertThat(get(BEN, "/api/applications").json()).isEmpty();
+        assertThat(create(ANNA, "parking-anna", TARGET).outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/applications").json()).as("a new application with the same ID is not shared")
+                .isEmpty();
+        assertThat(create(BEN, "parking-anna", TARGET).outcome()).isEqualTo("409 ID_TAKEN");
     }
 }

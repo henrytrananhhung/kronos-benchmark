@@ -106,6 +106,13 @@ parking runs do today.
   administrators. Whatever adds files to a finished run later must skip a run that is marked as deleted.
 - **A shared report** is a reduced copy of `result.json`, made for each request from a list of permitted fields
   (`SharedResult`): no address, batch ID, offender, quoted answer or evidence.
+- **A shared application** (decision 103): `owners/applications/<id>.json` lists `sharedWith`. `ApplicationService` has two
+  levels: *may use* (owner, administrator, or listed in IAP mode: list, open, start) and *may manage* (owner, administrator:
+  save, key, delete, access, approval, export). Rights on a run come from the run (`owner`, `startedBy`), not from the grant,
+  so revoking stops new starts only. Grant and revoke take the same lock as a start.
+- **The busy state** (`GET /api/worker`) adds `busyWith`, the active run or else the oldest waiting one, only for whoever
+  may use its application or started it; `startedBy` in it only for owners and administrators. Everybody else gets `busy`
+  alone. The pages poll it and reload their data when the run has ended.
 - **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
   (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
 - **Reports show `result.json`.** Angular calculates no verdict and no percentile.

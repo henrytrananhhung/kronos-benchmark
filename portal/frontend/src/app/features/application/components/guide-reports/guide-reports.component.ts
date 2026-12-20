@@ -12,22 +12,25 @@ export class GuideReportsComponent {
   protected readonly verdicts = [
     {
       status: 'PASS',
-      means: 'No rule was broken, and all evidence is there.',
-      action: 'Nothing. Look at the response times if you want to improve them.',
+      means: 'No business rule was broken, and all evidence of what was stored is there.',
+      action:
+        'Look at the errors and answer times under “Requests and performance”: they are shown, not judged.',
     },
     {
       status: 'FAIL',
-      means: 'At least one rule was broken, and there is proof for it.',
+      means: 'Your application broke at least one business rule, and there is proof for it.',
       action: 'Read “What went wrong”. It names users, spaces or amounts.',
     },
     {
       status: 'INCOMPLETE',
-      means: 'No broken rule was proven, but evidence is missing. This is not a pass.',
+      means:
+        'Evidence is missing, so Kronos cannot judge. This is neither a pass nor a proven failure of your application.',
       action: 'Look for the missing part: often an Audit that did not finish, or a cancelled run.',
     },
     {
       status: 'INVALID',
-      means: 'Kronos did not send the agreed load, so the run says nothing about your application.',
+      means:
+        'Kronos did not deliver the agreed load. That is a failure of the measurement, not of your application.',
       action:
         'Repeat it with more virtual users, or on a computer with more free memory and processor time.',
     },

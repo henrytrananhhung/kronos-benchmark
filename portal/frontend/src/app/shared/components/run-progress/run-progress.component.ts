@@ -55,7 +55,8 @@ export function stageLabel(stage: Stage | null): string {
   return STAGES.find((entry) => entry.stage === stage)?.label ?? 'Waiting';
 }
 
-const KINDS: Record<Preset, string> = {
+/** What a preset is, in a few words. */
+export const KINDS: Record<Preset, string> = {
   trial: 'Integration trial, not official',
   race: 'Official race',
   sustained: 'Official sustained load',

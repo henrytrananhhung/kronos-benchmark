@@ -3,6 +3,7 @@ package com.kronos.benchmark.portal.dto.response;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.validator.ValidationIssue;
+import com.kronos.benchmark.portal.model.ApplicationOwner;
 import java.time.Instant;
 import java.util.List;
 
@@ -14,12 +15,16 @@ import java.util.List;
  * @param keyNeeded whether seed, audit and cleanup need a management key
  * @param keySaved whether there is a management key for the current address. It may be kept although none is needed
  * @param issues   what is missing or wrong in the configuration
- * @param lastRuns the last finished run of each preset
+ * @param lastRuns the last runs of each preset that the person may open
+ * @param managed  whether the person may change and delete it, its key, who may use it and the sharing of its reports.
+ *                 False for a participant whom the owner lets run it
+ * @param sharedWith who else may run it. Only for those who manage it; null for everybody else
  */
 public record ApplicationSummary(
         String id, String name, String baseUrl, Instant updatedAt, String revision, String owner, Target target,
         boolean valid, boolean keyNeeded, boolean keySaved,
-        List<ValidationIssue> issues, List<LastRun> lastRuns) {
+        List<ValidationIssue> issues, List<LastRun> lastRuns, boolean managed,
+        List<ApplicationOwner.Access> sharedWith) {
 
     /**
      * @param origin     scheme, host and port of the base URL, or null when it has none yet

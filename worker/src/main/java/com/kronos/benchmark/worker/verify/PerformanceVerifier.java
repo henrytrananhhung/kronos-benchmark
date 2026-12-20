@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.operation.Outcome;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Rule;
@@ -12,8 +13,16 @@ import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
 
-/** Whether we delivered the load, and whether the application coped with it. */
+/**
+ * Whether we delivered the load, and how the application handled the requests. Only the delivery decides: without the
+ * agreed load the run is INVALID. How the requests were handled is reported against proposed limits and never fails the
+ * application, until those limits are approved. It is INCOMPLETE only when not one request of an operation was served
+ * correctly, because then nothing shows that the application works at all.
+ */
 final class PerformanceVerifier {
 
     private static final int BLOCK_SECONDS = 10;
@@ -22,10 +31,16 @@ final class PerformanceVerifier {
 
     private static final Rule DELIVERED = rule("load-delivered", "Kronos sent the agreed load",
             "Enough operations in every block of 10 seconds", EvidenceSource.OBSERVED);
-    private static final Rule SERVED = rule("served", "The application served the load the whole time",
-            "Enough correct answers in every block of 10 seconds, by send time", EvidenceSource.BOTH);
+    private static final Rule SERVED = rule("served", "The application answered every request",
+            "A success or a business refusal for every request. Errors are compared with the proposed tolerance in "
+                    + "every block of 10 seconds, by send time: reported, not judged", EvidenceSource.BOTH);
+    private static final Rule RACE_SERVED = rule("served", "Every user of the race got an answer",
+            "A success or a business refusal for every user. Errors are reported, not judged", EvidenceSource.BOTH);
     private static final Rule PACE = rule("keeps-pace", "Open work does not keep growing",
-            "Minute 3 has hardly more open operations than minute 2", EvidenceSource.BOTH);
+            "Minute 3 has hardly more open operations than minute 2. A proposed rule: reported, not judged",
+            EvidenceSource.BOTH);
+    private static final String NOT_APPROVED = "The limit is a proposal and not approved, so this is reported and does "
+            + "not change the verdict";
 
     private final Evidence evidence;
     private final Metrics metrics;
@@ -57,8 +72,38 @@ final class PerformanceVerifier {
                 DELIVERED.result(all ? Status.PASS : Status.INVALID,
                         metrics.submitted() + " of " + workload.users() + " users sent their request, within "
                                 + metrics.launchSpreadMillis() + " ms"),
-                SERVED.result(Status.NOT_APPLICABLE, "A race is judged by reservation.race-total"),
+                raceAnswers(),
                 PACE.result(Status.NOT_APPLICABLE, "A race has no constant load"));
+    }
+
+    /** How many users got a space or a business refusal, against the expected numbers of the race. */
+    private Check raceAnswers() {
+        List<Attempt> requests = evidence.of(ParkingBenchmark.RESERVE).filter(item -> item.record() != null).toList();
+        int winners = ReservationVerifier.winners(workload);
+        long served = requests.stream().filter(Attempt::servedCorrectly).count();
+        String actual = served + " of " + workload.users() + " users got a space or a business refusal ("
+                + outcomes(requests) + "). Expected: " + winners + " successes and " + (workload.users() - winners)
+                + " business refusals";
+        if (requests.isEmpty() || served == 0) {
+            return RACE_SERVED.result(Status.INCOMPLETE, actual + ". Not one request was served correctly, so nothing "
+                    + "shows that the application handles reservations", List.of(),
+                    "Look at the outcomes and the errors of the requests");
+        }
+        if (served == workload.users()) {
+            return RACE_SERVED.result(Status.PASS, actual);
+        }
+        List<String> others = requests.stream().filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
+        return RACE_SERVED.result(Status.REPORTED, actual + ". No approved limit exists for errors, so they are "
+                + "reported and do not change the verdict", others, "Look at the outcomes. Errors, timeouts and "
+                + "unexpected refusals count as not served");
+    }
+
+    /** Counts of every outcome, for example "80 SUCCESS, 906 REJECTED, 14 TECHNICAL_ERROR". */
+    private static String outcomes(List<Attempt> requests) {
+        Map<Outcome, Long> counts = requests.stream()
+                .collect(Collectors.groupingBy(Attempt::outcome, TreeMap::new, Collectors.counting()));
+        return counts.entrySet().stream().map(entry -> entry.getValue() + " " + entry.getKey())
+                .collect(Collectors.joining(", "));
     }
 
     private List<Check> sustained() {
@@ -102,8 +147,36 @@ final class PerformanceVerifier {
                         + " accepted without a final outcome");
             }
         }
-        return SERVED.judge(served + " of " + metrics.submitted() + " served correctly", offenders, unproven,
+        String actual = served + " of " + metrics.submitted() + " served correctly";
+        List<String> unused = unusedOperations();
+        if (!unused.isEmpty()) {
+            return SERVED.result(Status.INCOMPLETE, actual + ". Not one request of " + String.join(" and ", unused)
+                    + " was served correctly, so nothing shows that the application handles them", unused,
+                    "Look at the outcomes and the errors of these operations");
+        }
+        if (offenders.isEmpty() && unproven.isEmpty()) {
+            return SERVED.result(Status.PASS, actual);
+        }
+        List<String> blocks = new ArrayList<>(offenders);
+        blocks.addAll(unproven);
+        return SERVED.result(Status.REPORTED, actual + ". " + blocks.size() + " blocks of " + BLOCK_SECONDS
+                + " seconds lost more than the proposed " + evidence.limits().lossTolerancePercent().toPlainString()
+                + "%. " + NOT_APPROVED, blocks,
                 "Look at the outcomes. Errors, timeouts and unexpected refusals count as not served");
+    }
+
+    /** Operations that were sent in the measured part, but not once served correctly. */
+    private List<String> unusedOperations() {
+        Map<String, long[]> byType = new TreeMap<>();
+        for (Attempt attempt : evidence.measured()) {
+            if (attempt.record() != null) {
+                long[] counts = byType.computeIfAbsent(attempt.operation().type().plural(), type -> new long[2]);
+                counts[0]++;
+                counts[1] += attempt.servedCorrectly() ? 1 : 0;
+            }
+        }
+        return byType.entrySet().stream().filter(entry -> entry.getValue()[1] == 0)
+                .map(entry -> entry.getValue()[0] + " " + entry.getKey()).toList();
     }
 
     private Check pace() {
@@ -120,12 +193,13 @@ final class PerformanceVerifier {
         }
         double certain = growth - unknownGrowth();
         if (certain <= allowed) {
-            return PACE.result(Status.INCOMPLETE, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
-                            + "second, at most %.1f are allowed. It is not known when some operations were finished",
-                    certain, growth, allowed), List.of(),
+            return PACE.result(Status.REPORTED, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
+                            + "second, at most %.1f are proposed. It is not known when some operations were finished. "
+                            + "%s", certain, growth, allowed, NOT_APPROVED), List.of(),
                     "Complete the evidence first, see the group \"reconciliation\"");
         }
-        return PACE.result(Status.FAIL, actual, List.of(), "The application accepts work faster than it finishes it");
+        return PACE.result(Status.REPORTED, actual.replace("are allowed", "are proposed") + ". " + NOT_APPROVED,
+                List.of(), "The application accepts work faster than it finishes it");
     }
 
     /**

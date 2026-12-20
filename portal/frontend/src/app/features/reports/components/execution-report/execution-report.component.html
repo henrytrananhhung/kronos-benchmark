@@ -14,361 +14,536 @@
   </span>
 </header>
 
-<section class="print-together mb-4">
-  <h3 class="mb-1">Workload</h3>
+<section class="print-together mb-6" aria-labelledby="correctness-{{ workload.id }}">
+  <div class="section-title">
+    <h3 id="correctness-{{ workload.id }}">Business correctness</h3>
+    @if (result.correctness; as correctness) {
+      <kronos-status-indicator [status]="correctness" />
+    }
+  </div>
   <p class="mb-2">
-    Virtual users {{ workload.preAllocatedVUs | number }} to {{ workload.maxVUs | number }} · mix
-    {{ mixInWords() }}
-    @if (!mix().recorded) {
-      <span class="historical-mix muted"
-        >(not recorded in this older result; it was the only mix at that time)</span
+    Was everything stored correctly: no space for two users, one space per user and vehicle, the
+    right charges and balances, refusals that were true, and the board as stored.
+    @if (!result.correctness) {
+      <span class="muted"
+        >This older result has no verdict of its own for this part; its checks are shown as
+        recorded.</span
       >
     }
   </p>
-  <table class="data-table delivery">
-    <thead>
-      <tr>
-        <th scope="col">Operation</th>
-        <th scope="col" class="number">Planned</th>
-        <th scope="col" class="number">Sent</th>
-      </tr>
-    </thead>
-    <tbody>
-      @for (row of delivery(); track row.label) {
-        <tr>
-          <th scope="row">{{ row.label }}</th>
-          @if (row.excluded) {
-            <td colspan="2" class="excluded">Not part of this workload</td>
-          } @else {
-            <td class="number">
-              {{ row.planned === null ? 'not recorded' : (row.planned | number) }}
-            </td>
-            <td class="number">{{ row.sent === null ? '–' : (row.sent | number) }}</td>
-          }
-        </tr>
-      }
-    </tbody>
-  </table>
-</section>
-
-@if (findings().length > 0) {
-  <section class="print-together mb-4">
-    <h3 class="mb-1">What went wrong</h3>
-    <ul class="m-0 flex list-none flex-col gap-1 p-0">
-      @for (check of findings(); track check.id) {
-        <li class="flex flex-wrap items-baseline gap-x-3">
+  @if (businessChecks().length > 0) {
+    <ul class="rules">
+      @for (check of businessChecks(); track check.id) {
+        <li [attr.data-status]="check.status">
           <kronos-status-indicator [status]="check.status" />
-          <strong>{{ check.description }}</strong>
-          <span>{{ check.actual }}</span>
+          <span class="rule">{{ check.description }}</span>
+          @if (check.status !== 'PASS' && check.status !== 'NOT_APPLICABLE') {
+            <span class="finding">{{ check.actual }}</span>
+          }
         </li>
       }
     </ul>
-  </section>
-}
-@if (result.metrics; as metrics) {
-  <dl class="tiles">
-    <div class="print-together">
-      <dt>Operations sent</dt>
-      <dd>{{ metrics.submitted | number }}</dd>
-      <span
-        >of {{ metrics.scheduled | number }} planned, {{ metrics.dropped | number }} dropped by
-        Kronos, not by your application</span
-      >
-    </div>
-    <div class="print-together">
-      <dt>Successful</dt>
-      <dd>{{ metrics.total.outcomes.SUCCESS | number }}</dd>
-      <span
-        >{{ metrics.total.outcomes.REJECTED | number }} refused for a business reason, such as
-        “space taken”. That is correct, not an error</span
-      >
-    </div>
-    <div class="print-together">
-      <dt>Errors</dt>
-      <dd>
-        {{
-          metrics.total.outcomes.TECHNICAL_ERROR +
-            metrics.total.outcomes.CAPACITY_ERROR +
-            metrics.total.outcomes.UNKNOWN | number
-        }}
-      </dd>
-      <span>technical errors, too much load, no answer</span>
-    </div>
-    @if (metrics.total.latency; as latency) {
-      <div class="print-together">
-        <dt>95% answered within</dt>
-        <dd>{{ latency.p95 | number: '1.0-1' }} ms</dd>
+  } @else {
+    <p>Not verified: the run ended before the verification.</p>
+  }
+</section>
+
+<section class="print-together mb-6" aria-labelledby="requests-{{ workload.id }}">
+  <h3 id="requests-{{ workload.id }}" class="mb-1">Requests and performance</h3>
+  @if (counts(); as count) {
+    <p class="mb-2">
+      Measured part only: warm-up, Seed, Audit and Cleanup are not included. These numbers are
+      shown, not judged; only the delivery of the load by Kronos can make a run invalid.
+    </p>
+    <dl class="tiles">
+      <div>
+        <dt>Sent</dt>
+        <dd>{{ count.sent | number }}</dd>
         <span
-          >half within {{ latency.p50 | number: '1.0-1' }} ms, all within
-          {{ latency.max | number: '1.0-1' }} ms</span
+          >of {{ count.scheduled | number }} planned · {{ count.dropped | number }} dropped by
+          Kronos, not by your application</span
         >
       </div>
-    }
-    @if (metrics.launchSpreadMillis !== null) {
-      <div class="print-together">
-        <dt>Time between first and last start</dt>
-        <dd>{{ metrics.launchSpreadMillis | number: '1.0-1' }} ms</dd>
-        <span>for {{ metrics.submitted | number }} users</span>
+      <div>
+        <dt>Answers received</dt>
+        <dd>{{ count.received | number }}</dd>
+        <span>{{ count.noAnswer | number }} without any answer</span>
       </div>
-    }
-  </dl>
-
-  <h3 class="mt-6 mb-1">Operations</h3>
-  <div class="overflow-x-auto">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Operation</th>
-          <th scope="col" class="number">Sent</th>
-          @for (column of outcomes(); track column.outcome) {
-            <th scope="col" class="number">{{ column.label }}</th>
+      <div>
+        <dt>Valid business outcomes</dt>
+        <dd>{{ count.valid | number }}</dd>
+        <span
+          >{{ count.successes | number }} successful, {{ count.refusals | number }} refused for a
+          business reason such as “space taken”</span
+        >
+      </div>
+      <div [attr.data-alert]="count.errors > 0 ? '' : null">
+        <dt>Errors</dt>
+        <dd>{{ count.errors | number }}</dd>
+        <span
+          >{{ count.capacity | number }} too much load, {{ count.technical | number }} technical,
+          {{ count.noAnswer | number }} no answer</span
+        >
+      </div>
+      <div>
+        <dt>Error rate</dt>
+        <dd>
+          {{
+            count.errorRate === null ? 'Not recorded' : (count.errorRate | number: '1.0-2') + '%'
+          }}
+        </dd>
+        <span>errors and missing answers of all sent requests</span>
+      </div>
+      <div>
+        <dt>Throughput</dt>
+        <dd>
+          @if (count.throughput !== null) {
+            {{ count.throughput | number: '1.0-1' }} /s
+          } @else if (race()) {
+            One burst
+          } @else {
+            Not recorded
           }
-          <th scope="col" class="number">50% (ms)</th>
-          <th scope="col" class="number">95% (ms)</th>
-          <th scope="col" class="number">99% (ms)</th>
-          <th scope="col" class="number">Slowest (ms)</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (row of operations(); track row.label) {
-          <tr>
-            <th scope="row">{{ row.label }}</th>
-            <td class="number">{{ row.submitted | number }}</td>
-            @for (column of outcomes(); track column.outcome) {
-              <td class="number">{{ row.outcomes[column.outcome] | number }}</td>
-            }
-            <td class="number">{{ row.latency?.p50 | number: '1.0-1' }}</td>
-            <td class="number">{{ row.latency?.p95 | number: '1.0-1' }}</td>
-            <td class="number">{{ row.latency?.p99 | number: '1.0-1' }}</td>
-            <td class="number">{{ row.latency?.max | number: '1.0-1' }}</td>
-          </tr>
-        }
-      </tbody>
-    </table>
-  </div>
-  @if (refusals().length > 0) {
-    <p class="mt-2">
-      Refused because:
-      @for (refusal of refusals(); track refusal.label; let last = $last) {
-        {{ refusal.label }} {{ refusal.count | number }}{{ last ? '' : ', ' }}
+        </dd>
+        <span>{{
+          race()
+            ? 'a race sends every request at once, so it has no rate'
+            : (completion() ? 'finished' : 'answered') + ' operations per second, measured time'
+        }}</span>
+      </div>
+      @if (count.open > 0) {
+        <div [attr.data-alert]="''">
+          <dt>Not finished</dt>
+          <dd>{{ count.open | number }}</dd>
+          <span>accepted, without a final outcome</span>
+        </div>
       }
-    </p>
-  }
+      @if (
+        result.metrics?.launchSpreadMillis !== null &&
+        result.metrics?.launchSpreadMillis !== undefined
+      ) {
+        <div>
+          <dt>Time between first and last start</dt>
+          <dd>{{ result.metrics!.launchSpreadMillis | number: '1.0-1' }} ms</dd>
+          <span>for {{ count.sent | number }} users</span>
+        </div>
+      }
+    </dl>
 
-  @if (completion(); as completion) {
-    <section class="print-together finished-later">
-      <h3 class="mt-6 mb-1">Work that was accepted first and finished later</h3>
-      <p class="mb-2">
-        The answer times above end when your application accepted a request. These times end when it
-        had finished the work, as your audit reports it.
-      </p>
-      <div class="overflow-x-auto">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th scope="col">Operation</th>
-              <th scope="col" class="number">Accepted</th>
-              <th scope="col" class="number">Finished</th>
-              <th scope="col" class="number">Not finished</th>
-              <th scope="col" class="number">Time not usable</th>
-              <th scope="col" class="number">50% (ms)</th>
-              <th scope="col" class="number">95% (ms)</th>
-              <th scope="col" class="number">99% (ms)</th>
-              <th scope="col" class="number">Slowest (ms)</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of finishedLater(); track row.label) {
-              <tr>
-                <th scope="row">{{ row.label }}</th>
-                <td class="number">{{ row.accepted | number }}</td>
-                <td class="number">{{ row.completed | number }}</td>
-                <td class="number">{{ row.outstanding | number }}</td>
-                <td class="number">{{ row.withoutTime | number }}</td>
-                <td class="number">{{ (row.latency.p50 | number: '1.0-0') ?? '–' }}</td>
-                <td class="number">{{ (row.latency.p95 | number: '1.0-0') ?? '–' }}</td>
-                <td class="number">{{ (row.latency.p99 | number: '1.0-0') ?? '–' }}</td>
-                <td class="number">{{ (row.latency.max | number: '1.0-0') ?? '–' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <p class="mt-2">
-        @if (completion.openAtLoadEnd !== null) {
-          Open when the load ended: {{ completion.openAtLoadEnd | number }}.
-        }
-        @if (completion.backlogGrowthPerSecond !== null) {
-          Open work changed by
-          {{ completion.backlogGrowthPerSecond | number: '1.1-1' }} operations per second from
-          minute 2 to minute 3.
-        }
-        @if (completion.settlementMillis !== null) {
-          Your application reported that nothing is open
-          {{ completion.settlementMillis / 1000 | number: '1.1-1' }} s after the load.
-        } @else {
-          Your application never reported that nothing is open.
-        }
-        @if (completion.clockUncertaintyMillis !== null) {
-          The clocks were compared to within {{ completion.clockUncertaintyMillis | number }} ms.
-          The times are only as exact as the ones in your audit.
-        }
-      </p>
-    </section>
-  }
-
-  @if (!race() && series().length > 0) {
-    <h3 class="mt-6 mb-2">Over time</h3>
-    <div class="charts">
-      <kronos-time-chart title="Throughput" unit="operations per second" [lines]="throughput()" />
-      <kronos-time-chart title="Answer time" unit="ms" [lines]="latency()" />
-      <kronos-time-chart
-        title="Open operations at the end of each second"
-        unit="operations"
-        [lines]="backlog()"
-      />
-    </div>
-    <details class="mt-3 print:hidden">
-      <summary class="cursor-pointer">Show the numbers as a table</summary>
-      <div class="max-h-96 overflow-auto">
-        <table class="data-table">
-          <thead>
-            <tr>
-              @for (
-                title of [
-                  'Second',
-                  'Planned',
-                  'Sent',
-                  completion() ? 'Finished' : 'Answered',
-                  'Open',
-                  'Errors',
-                  '50% (ms)',
-                  '95% (ms)',
-                  '99% (ms)',
-                ];
-                track title
-              ) {
-                <th scope="col" class="number">{{ title }}</th>
-              }
-            </tr>
-          </thead>
-          <tbody>
-            @for (row of series(); track row.second) {
-              <tr>
-                <td class="number">{{ row.second }}</td>
-                <td class="number">{{ row.scheduled | number }}</td>
-                <td class="number">{{ row.submitted | number }}</td>
-                <td class="number">{{ row.completed | number }}</td>
-                <td class="number">{{ row.outstanding | number }}</td>
-                <td class="number">{{ row.errors | number }}</td>
-                <td class="number">{{ row.p50 | number: '1.0-1' }}</td>
-                <td class="number">{{ row.p95 | number: '1.0-1' }}</td>
-                <td class="number">{{ row.p99 | number: '1.0-1' }}</td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-    </details>
-  }
-} @else {
-  <p>The load was not finished, or its numbers could not be used, so there are no measurements.</p>
-}
-
-@if (result.checks.length > 0) {
-  <h3 class="mt-6 mb-1">Verification: was everything stored correctly?</h3>
-  <p class="check-counts mb-2">
-    @for (count of checkCounts(); track count.status; let last = $last) {
-      {{ count.text }}{{ last ? '' : ' · ' }}
-    }
-  </p>
-  <kronos-checks-table [checks]="result.checks" />
-}
-
-<div class="mt-6 grid gap-6 md:grid-cols-2">
-  @if (matches().length > 0) {
-    <section class="print-together">
-      <h3 class="mb-1">How requests were matched with the audit</h3>
-      <table class="data-table">
+    <h4 class="mt-5 mb-1">Answer times</h4>
+    <div class="overflow-x-auto">
+      <table class="data-table latency">
         <thead>
           <tr>
-            <th scope="col"><span class="cdk-visually-hidden">Operation</span></th>
-            <th scope="col" class="number">By ID</th>
-            <th scope="col" class="number">Concluded</th>
-            <th scope="col" class="number">Ambiguous</th>
-            <th scope="col" class="number">Missing</th>
+            <th scope="col">Operation</th>
+            <th scope="col" class="number">Requests</th>
+            <th scope="col" class="number">Average (ms)</th>
+            <th scope="col" class="number">50% (ms)</th>
+            <th scope="col" class="number">95% (ms)</th>
+            <th scope="col" class="number">99% (ms)</th>
+            <th scope="col" class="number">Slowest (ms)</th>
           </tr>
         </thead>
         <tbody>
-          @for (row of matches(); track row.label) {
-            <tr>
+          @for (row of latencyRows(); track row.label) {
+            <tr [class.overall]="row.overall">
               <th scope="row">{{ row.label }}</th>
-              <td class="number">{{ row.BY_ID | number }}</td>
-              <td class="number">{{ row.BY_REQUEST | number }}</td>
-              <td class="number">{{ row.AMBIGUOUS | number }}</td>
-              <td class="number">{{ row.MISSING | number }}</td>
+              <td class="number">
+                {{ row.requests === null ? 'Not recorded' : (row.requests | number) }}
+              </td>
+              <td class="number">
+                {{ row.mean === null ? 'Not recorded' : (row.mean | number: '1.0-1') }}
+              </td>
+              <td class="number">
+                {{ row.p50 === null ? 'Not recorded' : (row.p50 | number: '1.0-1') }}
+              </td>
+              <td class="number">
+                {{ row.p95 === null ? 'Not recorded' : (row.p95 | number: '1.0-1') }}
+              </td>
+              <td class="number">
+                {{ row.p99 === null ? 'Not recorded' : (row.p99 | number: '1.0-1') }}
+              </td>
+              <td class="number">
+                {{ row.max === null ? 'Not recorded' : (row.max | number: '1.0-1') }}
+              </td>
             </tr>
           }
         </tbody>
       </table>
-      <p class="mt-1">
-        "Concluded" means that only one request fits. "Ambiguous" means that several fit, so only
-        their number and sum were compared.
-      </p>
-    </section>
-  }
-  <section class="print-together">
-    <h3 class="mb-1">{{ result.batchId ? 'Cleanup and test conditions' : 'Test conditions' }}</h3>
-    <dl class="facts">
-      @if (result.batchId) {
-        <dt>Cleanup</dt>
-        <dd>
-          @if (result.cleanup) {
-            <kronos-status-indicator
-              [status]="
-                result.cleanup.confirmed ? 'OK' : result.cleanup.retained ? 'KEPT' : 'INCOMPLETE'
-              "
-              [label]="
-                result.cleanup.confirmed
-                  ? 'Confirmed'
-                  : result.cleanup.retained
-                    ? 'Kept for investigation'
-                    : 'Not confirmed'
-              "
-            />
-            <div>{{ result.cleanup.detail }}</div>
-          } @else {
-            Not reached
-          }
-        </dd>
-        <dt>Batch ID</dt>
-        <dd>
-          <code>{{ result.batchId }}</code>
-        </dd>
+    </div>
+    <p class="mt-1 muted">
+      From sending a request to its answer. “All business operations” is calculated from every
+      single measured answer together, not from the rows above.
+      @if (completion()) {
+        For work that was accepted first, these times end at the acceptance; when it was finished is
+        shown below.
       }
-      @if (result.generator; as generator) {
-        <dt>Load generator</dt>
-        <dd>
-          {{ generator.peakCpuPercent | number: '1.0-1' }}% processor and
-          {{ generator.peakMemoryMegabytes | number: '1.0-0' }} MB memory at most,
-          {{ generator.availableProcessors }} processors
-        </dd>
-      }
-      @if (result.preparation; as preparation) {
-        <dt>Preparation</dt>
-        <dd>
-          {{ preparation.operations | number }} requests in
-          {{ preparation.durationMillis | number }} ms
-        </dd>
-      }
-    </dl>
-    @if (result.notes.length > 0) {
-      <h4 class="mt-3 mb-1">Notes</h4>
-      <ul class="m-0 pl-4">
-        @for (note of result.notes; track $index) {
-          <li>{{ note }}</li>
+    </p>
+
+    @if (requestChecks().length > 0) {
+      <h4 class="mt-5 mb-1">Delivery and handling of the load</h4>
+      <ul class="rules">
+        @for (check of requestChecks(); track check.id) {
+          <li [attr.data-status]="check.status">
+            <kronos-status-indicator [status]="check.status" />
+            <span class="rule">{{ check.description }}</span>
+            <span class="finding">{{ check.actual }}</span>
+          </li>
         }
       </ul>
     }
+
+    @if (completion(); as completion) {
+      <section class="print-together finished-later">
+        <h4 class="mt-5 mb-1">Work that was accepted first and finished later</h4>
+        <p class="mb-2">
+          The answer times above end when your application accepted a request. These times end when
+          it had finished the work, as your audit reports it.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th scope="col">Operation</th>
+                <th scope="col" class="number">Accepted</th>
+                <th scope="col" class="number">Finished</th>
+                <th scope="col" class="number">Not finished</th>
+                <th scope="col" class="number">Time not usable</th>
+                <th scope="col" class="number">Average (ms)</th>
+                <th scope="col" class="number">50% (ms)</th>
+                <th scope="col" class="number">95% (ms)</th>
+                <th scope="col" class="number">99% (ms)</th>
+                <th scope="col" class="number">Slowest (ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of finishedLater(); track row.label) {
+                <tr>
+                  <th scope="row">{{ row.label }}</th>
+                  <td class="number">{{ row.accepted | number }}</td>
+                  <td class="number">{{ row.completed | number }}</td>
+                  <td class="number">{{ row.outstanding | number }}</td>
+                  <td class="number">{{ row.withoutTime | number }}</td>
+                  <td class="number">
+                    {{
+                      row.latency.samples === 0
+                        ? '–'
+                        : row.latency.mean == null
+                          ? 'Not recorded'
+                          : (row.latency.mean | number: '1.0-0')
+                    }}
+                  </td>
+                  <td class="number">{{ (row.latency.p50 | number: '1.0-0') ?? '–' }}</td>
+                  <td class="number">{{ (row.latency.p95 | number: '1.0-0') ?? '–' }}</td>
+                  <td class="number">{{ (row.latency.p99 | number: '1.0-0') ?? '–' }}</td>
+                  <td class="number">{{ (row.latency.max | number: '1.0-0') ?? '–' }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="mt-2">
+          @if (completion.openAtLoadEnd !== null) {
+            Open when the load ended: {{ completion.openAtLoadEnd | number }}.
+          }
+          @if (completion.backlogGrowthPerSecond !== null) {
+            Open work changed by
+            {{ completion.backlogGrowthPerSecond | number: '1.1-1' }} operations per second from
+            minute 2 to minute 3.
+          }
+          @if (completion.settlementMillis !== null) {
+            Your application reported that nothing is open
+            {{ completion.settlementMillis / 1000 | number: '1.1-1' }} s after the load.
+          } @else {
+            Your application never reported that nothing is open.
+          }
+          @if (completion.clockUncertaintyMillis !== null) {
+            The clocks were compared to within {{ completion.clockUncertaintyMillis | number }} ms.
+            The times are only as exact as the ones in your audit.
+          }
+        </p>
+      </section>
+    }
+
+    @if (!race() && series().length > 0) {
+      <h4 class="mt-5 mb-2">Over time</h4>
+      <div class="charts">
+        <kronos-time-chart title="Throughput" unit="operations per second" [lines]="throughput()" />
+        <kronos-time-chart title="Answer time" unit="ms" [lines]="latency()" />
+        <kronos-time-chart
+          title="Open operations at the end of each second"
+          unit="operations"
+          [lines]="backlog()"
+        />
+      </div>
+    }
+  } @else {
+    <p>
+      The load was not finished, or its numbers could not be used, so there are no measurements.
+    </p>
+  }
+</section>
+
+<section class="print-together mb-6" aria-labelledby="infrastructure-{{ workload.id }}">
+  <h3 id="infrastructure-{{ workload.id }}" class="mb-1">Infrastructure</h3>
+  <dl class="facts">
+    <dt>Your Cloud Run services</dt>
+    <dd>Not collected yet. Planned for a later version (Checkpoint C)</dd>
+    <dt>Your Cloud SQL database</dt>
+    <dd>Not collected yet. Planned for a later version (Checkpoint C)</dd>
+    <dt>Load generator of Kronos</dt>
+    <dd>
+      @if (result.generator; as generator) {
+        {{ generator.peakCpuPercent | number: '1.0-1' }}% processor and
+        {{ generator.peakMemoryMegabytes | number: '1.0-0' }} MB memory at most,
+        {{ generator.availableProcessors }} processors
+      } @else {
+        Not recorded
+      }
+    </dd>
+  </dl>
+  <p class="mt-1 muted">A value that was not collected is missing, never zero.</p>
+</section>
+
+@if (limitations().length > 0) {
+  <kronos-message
+    class="limitations print-together mb-6"
+    [kind]="serious() ? 'warning' : 'info'"
+    [heading]="
+      serious()
+        ? 'Measurement limitations and findings that need review'
+        : 'Measurement limitations'
+    "
+  >
+    <ul class="m-0 pl-5">
+      @for (limitation of limitations(); track $index) {
+        <li [class.serious]="limitation.serious">{{ limitation.text }}</li>
+      }
+    </ul>
+  </kronos-message>
+}
+
+<details class="report-details mb-4">
+  <summary>Detailed verification and evidence</summary>
+
+  <section class="print-together mt-3 mb-4">
+    <h3 class="mb-1">Workload</h3>
+    <p class="mb-2">
+      Virtual users {{ workload.preAllocatedVUs | number }} to {{ workload.maxVUs | number }} · mix
+      {{ mixInWords() }}
+      @if (!mix().recorded) {
+        <span class="historical-mix muted"
+          >(not recorded in this older result; it was the only mix at that time)</span
+        >
+      }
+    </p>
+    <table class="data-table delivery">
+      <thead>
+        <tr>
+          <th scope="col">Operation</th>
+          <th scope="col" class="number">Planned</th>
+          <th scope="col" class="number">Sent</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of delivery(); track row.label) {
+          <tr>
+            <th scope="row">{{ row.label }}</th>
+            @if (row.excluded) {
+              <td colspan="2" class="excluded">Not part of this workload</td>
+            } @else {
+              <td class="number">
+                {{ row.planned === null ? 'not recorded' : (row.planned | number) }}
+              </td>
+              <td class="number">{{ row.sent === null ? '–' : (row.sent | number) }}</td>
+            }
+          </tr>
+        }
+      </tbody>
+    </table>
   </section>
-</div>
+
+  @if (findings().length > 0) {
+    <section class="print-together mb-4">
+      <h3 class="mb-1">What went wrong</h3>
+      <ul class="m-0 flex list-none flex-col gap-1 p-0">
+        @for (check of findings(); track check.id) {
+          <li class="flex flex-wrap items-baseline gap-x-3">
+            <kronos-status-indicator [status]="check.status" />
+            <strong>{{ check.description }}</strong>
+            <span>{{ check.actual }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  @if (result.metrics) {
+    <h3 class="mt-4 mb-1">Outcomes of each operation</h3>
+    <div class="overflow-x-auto">
+      <table class="data-table outcomes">
+        <thead>
+          <tr>
+            <th scope="col">Operation</th>
+            <th scope="col" class="number">Sent</th>
+            @for (column of outcomes(); track column.outcome) {
+              <th scope="col" class="number">{{ column.label }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of operations(); track row.label) {
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              <td class="number">{{ row.submitted | number }}</td>
+              @for (column of outcomes(); track column.outcome) {
+                <td class="number">{{ row.outcomes[column.outcome] | number }}</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (refusals().length > 0) {
+      <p class="mt-2">
+        Refused because:
+        @for (refusal of refusals(); track refusal.label; let last = $last) {
+          {{ refusal.label }} {{ refusal.count | number }}{{ last ? '' : ', ' }}
+        }
+      </p>
+    }
+  }
+
+  @if (result.checks.length > 0) {
+    <h3 class="mt-6 mb-1">All checks with their evidence</h3>
+    <p class="check-counts mb-2">
+      @for (count of checkCounts(); track count.status; let last = $last) {
+        {{ count.text }}{{ last ? '' : ' · ' }}
+      }
+    </p>
+    <kronos-checks-table [checks]="result.checks" />
+  }
+
+  <div class="mt-6 grid gap-6 md:grid-cols-2">
+    @if (matches().length > 0) {
+      <section class="print-together">
+        <h3 class="mb-1">How requests were matched with the audit</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th scope="col"><span class="cdk-visually-hidden">Operation</span></th>
+              <th scope="col" class="number">By ID</th>
+              <th scope="col" class="number">Concluded</th>
+              <th scope="col" class="number">Ambiguous</th>
+              <th scope="col" class="number">Missing</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of matches(); track row.label) {
+              <tr>
+                <th scope="row">{{ row.label }}</th>
+                <td class="number">{{ row.BY_ID | number }}</td>
+                <td class="number">{{ row.BY_REQUEST | number }}</td>
+                <td class="number">{{ row.AMBIGUOUS | number }}</td>
+                <td class="number">{{ row.MISSING | number }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+        <p class="mt-1">
+          "Concluded" means that only one request fits. "Ambiguous" means that several fit, so only
+          their number and sum were compared.
+        </p>
+      </section>
+    }
+    <section class="print-together">
+      <h3 class="mb-1">{{ result.batchId ? 'Cleanup and test conditions' : 'Test conditions' }}</h3>
+      <dl class="facts">
+        @if (result.batchId) {
+          <dt>Cleanup</dt>
+          <dd>
+            @if (result.cleanup) {
+              <kronos-status-indicator
+                [status]="
+                  result.cleanup.confirmed ? 'OK' : result.cleanup.retained ? 'KEPT' : 'INCOMPLETE'
+                "
+                [label]="
+                  result.cleanup.confirmed
+                    ? 'Confirmed'
+                    : result.cleanup.retained
+                      ? 'Kept for investigation'
+                      : 'Not confirmed'
+                "
+              />
+              <div>{{ result.cleanup.detail }}</div>
+            } @else {
+              Not reached
+            }
+          </dd>
+          <dt>Batch ID</dt>
+          <dd>
+            <code>{{ result.batchId }}</code>
+          </dd>
+        }
+        @if (result.preparation; as preparation) {
+          <dt>Preparation</dt>
+          <dd>
+            {{ preparation.operations | number }} requests in
+            {{ preparation.durationMillis | number }} ms
+          </dd>
+        }
+      </dl>
+      @if (result.notes.length > 0) {
+        <h4 class="mt-3 mb-1">Notes</h4>
+        <ul class="m-0 pl-4">
+          @for (note of result.notes; track $index) {
+            <li>{{ note }}</li>
+          }
+        </ul>
+      }
+    </section>
+  </div>
+
+  @if (!race() && series().length > 0) {
+    <h3 class="mt-6 mb-1">Numbers of each second</h3>
+    <div class="max-h-96 overflow-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            @for (
+              title of [
+                'Second',
+                'Planned',
+                'Sent',
+                completion() ? 'Finished' : 'Answered',
+                'Open',
+                'Errors',
+                '50% (ms)',
+                '95% (ms)',
+                '99% (ms)',
+              ];
+              track title
+            ) {
+              <th scope="col" class="number">{{ title }}</th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of series(); track row.second) {
+            <tr>
+              <td class="number">{{ row.second }}</td>
+              <td class="number">{{ row.scheduled | number }}</td>
+              <td class="number">{{ row.submitted | number }}</td>
+              <td class="number">{{ row.completed | number }}</td>
+              <td class="number">{{ row.outstanding | number }}</td>
+              <td class="number">{{ row.errors | number }}</td>
+              <td class="number">{{ row.p50 | number: '1.0-1' }}</td>
+              <td class="number">{{ row.p95 | number: '1.0-1' }}</td>
+              <td class="number">{{ row.p99 | number: '1.0-1' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</details>

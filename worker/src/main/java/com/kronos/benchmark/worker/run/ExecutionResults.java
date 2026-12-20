@@ -29,7 +29,8 @@ final class ExecutionResults {
             Preparation preparation, GeneratorUsage generator, List<String> notes) {
         ExecutionResult result = new ExecutionResult(workload, workload.planned(), batchId, Verdict.INCOMPLETE,
                 findings == null ? null : findings.metrics(), findings == null ? null : findings.matching(),
-                findings == null ? List.of() : findings.checks(), preparation, generator, OPEN, notes);
+                findings == null ? List.of() : findings.checks(), preparation, generator, OPEN, notes,
+                findings == null ? null : Verifier.correctness(findings.checks()));
         return withCleanup(result, OPEN);
     }
 
@@ -47,8 +48,11 @@ final class ExecutionResults {
         Verdict verdict = result.metrics() == null ? Verdict.INCOMPLETE : Verifier.verdict(checks);
         // A result saved by an older worker has no planned counts; the workload knows them.
         OperationCounts planned = result.planned() == null ? result.workload().planned() : result.planned();
+        // Executions saved by an older worker stay without a verdict of their own for correctness.
+        Verdict correctness = result.metrics() == null || result.correctness() == null ? null
+                : Verifier.correctness(checks);
         return new ExecutionResult(result.workload(), planned, result.batchId(), verdict, result.metrics(),
                 result.matching(),
-                checks, result.preparation(), result.generator(), cleanup, result.notes());
+                checks, result.preparation(), result.generator(), cleanup, result.notes(), correctness);
     }
 }

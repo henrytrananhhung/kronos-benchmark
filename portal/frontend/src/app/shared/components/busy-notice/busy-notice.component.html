@@ -1,0 +1,38 @@
+@if (notice(); as current) {
+  <kronos-message kind="warning" [heading]="current.heading">
+    @if (current.run; as run) {
+      <p class="facts">
+        <kronos-status-indicator
+          [status]="
+            worker()?.available === false ? 'DISCONNECTED' : run.queued ? 'QUEUED' : 'RUNNING'
+          "
+        />
+        @if (run.stage) {
+          <span
+            >Stage: <strong>{{ stageLabel(run.stage) }}</strong></span
+          >
+        }
+        @if (run.executionCount > 1) {
+          <span>Execution {{ run.executionNumber }} of {{ run.executionCount }}</span>
+        }
+        <span
+          >Started {{ run.requestedAt | date: 'HH:mm:ss' }},
+          <strong class="elapsed">{{ since() }}</strong> ago</span
+        >
+      </p>
+      <p class="facts">
+        <span>{{ kinds[run.preset] }}</span>
+        <span
+          >Application <code class="app-id">{{ run.applicationId }}</code></span
+        >
+      </p>
+    }
+    <p>
+      Only one benchmark runs at a time, so starting a trial or a benchmark is disabled until it has
+      ended. {{ meanwhile() }}
+    </p>
+    @if (current.follow; as runId) {
+      <a mat-stroked-button routerLink="/run" [queryParams]="{ run: runId }">Show progress</a>
+    }
+  </kronos-message>
+}

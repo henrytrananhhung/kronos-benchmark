@@ -7,39 +7,10 @@
     </p>
   </div>
 
-  @if (active(); as current) {
-    <mat-card class="active" appearance="outlined" role="status">
-      <mat-card-content class="flex flex-wrap items-center gap-x-6 gap-y-3">
-        <div class="min-w-0 flex-1">
-          <h2 class="mb-1">A benchmark is running</h2>
-          <kronos-app-identity
-            [applicationId]="current.run.applicationId"
-            [baseUrl]="current.run.baseUrl"
-            [name]="current.run.applicationName"
-          />
-          <p class="mb-0 mt-1">
-            <kronos-status-indicator [status]="current.liveness ?? current.run.state" />
-            &ngsp;Stage: {{ stageLabel(current.stage) }}
-            @if (current.executionCount > 1) {
-              · execution {{ current.executionNumber }} of {{ current.executionCount }}
-            }
-            · started {{ current.run.requestedAt | date: 'HH:mm:ss' }} · Run ID
-            <code>{{ current.run.runId }}</code>
-          </p>
-        </div>
-        <a mat-flat-button routerLink="/run" [queryParams]="{ run: current.run.runId }"
-          >Show progress</a
-        >
-      </mat-card-content>
-    </mat-card>
-  }
-
-  @if (busyElsewhere()) {
-    <kronos-message>
-      Kronos is busy with another benchmark. Only one can run at a time. You can work on your setup
-      and read reports meanwhile.
-    </kronos-message>
-  }
+  <kronos-busy-notice
+    [worker]="worker()"
+    meanwhile="You can work on your setup and read reports meanwhile. This page updates by itself when it has ended."
+  />
 
   <mat-card class="guide" appearance="outlined">
     <mat-card-content class="flex flex-wrap items-center gap-x-6 gap-y-3">
@@ -137,7 +108,13 @@
     @if (saved.length > 0) {
       <section aria-labelledby="saved">
         <h2 id="saved" class="mb-2">
-          {{ administers() ? 'Applications of all participants' : 'Your applications' }}
+          {{
+            administers()
+              ? 'Applications of all participants'
+              : hasShared()
+                ? 'Your applications and those shared with you'
+                : 'Your applications'
+          }}
         </h2>
         <table class="data-table">
           <thead>
@@ -158,8 +135,23 @@
                     [baseUrl]="row.application.baseUrl"
                     [name]="row.application.name"
                   />
-                  @if (administers()) {
+                  @if (row.runOnly) {
+                    <div class="note">
+                      Shared with you by {{ row.application.owner }}: you can run it, not change it
+                    </div>
+                  } @else if (administers()) {
                     <div class="note">Owner: {{ row.application.owner ?? 'not known' }}</div>
+                  }
+                  @if (row.sharing; as sharing) {
+                    <div class="note">{{ sharing }}</div>
+                  }
+                  @if (row.busy; as busy) {
+                    <div class="row-busy mt-2">
+                      <kronos-status-indicator
+                        [status]="busy.queued ? 'QUEUED' : 'RUNNING'"
+                        [label]="busy.label"
+                      />
+                    </div>
                   }
                   @for (pending of row.pending; track pending.runId) {
                     <div class="test-data mt-2">
@@ -224,7 +216,15 @@
                   }
                 </td>
                 <td class="actions">
-                  @if (row.open) {
+                  @if (row.runOnly) {
+                    <a
+                      mat-stroked-button
+                      routerLink="/run"
+                      [queryParams]="{ application: row.application.id }"
+                      [attr.aria-label]="'Run a trial or a benchmark with ' + row.application.name"
+                      >Run</a
+                    >
+                  } @else if (row.open) {
                     <button
                       mat-stroked-button
                       type="button"
@@ -253,15 +253,22 @@
                       Open
                     </button>
                   }
-                  <button
-                    mat-button
-                    type="button"
-                    [matMenuTriggerFor]="more"
-                    [attr.aria-label]="'More for ' + row.application.name"
-                  >
-                    More
-                  </button>
+                  @if (!row.runOnly) {
+                    <button
+                      mat-button
+                      type="button"
+                      [matMenuTriggerFor]="more"
+                      [attr.aria-label]="'More for ' + row.application.name"
+                    >
+                      More
+                    </button>
+                  }
                   <mat-menu #more>
+                    @if (inCloud()) {
+                      <button mat-menu-item type="button" (click)="share(row.application)">
+                        Share …
+                      </button>
+                    }
                     <button mat-menu-item type="button" (click)="flow.duplicate(row.application)">
                       Duplicate
                     </button>

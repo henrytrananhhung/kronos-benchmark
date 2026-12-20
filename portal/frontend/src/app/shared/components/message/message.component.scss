@@ -4,16 +4,66 @@
   border-left: 4px solid var(--mat-sys-primary);
   border-radius: 4px;
   background: var(--mat-sys-surface-container);
+  --tone: var(--mat-sys-primary);
 }
 
 :host([data-kind='success']) {
   border-color: var(--state-good);
+  --tone: var(--state-good);
 }
 
 :host([data-kind='warning']) {
   border-color: var(--state-warning);
+  --tone: var(--state-warning);
 }
 
 :host([data-kind='error']) {
   border-color: var(--state-critical);
+  --tone: var(--state-critical);
+}
+
+// A banner: tinted, with a symbol and a title, so that it stands out from the text around it.
+:host([data-banner]) {
+  display: flex;
+  gap: 0.875rem;
+  align-items: flex-start;
+  padding: 1rem 1.25rem;
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, transparent);
+  border-left-width: 6px;
+  border-left-color: var(--tone);
+  background: color-mix(in srgb, var(--tone) 10%, var(--mat-sys-surface));
+}
+
+.symbol {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  background: var(--tone);
+  color: #fff;
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+:host([data-kind='warning']) .symbol {
+  color: #191919;
+}
+
+.body {
+  min-width: 0;
+  flex: 1;
+
+  > :last-child {
+    margin-bottom: 0;
+  }
+}
+
+.heading {
+  margin: 0.125rem 0 0.375rem;
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.4;
 }

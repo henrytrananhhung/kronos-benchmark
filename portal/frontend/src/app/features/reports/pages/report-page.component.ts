@@ -1,5 +1,13 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  ElementRef,
+  inject,
+  input,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
@@ -29,17 +37,22 @@ import { ExecutionReportComponent } from '../components/execution-report/executi
 import { ReportAccessComponent } from '../components/report-access/report-access.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
+import { errorCount, runErrors } from '../../../shared/utils/outcomes';
 
 const MEANINGS: Record<Verdict, string> = {
-  PASS: 'No rule was broken, and all evidence is there.',
-  FAIL: 'At least one rule was broken, and there is proof for it.',
-  INCOMPLETE: 'No broken rule was proven, but evidence is missing. This is not a pass.',
-  INVALID: 'Kronos did not send the agreed load, so the result says nothing about the application.',
+  PASS: 'No business rule was broken, and all evidence of what was stored is there.',
+  FAIL: 'The application broke at least one business rule, and there is proof for it.',
+  INCOMPLETE:
+    'Evidence is missing, so Kronos cannot judge. No broken rule was proven: this is neither a pass nor a proven failure of the application.',
+  INVALID:
+    'Kronos did not deliver the agreed load. That is a failure of the measurement, not of the application, so the result says nothing about it.',
 };
 
 /** The result of one run, made for reading on the screen and on paper. */
 @Component({
   selector: 'kronos-report-page',
+  // Printing shows the details too; on the screen they stay closed until somebody opens them.
+  host: { '(window:beforeprint)': 'openDetails()' },
   imports: [
     AppIdentityComponent,
     ChecksTableComponent,
@@ -62,6 +75,7 @@ const MEANINGS: Record<Verdict, string> = {
 export class ReportPageComponent {
   private readonly results = inject(ResultsService);
   private readonly router = inject(Router);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly runs = inject(RunsService);
   protected readonly initials = MIX_INITIALS;
 
@@ -120,11 +134,33 @@ export class ReportPageComponent {
     void this.router.navigate(['/reports']);
   }
 
+  /** Errors and missing answers of all workloads, as counted by the worker. Null without any. */
+  protected readonly errors = computed(() => {
+    const result = this.result();
+    if (!result) {
+      return null;
+    }
+    const errors = runErrors(result);
+    const sent = result.executions.reduce(
+      (sum, execution) => sum + (execution.metrics?.submitted ?? 0),
+      0,
+    );
+    return errors > 0 && sent > 0 ? { errors, sent, rate: (errors / sent) * 100 } : null;
+  });
+  protected readonly errorCount = errorCount;
+
+  protected openDetails(): void {
+    this.host.nativeElement
+      .querySelectorAll<HTMLDetailsElement>('details.report-details')
+      .forEach((details) => (details.open = true));
+  }
+
   protected brokenRules(execution: ExecutionResult): number {
     return execution.checks.filter((check) => check.status === 'FAIL').length;
   }
 
   protected print(): void {
+    this.openDetails();
     window.print();
   }
 }

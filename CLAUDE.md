@@ -102,7 +102,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 
 | Preset | Definition |
 |---|---|
-| Race | Required: 1,000 distinct users on exactly 1,000 active VUs, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections |
+| Race | Required: 1,000 distinct users on exactly 1,000 active VUs, 80 spaces, one attempt each, sent together. Expected: 80 successes and 920 business rejections; judged by the 80 stored reservations (decision 103) |
 | Sustained | Required: 1,500 logical operations/s for 180 s = 270,000, at least 1,500 pre-allocated VUs and 70% reservations. Recommended, changeable: 1 execution, 1,500 pre-allocated and at most 4,000 VUs (not yet proven under full load), 70/20/10 |
 | Full | The race, then the sustained executions |
 | Trial | Fixed small integration trial: 50 users, 20/s, 15 s. Never official |
@@ -111,13 +111,13 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 - Keep requirements, recommended settings and runner limits apart. Never average executions or rank runs with different settings.
 - A check of an operation outside the mix is `NOT_APPLICABLE`, never `PASS`. Files without a mix keep their old meaning.
 - Official requirements are fixed, including USD 10 per reservation and the space numbers 1 to 80. Never relax a rule to make a local run pass.
-- Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`.
+- Verdicts: `FAIL` (proven violation), `INCOMPLETE` (evidence missing), `INVALID` (we did not deliver the load), `PASS`. Only business correctness and our delivery decide; request errors and speed are `REPORTED` (decision 103).
 - Missing evidence is never a PASS, and never a proven violation. Inferred or ambiguous matches are labelled as such.
 - Decision 100: no login check in benchmarks (older results keep `conformance`); the cleanup never changes the verdict; the
   last execution keeps its test data until a person asks, and nothing removes kept data without consent.
 - A dropped iteration is our failure to deliver, not the participant's. An operation index is never reused.
 - Tolerance, backlog, timeout and settlement limits are **proposals**. Results using them stay `provisional` until the
-  mentor approves them. First come, first served is always reported as not independently verified.
+  mentor approves them; until then they never fail the application. First come, first served is always reported as not verified.
 
 ## Security and credentials
 

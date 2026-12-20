@@ -324,9 +324,13 @@ export class ConfigurationStore {
     return variables + name;
   }
 
+  /** An application whose setup is withheld, because the owner only lets this person run it, is not opened. */
   open(id: string): Observable<SavedApplication> {
     return this.applications.find(id).pipe(
       tap((saved) => {
+        if (saved.configuration === null) {
+          return;
+        }
         this.show(saved.configuration, keptInTab(id) ?? keptInBrowser(id));
         this.savedText.set(saved.configuration);
         this.revision = saved.summary.revision;
@@ -340,6 +344,16 @@ export class ConfigurationStore {
     return this.applications
       .find(this.summary()?.id ?? '')
       .pipe(tap((saved) => this.summary.set(saved.summary)));
+  }
+
+  /**
+   * Takes a summary that was read elsewhere, for example with the list on My App after a target approval. Only for the
+   * open application. The text on the screen and the revision it is based on stay as they are.
+   */
+  updateSummary(fresh: ApplicationSummary): void {
+    if (this.summary()?.id === fresh.id) {
+      this.summary.set(fresh);
+    }
   }
 
   /** Starts an application that is described from the beginning. */

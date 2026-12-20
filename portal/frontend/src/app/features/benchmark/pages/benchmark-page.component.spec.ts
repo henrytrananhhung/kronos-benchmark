@@ -84,7 +84,7 @@ describe('BenchmarkPageComponent', () => {
     [{ ...APPLICATION, keySaved: false }, { available: true }, 'Enter the management key'],
     [{ ...APPLICATION, valid: false }, { available: true }, 'Correct the configuration'],
     [APPLICATION, { available: false }, 'No worker is running'],
-    [APPLICATION, { available: true, activeRunId: 'other' }, 'Another benchmark is running'],
+    [APPLICATION, { available: true, activeRunId: 'other' }, 'A benchmark is running'],
     [APPLICATION, { available: true, busy: true }, 'Kronos is busy with another benchmark'],
     [
       { ...APPLICATION, target: { origin: 'https://x', status: 'WAITING' } },
@@ -111,6 +111,104 @@ describe('BenchmarkPageComponent', () => {
     expect(element.textContent).toContain(reason);
     expect(element.textContent).toContain('Test data of an earlier benchmark');
     expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+  });
+
+  it('reads a waiting target again and allows the start once it is approved', () => {
+    const waiting = { ...APPLICATION, target: { origin: 'https://x', status: 'WAITING' } };
+    pass(0);
+    http.expectOne('/api/applications').flush([waiting]);
+    http
+      .match('/api/worker')
+      .forEach((request) => request.flush({ available: true, activeRunId: null }));
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.textContent).toContain('An administrator has to approve https://x once');
+    expect(element.textContent).toContain(
+      'Kronos notices the approval by itself: this page updates without a reload.',
+    );
+
+    pass(5_000);
+    http
+      .match('/api/worker')
+      .forEach((request) => request.flush({ available: true, activeRunId: null }));
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, target: { origin: 'https://x', status: 'APPROVED' } }]);
+    fixture.detectChanges();
+
+    expect(element.textContent).not.toContain('has to approve');
+    // Approved: nothing is asked again.
+    pass(10_000);
+    http
+      .match('/api/worker')
+      .forEach((request) => request.flush({ available: true, activeRunId: null }));
+    http.expectNone('/api/applications');
+  });
+
+  it('shows who runs the shared application, blocks the start, and reads again when the run has ended', () => {
+    pass(0);
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, managed: false, owner: 'anna@x' }]);
+    http.match('/api/worker').forEach((request) =>
+      request.flush({
+        available: true,
+        busy: true,
+        activeRunId: null,
+        pendingCleanups: [],
+        busyWith: {
+          runId: 'r9',
+          applicationId: APPLICATION.id,
+          applicationName: 'Team X',
+          preset: 'race',
+          requestedAt: '2026-12-16T10:00:00Z',
+          queued: false,
+          yours: false,
+          startedBy: null,
+          stage: 'SEED',
+          executionNumber: 1,
+          executionCount: 1,
+        },
+      }),
+    );
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const headings = [...element.querySelectorAll('kronos-message .heading')].map(
+      (h) => h.textContent,
+    );
+    expect(headings).toContain('Shared with you by anna@x');
+    expect(headings).toContain('Another person is running a benchmark of this application');
+    expect(element.textContent).toContain('Kronos is busy with a benchmark, see above');
+
+    pass(2_000);
+    http
+      .match('/api/worker')
+      .forEach((request) =>
+        request.flush({ available: true, busy: false, activeRunId: null, pendingCleanups: [] }),
+      );
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, managed: false, owner: 'anna@x' }]);
+    fixture.detectChanges();
+
+    expect(element.textContent).not.toContain('is running a benchmark');
+    expect(element.textContent).not.toContain('Kronos is busy');
+  });
+
+  it('tells an administrator to approve the target under My App', () => {
+    pass(0);
+    http.expectOne('/api/me').flush({ email: 'admin@example.org', admin: true, mode: 'IAP' });
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, target: { origin: 'https://x', status: 'WAITING' } }]);
+    http
+      .match('/api/worker')
+      .forEach((request) => request.flush({ available: true, activeRunId: null }));
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent;
+    expect(text).toContain('Approve it under My App');
+    expect(text).not.toContain('An administrator has to approve');
   });
 
   function startWithKeptData(confirmed: boolean): void {

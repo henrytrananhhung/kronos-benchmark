@@ -51,6 +51,13 @@ export interface RunSummary {
   visibility: Visibility;
   /** Whether this person may change, stop and clean up the run. Otherwise its report was shared for reading. */
   managed: boolean;
+  /** Who started it. Only for those who manage the run; null for readers of a shared report. Older answers lack it. */
+  startedBy?: string | null;
+  /**
+   * Whether this person may share the report and download all evidence: the application's owner and administrators.
+   * Somebody whom the owner only lets run the application may not. Older answers lack it.
+   */
+  mayShare?: boolean;
 }
 
 export interface RunProgress {
@@ -86,6 +93,29 @@ export interface WorkerStatus {
   blockedApplications: string[];
   seenAt: string | null;
   pendingCleanups: PendingCleanup[];
+  /**
+   * The run that keeps Kronos busy. Only when you may run its application or follow the run; null for everybody else,
+   * and when Kronos is free.
+   */
+  busyWith?: BusyWith | null;
+}
+
+export interface BusyWith {
+  runId: string;
+  applicationId: string;
+  applicationName: string;
+  preset: Preset;
+  requestedAt: string;
+  /** Still waiting for the worker. */
+  queued: boolean;
+  /** You started it. */
+  yours: boolean;
+  /** Only for the owner of the application and administrators. */
+  startedBy: string | null;
+  /** What the worker does now, null while it waits. */
+  stage: Stage | null;
+  executionNumber: number;
+  executionCount: number;
 }
 
 /** Shares of the measured operations in percent. Together 100. */

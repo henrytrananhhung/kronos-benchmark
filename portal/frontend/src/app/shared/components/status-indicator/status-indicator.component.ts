@@ -15,6 +15,7 @@ const APPEARANCES: Record<string, Appearance> = {
   INVALID: { symbol: '!', tone: 'serious', label: 'Invalid' },
   NOT_APPLICABLE: { symbol: '–', tone: 'neutral', label: 'Not applicable' },
   NOT_VERIFIED: { symbol: '–', tone: 'neutral', label: 'Not verified' },
+  REPORTED: { symbol: 'i', tone: 'neutral', label: 'Reported, not judged' },
   QUEUED: { symbol: '…', tone: 'neutral', label: 'Waiting' },
   RUNNING: { symbol: '▸', tone: 'neutral', label: 'Running' },
   NOT_STARTED: { symbol: '–', tone: 'neutral', label: 'Not started' },

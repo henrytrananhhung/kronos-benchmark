@@ -32,7 +32,8 @@ final class FinancialVerifier {
     private static final Rule OPENING = rule("opening", "Accounts start with the seeded balance",
             "Opening balance of the audit equals the seed", EvidenceSource.PARTICIPANT_REPORTED);
     private static final Rule BALANCE = rule("balance", "Balances add up",
-            "Opening + deposits - charges = closing, for every account", EvidenceSource.PARTICIPANT_REPORTED);
+            "Opening + deposits - charges = closing, and the closing balance is never negative, for every account",
+            EvidenceSource.PARTICIPANT_REPORTED);
     private static final Rule CHARGED_TOTAL = rule("charged-total", "Accounts are charged for their reservations",
             "Charged amount = price x reservations, for every account", EvidenceSource.PARTICIPANT_REPORTED);
     private static final Rule DEPOSITS = rule("deposits", "Every confirmed deposit is counted once",
@@ -148,9 +149,13 @@ final class FinancialVerifier {
     private Check balance(Rule rule) {
         return rule.judge(accounts(), accountsThat(account -> {
             long expected = account.openingMinor() + account.depositMinor() - account.chargedMinor();
-            return expected == account.closingMinor() ? null
-                    : "closing " + account.closingMinor() + " instead of " + expected;
-        }), "A deposit or charge changed the balance without a record, or the other way round");
+            if (expected != account.closingMinor()) {
+                return "closing " + account.closingMinor() + " instead of " + expected;
+            }
+            // Since definition version 3: a reservation without enough money must be refused, not charged.
+            return account.closingMinor() < 0 ? "closing " + account.closingMinor() + ", below zero" : null;
+        }), "A deposit or charge changed the balance without a record, or a reservation was charged without enough "
+                + "money");
     }
 
     private Check chargedTotal(Rule rule) {

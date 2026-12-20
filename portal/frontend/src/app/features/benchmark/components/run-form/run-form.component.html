@@ -234,13 +234,21 @@
           <mat-panel-title>How the result is judged (provisional)</mat-panel-title>
         </mat-expansion-panel-header>
         <p>
-          No space and no money may be lost or used twice. That is fixed. The following limits are
-          proposals until the mentor approves them, so every result is marked as provisional:
+          No space and no money may be lost or used twice, and refusals must be true. That is fixed,
+          and it decides the result together with the delivery of the load by Kronos. The following
+          limits are proposals until the mentor approves them, so every result is marked as
+          provisional:
         </p>
         <ul class="mb-0">
-          <li>At most 1% of the operations may fail in any block of 10 seconds.</li>
+          <li>
+            1% of the operations in any block of 10 seconds. Kronos must deliver the load within it.
+            Errors of your application are reported against it, not judged.
+          </li>
           <li>A request may take up to 30 seconds.</li>
-          <li>Open work must not keep growing, and must be finished 120 seconds after the load.</li>
+          <li>
+            Open work must be finished 120 seconds after the load. Open work that keeps growing is
+            reported, not judged.
+          </li>
           <li>Your audit has to contain the charges and balances.</li>
           <li>
             Checks of an operation that the mix leaves out are marked as not applicable, never as

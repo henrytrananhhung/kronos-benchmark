@@ -9,8 +9,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
 | **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Pushing: not approved |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | [Live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
-| **Uncommitted work** | None |
+| **Next task** | The owner's review of [decision 103](#evaluation-report-and-application-sharing-decision-103-2026-12-20) (uncommitted), then, with approval, local commits and a deploy. Afterwards the [live verification](#remaining-live-verification) of Checkpoint B with a participant, once the parking application is deployed |
+| **Uncommitted work** | Decision 103: evaluation, report, target approval status, application sharing and busy state, on top of `436fe98`; verified locally, not committed, pushed or deployed. See [below](#evaluation-report-and-application-sharing-decision-103-2026-12-20) |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
@@ -1360,6 +1360,68 @@ Not part of it: Cloud NAT and the VM under the official load (Phase 6), and moni
 Left on the owner's computer: the volumes `kronos-cpb_data` and `kronos-cpb_secrets` of the temporary stack (test data
 and a throwaway key only), and the rebuilt images `kronos-portal:local` and `kronos-worker:local`. The volumes of the project
 `kronos` were not touched.
+
+## Evaluation, report and application sharing (decision 103, 2026-12-20)
+
+Approved by the owner on 2026-12-20, implemented and verified locally on top of `436fe98`. **Not committed, pushed or
+deployed.** What changed and why is in [decision 103](decisions.md); the rules in [workloads](workloads.md#how-a-result-is-judged).
+
+### Built
+
+- **Worker:** business correctness (`correctness` per execution) apart from request handling; check status `REPORTED`;
+  race judged by stored reservations; race answers in `performance.served`; never a PASS for nothing; refusal beside an
+  error INCOMPLETE; negative closing balance FAIL; new first-come-first-served text; `mean` in latencies; benchmark
+  definition version 3; `run-files.schema.json` (not part of the participant contract) and the permitted fields of
+  `SharedResult`.
+- **Portal backend:** sharing (`sharedWith`, `GET/PUT/DELETE /api/applications/{id}/access`, *may use* and *may manage*,
+  run rights from the run), `startedBy` and `mayShare` in run summaries, `busyWith` in `GET /api/worker`.
+- **Portal frontend:** Step 5 and Run Benchmark read the approval again (every 5 s while waiting, after a refused start, after
+  approve and revoke); share dialog; rows and banners for shared applications; a busy notice with stage, execution and
+  elapsed time on My App (also as a row badge), the Integration trial and Run Benchmark, starts disabled and data reloaded
+  when the run ends; banners with title and symbol for waiting approval, kept or failed cleanup, shared access and
+  measurement limitations; application and run IDs as chips; the report in sections with a latency table; guide pages.
+
+### Verified (2026-12-20, after the last code change)
+
+| Check | Result |
+|---|---|
+| `./gradlew :worker:test :core:test :contract:test` | Pass, including the new damage cases; the expected lines in `worker/src/test/resources/verification` changed only where a rule changed |
+| `./gradlew :portal:backend:test` | Pass, including `SharedPortalTest` (sharing, revocation, busy state per person, shared result fields) |
+| Frontend `ng test` | 63 files, 452 tests pass; development build, `format:check` and `tsc --noUnusedLocals` clean |
+| Scenarios `async-backlog`, `no-audit-long` | 2 of 2 as expected against the rebuilt images: `async-backlog` now PASS with `performance.keeps-pace` REPORTED, `no-audit-long` with `performance.keeps-pace` REPORTED. The other scenarios were not run |
+| Chrome, local mode, throwaway stack | Real trials against the synchronous and the asynchronous mock: Pass. The busy banner ("Your benchmark is running", stage Prepare to Load, elapsed time) disappeared without a reload when the trial ended. Kept test data: banner on Run Benchmark, cleanup from the page. Report: sections in the approved order, latency table per operation and overall with average, accepted-later times apart, details closed and opened for printing, limitations banner, no console error |
+| Chrome, old results | Five results copied read-only from the project volume (definition versions 1 and 2: trials, races, a hybrid race, a custom run with two executions) open without errors, keep their verdict (a version 2 race stays FAIL), show "Not recorded" for the average and say that they have no correctness verdict of their own |
+| Chrome, IAP mode, throwaway stack | Signed tokens of a stand-in for IAP (ES256, own key set), `access.json` with an administrator and three participants; an unlisted account refused. Runs were driven by a stand-in worker that writes the worker's files, because IAP mode accepts only `https://` targets on port 443 |
+| Approval | Owner's Step 5 and Run Benchmark show "Waiting for target approval" with the start disabled; after the administrator approved in another browser, both updated within 5 s without a reload |
+| Sharing | The share dialog offers only registered participants; owner's row "Shared with 1 person"; the person with access sees "Shared with you by …", no "More" menu, is sent from the setup to Run Benchmark; a third participant sees nothing and a copied report address "does not exist" |
+| Busy state | Run of the person with access, queued then running: owner and administrator see who runs it, with stage and elapsed time, and a row badge; owner's Step 5 and Run Benchmark have the start disabled; the starter sees "Your benchmark …"; the third participant sees only "Kronos is busy with another benchmark", and the page holds no application or run ID. Revoked while running: the starter still follows the run. After the end every page cleared the banner and offered the start again without a reload |
+| After revocation | The application is gone from the person's list, a new start gets 404; their own report opens without the evidence ZIP and sharing; a failed cleanup of their run can still be retried from it; the owner reads the report with ZIP and sharing |
+
+### Deviations from the plan
+
+- A person with access does not see the setup read-only: the configuration is withheld, and they are sent to Run
+  Benchmark. The evidence ZIP is for owners and administrators only.
+- A free race space for which no request got any answer is INCOMPLETE (planned: FAIL). A race with unfinished (PENDING)
+  requests stays INCOMPLETE even with 80 stored. An unstored success fails `reservation.confirmed-stored`, not the race total.
+- Throughput is shown for constant load; a race shows "One burst". The active-run card on My App became the busy notice.
+
+### Not tested, and findings
+
+- Not tested: the real IAP and Google Cloud, a run by a participant at a real `https://` target, official benchmarks, the
+  other scenarios, the plugin. In IAP mode the run itself came from the stand-in worker.
+- Fixed after the review, with the owner's approval of 2026-12-20: a private report names everybody who can read it (the
+  owner of the application, the person who started the run when that is somebody else, and the administrators), and the
+  waiting-for-approval banner of Step 5 and Run Benchmark says that Kronos notices the approval by itself, without a
+  reload. Checked with the unit tests of the three components, not again in the browser.
+- Accepted by the owner as known limitations (2026-12-20), polling and revocation unchanged:
+  - Pages poll at different intervals, so the stage shown can differ for a few seconds between two open pages.
+  - After a revocation the person's My App list keeps the application until the run ends or the page is reloaded; a
+    start from it is refused.
+
+The owner approved the implementation and its verification on 2026-12-20.
+
+Left on the owner's computer: the rebuilt images `kronos-portal:local`, `kronos-mock:local` and `kronos-worker:local`. The
+throwaway containers and network were removed; the volumes of the project were not touched.
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 

@@ -105,7 +105,7 @@ class RecoveryTest {
     }
 
     private ExecutionResult execution(Workload workload, Check.Status status) {
-        Latency latency = new Latency(1_000, 1.5, 2.0, 3.25, 4.0, 5.0);
+        Latency latency = new Latency(1_000, 1.5, 2.0, 3.25, 4.0, 5.0, 2.5);
         Map<Outcome, Long> outcomes = new EnumMap<>(Outcome.class);
         for (Outcome outcome : Outcome.values()) {
             outcomes.put(outcome, outcome == Outcome.SUCCESS ? 80L : outcome == Outcome.REJECTED ? 920L : 0L);
@@ -242,7 +242,7 @@ class RecoveryTest {
                 List.of(new Metrics.Second(0, 1_000, 1_000, 1_001, -1, 0, 2.0, 3.0, null)), null);
         files.writeExecution(new ExecutionResult(race.workload(), race.planned(), race.batchId(), race.verdict(),
                 negative, race.matching(), race.checks(), race.preparation(), race.generator(), race.cleanup(),
-                race.notes()));
+                race.notes(), race.correctness()));
         ExecutionResult healthy = ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN);
         files.writeExecution(healthy);
 

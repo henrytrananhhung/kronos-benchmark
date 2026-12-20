@@ -84,11 +84,25 @@ describe('StartPageComponent', () => {
   }
 
   it('shows the running benchmark and the kept test data of each application', async () => {
-    show([summaryOf({})]);
+    show([summaryOf({}), summaryOf({ id: 'team-y', name: 'Team Y', baseUrl: 'http://team-y' })]);
     await new Promise((resolve) => setTimeout(resolve, 0));
     http.expectOne('/api/worker').flush({
-      available: true,
+      available: false,
+      busy: true,
       activeRunId: 'r2',
+      busyWith: {
+        runId: 'r2',
+        applicationId: 'team-y',
+        applicationName: 'Team Y',
+        preset: 'sustained',
+        requestedAt: '2026-12-16T10:00:00Z',
+        queued: false,
+        yours: false,
+        startedBy: 'ben@example.com',
+        stage: 'EXECUTE',
+        executionNumber: 2,
+        executionCount: 3,
+      },
       blockedApplications: [],
       seenAt: null,
       pendingCleanups: [
@@ -103,28 +117,21 @@ describe('StartPageComponent', () => {
         },
       ],
     });
-    http.expectOne('/api/runs/r2').flush({
-      run: {
-        runId: 'r2',
-        applicationId: 'team-y',
-        applicationName: 'Team Y',
-        baseUrl: 'http://team-y',
-        state: 'RUNNING',
-        requestedAt: '2026-12-16T10:00:00Z',
-      },
-      stage: 'EXECUTE',
-      liveness: 'DISCONNECTED',
-      executionNumber: 2,
-      executionCount: 3,
-    });
+    http.expectNone('/api/runs/r2');
     fixture.detectChanges();
 
-    const banner = element.querySelector('.active')!.textContent;
-    expect(banner).toContain('team-y');
-    expect(banner).toContain('http://team-y');
-    expect(banner).toContain('Worker not responding');
-    expect(banner).toContain('Stage: Load');
-    expect(banner).toContain('execution 2 of 3');
+    const banner = element.querySelector('kronos-busy-notice kronos-message')!;
+    expect(banner.querySelector('.heading')!.textContent).toBe(
+      'ben@example.com is running a benchmark of Team Y',
+    );
+    expect(banner.textContent).toContain('team-y');
+    expect(banner.textContent).toContain('Worker not responding');
+    expect(banner.textContent).toContain('Stage: Load');
+    expect(banner.textContent).toContain('Execution 2 of 3');
+    expect(banner.textContent).toContain('starting a trial or a benchmark is disabled');
+    expect(banner.querySelector('a')!.getAttribute('href')).toBe('/run?run=r2');
+    const busyRow = element.querySelectorAll('tbody tr')[1];
+    expect(busyRow.textContent).toContain('Benchmark by ben@example.com is running now');
     const row = element.querySelector('tbody tr')!;
     expect(row.querySelector('kronos-app-identity strong')!.textContent).toBe('team-x');
     expect(row.textContent).toContain('Test data kept');
@@ -159,6 +166,46 @@ describe('StartPageComponent', () => {
     expect(element.textContent).toContain('Target waits for approval by an administrator');
     expect(element.textContent).not.toContain('Approve target');
     expect(element.textContent).not.toContain('Owner:');
+  });
+
+  it('shows an application shared with this person to run it, without setup, export or menu', () => {
+    show([summaryOf({ owner: 'anna@x', managed: false, sharedWith: null })]);
+    signIn(false);
+
+    expect(element.querySelector('h2#saved')!.textContent).toContain('those shared with you');
+    expect(element.textContent).toContain(
+      'Shared with you by anna@x: you can run it, not change it',
+    );
+    const run = element.querySelector<HTMLAnchorElement>(
+      'a[aria-label="Run a trial or a benchmark with Team X"]',
+    );
+    expect(run!.getAttribute('href')).toBe('/run?application=team-x');
+    expect(element.querySelector('[aria-label="More for Team X"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Open Team X"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Continue with Team X"]')).toBeNull();
+  });
+
+  it('tells the owner with how many people the application is shared, and offers to share it', () => {
+    const shared = summaryOf({
+      sharedWith: [
+        { email: 'ben@x', grantedAt: '2026-12-20T10:00:00Z' },
+        { email: 'carl@x', grantedAt: '2026-12-20T10:00:00Z' },
+      ],
+    });
+    show([shared]);
+    signIn(false);
+    expect(element.textContent).toContain('Shared with 2 people');
+    click('More for Team X');
+    expect(document.body.textContent).toContain('Share …');
+  });
+
+  it('offers no sharing on a computer without login', () => {
+    show([summaryOf()]);
+    http.expectOne('/api/me').flush({ email: 'local', admin: true, mode: 'LOCAL' });
+    fixture.detectChanges();
+    click('More for Team X');
+    expect(document.body.textContent).toContain('Duplicate');
+    expect(document.body.textContent).not.toContain('Share …');
   });
 
   it('says only that Kronos is busy when the benchmark belongs to somebody else', async () => {

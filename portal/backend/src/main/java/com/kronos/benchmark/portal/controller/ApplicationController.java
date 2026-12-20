@@ -3,6 +3,7 @@ package com.kronos.benchmark.portal.controller;
 import com.kronos.benchmark.portal.dto.request.ManagementKeyRequest;
 import com.kronos.benchmark.portal.dto.request.SaveApplicationRequest;
 import com.kronos.benchmark.portal.dto.request.TargetApprovalRequest;
+import com.kronos.benchmark.portal.dto.response.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary;
 import com.kronos.benchmark.portal.security.CurrentUser;
@@ -78,5 +79,24 @@ class ApplicationController {
     @DeleteMapping("/{id}/target-approval")
     ApplicationResponse revokeTarget(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return applications.revokeTarget(id, user);
+    }
+
+    /** For the owner and administrators: who else may open the application and start runs of it. */
+    @GetMapping("/{id}/access")
+    ApplicationAccess access(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.access(id, user);
+    }
+
+    @PutMapping("/{id}/access/{email}")
+    ApplicationAccess grantAccess(@PathVariable String id, @PathVariable String email,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.grantAccess(id, email, user);
+    }
+
+    /** New runs are refused from now on. Runs the person started go on and stay theirs. */
+    @DeleteMapping("/{id}/access/{email}")
+    ApplicationAccess revokeAccess(@PathVariable String id, @PathVariable String email,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.revokeAccess(id, email, user);
     }
 }

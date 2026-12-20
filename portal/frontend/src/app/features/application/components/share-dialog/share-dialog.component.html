@@ -1,0 +1,61 @@
+<h2 mat-dialog-title>Who may run “{{ application.name || application.id }}”?</h2>
+<mat-dialog-content>
+  <p>
+    They can start integration trials and benchmarks at
+    <code>{{ application.target.origin ?? application.baseUrl }}</code>, follow and clean up their
+    own runs, and read the reports of those runs. They cannot see, change or export the setup, see
+    or change the management key, share it further, or read your reports.
+  </p>
+  @if (error(); as problem) {
+    <kronos-message kind="error">{{ problem.message }}</kronos-message>
+  }
+  @if (access(); as current) {
+    @if (current.sharedWith.length > 0) {
+      <ul class="people" aria-label="People with access">
+        @for (person of current.sharedWith; track person.email) {
+          <li>
+            <span class="mr-auto">{{ person.email }}</span>
+            <span class="note">since {{ person.grantedAt | date: 'd MMM y' }}</span>
+            <button
+              mat-button
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'Remove the access of ' + person.email"
+              (click)="revoke(person.email)"
+            >
+              Remove
+            </button>
+          </li>
+        }
+      </ul>
+    } @else {
+      <p>Nobody else has access. The application is private.</p>
+    }
+    @if (current.candidates.length > 0) {
+      <div class="flex flex-wrap items-center gap-3">
+        <mat-form-field subscriptSizing="dynamic">
+          <mat-label>Add a registered participant</mat-label>
+          <mat-select [value]="chosen()" (valueChange)="chosen.set($event)">
+            @for (email of current.candidates; track email) {
+              <mat-option [value]="email">{{ email }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button mat-flat-button type="button" [disabled]="busy() || !chosen()" (click)="grant()">
+          Give access
+        </button>
+      </div>
+    } @else {
+      <p class="note">No other registered participant can be added.</p>
+    }
+    <p class="note">
+      Removing access stops new runs at once. Runs that are waiting or running go on, and their test
+      data and reports stay with the person who started them.
+    </p>
+  } @else if (!error()) {
+    <p>Loading …</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-flat-button type="button" mat-dialog-close>Done</button>
+</mat-dialog-actions>

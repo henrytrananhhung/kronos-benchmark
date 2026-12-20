@@ -6,6 +6,7 @@ import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.result.Check;
+import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.Matching;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.util.ArrayList;
@@ -43,8 +44,14 @@ public final class Verifier {
             case FAIL -> Verdict.FAIL;
             case INCOMPLETE -> Verdict.INCOMPLETE;
             case INVALID -> Verdict.INVALID;
-            case PASS, NOT_APPLICABLE, NOT_VERIFIED -> Verdict.PASS;
+            case PASS, NOT_APPLICABLE, NOT_VERIFIED, REPORTED -> Verdict.PASS;
         }).toList());
+    }
+
+    /** The verdict of the business rules alone: reservations, money and the audit, without performance. */
+    public static Verdict correctness(Collection<Check> checks) {
+        return verdict(checks.stream().filter(check -> check.group() == CheckGroup.RESERVATION
+                || check.group() == CheckGroup.FINANCIAL || check.group() == CheckGroup.RECONCILIATION).toList());
     }
 
     /** Explains answers that no rule describes, because that is usually a gap in the configuration. */

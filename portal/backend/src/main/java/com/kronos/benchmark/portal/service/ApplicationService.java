@@ -14,6 +14,7 @@ import com.kronos.benchmark.core.validator.TargetOrigin;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.config.PortalProperties;
 import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.portal.dto.response.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.LastRun;
@@ -38,13 +39,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
- * Saves and checks the configurations of applications. An application belongs to the person who created it. Only that
- * person and administrators see it; for everybody else it does not exist.
+ * Saves and checks the configurations of applications. An application belongs to the person who created it. That person
+ * and administrators manage it. The owner can let selected participants use it: open it and start runs of it, without
+ * changing it. For everybody else it does not exist.
  */
 @Service
 public class ApplicationService {
@@ -72,18 +75,21 @@ public class ApplicationService {
     public List<ApplicationSummary> findAll(CurrentUser user) {
         List<RunRecord> all = runsOf(user);
         return applications.findAll().stream()
-                .filter(stored -> user.manages(stored.owner()))
-                .map(stored -> describe(stored, all)).toList();
+                .filter(stored -> mayUse(stored, user))
+                .map(stored -> describe(stored, all, user)).toList();
     }
 
     public ApplicationResponse find(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
-        return new ApplicationResponse(describe(stored, runsOf(user)), stored.configuration());
+        // Who may only run the application gets no copy of its setup: it is the owner's work.
+        return new ApplicationResponse(describe(stored, runsOf(user), user),
+                user.manages(stored.owner()) ? stored.configuration() : null);
     }
 
     /** The last runs of an application tell only about runs that the person may open. */
     private List<RunRecord> runsOf(CurrentUser user) {
-        return runs.findAll().stream().filter(run -> user.manages(run.ownership().owner())).toList();
+        return runs.findAll().stream()
+                .filter(run -> user.managesRun(run.ownership().owner(), run.ownership().startedBy())).toList();
     }
 
     /**
@@ -116,6 +122,10 @@ public class ApplicationService {
     private void refuseOverwriting(String id, String basedOn, boolean isNew, CurrentUser user) {
         Optional<StoredApplication> existing = applications.find(id);
         Optional<ApplicationOwner> creator = applications.owner(id);
+        if (existing.isPresent() && creator.filter(found -> found.isSharedWith(user.email())).isPresent()
+                && !user.manages(creator.get().owner())) {
+            throw PortalException.forbidden("Only the owner of this application can change it");
+        }
         if ((existing.isPresent() || creator.isPresent())
                 && !user.manages(creator.map(ApplicationOwner::owner).orElse(null))) {
             throw PortalException.conflict("ID_TAKEN", "The application ID \"" + id
@@ -196,23 +206,79 @@ public class ApplicationService {
         if (!HeaderRules.isValidValue(key)) {
             throw PortalException.invalid("INVALID_KEY", "The key has characters that are not allowed in a header");
         }
-        String baseUrl = applicationField(reader.check(stored(id, user).configuration()).document(), "baseUrl");
+        String baseUrl = applicationField(reader.check(managed(id, user).configuration()).document(), "baseUrl");
         if (baseUrl.isEmpty()) {
             throw PortalException.invalid("NO_ADDRESS", "Enter the address first. The key is kept only for this address");
         }
         keys.save(id, baseUrl, key);
     }
 
-    /** The address in the saved configuration of today, or an empty text when it has none. */
+    /** The address in the saved configuration of today, or an empty text when it has none. For those who may use it. */
     public String baseUrl(String id, CurrentUser user) {
         return applicationField(reader.check(stored(id, user).configuration()).document(), "baseUrl");
     }
 
-    /** Removes the key first: a configuration without a key is harmless, a key without its configuration is lost. */
+    /** Refuses whoever may not manage the application: 403 for who may use it, 404 for everybody else. */
+    public void requireManaged(String id, CurrentUser user) {
+        managed(id, user);
+    }
+
+    /**
+     * Removes the key first: a configuration without a key is harmless, a key without its configuration is lost. The
+     * owner stays, so the ID stays reserved, but nobody may use the application any more.
+     */
     public synchronized void delete(String id, CurrentUser user) {
-        stored(id, user);
+        managed(id, user);
         keys.delete(id);
         applications.delete(id);
+        applications.owner(id).filter(owner -> !owner.sharedWith().isEmpty())
+                .ifPresent(owner -> applications.saveOwner(id, owner.with(List.of())));
+    }
+
+    /** Who may run the application besides its owner, for those who manage it. */
+    public ApplicationAccess access(String id, Set<String> participants, CurrentUser user) {
+        StoredApplication stored = managed(id, user);
+        List<ApplicationOwner.Access> current = sharing(id);
+        return new ApplicationAccess(current, participants.stream()
+                .filter(email -> !email.equals(stored.owner()))
+                .filter(email -> current.stream().noneMatch(access -> access.email().equals(email)))
+                .sorted().toList());
+    }
+
+    /**
+     * Lets a registered participant open the application and start runs of it. Changing it, its key, its access and the
+     * sharing of its reports stay with the owner and the administrators. Granting twice changes nothing.
+     */
+    public synchronized ApplicationAccess grant(
+            String id, String email, Set<String> participants, CurrentUser user) {
+        StoredApplication stored = managed(id, user);
+        if (!participants.contains(email) || email.equals(stored.owner())) {
+            throw PortalException.invalid("NOT_A_PARTICIPANT",
+                    "Only registered participants other than the owner can get access to an application");
+        }
+        ApplicationOwner owner = applications.owner(id).orElseThrow(() -> PortalException.notFound("This application"));
+        if (!owner.isSharedWith(email)) {
+            List<ApplicationOwner.Access> changed = new ArrayList<>(owner.sharedWith());
+            changed.add(new ApplicationOwner.Access(email, clock.instant()));
+            applications.saveOwner(id, owner.with(changed));
+        }
+        return access(id, participants, user);
+    }
+
+    /**
+     * Ends the access of one person. New runs are refused from now on; runs that person started keep running, and that
+     * person can still follow, clean up and read them.
+     */
+    public synchronized ApplicationAccess revoke(
+            String id, String email, Set<String> participants, CurrentUser user) {
+        managed(id, user);
+        applications.owner(id).filter(owner -> owner.isSharedWith(email)).ifPresent(owner -> applications.saveOwner(id,
+                owner.with(owner.sharedWith().stream().filter(access -> !access.email().equals(email)).toList())));
+        return access(id, participants, user);
+    }
+
+    private List<ApplicationOwner.Access> sharing(String id) {
+        return applications.owner(id).map(ApplicationOwner::sharedWith).orElse(List.of());
     }
 
     /** @param owner of the application, who will also own the run. Null when it is not known */
@@ -243,20 +309,40 @@ public class ApplicationService {
         return new Ready(loaded, stored.owner());
     }
 
+    /** An application that the person may use: manage it, or run it because the owner shared it. */
     private StoredApplication stored(String id, CurrentUser user) {
         return applications.find(id)
-                .filter(stored -> user.manages(stored.owner()))
+                .filter(stored -> mayUse(stored, user))
                 .orElseThrow(() -> PortalException.notFound("This application"));
     }
 
-    private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all) {
+    private StoredApplication managed(String id, CurrentUser user) {
+        StoredApplication stored = stored(id, user);
+        if (!user.manages(stored.owner())) {
+            throw PortalException.forbidden("Only the owner of this application or an administrator can do this");
+        }
+        return stored;
+    }
+
+    /** Whether the person may run this application: as its owner, an administrator, or because it was shared. */
+    public boolean mayUse(String id, CurrentUser user) {
+        return applications.find(id).filter(stored -> mayUse(stored, user)).isPresent();
+    }
+
+    private boolean mayUse(StoredApplication stored, CurrentUser user) {
+        return user.manages(stored.owner())
+                || shared && applications.owner(stored.id()).filter(owner -> owner.isSharedWith(user.email())).isPresent();
+    }
+
+    private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all, CurrentUser user) {
         ConfigurationReader.Checked checked = reader.check(stored.configuration());
         String baseUrl = applicationField(checked.document(), "baseUrl");
         return new ApplicationSummary(stored.id(), applicationField(checked.document(), "name"),
                 baseUrl, stored.updatedAt(), stored.revision(), stored.owner(), target(stored.owner(), baseUrl),
                 checked.issues().stream().noneMatch(ValidationIssue::isError),
                 needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
-                lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all));
+                lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all),
+                user.manages(stored.owner()), user.manages(stored.owner()) ? sharing(stored.id()) : null);
     }
 
     /** The response cases a run tested, and whether the application has changed since. */

@@ -79,10 +79,19 @@
       <strong>{{ settings.official.raceUsers - settings.official.spaces | number }} refusals</strong
       >. The refusals are correct, not errors.
     </li>
+    <li>
+      The race is judged by what your application <strong>stored</strong>: exactly one reservation
+      for each of the {{ settings.official.spaces }} spaces, never two. Requests that end in an
+      error are reported with their number, but do not fail the race while the stored reservations
+      are right.
+    </li>
     <li>Your price must be USD 10 for a reservation.</li>
     <li>
       The report shows how close together the requests started. Kronos does not check who was first:
-      “first come, first served” is never reported as verified.
+      “first come, first served” is never reported as verified. Your application may decide the
+      order with a fair lock, a database lock or a queue, and the network may change the order on
+      the way, so the send times of Kronos do not show it. “Not verified” does not mean that the
+      rule is missing; whether it is implemented needs a review of your application's design.
     </li>
   </ul>
 

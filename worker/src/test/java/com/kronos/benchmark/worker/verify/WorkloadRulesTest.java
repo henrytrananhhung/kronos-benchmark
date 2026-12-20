@@ -92,9 +92,12 @@ class WorkloadRulesTest {
         Check total = check(race(users, successes), "reservation.race-total");
 
         assertThat(total.status()).as(total.actual()).isEqualTo(Status.PASS);
-        assertThat(total.expected()).isEqualTo(
-                successes + " successes, " + refusals + " business refusals and " + successes + " stored reservations");
-        assertThat(total.actual()).startsWith(successes + " successes, " + refusals + " business refusals");
+        assertThat(total.expected()).isEqualTo(successes + " stored reservations, one for every space that a user asked for");
+        assertThat(total.actual()).startsWith(successes + " stored, " + successes + " confirmed");
+        Check served = check(race(users, successes), "performance.served");
+        assertThat(served.status()).as(served.actual()).isEqualTo(Status.PASS);
+        assertThat(served.actual()).endsWith("Expected: " + successes + " successes and " + refusals
+                + " business refusals");
     }
 
     @Test
@@ -102,12 +105,16 @@ class WorkloadRulesTest {
     void raceFailures() {
         Check official = check(race(1_000, 80), "reservation.race-total");
         assertThat(official.description()).isEqualTo("The race has exactly one winner per space");
-        assertThat(official.expected()).isEqualTo("80 successes, 920 business refusals and 80 stored reservations");
+        assertThat(official.expected()).isEqualTo("80 stored reservations, one for every space that a user asked for");
 
         assertThat(status(race(200, 79), "reservation.race-total")).isEqualTo(Status.FAIL);
         assertThat(status(race(30, 29), "reservation.race-total")).isEqualTo(Status.FAIL);
+        // A success that was never stored breaks another rule; the race itself judges what is stored.
         Scenario everybodyWins = race(100, 80);
         everybodyWins.reserve(80, "u81", "s1", Outcome.SUCCESS, null, "r80");
+        assertThat(status(everybodyWins, "reservation.race-total")).isEqualTo(Status.PASS);
+        assertThat(status(everybodyWins, "reservation.confirmed-stored")).isEqualTo(Status.FAIL);
+        everybodyWins.store("r80", "u81", "s1");
         assertThat(status(everybodyWins, "reservation.race-total")).isEqualTo(Status.FAIL);
     }
 

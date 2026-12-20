@@ -64,16 +64,19 @@
   <kronos-message kind="error">{{ problem.message }}</kronos-message>
 }
 
+@if (!active()) {
+  <kronos-busy-notice
+    [worker]="worker()"
+    [applicationId]="store.summary()?.id"
+    [exceptRunId]="shown()"
+  />
+}
+
 @for (pending of inTheWay(); track pending.runId) {
-  <mat-card appearance="outlined">
-    <mat-card-content>
-      <p class="mt-0">
-        Test data of an earlier run is still at this target. Starting the trial asks you to clean it
-        up first.
-      </p>
-      <kronos-pending-cleanup [pending]="pending" />
-    </mat-card-content>
-  </mat-card>
+  <kronos-message kind="warning" heading="Test data of an earlier run is still at this target">
+    <p>Starting the trial asks you to clean it up first.</p>
+    <kronos-pending-cleanup [pending]="pending" />
+  </kronos-message>
 }
 
 @if (progress(); as current) {
@@ -207,7 +210,12 @@
   <kronos-demo-start [applicationId]="store.summary()?.id" />
   <div class="flex flex-wrap items-center gap-3">
     @if (obstacle(); as reason) {
-      <kronos-message kind="warning">{{ reason }}</kronos-message>
+      <kronos-message kind="warning" [heading]="obstacleHeading() ?? undefined"
+        >{{ reason }}
+        @if (obstacleHeading()) {
+          Kronos notices the approval by itself: this page updates without a reload.
+        }
+      </kronos-message>
     } @else {
       <button mat-flat-button type="button" [disabled]="starting()" (click)="start()">
         {{ shown() ? 'Start a new trial' : 'Start the trial' }}

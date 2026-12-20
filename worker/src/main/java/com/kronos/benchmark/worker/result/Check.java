@@ -23,7 +23,12 @@ public record Check(
         INCOMPLETE,
         INVALID,
         NOT_APPLICABLE,
-        NOT_VERIFIED
+        NOT_VERIFIED,
+        /**
+         * A measurement that is shown but not judged, because its limit is only proposed. It never changes the verdict.
+         * Results before benchmark definition version 3 do not have it.
+         */
+        REPORTED
     }
 
     /** Shows only the first offenders, but keeps their number. */

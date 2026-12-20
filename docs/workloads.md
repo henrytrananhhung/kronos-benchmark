@@ -19,8 +19,30 @@ Always 50 users, 20 operations per second for 15 s, mix 70/20/10. For other numb
 ## Official race
 
 Everything is required: 1,000 distinct users, 1,000 virtual users, one reservation each, all launched together, 80 spaces,
-one execution. Expected: 80 successes and 920 business refusals. The launch spread is recorded and not judged. First
-come, first served is never claimed as verified.
+one execution. Expected: 80 successes and 920 business refusals. The race is judged by what was stored: exactly 80
+reservations, one per space, user and vehicle. How many users got a space or a business refusal is reported, not judged
+(decision 103). The launch spread is recorded and not judged. First come, first served is never claimed as verified: the
+application may order requests with locks, queues or the database, and Kronos's send times do not show that order, so it
+needs a separate review of the application's design.
+
+## How a result is judged
+
+| Kind of finding | Checks | Effect on the verdict |
+|---|---|---|
+| Business correctness | `reservation.*`, `financial.*`, `reconciliation.*` | Decides: `FAIL` for a proven violation, `INCOMPLETE` for missing evidence. Also given per execution as `correctness` |
+| Delivery by Kronos | `performance.load-delivered` | `INVALID` when Kronos lost more than the proposed 1% |
+| Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: errors, missing answers, loss above the proposed 1% per 10 s block, growing open work |
+
+- Only requirements decide. The 1% and the rule for open work are **proposals**: they decide whether Kronos delivered the
+  load, and otherwise only describe the application, until the mentor approves them.
+- **Never a PASS for nothing:** when not one request of a planned operation was served correctly, `performance.served` is
+  `INCOMPLETE`.
+- A refusal such as "space taken" beside an error for the same space or user is `INCOMPLETE`, not `FAIL`. A negative closing
+  balance is `FAIL`.
+- The report shows business correctness first, then requests and performance (counts, throughput, error rate, average,
+  p50, p95, p99 per operation and overall, without warm-up, Seed, Audit and Cleanup; for accepted-later work the answer
+  and the completion apart), then the measurement's limitations. Results before definition version 3 show their own
+  verdict, and an average they lack as "Not recorded".
 
 ## Official sustained load
 

@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
+import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
@@ -12,6 +13,7 @@ import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
+import java.util.List;
 import java.util.UUID;
 import java.util.function.LongFunction;
 import java.util.stream.IntStream;
@@ -32,8 +34,8 @@ class LoadRulesTest {
     }
 
     @ParameterizedTest(name = "answers become {0} ms slower per second: {1}")
-    @CsvSource({"0, PASS", "5, PASS", "20, FAIL"})
-    @DisplayName("a constant delay passes, growing open work does not")
+    @CsvSource({"0, PASS", "5, PASS", "20, REPORTED"})
+    @DisplayName("a constant delay passes, growing open work is reported against the proposed rule")
     void pace(int slowerPerSecond, Status expected) {
         Scenario scenario = new Scenario();
         scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
@@ -47,7 +49,7 @@ class LoadRulesTest {
     }
 
     @Test
-    @DisplayName("a race needs one winner per space and business refusals for everybody else")
+    @DisplayName("a race is judged by its stored reservations; errors are reported, not judged")
     void raceTotal() {
         Scenario scenario = new Scenario();
         scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
@@ -59,12 +61,64 @@ class LoadRulesTest {
         assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.PASS);
         assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(Status.PASS);
 
+        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.PASS);
+
+        // Every space is stored correctly, one user got an error: passed, with the error reported.
         scenario.reserve(3, "u4", "s2", Outcome.CAPACITY_ERROR, null, null);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.FAIL);
+        scenario.account("u3", 0, 0, 0);
+        scenario.account("u4", 0, 0, 0);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.PASS);
+        Check served = check(scenario, "performance.served");
+        assertThat(served.status()).isEqualTo(Status.REPORTED);
+        assertThat(served.actual()).startsWith("3 of 4 users got a space or a business refusal")
+                .contains("1 CAPACITY_ERROR").contains("Expected: 2 successes and 2 business refusals");
+        List<Check> checks = Verifier.verify(scenario.build(), 0).checks();
+        assertThat(Verifier.verdict(checks)).as(checks.stream().filter(check -> check.status() == Status.FAIL)
+                .map(Check::id).toList().toString()).isEqualTo(Verdict.PASS);
 
         scenario.attempts.removeLast();
         assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
         assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(Status.INVALID);
+    }
+
+    @Test
+    @DisplayName("a space that stayed free fails the race when the application answered for it, else it is left open")
+    void raceWithFreeSpace() {
+        Scenario scenario = new Scenario();
+        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.attempts.clear();
+        scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
+        scenario.reserve(1, "u2", "s2", Outcome.TECHNICAL_ERROR, null, null);
+        scenario.reserve(2, "u3", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
+        scenario.reserve(3, "u4", "s2", Outcome.UNKNOWN, null, null);
+        scenario.reservations.removeIf(reservation -> reservation.spaceId().equals("s2"));
+        Check answered = check(scenario, "reservation.race-total");
+        assertThat(answered.status()).isEqualTo(Status.FAIL);
+        assertThat(answered.offenders()).containsExactly(
+                "space s2 stayed free, although the application answered 1 of 2 requests for it");
+
+        // Neither request for space 2 got any answer: Kronos cannot tell whether they reached the application.
+        scenario.reserve(1, "u2", "s2", Outcome.UNKNOWN, null, null);
+        Check silent = check(scenario, "reservation.race-total");
+        assertThat(silent.status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(silent.actual()).contains("separate review");
+    }
+
+    @Test
+    @DisplayName("a space given to two users fails the race, also among errors")
+    void raceDoubleBookingWithErrors() {
+        Scenario scenario = new Scenario();
+        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.attempts.clear();
+        scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
+        scenario.reserve(1, "u2", "s2", Outcome.SUCCESS, null, "r2");
+        scenario.reserve(2, "u3", "s1", Outcome.TECHNICAL_ERROR, null, null);
+        scenario.reserve(3, "u4", "s2", Outcome.CAPACITY_ERROR, null, null);
+        scenario.store("r3", "u3", "s1");
+
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.FAIL);
+        assertThat(check(scenario, "reservation.unique-space").status()).isEqualTo(Status.FAIL);
+        assertThat(Verifier.verdict(Verifier.verify(scenario.build(), 0).checks())).isEqualTo(Verdict.FAIL);
     }
 
     /** 10 operations per second for 180 seconds, half of them accepted for later and finished after the given time. */
@@ -85,10 +139,10 @@ class LoadRulesTest {
     }
 
     @Test
-    @DisplayName("accepted operations without an outcome are missing evidence, not proven errors")
+    @DisplayName("errors and accepted operations without an outcome are reported against the proposed tolerance")
     void servedWithoutOutcome() {
         Scenario scenario = accepting(i -> null);
-        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.REPORTED);
 
         // 11 errors in one block of 100 are more than the tolerance, whatever the open operations turn out to be.
         for (int i = 0; i < 22; i += 2) {
@@ -96,24 +150,26 @@ class LoadRulesTest {
             scenario.attempts.set(i, new Attempt(read.operation(), read.record(), "u1", null, null,
                     Outcome.TECHNICAL_ERROR, null, read.finalMillis(), true));
         }
-        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.FAIL);
+        Check served = check(scenario, "performance.served");
+        assertThat(served.status()).isEqualTo(Status.REPORTED);
+        assertThat(served.actual()).contains("the proposed 1%").contains("does not change the verdict");
     }
 
     @Test
-    @DisplayName("growth of open work is judged only as far as the completion times prove it")
+    @DisplayName("growth of open work is reported, never judged, and passes only as far as completion times prove it")
     void paceWithUnknownTimes() {
         assertThat(check(accepting(i -> 2_000L), "performance.keeps-pace").status()).isEqualTo(Status.PASS);
-        assertThat(check(accepting(i -> null), "performance.keeps-pace").status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(check(accepting(i -> null), "performance.keeps-pace").status()).isEqualTo(Status.REPORTED);
         // Work that takes longer and longer is proven by the known times, although 1 of 100 is unknown.
         Scenario growing = accepting(i -> i % 100 == 1 ? null : 60 * i);
-        assertThat(check(growing, "performance.keeps-pace").status()).isEqualTo(Status.FAIL);
+        assertThat(check(growing, "performance.keeps-pace").status()).isEqualTo(Status.REPORTED);
         // The few unknown ones could not break the rule even if they never ended.
         assertThat(check(accepting(i -> i % 400 == 1 ? null : 2_000L), "performance.keeps-pace").status())
                 .isEqualTo(Status.PASS);
     }
 
     @Test
-    @DisplayName("a race with an open request is undecided, unless the known answers already break the rule")
+    @DisplayName("a race with an open request is undecided, unless the stored reservations already break the rule")
     void raceWithOpenRequest() {
         Scenario scenario = new Scenario();
         scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
@@ -125,9 +181,10 @@ class LoadRulesTest {
         assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
 
         scenario.reserve(2, "u3", "s1", Outcome.CAPACITY_ERROR, null, null);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.FAIL);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
 
         scenario.reserve(2, "u3", "s1", Outcome.SUCCESS, null, "r3");
+        scenario.store("r3", "u3", "s1");
         assertThat(check(scenario, "reservation.race-total").status()).as("3 winners for 2 spaces")
                 .isEqualTo(Status.FAIL);
     }
@@ -146,7 +203,7 @@ class LoadRulesTest {
 
         assertThat(metrics.series()).extracting(Metrics.Second::outstanding).containsExactly(1L, 0L, 1L);
         assertThat(metrics.series()).extracting(Metrics.Second::completed).containsExactly(0L, 2L, 0L);
-        assertThat(metrics.total().latency()).isEqualTo(new Latency(3, 100.0, 1_500.0, 5_000.0, 5_000.0, 5_000.0));
+        assertThat(metrics.total().latency()).isEqualTo(new Latency(3, 100.0, 1_500.0, 5_000.0, 5_000.0, 5_000.0, 2_200.0));
     }
 
     @Test
@@ -154,7 +211,7 @@ class LoadRulesTest {
     void percentiles() {
         double[] values = IntStream.rangeClosed(1, 100).mapToDouble(i -> i).toArray();
 
-        assertThat(Latency.of(values)).isEqualTo(new Latency(100, 1.0, 50.0, 95.0, 99.0, 100.0));
+        assertThat(Latency.of(values)).isEqualTo(new Latency(100, 1.0, 50.0, 95.0, 99.0, 100.0, 50.5));
         assertThat(Latency.of(new double[0]).p50()).isNull();
     }
 

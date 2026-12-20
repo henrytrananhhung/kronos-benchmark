@@ -19,8 +19,33 @@ export interface ApplicationSummary {
   keySaved: boolean;
   /** What is missing or wrong in the configuration. */
   issues: ValidationIssue[];
-  /** The last finished run of each preset. */
+  /** The last finished run of each preset that this person may open. */
   lastRuns: LastRun[];
+  /**
+   * Whether this person may change and delete it, its key and who may run it. False when the owner only lets this
+   * person run it.
+   */
+  managed: boolean;
+  /** Who else may run it. Only for those who manage it; null otherwise. */
+  sharedWith: SharedAccess[] | null;
+}
+
+/** A registered participant whom the owner lets open the application and start runs of it. */
+export interface SharedAccess {
+  email: string;
+  grantedAt: string;
+}
+
+/** Who may run an application besides its owner, and who could be added. */
+export interface ApplicationAccess {
+  sharedWith: SharedAccess[];
+  /** Registered participants who do not have access yet. */
+  candidates: string[];
+}
+
+/** Whether somebody else owns the application and only lets this person run it. Older answers count as managed. */
+export function sharedWithMe(application: ApplicationSummary): boolean {
+  return application.managed === false;
 }
 
 /**
@@ -37,11 +62,20 @@ export interface Target {
   approvedAt: string | null;
 }
 
-/** Why the destination of an application prevents a benchmark, or null. */
-export function targetObstacle({ target }: ApplicationSummary): string | null {
+/**
+ * Why the destination of an application prevents a benchmark, or null.
+ *
+ * @param administrator whether the person who reads it can approve targets
+ */
+export function targetObstacle(
+  { target }: ApplicationSummary,
+  administrator = false,
+): string | null {
   switch (target.status) {
     case 'WAITING':
-      return `An administrator has to approve ${target.origin} once before Kronos sends load to it.`;
+      return administrator
+        ? `${target.origin} is not approved yet. Approve it under My App, in the list of applications, before Kronos sends load to it.`
+        : `An administrator has to approve ${target.origin} once before Kronos sends load to it.`;
     case 'NOT_ALLOWED':
       return 'Kronos sends load only to https:// addresses on port 443. Change the base URL under My App.';
     default:
@@ -65,8 +99,8 @@ export interface LastRun {
 
 export interface SavedApplication {
   summary: ApplicationSummary;
-  /** JSON text, exactly as it was saved. */
-  configuration: string;
+  /** JSON text, exactly as it was saved. Null for somebody whom the owner only lets run the application. */
+  configuration: string | null;
 }
 
 export interface ExampleConfiguration {

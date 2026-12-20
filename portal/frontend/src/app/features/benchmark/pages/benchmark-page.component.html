@@ -91,6 +91,19 @@
       >
     </div>
 
+    @if (application.managed === false) {
+      <kronos-message heading="Shared with you by {{ application.owner }}">
+        You can run trials and benchmarks with this application and read the reports of your own
+        runs. Only its owner can change the setup or the management key.
+      </kronos-message>
+    }
+    <kronos-busy-notice [worker]="worker()" [applicationId]="application.id" />
+    @if (targetWaits()) {
+      <kronos-message kind="warning" heading="Waiting for target approval">
+        {{ obstacle() }} Kronos notices the approval by itself: this page updates without a reload.
+      </kronos-message>
+    }
+
     <kronos-statements [statements]="statements()" />
     @if (trialAdvised()) {
       <kronos-message>
@@ -107,29 +120,16 @@
         No worker is running. Start it with <code>docker compose up -d runner</code>.
       </kronos-message>
     }
-    @if (otherRun(); as active) {
-      <kronos-message>
-        A benchmark is running.
-        <a routerLink="/run" [queryParams]="{ run: active }">Show its progress</a>
-      </kronos-message>
-    } @else if (busyElsewhere()) {
-      <kronos-message>
-        Kronos is busy with another benchmark. Only one can run at a time. This page shows when you
-        can start.
-      </kronos-message>
-    }
     @if (inTheWay().length > 0) {
-      <kronos-message kind="warning">
-        Test data of an earlier benchmark is still in this application or at this address. When you
-        start, Kronos asks you to clean it up first. <kronos-guide-link section="cleanup" />
+      <kronos-message kind="warning" heading="Test data of an earlier benchmark is still kept">
+        <p>
+          It is in this application or at this address. When you start, Kronos asks you to clean it
+          up first. <kronos-guide-link section="cleanup" />
+        </p>
+        @for (pending of inTheWay(); track pending.runId) {
+          <kronos-pending-cleanup class="mt-2 block" [pending]="pending" />
+        }
       </kronos-message>
-      @for (pending of inTheWay(); track pending.runId) {
-        <mat-card appearance="outlined">
-          <mat-card-content>
-            <kronos-pending-cleanup [pending]="pending" />
-          </mat-card-content>
-        </mat-card>
-      }
     }
 
     <kronos-demo-start [applicationId]="application.id" />

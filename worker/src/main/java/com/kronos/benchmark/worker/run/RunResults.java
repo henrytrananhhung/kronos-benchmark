@@ -25,9 +25,11 @@ final class RunResults {
 
     private static final Logger LOG = LoggerFactory.getLogger(RunResults.class);
     private static final List<String> PROVISIONAL_REASONS = List.of(
-            "The loss tolerance is a proposal and not approved yet",
+            "The loss tolerance is a proposal and not approved yet. It decides only whether Kronos delivered the "
+                    + "load; errors of the application are reported against it, not judged",
             "The request timeout is a proposal and not approved yet",
-            "The rule for open work and the settlement time are proposals and not approved yet",
+            "The rule for open work and the settlement time are proposals and not approved yet. Growing open work is "
+                    + "reported, not judged",
             "The minimum financial evidence is a proposal and not approved yet");
     private static final String RACE_REASON = "There is no approved limit for the time between the first and the last "
             + "request of the race. The measured time is reported, not judged";
@@ -114,7 +116,7 @@ final class RunResults {
         return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(),
                 Verdict.worstOf(List.of(Verdict.INCOMPLETE, execution.verdict())), null, execution.matching(),
                 execution.checks(), execution.preparation(), execution.generator(), execution.cleanup(),
-                execution.notes());
+                execution.notes(), execution.correctness());
     }
 
     private static RunResult with(RunResult result, List<ExecutionResult> executions, List<String> problems) {
@@ -147,7 +149,7 @@ final class RunResults {
     private static ExecutionResult withCleanup(ExecutionResult execution, CleanupResult cleanup) {
         return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(), execution.verdict(),
                 execution.metrics(), execution.matching(), execution.checks(), execution.preparation(),
-                execution.generator(), cleanup, execution.notes());
+                execution.generator(), cleanup, execution.notes(), execution.correctness());
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

@@ -51,7 +51,7 @@ describe('ReportPageComponent', () => {
     const text = element.textContent;
     expect(text).toContain('Provisional');
     expect(text).toContain('Cancelled');
-    expect(text).toContain('This is not a pass');
+    expect(text).toContain('neither a pass nor a proven failure');
     expect(text).toContain('sustained-1: The run was cancelled');
     expect(element.querySelectorAll('kronos-execution-report')).toHaveLength(2);
     const links = [...element.querySelectorAll('a[download]')].map((a) => a.getAttribute('href'));
@@ -70,6 +70,60 @@ describe('ReportPageComponent', () => {
     expect(element.querySelector('header .run-facts')!.textContent).toContain(
       `Benchmark definition version ${version}`,
     );
+  });
+
+  it('names the errors of a passed run, which did not change its verdict', () => {
+    const { fixture, request, element } = create();
+    const metrics = {
+      scheduled: 1000,
+      submitted: 1000,
+      dropped: 0,
+      httpRequests: 2000,
+      launchSpreadMillis: 30,
+      total: {
+        submitted: 1000,
+        outcomes: {
+          SUCCESS: 80,
+          REJECTED: 906,
+          PENDING: 0,
+          CAPACITY_ERROR: 4,
+          TECHNICAL_ERROR: 8,
+          UNKNOWN: 2,
+        },
+        rejectionReasons: {},
+        latency: null,
+      },
+      byOperation: {},
+      series: [],
+    };
+    request.flush({
+      ...RESULT,
+      verdict: 'PASS',
+      cancelled: false,
+      problems: [],
+      executions: [{ ...RESULT.executions[0], correctness: 'PASS', metrics }],
+    });
+    fixture.detectChanges();
+
+    const errors = element.querySelector('.verdict .errors')!.textContent!.replace(/\s+/g, ' ');
+    expect(errors).toContain('14 of 1,000 requests (1.4%) ended in an error or without an answer');
+    expect(errors).toContain('did not change the verdict');
+  });
+
+  it('offers the evidence only to who may see the setup in it', async () => {
+    const { fixture, request, element } = create();
+    request.flush({ ...RESULT, problems: [] });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/runs/r1')
+      .flush({
+        run: { runId: 'r1', state: 'FINISHED', cleanup: null, owner: 'anna@x', mayShare: false },
+        pendingCleanup: null,
+      });
+    fixture.detectChanges();
+
+    const links = [...element.querySelectorAll('a[download]')].map((a) => a.getAttribute('href'));
+    expect(links).toEqual(['/api/runs/r1/result']);
   });
 
   it('names the application and shows its kept test data apart from the verdict', async () => {

@@ -4,13 +4,18 @@ import { catchError, filter, map, Observable, of, switchMap, tap } from 'rxjs';
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { ApplicationSummary } from '../../../shared/models/application.model';
+import { ApplicationSummary, sharedWithMe } from '../../../shared/models/application.model';
 import { freeName, getAt, hasInexactNumber, JsonValue, setAt } from '../utils/json-document';
 import { idFrom, StepId } from '../utils/setup';
 import { ConfigurationStore, forgetInTab } from './configuration.store';
 
 const ID = ['application', 'id'];
 const NAME = ['application', 'name'];
+const ONLY_THE_OWNER: ApiError = {
+  code: 'FORBIDDEN',
+  message: 'Only the owner of this application can see, export or copy its setup.',
+  issues: [],
+};
 
 /** Opens, saves and leaves applications, and moves between the steps. Nothing here calls a participant application. */
 @Injectable({ providedIn: 'root' })
@@ -24,10 +29,19 @@ export class SetupFlow {
   readonly error = signal<ApiError | null>(null);
   readonly busy = signal(false);
 
-  /** Loads the list of saved applications. */
+  /**
+   * Loads the list of saved applications. The open application takes its fresh summary too, so that an approval or a
+   * revocation of its target shows in every step at once.
+   */
   refresh(): void {
     this.applications.findAll().subscribe({
-      next: (saved) => this.saved.set(saved),
+      next: (saved) => {
+        this.saved.set(saved);
+        const open = saved.find(({ id }) => id === this.store.summary()?.id);
+        if (open) {
+          this.store.updateSummary(open);
+        }
+      },
       error: (error: unknown) => this.error.set(toApiError(error)),
     });
   }
@@ -102,8 +116,15 @@ export class SetupFlow {
     });
   }
 
+  /** Somebody whom the owner only lets run the application gets Run Benchmark, where trials and benchmarks start. */
   open(application: ApplicationSummary, step: StepId): void {
+    if (sharedWithMe(application)) {
+      void this.router.navigate(['/run'], { queryParams: { application: application.id } });
+      return;
+    }
     if (this.store.summary()?.id === application.id) {
+      // Already open: keep its unsaved text, but take what the list knows now, such as an approval of its target.
+      this.store.updateSummary(application);
       this.go(step);
       return;
     }
@@ -117,6 +138,10 @@ export class SetupFlow {
   duplicate(application: ApplicationSummary): void {
     this.applications.find(application.id).subscribe({
       next: ({ configuration }) => {
+        if (configuration === null) {
+          this.error.set(ONLY_THE_OWNER);
+          return;
+        }
         if (hasInexactNumber(configuration)) {
           this.error.set({
             code: 'INEXACT_NUMBER',
@@ -139,7 +164,10 @@ export class SetupFlow {
 
   export(application: ApplicationSummary): void {
     this.applications.find(application.id).subscribe({
-      next: ({ configuration }) => download(configuration, application.id),
+      next: ({ configuration }) =>
+        configuration === null
+          ? this.error.set(ONLY_THE_OWNER)
+          : download(configuration, application.id),
       error: (error: unknown) => this.error.set(toApiError(error)),
     });
   }

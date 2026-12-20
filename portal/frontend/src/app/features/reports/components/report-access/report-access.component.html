@@ -9,17 +9,27 @@
         <strong>Shared report</strong> of {{ report.owner ?? 'an unknown owner' }}. You see the
         verdict, the measurements and the checks. The address, the evidence and details of single
         users are only for the owner.
+      } @else if (report.mayShare === false) {
+        <strong>Your run</strong> of an application of {{ report.owner ?? 'another owner' }}. Its
+        owner and the administrators can read this report too. Only the owner can share it.
       } @else if (report.visibility === 'SHARED') {
         <strong>Shared:</strong> everybody who can use this Kronos can read this report, without the
         address, the evidence and details of single users.
+      } @else if (report.startedBy && report.startedBy !== report.owner) {
+        <strong>Private:</strong> only the owner of the application, the person who started this run
+        and the administrators can read this report.
       } @else {
-        <strong>Private:</strong> only the owner and administrators can read this report.
+        <strong>Private:</strong> only the owner of the application and the administrators can read
+        this report.
       }
       @if (report.managed) {
         <span class="muted">Owner: {{ report.owner ?? 'not known' }}</span>
+        @if (report.startedBy && report.startedBy !== report.owner) {
+          <span class="muted"> · Started by {{ report.startedBy }}</span>
+        }
       }
     </p>
-    @if (report.managed) {
+    @if (report.managed && report.mayShare !== false) {
       <button
         mat-stroked-button
         class="print:hidden"

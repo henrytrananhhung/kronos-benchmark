@@ -28,18 +28,21 @@ import {
 } from 'rxjs';
 import { ApiError, toApiError } from '../../../../core/services/api-error';
 import { ResultsService } from '../../../../core/services/results.service';
+import { SessionService } from '../../../../core/services/session.service';
 import { keyReady, targetObstacle } from '../../../../shared/models/application.model';
 import { RunsService } from '../../../../core/services/runs.service';
 import { WorkloadsService } from '../../../../core/services/workloads.service';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { DemoStartComponent } from '../../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
+import { BusyNoticeComponent } from '../../../../shared/components/busy-notice/busy-notice.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { PendingCleanupComponent } from '../../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { RunResult } from '../../../../shared/models/result.model';
 import { RunCases, RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
+import { runErrors } from '../../../../shared/utils/outcomes';
 import { trialStatement } from '../../../../shared/utils/statements';
 import { pendingNear, startAfterCleanup } from '../../../../shared/utils/cleanup';
 import { ConfigurationStore } from '../../services/configuration.store';
@@ -49,6 +52,8 @@ import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 const POLL_MILLIS = 2_000;
+/** How often a target that waits for its approval is asked again. */
+const TARGET_POLL_MILLIS = 5_000;
 const WORDS = {
   PASS: 'Passed',
   FAIL: 'Not passed',
@@ -68,6 +73,7 @@ const WORDS = {
     GuideLinkComponent,
     MatButtonModule,
     MatCardModule,
+    BusyNoticeComponent,
     MessageComponent,
     PendingCleanupComponent,
     RouterLink,
@@ -87,6 +93,11 @@ export class TrialSectionComponent {
   private readonly runs = inject(RunsService);
   private readonly results = inject(ResultsService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly session = toSignal(
+    inject(SessionService)
+      .me()
+      .pipe(catchError(() => of(null))),
+  );
 
   /** The trial on the screen, from the address of the page. */
   readonly run = input<string>();
@@ -134,7 +145,7 @@ export class TrialSectionComponent {
     if (!keyReady(summary)) {
       return 'Enter the management key in the step “Connection” first.';
     }
-    const target = targetObstacle(summary);
+    const target = targetObstacle(summary, this.session()?.admin === true);
     if (target) {
       return target;
     }
@@ -143,10 +154,16 @@ export class TrialSectionComponent {
       return 'No worker is running. Start it with docker compose up -d runner.';
     }
     if (worker?.activeRunId || worker?.busy) {
-      return 'Another run is in progress. Wait until it has finished.';
+      return 'Kronos is busy with a benchmark, see above. You can start the trial when it has ended.';
     }
     return null;
   });
+  /** A title that makes the reason stand out where it needs somebody else. */
+  protected readonly obstacleHeading = computed(() =>
+    this.store.summary()?.target.status === 'WAITING' && !this.store.dirty()
+      ? 'Waiting for target approval'
+      : null,
+  );
   /** Test data of other runs at this target. A start asks to remove it first. */
   protected readonly inTheWay = computed(() =>
     pendingNear(
@@ -159,7 +176,14 @@ export class TrialSectionComponent {
   private readonly followCleanup = new Subject<string>();
   protected readonly verdict = computed(() => {
     const result = this.result();
-    return result ? WORDS[result.verdict] : '';
+    if (!result) {
+      return '';
+    }
+    // Errors never change the verdict when the stored state is right (decision 103), so the words name them.
+    const errors = runErrors(result);
+    return result.verdict === 'PASS' && errors > 0
+      ? `Passed, with ${errors} ${errors === 1 ? 'error' : 'errors'}`
+      : WORDS[result.verdict];
   });
   private readonly casesKey = computed(() => {
     const runId = this.result()?.runId;
@@ -183,7 +207,14 @@ export class TrialSectionComponent {
         exhaustMap(() => this.runs.worker().pipe(catchError(() => EMPTY))),
         takeUntilDestroyed(destroyed),
       )
-      .subscribe((worker) => this.worker.set(worker));
+      .subscribe((worker) => {
+        const ended = this.worker()?.busy === true && !worker.busy;
+        this.worker.set(worker);
+        // Somebody else's run has ended: its result may be the last trial now.
+        if (ended) {
+          this.store.refreshSummary().subscribe({ error: () => undefined });
+        }
+      });
     toObservable(this.shown)
       .pipe(
         tap(() => {
@@ -215,6 +246,14 @@ export class TrialSectionComponent {
         takeUntilDestroyed(destroyed),
       )
       .subscribe((progress) => this.progress.set(progress));
+    // An administrator may approve the target in another tab or on another computer: ask again until it is approved.
+    timer(0, TARGET_POLL_MILLIS)
+      .pipe(
+        filter(() => this.store.summary()?.target.status === 'WAITING'),
+        exhaustMap(() => this.store.refreshSummary().pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe();
   }
 
   /** The user's explicit decision. Nothing before this sends a request to the application. */
@@ -231,7 +270,14 @@ export class TrialSectionComponent {
       .pipe(finalize(() => this.starting.set(false)))
       .subscribe({
         next: (progress) => this.flow.go('trial', { trial: progress.run.runId }),
-        error: (error: unknown) => this.error.set(toApiError(error)),
+        error: (error: unknown) => {
+          const refused = toApiError(error);
+          this.error.set(refused);
+          if (refused.code === 'TARGET_NOT_APPROVED') {
+            // The page showed an older state of the target: show the one that counts.
+            this.store.refreshSummary().subscribe({ error: () => undefined });
+          }
+        },
       });
   }
 

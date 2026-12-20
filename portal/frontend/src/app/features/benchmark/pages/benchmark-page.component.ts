@@ -7,7 +7,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -19,6 +19,7 @@ import {
   filter,
   finalize,
   Observable,
+  of,
   startWith,
   Subject,
   switchMap,
@@ -29,17 +30,20 @@ import {
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { RunsService } from '../../../core/services/runs.service';
+import { SessionService } from '../../../core/services/session.service';
 import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
 import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
 import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
+import { BusyNoticeComponent } from '../../../shared/components/busy-notice/busy-notice.component';
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatementsComponent } from '../../../shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
 import {
   ApplicationSummary,
   keyReady,
+  sharedWithMe,
   targetObstacle,
 } from '../../../shared/models/application.model';
 import {
@@ -60,6 +64,8 @@ import { RunFormComponent } from '../components/run-form/run-form.component';
 import { RunProgressComponent } from '../../../shared/components/run-progress/run-progress.component';
 
 const POLL_MILLIS = 2_000;
+/** How often the applications are read again while the chosen one waits for the approval of its target. */
+const TARGET_POLL_MILLIS = 5_000;
 
 /** Run Benchmark: starts a benchmark and follows it. The address contains the run, so a reload loses nothing. */
 @Component({
@@ -71,6 +77,7 @@ const POLL_MILLIS = 2_000;
     MatCardModule,
     MatFormFieldModule,
     MatSelectModule,
+    BusyNoticeComponent,
     MessageComponent,
     PendingCleanupComponent,
     RouterLink,
@@ -87,6 +94,11 @@ export class BenchmarkPageComponent {
   private readonly runs = inject(RunsService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
+  private readonly session = toSignal(
+    inject(SessionService)
+      .me()
+      .pipe(catchError(() => of(null))),
+  );
 
   /** From the address. */
   readonly application = input<string>();
@@ -118,14 +130,16 @@ export class BenchmarkPageComponent {
   });
   /** Restarts following the run, after a cleanup was requested. */
   private readonly followAgain = new Subject<void>();
-  protected readonly otherRun = computed(() => {
-    const active = this.worker()?.activeRunId ?? null;
-    return active !== this.run() ? active : null;
+  /** Its own banner, because somebody else has to act. */
+  protected readonly targetWaits = computed(() => {
+    const application = this.selected();
+    return (
+      application?.target.status === 'WAITING' &&
+      application.valid &&
+      keyReady(application) &&
+      targetObstacle(application, this.session()?.admin === true) !== null
+    );
   });
-  /** A benchmark waits or runs that has no progress to show here: somebody else's, or one that only waits. */
-  protected readonly busyElsewhere = computed(
-    () => this.worker()?.busy === true && !this.worker()?.activeRunId,
-  );
   /** The statements of My App, without previews: those need the setup, and are shown in its step "Review". */
   protected readonly statements = computed<Statement[]>(() => {
     const application = this.selected();
@@ -134,25 +148,28 @@ export class BenchmarkPageComponent {
     }
     const errors = application.issues.filter(({ severity }) => severity === 'ERROR');
     const missing = errors.filter((issue) => issue.missing !== null).length;
-    const setup = (step: string, label: string) => ({
-      label,
-      route: ['/my-app/setup', step],
-      query: { app: application.id },
-    });
+    // Who may only run the application cannot open its setup.
+    const runOnly = sharedWithMe(application);
+    const setup = (step: string, label: string) =>
+      runOnly ? null : { label, route: ['/my-app/setup', step], query: { app: application.id } };
     return [
       {
         ...setupStatement(missing + (keyReady(application) ? 0 : 1), errors.length - missing),
         action: setup('review', 'Open “Review” under My App'),
       },
-      {
-        title: 'Can the requests be built?',
-        status: 'NOT_APPLICABLE',
-        label: 'Shown under My App',
-        means: 'Kronos builds each request from the setup, without sending it.',
-        doesNotMean: 'That your application accepts the requests.',
-        at: null,
-        action: setup('review', 'Open the previews'),
-      },
+      ...(runOnly
+        ? []
+        : [
+            {
+              title: 'Can the requests be built?',
+              status: 'NOT_APPLICABLE',
+              label: 'Shown under My App',
+              means: 'Kronos builds each request from the setup, without sending it.',
+              doesNotMean: 'That your application accepts the requests.',
+              at: null,
+              action: setup('review', 'Open the previews'),
+            } as Statement,
+          ]),
       { ...trialSummary(application.lastRuns), action: setup('trial', 'Open the trial') },
       { ...officialSummary(application.lastRuns), action: null },
     ];
@@ -164,20 +181,28 @@ export class BenchmarkPageComponent {
   });
   protected readonly obstacle = computed(() => {
     const application = this.selected();
+    const owner = application && sharedWithMe(application) ? 'Its owner has to ' : null;
     if (!application?.valid) {
-      return 'Correct the configuration under My App first.';
+      return owner
+        ? `${owner}complete the setup first.`
+        : 'Correct the configuration under My App first.';
     }
     if (!keyReady(application)) {
-      return 'Enter the management key under My App first.';
+      return owner
+        ? `${owner}enter the management key first.`
+        : 'Enter the management key under My App first.';
     }
-    const target = targetObstacle(application);
+    const target = targetObstacle(application, this.session()?.admin === true);
     if (target) {
       return target;
     }
     if (this.worker()?.available === false) {
       return 'No worker is running.';
     }
-    return this.otherRun() || this.busyElsewhere() ? 'Another benchmark is running.' : null;
+    const worker = this.worker();
+    return worker?.busy || (worker?.activeRunId && worker.activeRunId !== this.run())
+      ? 'Kronos is busy with a benchmark, see above. You can start when it has ended.'
+      : null;
   });
 
   constructor() {
@@ -186,13 +211,30 @@ export class BenchmarkPageComponent {
       next: (applications) => this.applications.set(applications),
       error: (error: unknown) => this.error.set(toApiError(error)),
     });
+    // An administrator may approve the target meanwhile: read the applications again until it is approved.
+    timer(TARGET_POLL_MILLIS, TARGET_POLL_MILLIS)
+      .pipe(
+        filter(() => this.selected()?.target.status === 'WAITING'),
+        exhaustMap(() => this.quietly(this.applicationsService.findAll())),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe((applications) => this.applications.set(applications));
     timer(0, POLL_MILLIS)
       .pipe(
         filter(() => !this.run() || this.progress()?.run.state === 'NOT_STARTED'),
         exhaustMap(() => this.quietly(this.runs.worker())),
         takeUntilDestroyed(destroyed),
       )
-      .subscribe((worker) => this.worker.set(worker));
+      .subscribe((worker) => {
+        const ended = this.worker()?.busy === true && !worker.busy;
+        this.worker.set(worker);
+        // The last runs have changed: show them, and allow the start, without a reload.
+        if (ended) {
+          this.quietly(this.applicationsService.findAll()).subscribe((applications) =>
+            this.applications.set(applications),
+          );
+        }
+      });
     toObservable(this.run)
       .pipe(
         tap(() => this.progress.set(null)),
@@ -221,7 +263,15 @@ export class BenchmarkPageComponent {
       .pipe(finalize(() => this.starting.set(false)))
       .subscribe({
         next: (progress) => this.open(progress.run.runId),
-        error: (error: unknown) => this.error.set(toApiError(error)),
+        error: (error: unknown) => {
+          const refused = toApiError(error);
+          this.error.set(refused);
+          if (refused.code === 'TARGET_NOT_APPROVED') {
+            this.quietly(this.applicationsService.findAll()).subscribe((applications) =>
+              this.applications.set(applications),
+            );
+          }
+        },
       });
   }
 

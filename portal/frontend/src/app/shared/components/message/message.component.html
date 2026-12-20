@@ -1,1 +1,9 @@
-<ng-content />
+@if (heading()) {
+  <span class="symbol" aria-hidden="true">{{ symbol() }}</span>
+}
+<div class="body">
+  @if (heading(); as title) {
+    <p class="heading">{{ title }}</p>
+  }
+  <ng-content />
+</div>

@@ -205,7 +205,7 @@ class InventedOperationsTest {
         RunSpec spec = spec(workload);
         ExecutionResult execution = new ExecutionResult(workload, workload.planned(), spec.batchId(workload),
                 Verdict.PASS, metrics, null, checks, new Preparation(91, 1_000, 5), evidence.load().usage(),
-                new CleanupResult(true, "Nothing was created"), List.of());
+                new CleanupResult(true, "Nothing was created"), List.of(), Verdict.PASS);
         RunResult result = new RunResult("1", spec.benchmark(), spec.runId(),
                 configuration(example.operations()).application(), spec.preset(), Instant.EPOCH, Instant.EPOCH,
                 Verdict.PASS, true, List.of("Invented"), false, spec.limits(), List.of(execution), List.of(), null);

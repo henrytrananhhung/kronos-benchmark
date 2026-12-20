@@ -52,7 +52,7 @@ final class SharedResult {
         ObjectNode workload = numbers(execution.path("workload"));
         copy(execution.path("workload"), workload, "id", "type");
         shared.set("workload", workload);
-        copy(execution, shared, "verdict");
+        copy(execution, shared, "verdict", "correctness");
         for (String name : new String[] {"planned", "metrics", "matching", "preparation", "generator"}) {
             JsonNode part = execution.path(name);
             if (part.isObject()) {

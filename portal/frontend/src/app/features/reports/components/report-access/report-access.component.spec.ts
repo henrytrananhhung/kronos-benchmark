@@ -83,6 +83,19 @@ describe('ReportAccessComponent', () => {
     expect(events).toEqual([next]);
   });
 
+  it.each([
+    [undefined, 'only the owner of the application and the administrators can read this report'],
+    ['anna@x', 'only the owner of the application and the administrators can read this report'],
+    [
+      'ben@x',
+      'only the owner of the application, the person who started this run and the administrators can read this report',
+    ],
+  ])('names everybody who can read a private report started by %s', (startedBy, words) => {
+    const { element } = show(OWNER, { startedBy });
+
+    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(words);
+  });
+
   it('offers nothing to somebody who only reads', () => {
     const { element, buttons } = show(
       { ...OWNER, email: 'ben@x' },

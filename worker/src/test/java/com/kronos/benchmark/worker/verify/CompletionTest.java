@@ -54,7 +54,7 @@ class CompletionTest {
         Completion.Part total = metrics().completion().total();
 
         assertThat(total).isEqualTo(new Completion.Part(
-                4, 3, 1, 1, new Latency(2, 2_000.0, 2_000.0, 60_000.0, 60_000.0, 60_000.0),
+                4, 3, 1, 1, new Latency(2, 2_000.0, 2_000.0, 60_000.0, 60_000.0, 60_000.0, 31_000.0),
                 outcomes(Map.of(Outcome.SUCCESS, 2L, Outcome.REJECTED, 1L, Outcome.PENDING, 1L)),
                 Map.of("SPACE_TAKEN", 1L)));
         assertThat(metrics().completion().byOperation()).containsOnlyKeys("reserve").containsValue(total);
@@ -86,7 +86,7 @@ class CompletionTest {
         Completion completion = metrics().completion();
 
         assertThat(completion.total()).isEqualTo(
-                new Completion.Part(1, 0, 1, 0, new Latency(0, null, null, null, null, null),
+                new Completion.Part(1, 0, 1, 0, new Latency(0, null, null, null, null, null, null),
                         outcomes(Map.of(Outcome.PENDING, 1L)), Map.of()));
         assertThat(completion.settled()).isFalse();
         assertThat(completion.settlementMillis()).isNull();

@@ -34,8 +34,8 @@
       </p>
       <p class="run-facts muted">
         {{ report.preset }} · {{ report.startedAt | date: 'd MMM y, HH:mm:ss' }} to
-        {{ report.finishedAt | date: 'HH:mm:ss' }} · Run ID <code>{{ report.runId }}</code> ·
-        Benchmark definition version
+        {{ report.finishedAt | date: 'HH:mm:ss' }} · Run ID
+        <code class="app-id">{{ report.runId }}</code> · Benchmark definition version
         {{ report.benchmark?.version ?? '1' }}
       </p>
     </div>
@@ -48,7 +48,7 @@
       >
         Result (JSON)
       </a>
-      @if (!report.shared) {
+      @if (!report.shared && progress()?.run?.mayShare !== false) {
         <a
           mat-stroked-button
           [href]="runs.evidenceUrl(report.runId)"
@@ -90,6 +90,16 @@
       }
     </p>
     <p class="meaning">{{ meaning() }}</p>
+    @if (errors(); as count) {
+      <p class="errors" role="note">
+        <strong>{{ count.errors | number }} of {{ count.sent | number }} requests</strong>
+        ({{ count.rate | number: '1.0-2' }}%) ended in an error or without an answer.
+        @if (report.verdict === 'PASS') {
+          No approved limit exists for errors, so they did not change the verdict.
+        }
+        Each workload below shows them, and what needs a separate look.
+      </p>
+    }
     @if (report.problems.length > 0) {
       <h2 class="mt-3 text-base">Problems</h2>
       <ul class="m-0 pl-5">
@@ -129,6 +139,7 @@
             <th scope="col" class="number">Sent</th>
             <th scope="col" class="number">Planned</th>
             <th scope="col" class="number">95% (ms)</th>
+            <th scope="col" class="number">Errors</th>
             <th scope="col" class="number">Broken rules</th>
           </tr>
         </thead>
@@ -149,6 +160,7 @@
               <td class="number">
                 {{ (execution.metrics?.total?.latency?.p95 | number: '1.0-1') ?? '–' }}
               </td>
+              <td class="number">{{ errorCount(execution.metrics?.total) | number }}</td>
               <td class="number">{{ brokenRules(execution) }}</td>
             </tr>
           }
