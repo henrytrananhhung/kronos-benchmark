@@ -5,11 +5,11 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint B approved by the owner on 2026-12-20 on its local verification and committed locally, not deployed**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks |
-| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7 checkpoints B (isolation, target approval, DNS pinning), C (cross-project monitoring) and D (report); no participant is added before B is accepted. Pushing: not approved |
+| **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: deploying Checkpoint B, and checkpoints C (cross-project monitoring) and D (report); no participants before the live checks of B pass. Pushing: not approved |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | The owner signs in at the portal in a browser. Then Checkpoint B, once approved; it needs a second Google account and a reference target. See [deployed](#deployed-2026-12-19) |
+| **Next task** | The owner approves the deployment of Checkpoint B; then its [live verification](#remaining-live-verification) |
 | **Uncommitted work** | None |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
@@ -1273,6 +1273,75 @@ not be read; a changed administrator list reached the portal only after a restar
 rollback, restore and teardown; Cloud Run scaling in `platform.sh` (no Kronos-owned service exists, and none was created
 for it); Cloud NAT under load; any benchmark (none ran; no target with Seed, Audit and Cleanup exists in the cloud).
 
+## Phase 7 Checkpoint B (2026-12-20)
+
+Design (decision 102) and local result approved by the owner on 2026-12-20, committed locally; not pushed, not deployed. Use:
+[infra/gcp/README.md](../infra/gcp/README.md#participants).
+
+### Built in Checkpoint B
+
+| Part | What |
+|---|---|
+| Ownership | `owners/` files; an ID belongs to whoever saves it first, also after deletion; others get 404. Saves name their revision: 428 without one (shared deployment only), 412 `CHANGED_ELSEWHERE`, 409 `ID_TAKEN` or `ID_EXISTS` |
+| Reports | `PRIVATE` by default, `SHARED` as a reduced copy (`SharedResult`). Only administrators delete, refused while the run is active or its test data is not confirmed as removed |
+| Targets | Approved once per owner and destination, by an administrator under My App; HTTPS on port 443 only. Every lookup (Java) and every connection (k6) is checked; more reserved ranges |
+| Limits | One benchmark at a time, others see only "busy"; optional `KRONOS_MAX_RUNS_PER_DAY` |
+| Pages | Message and "Open the saved version" for a stale save, target state and approval, sharing, deletion with application and run ID, busy message |
+| Google Cloud files | `iam/access.sh` (`list`, `apply`), `kronosctl access` instead of `admins`, `KRONOS_PARTICIPANTS`, `KRONOS_REQUIRE_HTTPS` for the runner |
+
+Local use is unchanged: one person, the administrator `local`, no approval, no sharing. New there: "Delete report …".
+
+### Verified locally
+
+| Check | Result |
+|---|---|
+| `:core:test :worker:test :portal:backend:test` | 226, 316 and 129 tests, 0 failures (1 skipped, the existing one in `core`). `SharedPortalTest` (17) uses signed tokens of two participants and an administrator. Five rules broken on purpose made 5 of them fail |
+| k6 scripts | 11 of 11 |
+| Frontend | 419 tests, production build, Prettier |
+| Two trials through the portal, real images, temporary stack | Both PASS, 300 of 300 sent, 0 dropped. The second needed consent for the kept data of the first (409 `PENDING_CLEANUP`) |
+| k6 network protection: the plan of that trial sent again by the real k6 | With its own ranges 329 of 329 requests answered; with the ranges of the cloud settings 329 of 329 refused by k6 (error 1110, blocked address); with an empty or missing list k6 does not start |
+| Worker with the cloud settings against the mock | Private address refused, `http://` refused, another port than 443 refused, each before Seed |
+| Chrome, portal in IAP mode with a test stand-in for IAP (administrator, two participants, one unknown account) | Import and save; ID taken; stale tab refused, then reloaded; approval dialog; a changed destination waits again; private report "does not exist" for others; shared report without address, batch ID and evidence; participants cannot delete, share or clean up somebody else's run; deletion refused while data is kept or the run is active, and works after the cleanup, the other report stays; "Kronos is busy" without a run ID; no sharing controls in local mode |
+| Scripts | `bash -n`, ShellCheck (two older notes), `access.sh` against a fake `gcloud`: `list` changes nothing, `apply` asks and changes only the differences, groups stay |
+
+Corrected during these checks: a shared report could quote a broken audit answer in a check that could not be judged; a
+private target was reported as "cannot be found" instead of with its reason.
+
+The runs of the browser check were started in local mode and their owner file was then changed to a participant, because
+the mock has no HTTPS address. So **no run was started by a participant at an approved target end to end**; the tests of the portal cover
+the start up to the request file.
+
+### Remaining live verification
+
+Deploying needs the owner's approval; the exact commands are in
+[infra/gcp/README.md](../infra/gcp/README.md#deploying-checkpoint-b). No further participant is added before these checks pass.
+None of them needs an official 180 s load.
+
+**Needed first:** a second Google account of the organization as test participant, and an application in
+`parking-project-demo-2026`, whose integration is prepared separately. Kronos needs from it: a public `https://` address on
+port 443 with a valid certificate that answers without a Google identity token (Kronos sends none); Seed, Audit and
+Cleanup; its management key; and its configuration JSON. If it limits callers, it has to allow the egress address that
+`smoke.sh` prints.
+
+| # | Check | Passes when |
+|---|---|---|
+| 1 | Deployment | `smoke.sh` 25 of 25, `status` ACTIVE, the runner has the two cloud settings, the administrator signs in and sees the data from before |
+| 2 | `access.sh` against Google Cloud (so far only a fake `gcloud`) | `list` shows only the expected difference; after `apply` the participant signs in through IAP; an account that is not listed is refused |
+| 3 | Isolation through the real IAP, two accounts | The participant sees no application, report or run ID of the administrator, and a copied report address says that it does not exist; an application ID of the administrator is refused as taken; a save in an outdated tab is refused |
+| 4 | Target approval | The participant imports the parking configuration; the start is refused until the administrator has approved its destination; with another address it waits again |
+| 5 | **First run by a participant at an approved target**, one trial through Cloud NAT. Never done end to end, also not locally | All requests sent, 0 dropped, no technical error; Seed and Audit work. A FAIL verdict that the application deserves also passes this check |
+| 6 | One benchmark at a time | While it runs, the administrator cannot start another; the participant learns only "busy" about a run of the administrator |
+| 7 | Cleanup and deletion | The report cannot be deleted while test data is kept; the participant's cleanup ends CLEAN; the participant cannot delete the report, the administrator can; other reports stay |
+| 8 | Sharing | A shared report of the participant shows a second participant no address, batch ID or evidence; private again, it is gone for them. With one test account: the administrator shares, the participant reads |
+| 9 | Removal | Out of `KRONOS_PARTICIPANTS` and `access.sh apply`: refused at the next request, the report stays for the administrator |
+| 10 | `deactivate`, `reactivate` | Owners, approvals and reports are still there |
+
+Not part of it: Cloud NAT and the VM under the official load (Phase 6), and monitoring (Checkpoint C, not started).
+
+Left on the owner's computer: the volumes `kronos-cpb_data` and `kronos-cpb_secrets` of the temporary stack (test data
+and a throwaway key only), and the rebuilt images `kronos-portal:local` and `kronos-worker:local`. The volumes of the project
+`kronos` were not touched.
+
 ## Execution and cleanup (decision 100, 2026-12-19)
 
 Approved by the owner in two briefs on 2026-12-19, quoted in [decision 100](decisions.md). A benchmark is now Seed, Load,
@@ -1401,5 +1470,5 @@ check of `kronosctl` and `koalaman/shellcheck:v0.10.0` for the scripts.
 
 ## Before a shared cloud deployment
 
-Phase 7 Checkpoint A is deployed for administrators, see [above](#deployed-2026-12-19). Before participants: Checkpoint B
-and [cloud-requirements](cloud-requirements.md).
+Phase 7 Checkpoint A is deployed for administrators, see [above](#deployed-2026-12-19). Before participants: the
+[live verification](#remaining-live-verification) of Checkpoint B and [cloud-requirements](cloud-requirements.md).

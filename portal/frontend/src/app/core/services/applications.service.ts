@@ -24,8 +24,25 @@ export class ApplicationsService {
     return this.http.get<SavedApplication>(this.url(id));
   }
 
-  save(id: string, configuration: string): Observable<SavedApplication> {
-    return this.http.put<SavedApplication>(this.url(id), { configuration });
+  /**
+   * Saves a configuration. The backend refuses it when the saved one is no longer the one that was changed.
+   *
+   * @param basedOn the revision that was changed, or null for a new application, which never replaces another one
+   */
+  save(id: string, configuration: string, basedOn: string | null): Observable<SavedApplication> {
+    const headers: Record<string, string> =
+      basedOn === null ? { 'If-None-Match': '*' } : { 'If-Match': `"${basedOn}"` };
+    return this.http.put<SavedApplication>(this.url(id), { configuration }, { headers });
+  }
+
+  /** Only for administrators: allows load to this destination, for all applications of the same owner. */
+  approveTarget(id: string, origin: string): Observable<SavedApplication> {
+    return this.http.put<SavedApplication>(`${this.url(id)}/target-approval`, { origin });
+  }
+
+  /** Only for administrators: refuses new benchmarks at the destination of this application. */
+  revokeTarget(id: string): Observable<SavedApplication> {
+    return this.http.delete<SavedApplication>(`${this.url(id)}/target-approval`);
   }
 
   saveKey(id: string, key: string): Observable<void> {

@@ -18,8 +18,9 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Who may use a shared deployment: {@code access.json}, which an administrator edits on the VM. It is read again when it
- * changes, so no restart is needed. A missing or unreadable file lets nobody in.
+ * Who may use a shared deployment: {@code access.json}, which an administrator writes with {@code iam/access.sh}. It is
+ * read again when it changes, so no restart is needed, and somebody who was removed is refused at the next request. A
+ * missing or unreadable file lets nobody in.
  */
 @Repository
 public class AccessRepository {
@@ -54,7 +55,8 @@ public class AccessRepository {
         Access access;
         try {
             access = Access.of(JSON.readValue(file.toFile(), Document.class));
-            LOG.info("Access file read: {} administrator(s)", access.admins().size());
+            LOG.info("Access file read: {} administrator(s), {} participant(s)", access.admins().size(),
+                    access.participants().size());
         } catch (JacksonException e) {
             LOG.warn("The access file {} is not valid JSON, so nobody can sign in", file);
             access = Access.NOBODY;
@@ -63,22 +65,33 @@ public class AccessRepository {
         return access;
     }
 
-    /** The file as an administrator writes it. Further fields are allowed, for later checkpoints. */
+    /** The file as it is written. Further fields are allowed, for later checkpoints. */
     @JsonIgnoreProperties(ignoreUnknown = true)
-    record Document(List<String> admins) {
+    record Document(List<String> admins, List<String> participants, Integer maxRunsPerDay) {
     }
 
-    /** @param admins Google accounts in lower case */
-    public record Access(Set<String> admins) {
+    /**
+     * @param admins        Google accounts in lower case
+     * @param participants  Google accounts in lower case
+     * @param maxRunsPerDay how many benchmarks a participant may start within 24 hours. Null, the default: no limit
+     */
+    public record Access(Set<String> admins, Set<String> participants, Integer maxRunsPerDay) {
 
-        static final Access NOBODY = new Access(Set.of());
+        static final Access NOBODY = new Access(Set.of(), Set.of(), null);
 
         static Access of(Document document) {
-            List<String> admins = document.admins() == null ? List.of() : document.admins();
-            return new Access(admins.stream()
+            return new Access(emails(document.admins()), emails(document.participants()), document.maxRunsPerDay());
+        }
+
+        private static Set<String> emails(List<String> list) {
+            return list == null ? Set.of() : list.stream()
                     .filter(email -> email != null && !email.isBlank())
                     .map(email -> email.trim().toLowerCase(Locale.ROOT))
-                    .collect(Collectors.toUnmodifiableSet()));
+                    .collect(Collectors.toUnmodifiableSet());
+        }
+
+        public boolean isParticipant(String email) {
+            return participants.contains(email);
         }
 
         public boolean isAdmin(String email) {

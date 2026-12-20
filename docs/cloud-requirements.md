@@ -1,37 +1,39 @@
 # Requirements before a shared deployment on Google Cloud
 
 The local prototype is safe because only its owner can reach it: no login, ports on 127.0.0.1, private targets allowed.
-A shared service accepts addresses from other people and sends credentials and load to them. Nothing below is built yet
-unless it says so. **All of it must be done and tested before anyone else can use a shared deployment.**
+A shared service accepts addresses from other people and sends credentials and load to them. Each point says whether it is
+built. **All of it must be done and tested before anyone else can use a shared deployment.**
 
 The shared deployment is **Phase 7** (decision 101), brought forward before Phase 6. Checkpoint A (deployment, Google
-sign-in through IAP, administrators only) is implemented in [infra/gcp](../infra/gcp/README.md); nothing has been created in any
-cloud yet. The points below belong to Checkpoint B and must be done before any participant uses the deployment.
+sign-in through IAP, administrators only) is deployed, see [infra/gcp](../infra/gcp/README.md). Checkpoint B (decision 102)
+is approved on its local verification, but not deployed. No participants before its live checks pass ([status](status.md#remaining-live-verification)).
 
 ## 1. Target validation
 
-| Requirement | Today |
+| Requirement | State |
 |---|---|
-| `KRONOS_ALLOW_PRIVATE_TARGETS` is never set | Off by default; on in `compose.yaml` |
+| `KRONOS_ALLOW_PRIVATE_TARGETS` is never on | Off by default and in `infra/gcp/deploy/compose.yaml`; on in the local `compose.yaml` |
 | Refuse loopback, private, link-local, metadata, multicast and unspecified addresses | Done for IPv4 and IPv6 in `TargetPolicy` |
-| Also refuse carrier-grade NAT (100.64.0.0/10), other reserved ranges, and IPv4 addresses hidden in IPv6 | Missing |
-| Only allow targets that an administrator has approved for that participant, so that nobody can send load to a third party | Missing |
-| Only allow agreed ports | Missing |
+| Also refuse carrier-grade NAT (100.64.0.0/10), other reserved ranges, and IPv4 addresses hidden in IPv6 | Done in `TargetPolicy`; k6 gets the same ranges |
+| Only allow targets that an administrator has approved for that participant, so that nobody can send load to a third party | Done in the portal. The administrator checks by hand that the participant may test the target; Kronos proves nothing |
+| Only allow agreed ports | Done: HTTPS on port 443, with `KRONOS_REQUIRE_HTTPS` in the worker and always in the portal of a shared deployment |
 | Decide whether `managementAuth` `NONE` is allowed. Without a key, only the network or IAM protects Seed, Audit and Cleanup of a participant | Allowed; the portal explains the risk |
-| Network rules (VPC firewall, egress) that block internal ranges even if the program has an error | Missing |
+| Network rules (VPC firewall, egress) that block internal ranges even if the program has an error | Done in Checkpoint A |
 
 ## 2. DNS rebinding
 
-Java resolves the name and checks every address once, before the run. The Java HTTP client and k6 then resolve the name
-again, so a name that changes in between could lead requests and credentials to an internal address.
+A name that changes after the check could lead requests and credentials to an internal address. Done, without fixing the
+name to one address, because that would change how the load reaches the participant (decision 102):
 
-- Resolve once per run, check the addresses, and use exactly those for every connection of Java and k6. The host name
-  stays in the `Host` header and for checking the certificate. k6 offers the `hosts` and `blacklistIPs` options for this.
-- Needs a test with a name whose address changes after the check.
+- **Java** checks the addresses at every lookup of the target's name (`GuardedLookup`), not only before the run.
+- **k6** checks the address of every connection (`blacklistIPs`). The plan names the ranges; without them k6 does not start.
+- The certificate has to match the host name, and the network rules of Checkpoint A block internal ranges besides.
+- Not prevented: a name that changes to another *public* address. The certificate check is the protection there.
 
 ## 3. HTTPS
 
-- Refuse `http://` targets outside local development. Login data and the management key would be readable on the way.
+- Refuse `http://` targets outside local development. Login data and the management key would be readable on the way. Done
+  (`KRONOS_REQUIRE_HTTPS`).
 - Certificates must be valid. There is no switch to ignore errors.
 - Redirects are not followed. Done.
 - The portal itself is reachable only through HTTPS and a login.
@@ -40,7 +42,7 @@ again, so a name that changes in between could lead requests and credentials to 
 
 | Limit | Why |
 |---|---|
-| Who may start a run, and how many per participant and day | Load costs money on both sides |
+| Who may start a run, and how many per participant and day. Done: the owner of the application at an approved target; an optional number (`KRONOS_MAX_RUNS_PER_DAY`), without a default | Load costs money on both sides |
 | One run at a time for each worker. Done through the global lock | Two runs would disturb each other's measurements |
 | Largest users, rate, duration, virtual users and executions. Done in `Workloads.LIMITS` for the local runner | The numbers were measured on a laptop and must be set again for the cloud worker |
 | Largest size of a configuration, an answer and an audit | A huge answer could exhaust the worker's memory |

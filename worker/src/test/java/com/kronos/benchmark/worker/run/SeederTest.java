@@ -42,14 +42,14 @@ class SeederTest {
         RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH, preset, 1, 10_000,
                 Limits.PROPOSED, List.of(workload), JsonMappers.standard().createObjectNode());
         return new Seeder(Participant.connect(TestData.configuration("standard-seed", application.baseUrl()),
-                TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
+                TestData.key(), TestData.LOCAL_TARGETS).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
     }
 
     private SeededBatch seed(String example, Preset preset, Workload workload) {
         RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH, preset, 1, 10_000,
                 Limits.PROPOSED, List.of(workload), JsonMappers.standard().createObjectNode());
         return new Seeder(Participant.connect(TestData.configuration(example, application.baseUrl()),
-                TestData.key(), true).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
+                TestData.key(), TestData.LOCAL_TARGETS).management(), new Cancellation()).seed(spec, workload, LOGIN_UNTIL);
     }
 
     /** A seed answer of an application whose business APIs need no login: no headers and no expiry. */
@@ -100,7 +100,7 @@ class SeederTest {
                 Preset.TRIAL, 1, 10_000, Limits.PROPOSED, List.of(trial), JsonMappers.standard().createObjectNode());
 
         SeededBatch batch = new Seeder(Participant.connect(
-                TestData.configuration(configuration, application.baseUrl()), TestData.key(), true).management(),
+                TestData.configuration(configuration, application.baseUrl()), TestData.key(), TestData.LOCAL_TARGETS).management(),
                 new Cancellation()).seed(spec, trial, LOGIN_UNTIL);
 
         assertThat(batch.users()).hasSize(50).allSatisfy(user -> {
@@ -148,7 +148,7 @@ class SeederTest {
                 other.answer(200, answer("run-1-trial", "10",
                         spaces(id, IntStream.rangeClosed(1, 80).map(i -> 81 - i)), 0, 5));
                 SeededBatch batch = new Seeder(Participant.connect(
-                        TestData.configuration("standard-seed", other.baseUrl()), TestData.key(), true).management(),
+                        TestData.configuration("standard-seed", other.baseUrl()), TestData.key(), TestData.LOCAL_TARGETS).management(),
                         new Cancellation()).seed(new RunSpec("1", ParkingBenchmark.DEFINITION, "run-1", Instant.EPOCH,
                                 Preset.TRIAL, 1, 10_000,
                                 Limits.PROPOSED, List.of(), JsonMappers.standard().createObjectNode()),

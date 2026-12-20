@@ -9,6 +9,7 @@ import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.model.BatchMarker;
+import com.kronos.benchmark.portal.model.RunOwnership;
 import com.kronos.benchmark.portal.model.RunRecord;
 import java.io.IOException;
 import java.nio.file.FileAlreadyExistsException;
@@ -19,6 +20,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.JsonNode;
 
@@ -91,6 +94,10 @@ public class RunRepository {
         if (!RunIds.isValid(runId)) {
             return Optional.empty();
         }
+        RunOwnership ownership = ownership(runId);
+        if (ownership.deletedAt() != null) {
+            return Optional.empty();
+        }
         // Order matters: the worker deletes a request only after it has written the status.
         boolean queued = Files.exists(data.request(runId));
         Optional<JsonNode> source = read(data.runSpec(runId), JsonNode.class)
@@ -111,11 +118,64 @@ public class RunRepository {
                 source.map(node -> node.path("workloads")).orElse(null),
                 application == null || !application.path("baseUrl").isString() ? null
                         : application.path("baseUrl").asString(),
-                settlement != null && settlement.isInt() ? settlement.asInt() : null));
+                settlement != null && settlement.isInt() ? settlement.asInt() : null,
+                ownership));
     }
 
     private static Instant time(JsonNode source) {
         return Instant.parse(source.path(source.has("requestedAt") ? "requestedAt" : "createdAt").asString());
+    }
+
+    private RunOwnership ownership(String runId) {
+        return read(data.runOwnership(runId), RunOwnership.class).orElse(RunOwnership.NONE);
+    }
+
+    /** One after another, because two writers would share one temporary file. */
+    public synchronized void saveOwnership(String runId, RunOwnership ownership) {
+        JsonFiles.write(data.runOwnership(runId), ownership);
+    }
+
+    /** How many runs the person has started since then. Deleted reports count too. */
+    public long countStartedBy(String email, Instant since) {
+        return names(data.runOwnerships())
+                .filter(name -> name.endsWith(".json"))
+                .map(name -> read(data.runOwnerships().resolve(name), RunOwnership.class))
+                .flatMap(Optional::stream)
+                .filter(run -> email.equals(run.startedBy()) && run.startedAt().isAfter(since))
+                .count();
+    }
+
+    /**
+     * Deletes the report and the evidence of a run. It is marked first: from then on the run does not exist for the
+     * portal, also when the rest of the deletion is interrupted.
+     */
+    public void delete(String runId, RunOwnership deleted) {
+        saveOwnership(runId, deleted);
+        deleteFolder(runId);
+    }
+
+    /** Completes deletions that were interrupted, for example because the portal was stopped. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void finishDeletions() {
+        names(data.runs())
+                .filter(RunIds::isValid)
+                .filter(runId -> ownership(runId).deletedAt() != null)
+                .forEach(this::deleteFolder);
+    }
+
+    private void deleteFolder(String runId) {
+        Path folder = data.run(runId);
+        if (!Files.isDirectory(folder)) {
+            return;
+        }
+        // Does not follow links, so nothing outside the folder is touched.
+        try (Stream<Path> files = Files.walk(folder)) {
+            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                Files.deleteIfExists(file);
+            }
+        } catch (IOException e) {
+            throw new KronosException("Cannot delete " + folder, e);
+        }
     }
 
     public Optional<Path> result(String runId) {
@@ -135,16 +195,6 @@ public class RunRepository {
     /** The run that a worker has announced, also one of the command line. */
     public Optional<String> activeRun() {
         return read(data.activeRun(), JsonNode.class).map(node -> node.path("runId").asString());
-    }
-
-    /** Applications with test data that was not removed yet, except for the batch of the active run. */
-    public List<String> blockedApplications() {
-        String active = activeRun().orElse("");
-        return openBatches().stream()
-                .filter(batch -> !batch.runId().equals(active))
-                .map(BatchMarker::applicationId)
-                .distinct()
-                .toList();
     }
 
     /** Whether test data of this application may still exist, also that of the active run. */

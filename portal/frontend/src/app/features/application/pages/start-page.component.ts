@@ -17,6 +17,7 @@ import { catchError, EMPTY, exhaustMap, map, Observable, of, switchMap, timer } 
 import { toApiError } from '../../../core/services/api-error';
 import { ApplicationsService } from '../../../core/services/applications.service';
 import { RunsService } from '../../../core/services/runs.service';
+import { SessionService } from '../../../core/services/session.service';
 import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
 import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { stageLabel } from '../../../shared/components/run-progress/run-progress.component';
@@ -82,7 +83,21 @@ export class StartPageComponent {
   protected readonly worker = signal<WorkerStatus | null>(null);
   /** The benchmark that is running now, of any application. */
   protected readonly active = signal<RunProgress | null>(null);
+  /** A benchmark waits or runs that has no progress to show here: somebody else's, or one that only waits. */
+  protected readonly busyElsewhere = computed(
+    () => this.worker()?.busy === true && !this.worker()?.activeRunId,
+  );
   protected readonly stageLabel = stageLabel;
+
+  private readonly session = toSignal(
+    inject(SessionService)
+      .me()
+      .pipe(catchError(() => of(null))),
+  );
+  /** Administrators of a shared Kronos see the applications of everybody, and approve their targets. */
+  protected readonly administers = computed(
+    () => this.session()?.mode === 'IAP' && this.session()?.admin === true,
+  );
 
   protected readonly modes = MODES;
   protected readonly mode = signal<DemoMode>('SYNCHRONOUS');

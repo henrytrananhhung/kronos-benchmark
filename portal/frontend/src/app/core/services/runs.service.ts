@@ -7,6 +7,7 @@ import {
   RunProgress,
   RunSummary,
   StartRun,
+  Visibility,
   WorkerStatus,
 } from '../../shared/models/run.model';
 
@@ -47,6 +48,16 @@ export class RunsService {
 
   cancel(runId: string): Observable<RunProgress> {
     return this.http.post<RunProgress>(`${this.url(runId)}/cancel`, null);
+  }
+
+  /** Shares the report with everybody who may use this Kronos, or makes it private again. */
+  setVisibility(runId: string, visibility: Visibility): Observable<RunProgress> {
+    return this.http.put<RunProgress>(`${this.url(runId)}/visibility`, { visibility });
+  }
+
+  /** Only for administrators: deletes the report and the evidence of this run. */
+  delete(runId: string): Observable<void> {
+    return this.http.delete<void>(this.url(runId));
   }
 
   /** Address of result.json, the file of the worker. */

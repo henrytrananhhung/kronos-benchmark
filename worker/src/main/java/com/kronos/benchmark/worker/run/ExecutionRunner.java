@@ -145,7 +145,8 @@ final class ExecutionRunner {
         List<PlannedOperation> plan =
                 new OperationPlanner(batchId, workload, ParkingBenchmark.OPERATIONS, batch.booking().priceMinor(),
                         spec.randomSeed()).plan();
-        long bytes = new PlanWriter(participant.configuration(), ParkingBenchmark.OPERATIONS, runtime)
+        long bytes = new PlanWriter(participant.configuration(), ParkingBenchmark.OPERATIONS,
+                participant.targets().blockedRanges(), runtime)
                 .write(spec, workload, batch, plan);
         progress.preparation = new Preparation(
                 plan.size(), bytes, Duration.ofNanos(System.nanoTime() - start).toMillis());

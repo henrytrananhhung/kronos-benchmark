@@ -5,8 +5,9 @@ the only public entry is HTTPS through a load balancer with Identity-Aware Proxy
 `config/kronos.env`, and existing organization resources can be reused, so a move into a Landing Zone changes that file,
 not the code. The local workflow (`compose.yaml` at the repository root) is unchanged.
 
-**Checkpoint A** (this state): deployment, Google sign-in, administrators only. Participants are not added before
-Checkpoint B (ownership, target approval, DNS pinning) is accepted.
+**State:** Checkpoint A (deployment, Google sign-in, administrators only) is deployed. Checkpoint B (participants, ownership,
+target approval) is approved and committed, and **not deployed yet**: [procedure](#deploying-checkpoint-b). Do not add
+participants before its live checks have passed.
 
 ```
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
@@ -18,6 +19,7 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 |---|---|
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
 | `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
+| `iam/` | `access.sh` (who may use Kronos) |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
 | `verify/` | `smoke.sh` (outside and inside checks) |
@@ -53,12 +55,79 @@ Until a company subdomain exists the portal is `https://kronos.<address-with-das
 maps the name to the address. For a company name, set `KRONOS_DOMAIN`, point its DNS at the address and add a second
 certificate to the HTTPS proxy.
 
+## Participants
+
+`KRONOS_ADMINS` and `KRONOS_PARTICIPANTS` in `config/kronos.env` say who may use Kronos. With the platform running:
+
+```bash
+infra/gcp/iam/access.sh list    # what is configured, and where Google Cloud differs. Changes nothing
+infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and revokes the IAP role and writes access.json
+```
+
+| | Participant | Administrator |
+|---|---|---|
+| Applications | Own ones. An ID belongs to whoever saves it first, also after it is deleted | All |
+| Reports | Own ones, and shared ones without address, evidence and details of single users | All; only they delete |
+| Targets | Import, edit and save any address | Approve a destination once for its owner, under My App |
+| Starting | One benchmark at a time for everybody. Others see only that Kronos is busy | The same, without the optional limit |
+
+- **Approving a target:** Kronos proves nothing. Approve it only when you know that this person may send load there. A new
+  scheme, host or port needs a new approval. "Revoke the target approval" refuses new benchmarks, not a running one.
+- **Removing somebody:** take them out of the list and run `access.sh apply`. The portal refuses them at their next request.
+  Their applications and reports stay, and administrators can clean up kept test data.
+- **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
+
+## Deploying Checkpoint B
+
+Once, on top of the running Checkpoint A, and only with the owner's approval. All commands in Git Bash (Windows) or a Linux or
+macOS shell, from the repository root, with Docker running and everything committed (`deploy.sh` refuses a changed tree).
+
+**1. Update the VM's control script, then Kronos.** The new `deploy.sh` calls `kronosctl access`, which the script on the VM
+does not know yet, so the order matters. Leave `KRONOS_PARTICIPANTS` empty for now.
+
+```bash
+gcloud auth login                         # only when the sign-in has expired
+infra/gcp/operations/platform.sh reactivate
+infra/gcp/provision/vm.sh                 # existing VM: only hands it the new kronosctl. Ignore its "Next:" line
+infra/gcp/operations/platform.sh refresh  # installs it; "kronos-startup: ready" at the end
+infra/gcp/deploy/deploy.sh up             # builds both images, snapshot, access.json, pause, switch, health, resume
+```
+
+**2. Check the deployment as administrator.**
+
+```bash
+infra/gcp/verify/smoke.sh                 # 25 PASS; also prints the egress address for the participants' allowlists
+infra/gcp/operations/platform.sh status   # Overall: ACTIVE
+infra/gcp/operations/platform.sh ssh      # on the VM: sudo docker exec kronos-runner-1 printenv KRONOS_REQUIRE_HTTPS
+                                          # says true, and the same for KRONOS_ALLOW_PRIVATE_TARGETS says false
+```
+
+In the browser: sign in; applications and reports from before are there (they have no owner, so only administrators see them).
+
+**3. Give access.** Set `KRONOS_PARTICIPANTS` in `config/kronos.env`, at first only the account for the live checks, then:
+
+```bash
+infra/gcp/iam/access.sh list              # the differences; nobody unexpected may be listed
+infra/gcp/iam/access.sh apply             # type "apply"; IAP may need a few minutes
+```
+
+**4. Do the live checks** in [docs/status.md](../../docs/status.md#remaining-live-verification). Add the other participants only
+when they pass, the same way as in step 3.
+
+**5. Finish:** `infra/gcp/operations/platform.sh deactivate`.
+
+**If something fails:** an unhealthy new version stays paused; `platform.sh logs` shows why, and `deploy.sh rollback` returns to
+Checkpoint A, which lets in administrators only, whatever `access.json` says. The files Checkpoint B adds (`owners/`) do not
+disturb it. The snapshot `pre-deploy-…` is the last resort (`operations/backup.sh restore`).
+
 ## Security
 
 - **Sign-in:** IAP lets in only accounts with `roles/iap.httpsResourceAccessor` on the backend service. The portal checks
   IAP's signed token itself (ES256, Google's keys, issuer, exactly this backend's audience, expiry; Nimbus JOSE+JWT), then
-  `/srv/kronos/access/access.json`. Until Checkpoint B only its `admins` may use the portal; others get 403
-  `NOT_REGISTERED`. `deploy.sh` writes the administrators from `KRONOS_ADMINS` and keeps any other entry.
+  `/srv/kronos/access/access.json`; whoever is not in it gets 403 `NOT_REGISTERED`. `deploy.sh` and `access.sh` write it from
+  `config/kronos.env`.
+- **Targets:** only approved destinations, only HTTPS on port 443 with a valid certificate, no redirects. Java checks the
+  addresses at every lookup of the name and k6 at every connection, so a name that changes cannot lead to an internal address.
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
   IAP's range to SSH. Egress to private ranges is denied in the VPC. On the VM, the containers on `kr-app` cannot reach
   the metadata server (no service account token), private ranges or the VM itself (`kronosctl firewall`, applied before

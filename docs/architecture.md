@@ -100,6 +100,12 @@ parking runs do today.
 - **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
   (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself and then `access.json`; `GET /api/me`
   tells the page. Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md).
+- **Who owns what** (decision 102) is in `owners/`, written only by the portal: `applications/<id>.json` (stays after the
+  application is deleted, so the ID stays reserved), `runs/<run>.json` (owner, who started it, `PRIVATE` or `SHARED`, and
+  when an administrator deleted the report) and `targets.json` (approved destinations). Data without an owner belongs to the
+  administrators. Whatever adds files to a finished run later must skip a run that is marked as deleted.
+- **A shared report** is a reduced copy of `result.json`, made for each request from a list of permitted fields
+  (`SharedResult`): no address, batch ID, offender, quoted answer or evidence.
 - **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
   (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
 - **Reports show `result.json`.** Angular calculates no verdict and no percentile.

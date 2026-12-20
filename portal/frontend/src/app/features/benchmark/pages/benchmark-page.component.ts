@@ -37,7 +37,11 @@ import { IssueListComponent } from '../../../shared/components/issue-list/issue-
 import { MessageComponent } from '../../../shared/components/message/message.component';
 import { StatementsComponent } from '../../../shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { ApplicationSummary, keyReady } from '../../../shared/models/application.model';
+import {
+  ApplicationSummary,
+  keyReady,
+  targetObstacle,
+} from '../../../shared/models/application.model';
 import {
   PendingCleanup,
   RunProgress,
@@ -118,6 +122,10 @@ export class BenchmarkPageComponent {
     const active = this.worker()?.activeRunId ?? null;
     return active !== this.run() ? active : null;
   });
+  /** A benchmark waits or runs that has no progress to show here: somebody else's, or one that only waits. */
+  protected readonly busyElsewhere = computed(
+    () => this.worker()?.busy === true && !this.worker()?.activeRunId,
+  );
   /** The statements of My App, without previews: those need the setup, and are shown in its step "Review". */
   protected readonly statements = computed<Statement[]>(() => {
     const application = this.selected();
@@ -162,10 +170,14 @@ export class BenchmarkPageComponent {
     if (!keyReady(application)) {
       return 'Enter the management key under My App first.';
     }
+    const target = targetObstacle(application);
+    if (target) {
+      return target;
+    }
     if (this.worker()?.available === false) {
       return 'No worker is running.';
     }
-    return this.otherRun() ? 'Another benchmark is running.' : null;
+    return this.otherRun() || this.busyElsewhere() ? 'Another benchmark is running.' : null;
   });
 
   constructor() {

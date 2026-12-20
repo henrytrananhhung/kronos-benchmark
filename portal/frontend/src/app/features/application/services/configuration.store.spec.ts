@@ -131,6 +131,34 @@ describe('ConfigurationStore', () => {
     expect(localStorage.getItem('kronos.draft.team-x')).not.toContain('secret-');
   });
 
+  it('creates a new application without replacing one, and changes only what it has read', () => {
+    const savedWith = (revision: string) => {
+      const request = http.expectOne('/api/applications/team-x');
+      const { headers } = request.request;
+      request.flush({ summary: summaryOf({ revision }), configuration: store.text() });
+      return [headers.get('If-None-Match'), headers.get('If-Match')];
+    };
+    store.start('{"application":{"id":"team-x"}}');
+    store.save().subscribe();
+    expect(savedWith('rev-1')).toEqual(['*', null]);
+
+    store.set(['application', 'name'], 'A');
+    store.save().subscribe();
+    expect(savedWith('rev-2')).toEqual([null, '"rev-1"']);
+
+    // Reading only the summary again says nothing about the text on the screen, which is still the old one.
+    store.refreshSummary().subscribe();
+    http
+      .expectOne('/api/applications/team-x')
+      .flush({ summary: summaryOf({ revision: 'rev-of-somebody-else' }), configuration: '{}' });
+    store.save().subscribe();
+    expect(savedWith('rev-3')).toEqual([null, '"rev-2"']);
+
+    store.start('{"application":{"id":"team-x"}}');
+    store.save('rev-agreed').subscribe();
+    expect(savedWith('rev-4')).toEqual([null, '"rev-agreed"']);
+  });
+
   it('brings back a safe draft of the request after the tab was closed, without secrets', () => {
     const pasted = {
       text: '{"batch":"b","apiToken":"secret-request","count":5}',

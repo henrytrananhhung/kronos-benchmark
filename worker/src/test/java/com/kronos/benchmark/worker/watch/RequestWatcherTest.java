@@ -15,6 +15,7 @@ import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.core.validator.ContractSchema;
+import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.lock.WorkerLock;
 import com.kronos.benchmark.worker.run.Cancellation;
@@ -50,7 +51,7 @@ class RequestWatcherTest {
     void start() {
         data = new DataLayout(directory.resolve("data"));
         watcher = new RequestWatcher(
-                new WorkerEnvironment(data, directory.resolve("secrets"), directory, directory, true), stop);
+                new WorkerEnvironment(data, directory.resolve("secrets"), directory, directory, TestData.LOCAL_TARGETS), stop);
         pulse = new Pulse(data, new RunRequests(data), stop);
     }
 

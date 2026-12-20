@@ -3,6 +3,7 @@ package com.kronos.benchmark.portal.repository;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
+import com.kronos.benchmark.portal.model.ApplicationOwner;
 import com.kronos.benchmark.portal.model.StoredApplication;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -51,10 +52,24 @@ public class ApplicationRepository {
         Path file = data.application(id);
         try {
             return Optional.of(
-                    new StoredApplication(id, Files.readString(file), Files.getLastModifiedTime(file).toInstant()));
+                    new StoredApplication(id, Files.readString(file), Files.getLastModifiedTime(file).toInstant(),
+                            owner(id).map(ApplicationOwner::owner).orElse(null)));
         } catch (IOException e) {
             throw new KronosException("Cannot read " + file, e);
         }
+    }
+
+    /** Who created the application with this ID, also when it is deleted today. */
+    public Optional<ApplicationOwner> owner(String id) {
+        return ID.matcher(id).matches() && Files.isRegularFile(data.applicationOwner(id))
+                ? Optional.of(JsonFiles.read(data.applicationOwner(id), ApplicationOwner.class)) : Optional.empty();
+    }
+
+    public synchronized void saveOwner(String id, ApplicationOwner owner) {
+        if (!ID.matcher(id).matches()) {
+            throw new IllegalArgumentException("Not an application ID");
+        }
+        JsonFiles.write(data.applicationOwner(id), owner);
     }
 
     /** One after another, because two writers would share one temporary file. */
@@ -65,6 +80,7 @@ public class ApplicationRepository {
         JsonFiles.writeText(data.application(id), configuration);
     }
 
+    /** The owner stays, see {@link ApplicationOwner}. */
     public synchronized void delete(String id) {
         if (!ID.matcher(id).matches()) {
             throw new IllegalArgumentException("Not an application ID");

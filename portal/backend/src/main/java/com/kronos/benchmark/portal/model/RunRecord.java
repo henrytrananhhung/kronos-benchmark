@@ -15,8 +15,10 @@ import tools.jackson.databind.JsonNode;
  * @param baseUrl       the address in the configuration of the run, or null
  * @param settlement    how long the audit waits at most for the application to settle, in seconds, or null before the
  *                      worker has planned the run
+ * @param ownership     who it belongs to and who may read its report, never null
  */
 public record RunRecord(
         String runId, String applicationId, String applicationName, Preset preset, Instant requestedAt, boolean queued,
-        RunStatus status, JsonNode configuration, JsonNode workloads, String baseUrl, Integer settlement) {
+        RunStatus status, JsonNode configuration, JsonNode workloads, String baseUrl, Integer settlement,
+        RunOwnership ownership) {
 }

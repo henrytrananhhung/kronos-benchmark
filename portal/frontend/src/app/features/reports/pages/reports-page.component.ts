@@ -7,13 +7,14 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, forkJoin, timer } from 'rxjs';
+import { catchError, EMPTY, exhaustMap, forkJoin, map, of, timer } from 'rxjs';
 import { ApiError, toApiError } from '../../../core/services/api-error';
 import { RunsService } from '../../../core/services/runs.service';
+import { SessionService } from '../../../core/services/session.service';
 import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
 import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
 import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
@@ -46,6 +47,17 @@ export class ReportsPageComponent {
   protected readonly filter = signal('');
   /** Test data that runs still keep, by run ID. */
   protected readonly pending = signal(new Map<string, PendingCleanup>());
+
+  /** Whether several people use this Kronos. Only then owners and visibility matter. */
+  protected readonly severalPeople = toSignal(
+    inject(SessionService)
+      .me()
+      .pipe(
+        map(({ mode }) => mode === 'IAP'),
+        catchError(() => of(false)),
+      ),
+    { initialValue: false },
+  );
 
   protected readonly applications = computed(() => {
     const names = new Map<string, string>();

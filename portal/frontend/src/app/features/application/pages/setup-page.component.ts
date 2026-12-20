@@ -28,6 +28,9 @@ import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { STEPS } from '../utils/setup';
 
+/** Somebody has saved the application since it was opened here. */
+const CHANGED_ELSEWHERE = 'CHANGED_ELSEWHERE';
+
 /** The setup of one application. The address names the step and the application, so reloading the page works. */
 @Component({
   selector: 'kronos-setup-page',
@@ -65,14 +68,18 @@ export class SetupPageComponent {
   readonly trial = input<string>();
 
   private readonly content = viewChild<ElementRef<HTMLElement>>('content');
+  protected readonly changedElsewhere = CHANGED_ELSEWHERE;
   protected readonly jsonMode = signal(false);
   /**
    * A short problem of saving is shown in the action bar, beside the button that was pressed. Problems with a list of
-   * reasons, and every problem in the JSON editor, which has no action bar, are shown here.
+   * reasons or with an action, and every problem in the JSON editor, which has no action bar, are shown here.
    */
   protected readonly problem = computed(() => {
     const error = this.flow.error();
-    const own = error && (this.jsonMode() || error.issues.length > 0) ? error : null;
+    const own =
+      error && (this.jsonMode() || error.issues.length > 0 || error.code === CHANGED_ELSEWHERE)
+        ? error
+        : null;
     return own ?? this.store.previewError();
   });
   protected readonly loadError = signal<ApiError | null>(null);

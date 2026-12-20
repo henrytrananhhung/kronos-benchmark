@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.evidence.AuditStatus;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.core.validator.TargetPolicy;
 import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.model.AuditFacts;
@@ -41,6 +42,9 @@ public final class TestData {
     public static ParticipantConfiguration configuration(String example) {
         return configuration(example, "http://mock:8080");
     }
+
+    /** The test applications run on this computer. */
+    public static final TargetPolicy LOCAL_TARGETS = new TargetPolicy(true);
 
     public static KeySource key() {
         return application -> ManagementKey.load(null, Map.of("KRONOS_MANAGEMENT_KEY", KEY));

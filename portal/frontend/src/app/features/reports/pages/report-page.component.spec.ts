@@ -101,6 +101,51 @@ describe('ReportPageComponent', () => {
     expect(element.querySelector('.verdict')!.textContent).toContain('Pass');
   });
 
+  it('shows a report that somebody else shared, without what is private', async () => {
+    const { fixture, request, element } = create();
+    const check = {
+      id: 'reservation.unique-space',
+      group: 'RESERVATION',
+      status: 'FAIL',
+      description: 'One user per space',
+      expected: '0',
+      actual: '2 doubles',
+      evidence: 'OBSERVED',
+      offenders: [],
+      offenderCount: 2,
+      hint: null,
+    };
+    request.flush({
+      ...RESULT,
+      shared: true,
+      application: { id: 'team-x', name: 'Team X' },
+      problems: [],
+      executions: RESULT.executions.map(({ batchId: _, ...execution }) => ({
+        ...execution,
+        checks: [check],
+      })),
+    });
+    const http = TestBed.inject(HttpTestingController);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/runs/r1').flush({
+      run: { runId: 'r1', state: 'FINISHED', cleanup: null, owner: 'anna@x', visibility: 'SHARED' },
+      pendingCleanup: null,
+    });
+    fixture.detectChanges();
+    http.expectOne('/api/me').flush({ email: 'ben@x', admin: false, mode: 'IAP' });
+    fixture.detectChanges();
+
+    const text = element.textContent;
+    expect(text).toContain('Shared report of anna@x');
+    expect(text).toContain('Only the owner of the report can see which');
+    expect(text).not.toContain('No address');
+    expect(text).not.toContain('Batch ID');
+    expect(text).not.toContain('Evidence (ZIP)');
+    expect(element.querySelectorAll('kronos-execution-report')).toHaveLength(2);
+    const buttons = [...element.querySelectorAll('button')].map((b) => b.textContent.trim());
+    expect(buttons).toEqual(['Print or save as PDF']);
+  });
+
   it('shows the login check apart from the result, and only when there is one', () => {
     const { fixture, request, element } = create();
     request.flush({

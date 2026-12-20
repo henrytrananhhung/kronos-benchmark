@@ -80,7 +80,7 @@ class RecoveryTest {
     /** A dead worker with a full benchmark of three executions. */
     @BeforeEach
     void start() {
-        environment = new WorkerEnvironment(new DataLayout(directory), directory, directory, directory, true);
+        environment = new WorkerEnvironment(new DataLayout(directory), directory, directory, directory, TestData.LOCAL_TARGETS);
         lock = WorkerLock.acquire(environment.stateDirectory());
         JsonNode configuration = JsonMappers.standard()
                 .valueToTree(TestData.configuration("standard-seed", application.baseUrl()));

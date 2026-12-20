@@ -6,6 +6,11 @@ export interface ApplicationSummary {
   name: string;
   baseUrl: string;
   updatedAt: string;
+  /** Names the saved text. A change is saved only when nothing else was saved since. */
+  revision: string;
+  /** Who created the application, or null when that is not known. */
+  owner: string | null;
+  target: Target;
   /** Whether a benchmark can start with the configuration. */
   valid: boolean;
   /** Whether Seed, Audit and Cleanup need a management key. False only after the explicit choice of None. */
@@ -16,6 +21,32 @@ export interface ApplicationSummary {
   issues: ValidationIssue[];
   /** The last finished run of each preset. */
   lastRuns: LastRun[];
+}
+
+/**
+ * Whether load may go to the destination of an application. Approval is needed only in a shared deployment. NOT_ALLOWED:
+ * the address can never be approved there.
+ */
+export type TargetStatus = 'NOT_NEEDED' | 'NO_ADDRESS' | 'NOT_ALLOWED' | 'WAITING' | 'APPROVED';
+
+export interface Target {
+  /** Scheme, host and port of the base URL. */
+  origin: string | null;
+  status: TargetStatus;
+  approvedBy: string | null;
+  approvedAt: string | null;
+}
+
+/** Why the destination of an application prevents a benchmark, or null. */
+export function targetObstacle({ target }: ApplicationSummary): string | null {
+  switch (target.status) {
+    case 'WAITING':
+      return `An administrator has to approve ${target.origin} once before Kronos sends load to it.`;
+    case 'NOT_ALLOWED':
+      return 'Kronos sends load only to https:// addresses on port 443. Change the base URL under My App.';
+    default:
+      return null;
+  }
 }
 
 /** Whether nothing about the management key prevents a run: it is saved, or none is needed. */

@@ -3,7 +3,11 @@
     <h1>Reports</h1>
     <p class="lead">
       Every run that was started, the newest first. Open one to see what was measured and whether
-      everything was stored correctly. <kronos-guide-link section="reports" />
+      everything was stored correctly.
+      @if (severalPeople()) {
+        A report is private until its owner shares it.
+      }
+      <kronos-guide-link section="reports" />
     </p>
   </div>
   @if (applications().length > 1) {
@@ -35,6 +39,9 @@
           <th scope="col">Workload</th>
           <th scope="col">Started</th>
           <th scope="col">Run ID</th>
+          @if (severalPeople()) {
+            <th scope="col">Report</th>
+          }
           <th scope="col">Test data</th>
         </tr>
       </thead>
@@ -46,7 +53,7 @@
               @if (run.applicationId) {
                 <kronos-app-identity
                   [applicationId]="run.applicationId"
-                  [baseUrl]="run.baseUrl"
+                  [baseUrl]="run.managed ? run.baseUrl : undefined"
                   [name]="run.applicationName"
                 />
               } @else {
@@ -76,6 +83,12 @@
                 <a routerLink="/run" [queryParams]="{ run: run.runId }">{{ run.runId }}</a>
               }
             </td>
+            @if (severalPeople()) {
+              <td>
+                {{ run.visibility === 'SHARED' ? 'Shared' : 'Private' }}
+                <div class="muted">{{ run.owner ?? 'Owner not known' }}</div>
+              </td>
+            }
             <td>
               @if (pending().get(run.runId); as data) {
                 <kronos-pending-cleanup

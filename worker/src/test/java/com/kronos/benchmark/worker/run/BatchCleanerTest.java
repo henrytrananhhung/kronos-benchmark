@@ -21,7 +21,7 @@ class BatchCleanerTest {
 
     private CleanupResult clean() {
         return new BatchCleaner(Participant.connect(TestData.configuration("standard-seed", application.baseUrl()),
-                TestData.key(), true).management()).clean("run-1", "batch-1");
+                TestData.key(), TestData.LOCAL_TARGETS).management()).clean("run-1", "batch-1");
     }
 
     private static String cleanup(String status, int users) {

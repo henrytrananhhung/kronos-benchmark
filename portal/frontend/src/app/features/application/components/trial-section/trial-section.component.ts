@@ -28,7 +28,7 @@ import {
 } from 'rxjs';
 import { ApiError, toApiError } from '../../../../core/services/api-error';
 import { ResultsService } from '../../../../core/services/results.service';
-import { keyReady } from '../../../../shared/models/application.model';
+import { keyReady, targetObstacle } from '../../../../shared/models/application.model';
 import { RunsService } from '../../../../core/services/runs.service';
 import { WorkloadsService } from '../../../../core/services/workloads.service';
 import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
@@ -134,11 +134,15 @@ export class TrialSectionComponent {
     if (!keyReady(summary)) {
       return 'Enter the management key in the step “Connection” first.';
     }
+    const target = targetObstacle(summary);
+    if (target) {
+      return target;
+    }
     const worker = this.worker();
     if (worker?.available === false) {
       return 'No worker is running. Start it with docker compose up -d runner.';
     }
-    if (worker?.activeRunId) {
+    if (worker?.activeRunId || worker?.busy) {
       return 'Another run is in progress. Wait until it has finished.';
     }
     return null;

@@ -142,7 +142,7 @@ class InventedOperationsTest {
     void files(Example example, @TempDir Path directory) throws IOException {
         Workload workload = example.workload();
         List<PlannedOperation> plan = plan(example, workload);
-        new PlanWriter(configuration(example.operations()), example.operations(), directory)
+        new PlanWriter(configuration(example.operations()), example.operations(), List.of("169.254.0.0/16"), directory)
                 .write(spec(workload), workload, TestData.batch(20, 80), plan);
 
         List<JsonNode> lines = Files.readAllLines(directory.resolve("plan.txt")).stream()

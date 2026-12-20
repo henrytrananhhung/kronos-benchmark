@@ -70,7 +70,7 @@ class AuthenticationRunnerTest {
     private Conformance run(ParticipantConfiguration configuration) {
         RunSpec spec = new RunSpec("1", ParkingBenchmark.DEFINITION, RUN, Instant.EPOCH, Preset.TRIAL, 1, 10_000,
                 Limits.PROPOSED, List.of(Workload.trial(50, 20, 15, 10, 50)), JsonMappers.standard().valueToTree(configuration));
-        return new AuthenticationRunner(spec, Participant.connect(configuration, TestData.key(), true), state, cancellation)
+        return new AuthenticationRunner(spec, Participant.connect(configuration, TestData.key(), TestData.LOCAL_TARGETS), state, cancellation)
                 .run();
     }
 

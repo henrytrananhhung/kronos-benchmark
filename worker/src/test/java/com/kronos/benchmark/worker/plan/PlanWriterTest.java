@@ -37,7 +37,8 @@ class PlanWriterTest {
         List<PlannedOperation> plan =
                 new OperationPlanner(spec.batchId(WORKLOAD), WORKLOAD, ParkingBenchmark.OPERATIONS, 1_000,
                         spec.randomSeed()).plan();
-        new PlanWriter(TestData.configuration(example), ParkingBenchmark.OPERATIONS, directory)
+        new PlanWriter(TestData.configuration(example), ParkingBenchmark.OPERATIONS,
+                List.of("169.254.0.0/16"), directory)
                 .write(spec, WORKLOAD, batch, plan);
         return plan;
     }
@@ -82,6 +83,7 @@ class PlanWriterTest {
         assertThat(firstLine("spaces").get(2).asString()).isEqualTo("/v2/lots?day=2026-12-17");
         JsonNode settings = JsonMappers.standard().readTree(Files.readString(directory.resolve("settings.json")));
         assertThat(settings.at("/operations/reserve/method").asString()).isEqualTo("PUT");
+        assertThat(settings.path("blockedRanges").get(0).asString()).isEqualTo("169.254.0.0/16");
     }
 
     @Test

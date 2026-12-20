@@ -40,12 +40,18 @@ public final class PlanWriter {
 
     private final ParticipantConfiguration configuration;
     private final BenchmarkOperations operations;
+    private final List<String> blockedRanges;
     private final Path directory;
 
-    /** @param directory folder in protected memory */
-    public PlanWriter(ParticipantConfiguration configuration, BenchmarkOperations operations, Path directory) {
+    /**
+     * @param blockedRanges addresses to which k6 must never connect, see {@code TargetPolicy}
+     * @param directory     folder in protected memory
+     */
+    public PlanWriter(ParticipantConfiguration configuration, BenchmarkOperations operations,
+            List<String> blockedRanges, Path directory) {
         this.configuration = configuration;
         this.operations = operations;
+        this.blockedRanges = blockedRanges;
         this.directory = directory;
     }
 
@@ -111,6 +117,7 @@ public final class PlanWriter {
                 .put("baseUrl", RequestUrl.of(configuration.application().baseUrl(), ""))
                 .put("requestTimeoutMillis", limits.requestTimeoutMillis())
                 .put("warmUpOperations", workload.warmUpOperations());
+        settings.set("blockedRanges", JSON.valueToTree(blockedRanges));
         settings.set("workload", JSON.valueToTree(workload));
         ObjectNode apis = settings.putObject("operations");
         for (BenchmarkOperation type : operations.all()) {

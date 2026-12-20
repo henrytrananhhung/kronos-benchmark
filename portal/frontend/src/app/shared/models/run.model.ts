@@ -13,6 +13,9 @@ export type Stage =
 export type CleanupState = 'KEPT' | 'CLEANING' | 'FAILED' | 'LEFTOVER' | 'CLEAN';
 export type Liveness = 'RUNNING' | 'WAITING' | 'DISCONNECTED';
 
+/** Who may read a report: its owner and administrators, or everybody who may use this Kronos. */
+export type Visibility = 'PRIVATE' | 'SHARED';
+
 /** Test data of one run that is still in the application, with the target it was created at. */
 export interface PendingCleanup {
   runId: string;
@@ -41,8 +44,13 @@ export interface RunSummary {
   official: boolean;
   /** Its size as the worker planned it, with the mix and the number of executions. */
   size: string | null;
-  /** Null while the run is active or when it did not start. */
+  /** Null while the run is active, when it did not start, and for a report that somebody else shared. */
   cleanup: CleanupState | null;
+  /** The owner of the application when the run was started, or null when that is not known. */
+  owner: string | null;
+  visibility: Visibility;
+  /** Whether this person may change, stop and clean up the run. Otherwise its report was shared for reading. */
+  managed: boolean;
 }
 
 export interface RunProgress {
@@ -71,6 +79,9 @@ export interface RunProgress {
 
 export interface WorkerStatus {
   available: boolean;
+  /** Whether a benchmark is waiting or running, of whoever it is. */
+  busy: boolean;
+  /** Null also when the running benchmark belongs to somebody else. */
   activeRunId: string | null;
   blockedApplications: string[];
   seenAt: string | null;

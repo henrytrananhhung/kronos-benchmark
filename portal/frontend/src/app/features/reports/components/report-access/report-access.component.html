@@ -1,0 +1,39 @@
+@let report = run();
+@if (error(); as problem) {
+  <kronos-message class="mb-3" kind="error">{{ problem.message }}</kronos-message>
+}
+<div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+  @if (severalPeople()) {
+    <p class="m-0 min-w-0 flex-1" data-testid="visibility">
+      @if (!report.managed) {
+        <strong>Shared report</strong> of {{ report.owner ?? 'an unknown owner' }}. You see the
+        verdict, the measurements and the checks. The address, the evidence and details of single
+        users are only for the owner.
+      } @else if (report.visibility === 'SHARED') {
+        <strong>Shared:</strong> everybody who can use this Kronos can read this report, without the
+        address, the evidence and details of single users.
+      } @else {
+        <strong>Private:</strong> only the owner and administrators can read this report.
+      }
+      @if (report.managed) {
+        <span class="muted">Owner: {{ report.owner ?? 'not known' }}</span>
+      }
+    </p>
+    @if (report.managed) {
+      <button
+        mat-stroked-button
+        class="print:hidden"
+        type="button"
+        [disabled]="busy()"
+        (click)="toggle()"
+      >
+        {{ report.visibility === 'SHARED' ? 'Make private' : 'Share report' }}
+      </button>
+    }
+  }
+  @if (admin()) {
+    <button mat-stroked-button class="print:hidden" type="button" (click)="remove()">
+      Delete report …
+    </button>
+  }
+</div>

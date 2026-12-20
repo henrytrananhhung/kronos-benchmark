@@ -8,6 +8,7 @@ import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.DemoMode;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
 import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
+import com.kronos.benchmark.portal.security.CurrentUser;
 import java.util.Optional;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.node.ObjectNode;
@@ -39,10 +40,10 @@ public class DemoService {
     }
 
     /** Creates a demo. One that exists is returned as it is, even when it was changed. */
-    public synchronized ApplicationResponse open(DemoMode mode) {
+    public synchronized ApplicationResponse open(DemoMode mode, CurrentUser user) {
         String id = mode.id();
         if (applications.find(id).isPresent()) {
-            return service.find(id);
+            return service.find(id, user);
         }
         String key = key().orElseThrow(() -> PortalException.notFound("The demo with one click"));
         if (keys.exists(id)) {
@@ -52,9 +53,10 @@ public class DemoService {
         ObjectNode configuration = (ObjectNode) JsonMappers.standard().readTree(ExampleService.resource(mode.example()));
         ObjectNode application = (ObjectNode) configuration.path("application");
         application.put("id", id).put("name", mode.displayName());
-        service.save(id, JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(configuration));
+        service.save(id, JsonMappers.standard().writerWithDefaultPrettyPrinter().writeValueAsString(configuration),
+                null, true, user);
         keys.save(id, application.path("baseUrl").asString(), key);
-        return service.find(id);
+        return service.find(id, user);
     }
 
     private Optional<String> key() {

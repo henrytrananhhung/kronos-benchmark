@@ -13,4 +13,13 @@ public record CurrentUser(String email, boolean admin) {
 
     /** Locally there is no login: the one person on this computer administers everything. */
     public static final CurrentUser LOCAL = new CurrentUser("local", true);
+
+    /**
+     * Whether the person may change, use and delete something with this owner.
+     *
+     * @param owner null when nobody is known as the owner, which leaves it to the administrators
+     */
+    public boolean manages(String owner) {
+        return admin || email.equals(owner);
+    }
 }

@@ -21,10 +21,15 @@ import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.BatchMarker;
+import com.kronos.benchmark.portal.model.RunOwnership;
 import com.kronos.benchmark.portal.model.RunRecord;
+import com.kronos.benchmark.portal.model.Visibility;
+import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.RunRepository;
+import com.kronos.benchmark.portal.security.CurrentUser;
 import java.nio.file.Path;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -33,40 +38,64 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 
-/** Asks the worker to start and stop benchmarks, and shows what it has written. The worker decides everything else. */
+/**
+ * Asks the worker to start and stop benchmarks, and shows what it has written. The worker decides everything else.
+ *
+ * <p>A run belongs to the owner of its application. Only that person and administrators may follow, stop and clean it
+ * up. Others can read its report once it is shared; a run that they may not read does not exist for them.
+ */
 @Service
 public class RunService {
 
+    private static final Logger LOG = LoggerFactory.getLogger(RunService.class);
+
     private final RunRepository runs;
     private final ApplicationService applications;
+    private final AccessRepository access;
     private final Clock clock;
 
-    RunService(RunRepository runs, ApplicationService applications, Clock clock) {
+    RunService(RunRepository runs, ApplicationService applications, AccessRepository access, Clock clock) {
         this.runs = runs;
         this.applications = applications;
+        this.access = access;
         this.clock = clock;
     }
 
-    public WorkerResponse worker() {
+    /** Everybody learns that Kronos is busy, but only who may see the run learns which one it is. */
+    public WorkerResponse worker(CurrentUser user) {
         Optional<Heartbeat> worker = freshHeartbeat();
-        String active = worker.map(Heartbeat::runId).or(runs::activeRun).orElse(null);
-        return new WorkerResponse(worker.isPresent(), active, runs.blockedApplications(),
-                runs.heartbeat().map(Heartbeat::updatedAt).orElse(null), pendingCleanups());
+        Optional<String> active = worker.map(Heartbeat::runId).or(runs::activeRun);
+        List<PendingCleanup> pending = pendingCleanups().stream().filter(entry -> manages(entry, user)).toList();
+        return new WorkerResponse(worker.isPresent(), active.isPresent() || runs.hasRequests(),
+                active.filter(runId -> managesRun(runId, user)).orElse(null),
+                pending.stream().map(PendingCleanup::applicationId).distinct().toList(),
+                runs.heartbeat().map(Heartbeat::updatedAt).orElse(null), pending);
     }
 
-    public List<RunSummary> findAll() {
+    public List<RunSummary> findAll(CurrentUser user) {
         Map<String, PendingCleanup> pending = pendingByRun();
-        return runs.findAll().stream().map(run -> summary(run, pending)).toList();
+        return runs.findAll().stream().filter(run -> canRead(run, user)).map(run -> summary(run, pending, user))
+                .toList();
     }
 
-    public RunProgress find(String runId) {
-        RunRecord run = record(runId);
+    /** Who may not manage the run but read its shared report gets its summary and nothing about its work. */
+    public RunProgress find(String runId, CurrentUser user) {
+        RunRecord run = readable(runId, user);
+        if (!user.manages(run.ownership().owner())) {
+            return new RunProgress(summary(run, Map.of(), user), null, null, 0, 0, null, true, false, false, null, null,
+                    null, 0, 0, null, null, null);
+        }
         RunStatus status = run.status();
         Map<String, PendingCleanup> pending = pendingByRun();
-        RunSummary summary = summary(run, pending);
+        RunSummary summary = summary(run, pending, user);
         boolean active = summary.state() == RunSummary.State.QUEUED || summary.state() == RunSummary.State.RUNNING;
         Optional<Heartbeat> heartbeat = runs.heartbeat();
         boolean fresh = freshHeartbeat().isPresent();
@@ -126,9 +155,14 @@ public class RunService {
     /**
      * Test data that stands in the way of a run of this application: kept or left over by the same application, or by
      * any application at the same address. The worker applies the same rule; this is for the question before the start.
+     * Only data that the person may clean up is named.
      */
-    public List<PendingCleanup> inTheWay(String applicationId) {
-        String address = applications.baseUrl(applicationId);
+    public List<PendingCleanup> inTheWay(String applicationId, CurrentUser user) {
+        return allInTheWay(applicationId, user).stream().filter(pending -> manages(pending, user)).toList();
+    }
+
+    private List<PendingCleanup> allInTheWay(String applicationId, CurrentUser user) {
+        String address = applications.baseUrl(applicationId, user);
         String active = runs.activeRun().orElse("");
         return pendingCleanups().stream()
                 .filter(pending -> !pending.runId().equals(active))
@@ -138,9 +172,10 @@ public class RunService {
     }
 
     /** One after another, so that two quick clicks cannot start two benchmarks. */
-    public synchronized RunProgress start(StartRunRequest request) {
+    public synchronized RunProgress start(StartRunRequest request, CurrentUser user) {
         RunOptions options = request.toRunOptions();
-        ConfigurationReader.Loaded application = applications.requireReady(request.applicationId());
+        ApplicationService.Ready ready = applications.requireReady(request.applicationId(), user);
+        ConfigurationReader.Loaded application = ready.configuration();
         try {
             Workloads.of(request.preset(), options);
             OfficialPrice.check(request.preset(), application.configuration().money());
@@ -156,7 +191,13 @@ public class RunService {
         if (runs.hasRequests()) {
             throw PortalException.conflict("BUSY", "Another benchmark is waiting or running. Only one can run at a time");
         }
-        List<String> withoutConsent = inTheWay(request.applicationId()).stream()
+        List<PendingCleanup> inTheWay = allInTheWay(request.applicationId(), user);
+        if (!inTheWay.stream().allMatch(pending -> manages(pending, user))) {
+            throw PortalException.conflict("KEPT_BY_SOMEBODY_ELSE", "Test data of somebody else's benchmark is still at "
+                    + "this address, so no benchmark can start. Ask a Kronos administrator to clean it up");
+        }
+        refuseOverLimit(user);
+        List<String> withoutConsent = inTheWay.stream()
                 .filter(pending -> pending.state() != CleanupState.LEFTOVER)
                 .flatMap(pending -> pending.batchIds().stream())
                 .filter(batchId -> !request.cleanUpFirst().contains(batchId))
@@ -167,17 +208,30 @@ public class RunService {
         }
         Instant now = clock.instant();
         String runId = RunIds.create(now);
+        // First, so that the run has its owner from its first moment on.
+        runs.saveOwnership(runId, RunOwnership.of(ready.owner(), user.email(), now));
         runs.request(new RunRequest("1", runId, now, request.preset(), options, application.document(),
                 request.cleanUpFirst()));
-        return find(runId);
+        return find(runId, user);
+    }
+
+    /** An optional limit for participants, set by an administrator. There is none unless it is set. */
+    private void refuseOverLimit(CurrentUser user) {
+        Integer limit = user.admin() ? null : access.load().maxRunsPerDay();
+        if (limit != null && runs.countStartedBy(user.email(), clock.instant().minus(Duration.ofDays(1))) >= limit) {
+            throw PortalException.conflict("RUN_LIMIT", "You have started " + limit
+                    + " benchmarks within 24 hours, which is the limit of this Kronos. Try again later, or ask an "
+                    + "administrator");
+        }
     }
 
     /**
      * Asks the worker to remove the test data that a finished run has kept, or to try again after a failure. A second
      * request while the first waits changes nothing. Leaving or closing a page never asks for it.
      */
-    public synchronized RunProgress cleanUp(String runId) {
-        RunProgress progress = find(runId);
+    public synchronized RunProgress cleanUp(String runId, CurrentUser user) {
+        managed(runId, user);
+        RunProgress progress = find(runId, user);
         if (progress.pendingCleanup() == null) {
             throw PortalException.conflict("NOTHING_TO_CLEAN",
                     "This run has no test data left, or it is still running");
@@ -187,7 +241,7 @@ public class RunService {
             throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
         }
         runs.requestCleanup(runId);
-        return find(runId);
+        return find(runId, user);
     }
 
     /** An update of the shared deployment waits until nothing runs, so that it never interrupts a benchmark. */
@@ -202,8 +256,8 @@ public class RunService {
      * Replaces the management key. Refused while test data of the application waits at another address, because the
      * key of that address is needed to remove it.
      */
-    public synchronized void saveKey(String id, String key) {
-        String address = applications.baseUrl(id);
+    public synchronized void saveKey(String id, String key, CurrentUser user) {
+        String address = applications.baseUrl(id, user);
         pendingCleanups().stream()
                 .filter(pending -> pending.applicationId().equals(id) && !pending.baseUrl().equals(address))
                 .findFirst()
@@ -212,14 +266,16 @@ public class RunService {
                             + " is still at " + pending.baseUrl() + ", and Kronos needs the key of that address to "
                             + "remove it. Clean it up first");
                 });
-        applications.saveKey(id, key);
+        applications.saveKey(id, key, user);
     }
 
     /**
      * Deletes a saved application with its key. Reports and evidence stay. This is here because no run of the
      * application may start at the same moment.
      */
-    public synchronized void deleteApplication(String id) {
+    public synchronized void deleteApplication(String id, CurrentUser user) {
+        // Refuses whoever may not use the application, before anything is said about its runs.
+        applications.baseUrl(id, user);
         boolean unfinished = runs.findAll().stream().anyMatch(run -> id.equals(run.applicationId())
                 && (run.queued() || state(run) == RunSummary.State.RUNNING
                         || runs.activeRun().filter(run.runId()::equals).isPresent()));
@@ -233,16 +289,50 @@ public class RunService {
                     "Test data of an earlier run is not removed yet, and Kronos needs the key to remove it. "
                             + "Clean it up first");
         }
-        applications.delete(id);
+        applications.delete(id, user);
     }
 
-    public RunProgress cancel(String runId) {
-        if (!find(runId).cancellable()) {
+    /** Takes effect at once, also for a page that somebody else has open. */
+    public synchronized RunProgress setVisibility(String runId, Visibility visibility, CurrentUser user) {
+        runs.saveOwnership(runId, managed(runId, user).ownership().with(visibility));
+        return find(runId, user);
+    }
+
+    /**
+     * Deletes the report and the evidence of one run, for administrators only. Never while the worker may still write
+     * files of the run, and never while its test data may still exist, because the evidence is needed to remove it. This
+     * neither cleans up anything nor touches the application, its key or another run.
+     */
+    public synchronized void delete(String runId, CurrentUser user) {
+        RunRecord run = readable(runId, user);
+        if (!user.admin()) {
+            throw PortalException.forbidden("Only an administrator can delete reports");
+        }
+        RunSummary.State state = state(run);
+        boolean ended = state == RunSummary.State.FINISHED || state == RunSummary.State.NOT_STARTED;
+        boolean worked = Stream.of(runs.activeRun(), freshHeartbeat().map(Heartbeat::runId))
+                .flatMap(Optional::stream).anyMatch(runId::equals);
+        if (!ended || run.queued() || worked) {
+            throw PortalException.conflict("RUN_ACTIVE", "This run is waiting or running, or it has ended without a "
+                    + "result. Its report can be deleted only after its end");
+        }
+        if (runs.isCleanupRequested(runId)
+                || runs.openBatches().stream().anyMatch(batch -> batch.runId().equals(runId))) {
+            throw PortalException.conflict("TEST_DATA_LEFT", "Test data of this run is still in the application, or its "
+                    + "cleanup is not finished. Clean it up first. The report stays until then");
+        }
+        LOG.info("{} deletes the report of run {} ({})", user.email(), runId, run.applicationId());
+        runs.delete(runId, run.ownership().deleted(user.email(), clock.instant()));
+    }
+
+    public RunProgress cancel(String runId, CurrentUser user) {
+        managed(runId, user);
+        if (!find(runId, user).cancellable()) {
             throw PortalException.conflict("NOT_CANCELLABLE",
                     "This run has ended, or it belongs to the command line and has to be stopped there");
         }
         runs.requestCancel(runId);
-        return find(runId);
+        return find(runId, user);
     }
 
     /** Test data of finished runs, one entry per run. The active run is still working on its own. */
@@ -270,23 +360,55 @@ public class RunService {
                 failed.map(BatchMarker::problem).orElse(null), failed.map(BatchMarker::problemAt).orElse(null));
     }
 
-    public Path result(String runId) {
+    /** The file of the worker for those who manage the run, and its permitted part for everybody else. */
+    public Resource result(String runId, CurrentUser user) {
+        RunRecord run = readable(runId, user);
+        Path file = resultFile(runId);
+        return user.manages(run.ownership().owner()) ? new FileSystemResource(file)
+                : new ByteArrayResource(SharedResult.of(file));
+    }
+
+    private Path resultFile(String runId) {
         return runs.result(runId).orElseThrow(() -> PortalException.notFound("A result of this run"));
     }
 
-    /** Evidence is offered only after the end, because the worker still writes before. */
-    public Path evidence(String runId) {
-        result(runId);
+    /** Evidence is offered only after the end, because the worker still writes before. It is never shared. */
+    public Path evidence(String runId, CurrentUser user) {
+        managed(runId, user);
+        resultFile(runId);
         return runs.folder(runId);
     }
 
     /** The response cases the run was started with, to judge its findings against. */
-    public RunCases cases(String runId) {
-        return applications.cases(record(runId));
+    public RunCases cases(String runId, CurrentUser user) {
+        return applications.cases(managed(runId, user));
     }
 
-    private RunRecord record(String runId) {
-        return runs.find(runId).orElseThrow(() -> PortalException.notFound("This run"));
+    /** A shared run can be read by others only when it has a report. */
+    private static boolean canRead(RunRecord run, CurrentUser user) {
+        return user.manages(run.ownership().owner())
+                || run.ownership().visibility() == Visibility.SHARED && state(run) == RunSummary.State.FINISHED;
+    }
+
+    private RunRecord readable(String runId, CurrentUser user) {
+        return runs.find(runId).filter(run -> canRead(run, user))
+                .orElseThrow(() -> PortalException.notFound("This run"));
+    }
+
+    private RunRecord managed(String runId, CurrentUser user) {
+        RunRecord run = readable(runId, user);
+        if (!user.manages(run.ownership().owner())) {
+            throw PortalException.forbidden("This report was shared with you for reading only");
+        }
+        return run;
+    }
+
+    private boolean managesRun(String runId, CurrentUser user) {
+        return user.admin() || runs.find(runId).filter(run -> user.manages(run.ownership().owner())).isPresent();
+    }
+
+    private boolean manages(PendingCleanup pending, CurrentUser user) {
+        return managesRun(pending.runId(), user);
     }
 
     private Optional<Heartbeat> freshHeartbeat() {
@@ -300,15 +422,18 @@ public class RunService {
                 : RunSummary.State.valueOf(status.state().name());
     }
 
-    private static RunSummary summary(RunRecord run, Map<String, PendingCleanup> pending) {
+    private static RunSummary summary(RunRecord run, Map<String, PendingCleanup> pending, CurrentUser user) {
+        boolean managed = user.manages(run.ownership().owner());
         RunStatus status = run.status();
         RunSummary.State state = state(run);
         Preset.Category category = run.preset() == null ? null : run.preset().category();
-        CleanupState cleanup = state != RunSummary.State.FINISHED ? null
+        CleanupState cleanup = !managed || state != RunSummary.State.FINISHED ? null
                 : pending.containsKey(run.runId()) ? pending.get(run.runId()).state() : CleanupState.CLEAN;
-        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(), run.baseUrl(), run.preset(),
+        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(),
+                managed ? run.baseUrl() : null, run.preset(),
                 category, run.requestedAt(), state, status == null ? null : status.verdict(),
-                category == Preset.Category.OFFICIAL, size(run.workloads()), cleanup);
+                category == Preset.Category.OFFICIAL, size(run.workloads()), cleanup,
+                run.ownership().owner(), run.ownership().visibility(), managed);
     }
 
     /**

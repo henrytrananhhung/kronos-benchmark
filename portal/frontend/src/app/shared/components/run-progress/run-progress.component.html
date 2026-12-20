@@ -5,7 +5,7 @@
       <kronos-app-identity
         class="mr-auto"
         [applicationId]="run.applicationId"
-        [baseUrl]="run.baseUrl"
+        [baseUrl]="run.managed ? run.baseUrl : undefined"
         [name]="run.applicationName"
       />
       <dl class="ids">

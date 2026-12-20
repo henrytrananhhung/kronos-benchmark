@@ -52,6 +52,8 @@ services:
     stop_grace_period: 60s
     environment:
       KRONOS_ALLOW_PRIVATE_TARGETS: "false"
+      # Only https on port 443. The portal asks for the same before an administrator can approve a target.
+      KRONOS_REQUIRE_HTTPS: "true"
     volumes:
       - { type: bind, source: /srv/kronos/data, target: /data, bind: { create_host_path: false } }
       - { type: bind, source: /srv/kronos/secrets, target: /secrets, read_only: true, bind: { create_host_path: false } }

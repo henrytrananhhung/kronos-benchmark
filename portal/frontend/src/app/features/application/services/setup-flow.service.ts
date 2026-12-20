@@ -58,9 +58,22 @@ export class SetupFlow {
       });
       return of(false);
     }
-    return this.mayReplace().pipe(
-      switchMap((confirmed) => (confirmed ? this.saveNow() : of(false))),
+    const replaced = this.replaced();
+    return (replaced ? this.mayReplace(replaced) : of(true)).pipe(
+      switchMap((confirmed) => (confirmed ? this.saveNow(replaced?.revision ?? null) : of(false))),
     );
+  }
+
+  /** Opens what is saved now, after somebody else has changed it. Asks before the changes on the screen are lost. */
+  reload(): void {
+    const id = this.store.summary()?.id;
+    if (id) {
+      this.unlessUnsaved(() =>
+        this.store.open(id).subscribe({
+          error: (error: unknown) => this.error.set(toApiError(error)),
+        }),
+      );
+    }
   }
 
   /** An ID that no other saved application has. */
@@ -161,6 +174,43 @@ export class SetupFlow {
       });
   }
 
+  /** Only for administrators. Afterwards, no benchmark at this destination needs an approval again. */
+  approveTarget(application: ApplicationSummary): void {
+    const origin = application.target.origin ?? '';
+    this.error.set(null);
+    this.confirmation
+      .ask({
+        title: 'Approve this target?',
+        text:
+          'Kronos may then send benchmark traffic to this destination, for every application of this owner there. ' +
+          'Approve it only when you know that the owner may test it. A new destination needs a new approval.',
+        facts: [
+          { label: 'Destination', value: origin, strong: true },
+          { label: 'Application ID', value: application.id },
+          { label: 'Owner', value: application.owner ?? 'Not known' },
+        ],
+        action: 'Approve the target',
+        keep: 'Cancel',
+      })
+      .pipe(
+        filter(Boolean),
+        switchMap(() => this.applications.approveTarget(application.id, origin)),
+      )
+      .subscribe({
+        next: () => this.refresh(),
+        error: (error: unknown) => this.error.set(toApiError(error)),
+      });
+  }
+
+  /** Only for administrators. A running benchmark goes on, and cleanups stay possible. */
+  revokeTarget(application: ApplicationSummary): void {
+    this.error.set(null);
+    this.applications.revokeTarget(application.id).subscribe({
+      next: () => this.refresh(),
+      error: (error: unknown) => this.error.set(toApiError(error)),
+    });
+  }
+
   unlessUnsaved(action: () => void): void {
     this.error.set(null);
     if (!this.store.opened() || !this.store.dirty()) {
@@ -177,22 +227,26 @@ export class SetupFlow {
       .subscribe((confirmed) => confirmed && action());
   }
 
-  private mayReplace(): Observable<boolean> {
+  /** Another saved application with the ID on the screen. */
+  private replaced(): ApplicationSummary | null {
     const id = this.store.textAt(ID);
-    const other = this.saved()?.find((candidate) => candidate.id === id);
-    return other && this.store.summary()?.id !== id
-      ? this.confirmation.ask({
-          title: 'Replace a saved application?',
-          text: `“${other.name || other.id}” is already saved with the ID ${id}.`,
-          action: 'Replace it',
-          keep: 'Go back',
-        })
-      : of(true);
+    return this.store.summary()?.id === id
+      ? null
+      : (this.saved()?.find((candidate) => candidate.id === id) ?? null);
   }
 
-  private saveNow(): Observable<boolean> {
+  private mayReplace(other: ApplicationSummary): Observable<boolean> {
+    return this.confirmation.ask({
+      title: 'Replace a saved application?',
+      text: `“${other.name || other.id}” is already saved with the ID ${other.id}.`,
+      action: 'Replace it',
+      keep: 'Go back',
+    });
+  }
+
+  private saveNow(replaced: string | null): Observable<boolean> {
     this.busy.set(true);
-    return this.store.save().pipe(
+    return this.store.save(replaced).pipe(
       switchMap((saved) =>
         this.store.needsKey() && this.store.pendingKey() !== '' ? this.store.saveKey() : of(saved),
       ),

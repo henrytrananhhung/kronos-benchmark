@@ -26,6 +26,23 @@ public class PortalException extends RuntimeException {
         return new PortalException(HttpStatus.CONFLICT, code, message, List.of());
     }
 
+    /** For something that the person can see but not change. What nobody may see is not found. */
+    public static PortalException forbidden(String message) {
+        return new PortalException(HttpStatus.FORBIDDEN, "FORBIDDEN", message, List.of());
+    }
+
+    /** Somebody else has changed it since it was read. */
+    public static PortalException outdated(String message) {
+        return new PortalException(HttpStatus.PRECONDITION_FAILED, "CHANGED_ELSEWHERE", message, List.of());
+    }
+
+    /** The request does not say which revision it changes. */
+    public static PortalException revisionRequired() {
+        return new PortalException(HttpStatus.PRECONDITION_REQUIRED, "REVISION_REQUIRED",
+                "Say which revision you change with If-Match, or that the application is new with If-None-Match: *",
+                List.of());
+    }
+
     public static PortalException invalid(String code, String message) {
         return new PortalException(HttpStatus.UNPROCESSABLE_CONTENT, code, message, List.of());
     }

@@ -137,20 +137,32 @@ healthy() {
   ((age < 20)) || die "the runner's last sign of life is $age s old"
 }
 
-# admins <a@x,b@y>: sets the administrators in access.json and keeps every other entry. The portal reads it again by
-# itself. Atomic: the portal never sees half a file.
-admins() {
-  local list="$1" file=$ROOT/access/access.json
-  python3 - "$list" "$file" <<'PY'
-import json, os, sys
-admins, path = sys.argv[1], sys.argv[2]
+# access --admins <a@x,b@y> [--participants <c@x>] [--max-runs-per-day <n>]: writes who may use Kronos to access.json and
+# keeps every other entry. What is left out is removed. The portal reads it again by itself. Atomic: the portal never
+# sees half a file.
+access() {
+  python3 - "$ROOT/access/access.json" "$@" <<'PY'
+import argparse, json, os
+parser = argparse.ArgumentParser(prog="kronosctl access")
+parser.add_argument("path")
+parser.add_argument("--admins", required=True)
+parser.add_argument("--participants", default="")
+parser.add_argument("--max-runs-per-day", type=int)
+arguments = parser.parse_args()
+path = arguments.path
 document = {}
 if os.path.exists(path):
     with open(path) as existing:
         document = json.load(existing)
-document["admins"] = sorted({a.strip().lower() for a in admins.split(",") if a.strip()})
+def accounts(text):
+    return sorted({a.strip().lower() for a in text.split(",") if a.strip()})
+document["admins"] = accounts(arguments.admins)
+document["participants"] = accounts(arguments.participants)
+document.pop("maxRunsPerDay", None)
+if arguments.max_runs_per_day is not None:
+    document["maxRunsPerDay"] = arguments.max_runs_per_day
 if not document["admins"]:
-    sys.exit("kronosctl: at least one administrator is needed")
+    parser.error("at least one administrator is needed")
 temporary = path + ".tmp"
 with open(temporary, "w") as new:
     json.dump(document, new, indent=2)
@@ -158,6 +170,7 @@ with open(temporary, "w") as new:
 os.chmod(temporary, 0o644)
 os.replace(temporary, path)
 print("administrators:", ", ".join(document["admins"]))
+print("participants:", ", ".join(document["participants"]) or "none")
 PY
 }
 
@@ -235,9 +248,9 @@ case "$command" in
   apply) apply "$@" ;;
   rollback) rollback ;;
   healthy) healthy ;;
-  admins) admins "$@" ;;
+  access) access "$@" ;;
   check) check ;;
   status) status ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins <list>|check|status|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|access --admins <list> [...]|check|status|logs [lines] [service]" ;;
 esac

@@ -6,7 +6,10 @@ export interface RunResult {
   runId: string;
   /** The definition that judged this run. Missing means version 1, see decision 68. */
   benchmark?: { id: string; version: string };
-  application: { id: string; name: string; baseUrl: string };
+  /** Without its address in a shared report. */
+  application: { id: string; name: string; baseUrl?: string };
+  /** Only in a report that somebody else shared: private details are left out. */
+  shared?: boolean;
   preset: Preset;
   startedAt: string;
   finishedAt: string;
@@ -47,7 +50,8 @@ export interface ExecutionResult {
   workload: Workload;
   /** Measured operations of each kind as planned. Missing in results written before Phase 4.2. */
   planned?: OperationCounts;
-  batchId: string;
+  /** Missing in a report that somebody else shared. */
+  batchId?: string;
   verdict: Verdict;
   metrics: Metrics | null;
   matching: { reservations: Matches; deposits: Matches } | null;

@@ -20,11 +20,19 @@ for (const name in settings.operations) {
   bodyNeeded[name] = needsBody(settings.operations[name]);
 }
 
+/** The addresses that Java refuses too, such as metadata services. Without them, nothing may be sent. */
+function blockedRanges() {
+  if (!Array.isArray(settings.blockedRanges) || settings.blockedRanges.length === 0) {
+    throw new Error('The plan names no blocked addresses');
+  }
+  return settings.blockedRanges;
+}
+
 /** Options that are the same for both workloads. */
 export const commonOptions = {
   maxRedirects: 0,
-  // Link-local addresses include the metadata services of cloud providers.
-  blacklistIPs: ['169.254.0.0/16', 'fe80::/10', 'fd00:ec2::254/128'],
+  // k6 checks the address of every connection it opens, so a host name that changes during the load cannot lead it there.
+  blacklistIPs: blockedRanges(),
   userAgent: 'kronos-benchmark',
   systemTags: ['scenario', 'name', 'status'],
   summaryTrendStats: ['max'],

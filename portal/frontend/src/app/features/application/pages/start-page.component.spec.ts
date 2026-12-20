@@ -44,6 +44,18 @@ describe('StartPageComponent', () => {
     navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
   });
 
+  function signIn(admin: boolean): void {
+    http.expectOne('/api/me').flush({ email: admin ? 'admin@x' : 'anna@x', admin, mode: 'IAP' });
+    fixture.detectChanges();
+  }
+
+  const WAITING = {
+    origin: 'https://team-x',
+    status: 'WAITING',
+    approvedBy: null,
+    approvedAt: null,
+  } as const;
+
   function show(saved: ApplicationSummary[], available = false): void {
     fixture = TestBed.createComponent(StartPageComponent);
     element = fixture.nativeElement as HTMLElement;
@@ -117,6 +129,53 @@ describe('StartPageComponent', () => {
     expect(row.querySelector('kronos-app-identity strong')!.textContent).toBe('team-x');
     expect(row.textContent).toContain('Test data kept');
     expect(row.textContent).toContain('Test data of run r1');
+  });
+
+  it('lets an administrator approve exactly the shown target, and nobody else', () => {
+    show([summaryOf({ owner: 'anna@x', target: WAITING })]);
+    signIn(true);
+    expect(element.textContent).toContain('Owner: anna@x');
+
+    click('Approve the target of Team X');
+
+    const request = http.expectOne({
+      method: 'PUT',
+      url: '/api/applications/team-x/target-approval',
+    });
+    expect(request.request.body).toEqual({ origin: 'https://team-x' });
+    request.flush({ summary: summaryOf(), configuration: '{}' });
+    http.expectOne('/api/applications').flush([summaryOf()]);
+    fixture.destroy();
+
+    show([summaryOf({ owner: 'anna@x', target: WAITING })]);
+    http.match('/api/me').forEach((question) => question.flush(null));
+    expect(element.textContent).toContain('Target waits for approval by an administrator');
+  });
+
+  it('tells a participant that the target waits, without an action', () => {
+    show([summaryOf({ owner: 'anna@x', target: WAITING })]);
+    signIn(false);
+
+    expect(element.textContent).toContain('Target waits for approval by an administrator');
+    expect(element.textContent).not.toContain('Approve target');
+    expect(element.textContent).not.toContain('Owner:');
+  });
+
+  it('says only that Kronos is busy when the benchmark belongs to somebody else', async () => {
+    show([]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    http.expectOne('/api/worker').flush({
+      available: true,
+      busy: true,
+      activeRunId: null,
+      blockedApplications: [],
+      seenAt: null,
+      pendingCleanups: [],
+    });
+    fixture.detectChanges();
+
+    expect(element.textContent).toContain('Kronos is busy with another benchmark');
+    expect(element.querySelector('.active')).toBeNull();
   });
 
   it('says separately what is known about setup, trial and official benchmark', () => {

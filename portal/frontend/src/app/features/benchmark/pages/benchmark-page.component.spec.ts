@@ -14,6 +14,7 @@ const APPLICATION = {
   name: 'Team X',
   baseUrl: 'http://x',
   updatedAt: '2026-12-16T10:00:00Z',
+  target: { origin: 'https://x', status: 'NOT_NEEDED' },
   valid: true,
   keyNeeded: true,
   keySaved: true,
@@ -84,6 +85,17 @@ describe('BenchmarkPageComponent', () => {
     [{ ...APPLICATION, valid: false }, { available: true }, 'Correct the configuration'],
     [APPLICATION, { available: false }, 'No worker is running'],
     [APPLICATION, { available: true, activeRunId: 'other' }, 'Another benchmark is running'],
+    [APPLICATION, { available: true, busy: true }, 'Kronos is busy with another benchmark'],
+    [
+      { ...APPLICATION, target: { origin: 'https://x', status: 'WAITING' } },
+      { available: true },
+      'An administrator has to approve https://x once',
+    ],
+    [
+      { ...APPLICATION, target: { origin: 'http://x', status: 'NOT_ALLOWED' } },
+      { available: true },
+      'only to https:// addresses',
+    ],
   ])('says why a benchmark cannot start', (application, worker, reason) => {
     pass(0);
     http.expectOne('/api/applications').flush([application]);

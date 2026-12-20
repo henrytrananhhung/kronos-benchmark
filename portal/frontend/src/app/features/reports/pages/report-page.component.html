@@ -48,17 +48,25 @@
       >
         Result (JSON)
       </a>
-      <a
-        mat-stroked-button
-        [href]="runs.evidenceUrl(report.runId)"
-        [download]="report.runId + '.zip'"
-      >
-        All evidence (ZIP)
-      </a>
+      @if (!report.shared) {
+        <a
+          mat-stroked-button
+          [href]="runs.evidenceUrl(report.runId)"
+          [download]="report.runId + '.zip'"
+        >
+          All evidence (ZIP)
+        </a>
+      }
     </div>
   </header>
 
   @if (progress(); as state) {
+    <kronos-report-access
+      class="mb-6"
+      [run]="state.run"
+      (changed)="progress.set($event)"
+      (deleted)="leave()"
+    />
     @if (state.pendingCleanup; as pending) {
       <section class="mb-6 print:hidden">
         <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested($event)" />
@@ -125,7 +133,7 @@
           </tr>
         </thead>
         <tbody>
-          @for (execution of report.executions; track execution.batchId) {
+          @for (execution of report.executions; track execution.workload.id) {
             <tr>
               <td><kronos-status-indicator [status]="execution.verdict" /></td>
               <td>{{ execution.workload.id }}</td>
@@ -149,7 +157,7 @@
     </section>
   }
 
-  @for (execution of report.executions; track execution.batchId; let first = $first) {
+  @for (execution of report.executions; track execution.workload.id; let first = $first) {
     <kronos-execution-report
       class="execution"
       [class.print-page]="!first"

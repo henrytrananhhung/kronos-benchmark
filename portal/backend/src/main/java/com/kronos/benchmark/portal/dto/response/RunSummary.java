@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.dto.response;
 
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
+import com.kronos.benchmark.portal.model.Visibility;
 import java.time.Instant;
 
 /**
@@ -13,11 +14,14 @@ import java.time.Instant;
  * @param size     the size as the worker planned it, with the mix and the number of executions
  * @param verdict  of the benchmark. It does not depend on the cleanup
  * @param cleanup  whether the test data is gone. Null while the run is active, and for a run that was not started
+ * @param owner    who the run belongs to, or null when that is not known
+ * @param managed  whether the person asking may change, stop and clean up this run. Otherwise the report was shared: the
+ *                 address and the state of the test data are then left out
  */
 public record RunSummary(
         String runId, String applicationId, String applicationName, String baseUrl, Preset preset,
         Preset.Category category, Instant requestedAt, State state, Verdict verdict, boolean official, String size,
-        CleanupState cleanup) {
+        CleanupState cleanup, String owner, Visibility visibility, boolean managed) {
 
     /** The state for the browser. QUEUED exists only here: the worker has not taken the request yet. */
     public enum State {

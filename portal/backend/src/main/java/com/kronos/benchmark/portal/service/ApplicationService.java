@@ -10,17 +10,27 @@ import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
 import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.core.validator.HeaderRules;
+import com.kronos.benchmark.core.validator.TargetOrigin;
 import com.kronos.benchmark.core.validator.ValidationIssue;
+import com.kronos.benchmark.portal.config.PortalProperties;
+import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.dto.response.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary;
 import com.kronos.benchmark.portal.dto.response.ApplicationSummary.LastRun;
+import com.kronos.benchmark.portal.dto.response.ApplicationSummary.Target;
+import com.kronos.benchmark.portal.dto.response.ApplicationSummary.TargetStatus;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.model.ApplicationOwner;
 import com.kronos.benchmark.portal.model.RunRecord;
 import com.kronos.benchmark.portal.model.StoredApplication;
+import com.kronos.benchmark.portal.model.TargetApproval;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
 import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
 import com.kronos.benchmark.portal.repository.RunRepository;
+import com.kronos.benchmark.portal.repository.TargetApprovalRepository;
+import com.kronos.benchmark.portal.security.CurrentUser;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -32,37 +42,61 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Saves and checks the configurations of applications. */
+/**
+ * Saves and checks the configurations of applications. An application belongs to the person who created it. Only that
+ * person and administrators see it; for everybody else it does not exist.
+ */
 @Service
 public class ApplicationService {
+
+    private static final String NOT_ALLOWED = "Only https:// addresses on port 443 can be benchmarked here";
 
     private final ApplicationRepository applications;
     private final ManagementKeyRepository keys;
     private final RunRepository runs;
+    private final TargetApprovalRepository approvals;
+    private final Clock clock;
+    private final boolean shared;
     private final ConfigurationReader reader = new ConfigurationReader();
 
-    ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs) {
+    ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
+            TargetApprovalRepository approvals, Clock clock, PortalProperties properties) {
         this.applications = applications;
         this.keys = keys;
         this.runs = runs;
+        this.approvals = approvals;
+        this.clock = clock;
+        this.shared = properties.auth().mode() == AuthMode.IAP;
     }
 
-    public List<ApplicationSummary> findAll() {
-        List<RunRecord> all = runs.findAll();
-        return applications.findAll().stream().map(stored -> describe(stored, all)).toList();
+    public List<ApplicationSummary> findAll(CurrentUser user) {
+        List<RunRecord> all = runsOf(user);
+        return applications.findAll().stream()
+                .filter(stored -> user.manages(stored.owner()))
+                .map(stored -> describe(stored, all)).toList();
     }
 
-    public ApplicationResponse find(String id) {
-        StoredApplication stored = stored(id);
-        return new ApplicationResponse(describe(stored, runs.findAll()), stored.configuration());
+    public ApplicationResponse find(String id, CurrentUser user) {
+        StoredApplication stored = stored(id, user);
+        return new ApplicationResponse(describe(stored, runsOf(user)), stored.configuration());
+    }
+
+    /** The last runs of an application tell only about runs that the person may open. */
+    private List<RunRecord> runsOf(CurrentUser user) {
+        return runs.findAll().stream().filter(run -> user.manages(run.ownership().owner())).toList();
     }
 
     /**
      * Saves a configuration, also an unfinished one: parts may be missing, and there may be mistakes in the meaning.
      * Nothing else in its structure may be wrong, and it may not set login headers. Unknown fields and such headers
      * could hold credentials, and those must not reach the shared volume.
+     *
+     * @param basedOn the revision that was changed, or null
+     * @param isNew   whether the person wants to create the application. In a shared deployment one of the two is needed.
+     *                Locally, where one person works, a request with neither replaces what is there
      */
-    public ApplicationResponse save(String id, String configuration) {
+    public synchronized ApplicationResponse save(
+            String id, String configuration, String basedOn, boolean isNew, CurrentUser user) {
         ConfigurationReader.Checked checked = reader.check(configuration);
         List<ValidationIssue> refusals = saveRefusals(checked);
         if (!refusals.isEmpty()) {
@@ -71,15 +105,98 @@ public class ApplicationService {
         if (!applicationField(checked.document(), "id").equals(id)) {
             throw PortalException.invalid("OTHER_ID", "The configuration belongs to another application ID");
         }
+        refuseOverwriting(id, basedOn, isNew, user);
+        if (applications.owner(id).isEmpty() && applications.find(id).isEmpty()) {
+            applications.saveOwner(id, new ApplicationOwner(user.email(), clock.instant()));
+        }
         applications.save(id, configuration);
-        return find(id);
+        return find(id, user);
     }
 
-    public void saveKey(String id, String key) {
+    private void refuseOverwriting(String id, String basedOn, boolean isNew, CurrentUser user) {
+        Optional<StoredApplication> existing = applications.find(id);
+        Optional<ApplicationOwner> creator = applications.owner(id);
+        if ((existing.isPresent() || creator.isPresent())
+                && !user.manages(creator.map(ApplicationOwner::owner).orElse(null))) {
+            throw PortalException.conflict("ID_TAKEN", "The application ID \"" + id
+                    + "\" belongs to somebody else. Choose another ID");
+        }
+        if (isNew) {
+            if (existing.isPresent()) {
+                throw PortalException.conflict("ID_EXISTS",
+                        "An application with the ID \"" + id + "\" exists already. Open it, or choose another ID");
+            }
+        } else if (basedOn != null) {
+            if (existing.isEmpty()) {
+                throw PortalException.outdated("This application was deleted in the meantime");
+            }
+            if (!existing.get().revision().equals(basedOn)) {
+                throw PortalException.outdated("This application was changed somewhere else since you opened it, so "
+                        + "nothing was saved. Export your version if you need it, then open the application again");
+            }
+        } else if (shared) {
+            throw PortalException.revisionRequired();
+        }
+    }
+
+    /**
+     * An administrator confirms that the owner of this application may send load to its destination. It holds for all
+     * applications of this owner at the same destination, and no run needs it again.
+     *
+     * @param origin the destination that the administrator has seen
+     */
+    public synchronized ApplicationResponse approveTarget(String id, String origin, CurrentUser user) {
+        Target target = targetForDecision(id, user);
+        if (!origin.equals(target.origin())) {
+            throw PortalException.conflict("TARGET_CHANGED",
+                    "The address of this application was changed in the meantime. Look at the new destination first");
+        }
+        if (target.status() == TargetStatus.NOT_ALLOWED) {
+            throw PortalException.invalid("TARGET_NOT_ALLOWED", NOT_ALLOWED);
+        }
+        approvals.save(new TargetApproval(stored(id, user).owner(), origin, user.email(), clock.instant()));
+        return find(id, user);
+    }
+
+    /** New benchmarks at this destination are refused from now on. One that runs goes on, and cleanups stay possible. */
+    public synchronized ApplicationResponse revokeTarget(String id, CurrentUser user) {
+        Target target = targetForDecision(id, user);
+        if (target.origin() != null) {
+            approvals.delete(stored(id, user).owner(), target.origin());
+        }
+        return find(id, user);
+    }
+
+    private Target targetForDecision(String id, CurrentUser user) {
+        StoredApplication stored = stored(id, user);
+        if (!user.admin()) {
+            throw PortalException.forbidden("Only an administrator can approve targets");
+        }
+        return target(stored.owner(), applicationField(reader.check(stored.configuration()).document(), "baseUrl"));
+    }
+
+    private Target target(String owner, String baseUrl) {
+        Optional<TargetOrigin> origin = TargetOrigin.of(baseUrl);
+        String text = origin.map(TargetOrigin::toString).orElse(null);
+        if (!shared) {
+            return new Target(text, TargetStatus.NOT_NEEDED, null, null);
+        }
+        if (origin.isEmpty()) {
+            return new Target(null, TargetStatus.NO_ADDRESS, null, null);
+        }
+        if (!origin.get().isStandardHttps()) {
+            return new Target(text, TargetStatus.NOT_ALLOWED, null, null);
+        }
+        return approvals.find(owner, text)
+                .map(found -> new Target(text, TargetStatus.APPROVED, found.approvedBy(), found.approvedAt()))
+                .orElseGet(() -> new Target(text, TargetStatus.WAITING, null, null));
+    }
+
+    public synchronized void saveKey(String id, String key, CurrentUser user) {
         if (!HeaderRules.isValidValue(key)) {
             throw PortalException.invalid("INVALID_KEY", "The key has characters that are not allowed in a header");
         }
-        String baseUrl = applicationField(reader.check(stored(id).configuration()).document(), "baseUrl");
+        String baseUrl = applicationField(reader.check(stored(id, user).configuration()).document(), "baseUrl");
         if (baseUrl.isEmpty()) {
             throw PortalException.invalid("NO_ADDRESS", "Enter the address first. The key is kept only for this address");
         }
@@ -87,22 +204,27 @@ public class ApplicationService {
     }
 
     /** The address in the saved configuration of today, or an empty text when it has none. */
-    public String baseUrl(String id) {
-        return applicationField(reader.check(stored(id).configuration()).document(), "baseUrl");
+    public String baseUrl(String id, CurrentUser user) {
+        return applicationField(reader.check(stored(id, user).configuration()).document(), "baseUrl");
     }
 
     /** Removes the key first: a configuration without a key is harmless, a key without its configuration is lost. */
-    public void delete(String id) {
-        stored(id);
+    public synchronized void delete(String id, CurrentUser user) {
+        stored(id, user);
         keys.delete(id);
         applications.delete(id);
     }
 
-    /** A configuration that can be used for a benchmark. */
-    public ConfigurationReader.Loaded requireReady(String id) {
+    /** @param owner of the application, who will also own the run. Null when it is not known */
+    public record Ready(ConfigurationReader.Loaded configuration, String owner) {
+    }
+
+    /** A configuration that can be used for a benchmark, at a destination that may be used. */
+    public Ready requireReady(String id, CurrentUser user) {
+        StoredApplication stored = stored(id, user);
         ConfigurationReader.Loaded loaded;
         try {
-            loaded = reader.read(stored(id).configuration());
+            loaded = reader.read(stored.configuration());
         } catch (InvalidConfigurationException e) {
             throw PortalException.invalidConfiguration("Correct the configuration under My App first", e.issues());
         }
@@ -111,18 +233,28 @@ public class ApplicationService {
             throw PortalException.invalid("NO_KEY", "Enter the management key for this address under My App, step Connection, "
                     + "or choose there that Seed, Audit and Cleanup need none");
         }
-        return loaded;
+        Target target = target(stored.owner(), loaded.configuration().application().baseUrl());
+        switch (target.status()) {
+            case NOT_NEEDED, APPROVED -> { }
+            case WAITING -> throw PortalException.conflict("TARGET_NOT_APPROVED", "An administrator has to approve "
+                    + target.origin() + " once before Kronos sends load to it");
+            case NOT_ALLOWED, NO_ADDRESS -> throw PortalException.invalid("TARGET_NOT_ALLOWED", NOT_ALLOWED);
+        }
+        return new Ready(loaded, stored.owner());
     }
 
-    private StoredApplication stored(String id) {
-        return applications.find(id).orElseThrow(() -> PortalException.notFound("This application"));
+    private StoredApplication stored(String id, CurrentUser user) {
+        return applications.find(id)
+                .filter(stored -> user.manages(stored.owner()))
+                .orElseThrow(() -> PortalException.notFound("This application"));
     }
 
     private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all) {
         ConfigurationReader.Checked checked = reader.check(stored.configuration());
         String baseUrl = applicationField(checked.document(), "baseUrl");
         return new ApplicationSummary(stored.id(), applicationField(checked.document(), "name"),
-                baseUrl, stored.updatedAt(), checked.issues().stream().noneMatch(ValidationIssue::isError),
+                baseUrl, stored.updatedAt(), stored.revision(), stored.owner(), target(stored.owner(), baseUrl),
+                checked.issues().stream().noneMatch(ValidationIssue::isError),
                 needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
                 lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all));
     }

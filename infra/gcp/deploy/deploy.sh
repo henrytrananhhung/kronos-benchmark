@@ -76,7 +76,7 @@ up() {
   vm_ip="$("${GC[@]}" compute instances describe "$VM" --zone "$KRONOS_ZONE" --format='value(networkInterfaces[0].networkIP)')"
   audience="/projects/$(project_number)/global/backendServices/$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
   domain_name="$(domain)"
-  [[ -n "${KRONOS_ADMINS:-}" ]] || die "Set KRONOS_ADMINS"
+  load_access
 
   local snapshot
   snapshot="pre-deploy-$COMMIT-$(date -u +%Y%m%d-%H%M%S)"
@@ -98,8 +98,8 @@ KRONOS_VM_IP=$vm_ip
 KRONOS_DOMAIN=$domain_name
 KRONOS_IAP_AUDIENCE=$audience
 EOF
-  log "Administrators in access.json"
-  kronosctl admins "$(tr -d ' ' <<<"$KRONOS_ADMINS")"
+  log "Administrators and participants in access.json"
+  kronosctl access "${ACCESS_ARGS[@]}"
   folder="$(to_vm "$work/compose.yaml" "$work/kronos.env")"
   log "Switching to $COMMIT"
   switch "apply $folder/compose.yaml $folder/kronos.env"

@@ -76,13 +76,15 @@ public class IdentityFilter extends OncePerRequestFilter {
                     "Your sign-in could not be confirmed. Reload the page to sign in with Google again");
             return;
         }
-        if (!access.load().isAdmin(identity.email())) {
+        AccessRepository.Access registered = access.load();
+        boolean admin = registered.isAdmin(identity.email());
+        if (!admin && !registered.isParticipant(identity.email())) {
             LOG.info("Refused {}: not registered", identity.email());
             refuse(response, HttpServletResponse.SC_FORBIDDEN, "NOT_REGISTERED", identity.email()
-                    + " is not registered for Kronos. Only administrators can use this prototype for now");
+                    + " is not registered for Kronos. Ask a Kronos administrator for access");
             return;
         }
-        request.setAttribute(CurrentUser.ATTRIBUTE, new CurrentUser(identity.email(), true));
+        request.setAttribute(CurrentUser.ATTRIBUTE, new CurrentUser(identity.email(), admin));
         chain.doFilter(request, response);
     }
 

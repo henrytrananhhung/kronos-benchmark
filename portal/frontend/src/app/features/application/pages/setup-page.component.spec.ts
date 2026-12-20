@@ -136,6 +136,32 @@ describe('SetupPageComponent', () => {
     expect(store.dirty()).toBe(true);
   });
 
+  it('offers the saved version when somebody else has saved in the meantime', () => {
+    const open = () =>
+      http
+        .expectOne({ method: 'GET', url: '/api/applications/team-x' })
+        .flush({ summary: summaryOf(), configuration: text('team-x', 'Team X') });
+    show('connection', 'team-x');
+    open();
+    store.set(['application', 'name'], 'Mine');
+    fixture.detectChanges();
+    click('Continue: Test data');
+    http
+      .expectOne({ method: 'PUT', url: '/api/applications/team-x' })
+      .flush(
+        { code: 'CHANGED_ELSEWHERE', message: 'Changed somewhere else.' },
+        { status: 412, statusText: 'Precondition Failed' },
+      );
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Changed somewhere else.');
+    expect(store.textAt(['application', 'name'])).toBe('Mine');
+
+    confirmed = false;
+    click('Open the saved version');
+    http.expectNone('/api/applications/team-x');
+    expect(store.textAt(['application', 'name'])).toBe('Mine');
+  });
+
   it('warns before the tab is closed only when something is not saved', () => {
     const leave = () => {
       const event = new Event('beforeunload', { cancelable: true });

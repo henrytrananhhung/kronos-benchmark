@@ -28,6 +28,9 @@
       @if (problem.issues.length > 0) {
         <kronos-issue-list class="mt-2 block" [issues]="problem.issues" />
       }
+      @if (problem.code === changedElsewhere) {
+        <button mat-button type="button" (click)="flow.reload()">Open the saved version</button>
+      }
     </kronos-message>
   }
 

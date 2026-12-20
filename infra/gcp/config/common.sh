@@ -156,6 +156,34 @@ require_login() {
     || die "Google Cloud sign-in is missing or has expired. Run: gcloud auth login   Then run this command again"
 }
 
+# Normalizes a list of Google accounts: lower case, sorted, "a@x,b@y". The result also becomes part of a command on the VM,
+# so anything that is no email address stops the script.
+accounts() {
+  local email list=()
+  for email in $(tr ',' ' ' <<<"$1" | tr '[:upper:]' '[:lower:]'); do
+    [[ "$email" =~ ^[a-z0-9._%+-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$ ]] || die "Not an email address in $CONFIG_FILE: $email"
+    list+=("$email")
+  done
+  ((${#list[@]} == 0)) || printf '%s\n' "${list[@]}" | sort -u | paste -sd, -
+}
+
+# Who may use Kronos: ADMINS, PARTICIPANTS and, for kronosctl access, ACCESS_ARGS. An administrator is no participant.
+load_access() {
+  local email others=()
+  ADMINS="$(accounts "${KRONOS_ADMINS:-}")"
+  PARTICIPANTS="$(accounts "${KRONOS_PARTICIPANTS:-}")"
+  [[ -n "$ADMINS" ]] || die "Set KRONOS_ADMINS in $CONFIG_FILE"
+  for email in $(tr ',' ' ' <<<"$PARTICIPANTS"); do
+    [[ ",$ADMINS," == *",$email,"* ]] || others+=("$email")
+  done
+  PARTICIPANTS="$(IFS=,; printf '%s' "${others[*]}")"
+  [[ "${KRONOS_MAX_RUNS_PER_DAY:-1}" =~ ^[1-9][0-9]*$ ]] \
+    || die "KRONOS_MAX_RUNS_PER_DAY in $CONFIG_FILE must be empty or a number of at least 1"
+  ACCESS_ARGS=(--admins "$ADMINS")
+  [[ -z "$PARTICIPANTS" ]] || ACCESS_ARGS+=(--participants "$PARTICIPANTS")
+  [[ -z "${KRONOS_MAX_RUNS_PER_DAY:-}" ]] || ACCESS_ARGS+=(--max-runs-per-day "$KRONOS_MAX_RUNS_PER_DAY")
+}
+
 lb_address() {
   "${GC[@]}" compute addresses describe "$LB_IP" --global --format="value(address)"
 }

@@ -94,6 +94,8 @@ export class ConfigurationStore {
   readonly session = signal(0);
 
   private readonly savedText = signal('');
+  /** The revision of the saved text. Not the one of the summary, which is read again without the text. */
+  private revision: string | null = null;
   private readonly answer = signal<{ text: string; preview: ConfigurationPreview } | null>(null);
   private readonly knownVariables = signal<Partial<Record<SampleName, PreviewVariable[]>>>({});
 
@@ -327,6 +329,7 @@ export class ConfigurationStore {
       tap((saved) => {
         this.show(saved.configuration, keptInTab(id) ?? keptInBrowser(id));
         this.savedText.set(saved.configuration);
+        this.revision = saved.summary.revision;
         this.summary.set(saved.summary);
       }),
     );
@@ -348,6 +351,7 @@ export class ConfigurationStore {
   start(text: string): void {
     this.show(text, null);
     this.savedText.set('');
+    this.revision = null;
     this.summary.set(null);
   }
 
@@ -356,11 +360,15 @@ export class ConfigurationStore {
     this.start('');
   }
 
-  save(): Observable<SavedApplication> {
+  /** @param replaced the revision of another saved application that the user agreed to replace, or null */
+  save(replaced: string | null = null): Observable<SavedApplication> {
     const text = this.text();
-    return this.applications.save(this.textAt(['application', 'id']), text).pipe(
+    const id = this.textAt(['application', 'id']);
+    const basedOn = this.summary()?.id === id ? this.revision : replaced;
+    return this.applications.save(id, text, basedOn).pipe(
       tap((saved) => {
         this.savedText.set(text);
+        this.revision = saved.summary.revision;
         this.summary.set(saved.summary);
         this.keepInTab();
       }),

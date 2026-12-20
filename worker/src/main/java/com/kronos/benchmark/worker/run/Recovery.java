@@ -88,7 +88,7 @@ public final class Recovery {
     private CleanupResult cleanUp(OpenBatch batch, ParticipantConfiguration configuration, KeySource keys) {
         Participant participant;
         try {
-            participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
+            participant = Participant.connect(configuration, keys, environment.targets());
         } catch (KronosException e) {
             // Without the key of that time, the settings of today may still work.
             return new CleanupResult(false, e.getMessage());

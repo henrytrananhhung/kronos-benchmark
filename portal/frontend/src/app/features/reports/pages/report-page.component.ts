@@ -2,7 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import {
   catchError,
   EMPTY,
@@ -26,6 +26,7 @@ import { RunProgress, Verdict } from '../../../shared/models/run.model';
 import { MixPipe } from '../../../shared/pipes/mix.pipe';
 import { ChecksTableComponent } from '../components/checks-table/checks-table.component';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
+import { ReportAccessComponent } from '../components/report-access/report-access.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
 
@@ -50,6 +51,7 @@ const MEANINGS: Record<Verdict, string> = {
     MessageComponent,
     MixPipe,
     PendingCleanupComponent,
+    ReportAccessComponent,
     RouterLink,
     StatusIndicatorComponent,
   ],
@@ -59,6 +61,7 @@ const MEANINGS: Record<Verdict, string> = {
 })
 export class ReportPageComponent {
   private readonly results = inject(ResultsService);
+  private readonly router = inject(Router);
   protected readonly runs = inject(RunsService);
   protected readonly initials = MIX_INITIALS;
 
@@ -111,6 +114,10 @@ export class ReportPageComponent {
   protected cleanupRequested(progress: RunProgress): void {
     this.progress.set(progress);
     this.followAgain.next();
+  }
+
+  protected leave(): void {
+    void this.router.navigate(['/reports']);
   }
 
   protected brokenRules(execution: ExecutionResult): number {

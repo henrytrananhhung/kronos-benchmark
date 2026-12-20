@@ -54,7 +54,7 @@ public final class BenchmarkRunner {
      */
     public RunResult run(RunSpec spec, ParticipantConfiguration configuration, List<String> cleanUpFirst) {
         OfficialPrice.check(spec.preset(), configuration.money());
-        Participant participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
+        Participant participant = Participant.connect(configuration, keys, environment.targets());
         String ownerId = UUID.randomUUID().toString();
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             LoadLock loadLock = new LoadLock(environment.stateDirectory());

@@ -12,7 +12,8 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
 })
 export class AppIdentityComponent {
   readonly applicationId = input.required<string | null>();
-  readonly baseUrl = input<string | null>(null);
+  /** Null or empty: there is no address yet. Undefined: it is not for this reader, so nothing is said about it. */
+  readonly baseUrl = input<string | null | undefined>(null);
   /** Shown after the ID when it differs from it. */
   readonly name = input<string | null>(null);
 

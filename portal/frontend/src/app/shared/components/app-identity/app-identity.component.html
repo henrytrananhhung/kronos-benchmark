@@ -3,7 +3,9 @@
   @if (otherName(); as name) {
     <span class="muted"> · {{ name }}</span>
   }
-  <div class="address">
-    <span class="cdk-visually-hidden">Base URL </span><code>{{ baseUrl() || 'No address' }}</code>
-  </div>
+  @if (baseUrl() !== undefined) {
+    <div class="address">
+      <span class="cdk-visually-hidden">Base URL </span><code>{{ baseUrl() || 'No address' }}</code>
+    </div>
+  }
 </div>

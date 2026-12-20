@@ -66,7 +66,8 @@ class DemoApiTest {
                 }
             }
             Filter filter = context.getBean("localRequestFilter", Filter.class);
-            portal = MockMvcTester.from(context, builder -> builder.addFilters(filter).build());
+            Filter identity = context.getBean("identityFilter", Filter.class);
+            portal = MockMvcTester.from(context, builder -> builder.addFilters(filter, identity).build());
         }
 
         Answer send(HttpMethod method, String path, Object body) {

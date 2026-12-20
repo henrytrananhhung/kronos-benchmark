@@ -318,32 +318,34 @@
     </section>
   }
   <section class="print-together">
-    <h3 class="mb-1">Cleanup and test conditions</h3>
+    <h3 class="mb-1">{{ result.batchId ? 'Cleanup and test conditions' : 'Test conditions' }}</h3>
     <dl class="facts">
-      <dt>Cleanup</dt>
-      <dd>
-        @if (result.cleanup) {
-          <kronos-status-indicator
-            [status]="
-              result.cleanup.confirmed ? 'OK' : result.cleanup.retained ? 'KEPT' : 'INCOMPLETE'
-            "
-            [label]="
-              result.cleanup.confirmed
-                ? 'Confirmed'
-                : result.cleanup.retained
-                  ? 'Kept for investigation'
-                  : 'Not confirmed'
-            "
-          />
-          <div>{{ result.cleanup.detail }}</div>
-        } @else {
-          Not reached
-        }
-      </dd>
-      <dt>Batch ID</dt>
-      <dd>
-        <code>{{ result.batchId }}</code>
-      </dd>
+      @if (result.batchId) {
+        <dt>Cleanup</dt>
+        <dd>
+          @if (result.cleanup) {
+            <kronos-status-indicator
+              [status]="
+                result.cleanup.confirmed ? 'OK' : result.cleanup.retained ? 'KEPT' : 'INCOMPLETE'
+              "
+              [label]="
+                result.cleanup.confirmed
+                  ? 'Confirmed'
+                  : result.cleanup.retained
+                    ? 'Kept for investigation'
+                    : 'Not confirmed'
+              "
+            />
+            <div>{{ result.cleanup.detail }}</div>
+          } @else {
+            Not reached
+          }
+        </dd>
+        <dt>Batch ID</dt>
+        <dd>
+          <code>{{ result.batchId }}</code>
+        </dd>
+      }
       @if (result.generator; as generator) {
         <dt>Load generator</dt>
         <dd>

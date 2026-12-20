@@ -14,6 +14,32 @@ public record DataLayout(Path root) {
         return applications().resolve(applicationId + ".json");
     }
 
+    /** Who owns what, and which targets are approved. Written only by the portal; the worker needs none of it. */
+    public Path owners() {
+        return root.resolve("owners");
+    }
+
+    /** Stays when the application is deleted, so that nobody else can take over its ID and its history. */
+    public Path applicationOwner(String applicationId) {
+        return owners().resolve("applications").resolve(applicationId + ".json");
+    }
+
+    /**
+     * Owner and visibility of a run. Stays, with the time of the deletion, when the report is deleted: whatever adds
+     * files to a run later must skip a run that is marked as deleted.
+     */
+    public Path runOwnership(String runId) {
+        return runOwnerships().resolve(runId + ".json");
+    }
+
+    public Path runOwnerships() {
+        return owners().resolve("runs");
+    }
+
+    public Path targetApprovals() {
+        return owners().resolve("targets.json");
+    }
+
     /** Runs that the portal has asked for. The worker deletes a request when it is done with it. */
     public Path requests() {
         return root.resolve("requests");

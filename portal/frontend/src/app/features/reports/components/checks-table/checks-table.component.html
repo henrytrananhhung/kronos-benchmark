@@ -30,7 +30,9 @@
                     <li>{{ offender }}</li>
                   }
                 </ul>
-                @if (check.offenderCount > check.offenders.length) {
+                @if (check.offenders.length === 0) {
+                  <span class="muted">Only the owner of the report can see which.</span>
+                } @else if (check.offenderCount > check.offenders.length) {
                   <span class="muted">
                     Only the first {{ check.offenders.length }} are in the result.
                   </span>

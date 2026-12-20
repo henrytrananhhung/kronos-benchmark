@@ -37,7 +37,7 @@ public final class Maintenance {
 
     /** Removes one batch of the application in the configuration. */
     public void cleanUp(ParticipantConfiguration configuration, String batchId) {
-        Participant participant = Participant.connect(configuration, keys, environment.allowPrivateTargets());
+        Participant participant = Participant.connect(configuration, keys, environment.targets());
         try (WorkerLock lock = WorkerLock.acquire(environment.stateDirectory())) {
             new LoadLock(environment.stateDirectory()).requireFree();
             StateStore state = state(lock);
