@@ -220,9 +220,18 @@ const GROUPS: { title: string; when: string; entries: Problem[] }[] = [
         section: 'reports',
       },
       {
-        message: 'Invalid: the load was not delivered',
-        cause: 'Too few virtual users, or the computer that sends the load is too busy.',
+        message: 'Workload target not reached',
+        cause:
+          'Kronos dropped planned operations: too few virtual users, or the computer that sends the load is too busy. The result stands; the shortfall is shown with its size.',
         action: 'Increase the virtual users, or close other programs. It is not your application.',
+        section: 'benchmarks',
+      },
+      {
+        message: 'Needs review: the evidence of the load is incomplete',
+        cause:
+          'Operations are missing that k6 did not report as dropped, or k6 left no summary. Often the computer that sends the load ran out of memory or was stopped.',
+        action:
+          'Read the load generator in the report, then repeat the run. It is not your application.',
         section: 'benchmarks',
       },
     ],

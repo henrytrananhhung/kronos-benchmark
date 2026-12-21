@@ -82,13 +82,14 @@ const RESULT: ExecutionResult = {
 };
 
 describe('ExecutionReportComponent', () => {
-  function show(execution: ExecutionResult): HTMLElement {
+  function show(execution: ExecutionResult, tolerance: number | null = null): HTMLElement {
     TestBed.overrideComponent(ExecutionReportComponent, {
       remove: { imports: [TimeChartComponent] },
       add: { imports: [ChartStubComponent] },
     });
     const fixture = TestBed.createComponent(ExecutionReportComponent);
     fixture.componentRef.setInput('execution', execution);
+    fixture.componentRef.setInput('tolerance', tolerance);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -98,7 +99,7 @@ describe('ExecutionReportComponent', () => {
 
     expect(text).toContain('of 1,010 planned · 4 dropped by Kronos');
     expect(text).toContain('space taken 920');
-    expect(text).toMatch(/Errors\s*6/);
+    expect(text).toMatch(/Technical errors\s*6/);
     expect(text).toContain('25 affected:');
     expect(text).toContain('space 7');
     expect(text).toContain('Only the first 1 are in the result');
@@ -300,23 +301,21 @@ describe('ExecutionReportComponent', () => {
     );
     expect(sections.slice(0, 3)).toEqual([
       'Business correctness',
-      'Requests and performance',
-      'Infrastructure',
+      'Workload delivery and application performance',
+      'Google Cloud infrastructure',
     ]);
-    expect(text).toContain('Reported, not judged');
-    expect(text).toMatch(/Errors\s*6/);
-    expect(text).toMatch(/Error rate\s*0.6%/);
-    expect(text).toContain('a value that was not collected is missing, never zero');
-    const limits = element.querySelector('kronos-message.limitations')!;
-    expect(limits.querySelector('.heading')!.textContent).toBe(
-      'Measurement limitations and findings that need review',
-    );
-    expect(limits.textContent).toContain('3 requests got no answer');
-    expect(limits.textContent).toContain(
-      'Kronos cannot tell whether they reached your application',
-    );
-    expect(limits.textContent).toContain('Kronos dropped 4 planned operations');
-    expect(limits.textContent).toContain('994 of 1000 users');
+    expect(text).toContain('They are reported, not judged');
+    expect(text).toMatch(/Technical errors\s*6/);
+    expect(text).toContain('0.596% of sent');
+    expect(text).toContain('a value that was not collected is shown as missing, never as zero');
+    // What needs a look is said once, at the top of the workload, and never repeated as a second verdict.
+    const attention = element.querySelectorAll('kronos-message.attention');
+    expect(attention).toHaveLength(1);
+    expect(attention[0].querySelector('.heading')!.textContent).toBe('Needs attention');
+    expect(attention[0].textContent).toContain('3 requests got no answer');
+    expect(attention[0].textContent).toContain('Kronos dropped 4 planned operations');
+    expect(text).toContain('994 of 1000 users');
+    expect(text).not.toContain('What went wrong');
     const details = element.querySelector<HTMLDetailsElement>('details.report-details')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('All checks with their evidence');
@@ -381,5 +380,66 @@ describe('ExecutionReportComponent', () => {
       ['Reservations', '70', '0'],
       ['refund', '30', '29'],
     ]);
+  });
+
+  it('shows a known shortfall over time, without a claim of the whole target or a change of the verdict', () => {
+    const series = Array.from({ length: 30 }, (_, second) => {
+      const submitted = second === 14 ? 5 : second >= 10 && second < 20 ? 9 : 10;
+      return {
+        second,
+        scheduled: 10,
+        submitted,
+        completed: submitted,
+        outstanding: 0,
+        errors: 0,
+        p50: 2,
+        p95: second < 10 ? 900 : 3,
+        p99: 4,
+      };
+    });
+    const delivered = {
+      ...RESULT.checks[0],
+      id: 'performance.load-delivered',
+      group: 'PERFORMANCE' as const,
+      status: 'REPORTED' as const,
+      description: 'Kronos sent the agreed load',
+      actual:
+        '286 of 300 sent. Target not reached: 95.333% delivered, 14 planned operations not sent (4.667%, above the proposed reference of 1%, which is not approved). k6 dropped these iterations, a limit of the load generator. Reported, not judged: it does not change the verdict',
+      offenders: ['seconds 10 to 20: 86 of 100 sent'],
+      offenderCount: 1,
+      hint: null,
+    };
+    const element = show(
+      {
+        ...RESULT,
+        verdict: 'PASS',
+        correctness: 'PASS',
+        workload: { ...RESULT.workload, id: 'sustained-1', type: 'SUSTAINED', ratePerSecond: 10 },
+        metrics: { ...RESULT.metrics!, scheduled: 300, submitted: 286, dropped: 14, series },
+        checks: [{ ...RESULT.checks[0], status: 'PASS' }, delivered],
+      },
+      1,
+    );
+    const text = element.textContent!.replace(/\s+/g, ' ');
+
+    expect(text).toContain('whole load 95.33%');
+    expect(text).toContain('lowest block of 10 seconds 86.00% (seconds 10 to 20)');
+    expect(text).toContain('lowest single second 50.00% (second 14)');
+    expect(element.querySelector('.windows')!.hasAttribute('data-alert')).toBe(true);
+    expect(element.querySelector('header .shortfall-tag')!.textContent).toContain(
+      'Workload target not reached',
+    );
+    const attention = element.querySelector('kronos-message.attention')!.textContent!;
+    expect(attention).toContain('Workload target not reached: 286 of 300 sent');
+    expect(attention).toContain('it does not change the verdict');
+    expect(text).toContain(
+      'The proposed tolerance of 1% is a reference for review, not an approved limit',
+    );
+    // The slow opening is shown on its own, not spread over the load.
+    const opening = [...element.querySelectorAll('tr')].find((row) =>
+      row.textContent!.includes('Opening'),
+    )!;
+    expect(opening.textContent).toContain('900');
+    expect(text).not.toContain('Needs review');
   });
 });

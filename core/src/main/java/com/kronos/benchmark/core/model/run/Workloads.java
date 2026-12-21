@@ -16,7 +16,11 @@ import java.util.stream.IntStream;
  */
 public final class Workloads {
 
-    /** Recommended, not required: one execution. */
+    /**
+     * What the official sustained preset runs unless the number is changed: one execution, which meets the requirement.
+     * For reproducibility Kronos recommends two independent executions; the preset keeps one so that its plan does not
+     * change (decisions 51 and 105).
+     */
     public static final int RECOMMENDED_EXECUTIONS = 1;
     /**
      * Recommended, not required: start with the official minimum and let k6 add virtual users up to 4,000. Not yet

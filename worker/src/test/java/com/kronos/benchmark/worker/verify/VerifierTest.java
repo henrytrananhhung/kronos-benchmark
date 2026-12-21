@@ -206,12 +206,18 @@ class VerifierTest {
                     run.accounts.add(new com.kronos.benchmark.core.model.evidence.AuditAccount("u1", "v-u1", 10_000L,
                             0L, 0L, 11_000L, -1_000L));
                 }),
-                damage("k6 did not send enough", "performance.load-delivered", Status.INVALID, run -> {
+                damage("k6 did not send enough", "performance.load-delivered", Status.REPORTED, run -> {
                     run.attempts.removeLast();
                     run.attempts.removeLast();
                     run.account("u3", 0, 0, 0);
                     run.dropped = 2;
-                }));
+                }),
+                damage("operations are missing that k6 did not drop", "performance.load-delivered", Status.INVALID,
+                        run -> {
+                            run.attempts.removeLast();
+                            run.attempts.removeLast();
+                            run.account("u3", 0, 0, 0);
+                        }));
     }
 
     private static void loseLastRecord(Scenario run) {
@@ -244,7 +250,7 @@ class VerifierTest {
     }
 
     @Test
-    @DisplayName("business correctness has its own verdict, apart from the handling of requests and the delivered load")
+    @DisplayName("business correctness has its own verdict; a known shortfall keeps it, missing evidence needs a review")
     void correctnessApart() {
         Scenario errors = new Scenario();
         errors.reserve(1, "u2", "s1", Outcome.TECHNICAL_ERROR, null, null);
@@ -256,6 +262,12 @@ class VerifierTest {
         undelivered.account("u3", 0, 0, 0);
         undelivered.dropped = 2;
         List<Check> checks = Verifier.verify(undelivered.build(), 0).checks();
+        assertThat(Verifier.verdict(checks)).isEqualTo(Verdict.PASS);
+        assertThat(Verifier.correctness(checks)).isEqualTo(Verdict.PASS);
+
+        // Without the drops, nothing explains the gap: the evidence needs a review, correctness still passes.
+        undelivered.dropped = 0;
+        checks = Verifier.verify(undelivered.build(), 0).checks();
         assertThat(Verifier.verdict(checks)).isEqualTo(Verdict.INVALID);
         assertThat(Verifier.correctness(checks)).isEqualTo(Verdict.PASS);
 

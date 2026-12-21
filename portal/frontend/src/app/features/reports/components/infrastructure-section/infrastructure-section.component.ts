@@ -8,11 +8,20 @@ import {
   GeneratorSample,
   Infrastructure,
   InfrastructureStatus,
+  MISSING_REASONS,
 } from '../../../../shared/models/monitoring.model';
 import { ExecutionResult } from '../../../../shared/models/result.model';
-import { generatorConclusion, natDropsOf, transportErrors } from '../../utils/load-generator';
-import { amount, line, resourceView, ResourceView } from '../../utils/resource-metrics';
-import { ChartLine, TimeChartComponent } from '../time-chart/time-chart.component';
+import { generatorConclusion, transportErrors } from '../../utils/load-generator';
+import {
+  amount,
+  answersByPhase,
+  line,
+  minuteWindow,
+  resourceView,
+  ResourceView,
+  SAMPLE_SECONDS,
+} from '../../utils/resource-metrics';
+import { ChartLine, clockTime, TimeChartComponent } from '../time-chart/time-chart.component';
 
 const MEGABYTE = 1_000_000;
 
@@ -84,6 +93,7 @@ interface ChartView {
   title: string;
   unit: string;
   lines: ChartLine[];
+  logarithmic?: boolean;
 }
 
 /**
@@ -132,6 +142,12 @@ export class InfrastructureSectionComponent {
       : 0;
   });
   protected readonly timing = computed(() => this.recorded()?.timing ?? null);
+  /** Second 0 of all charts here: the start of the measured load, by the clock of Kronos. */
+  protected readonly start = computed(() => {
+    const timing = this.timing();
+    return timing?.measuredFrom ?? timing?.loadStartedAt ?? null;
+  });
+  protected readonly sampleSeconds = SAMPLE_SECONDS;
 
   protected readonly resources = computed<ResourceView[]>(() =>
     (this.infrastructure()?.resources ?? []).map((resource) =>
@@ -150,20 +166,52 @@ export class InfrastructureSectionComponent {
     return kronos ? kronos.main.concat(kronos.details) : [];
   });
 
-  /** The same time for all charts of this workload, so that they can be compared. */
+  /**
+   * The same time axis for every chart of Google and of the load generator in this workload, so that they line up:
+   * second 0 is the start of the measured load, and the minutes before and after it stay visible.
+   */
   protected readonly range = computed(() => {
-    const seconds = this.resources().flatMap((resource) => resource.seconds);
+    const seconds = [
+      ...this.resources().flatMap((resource) => resource.seconds),
+      ...this.samples().map(({ second }) => second),
+    ];
     return { from: Math.min(0, ...seconds), to: Math.max(this.load(), 1, ...seconds) };
   });
-  protected readonly charts = computed(() =>
+  /** Which minutes the averages use, and which the highest minute may come from. */
+  protected readonly minutes = computed(() =>
+    minuteWindow(
+      [...new Set(this.resources().flatMap((resource) => resource.seconds))].sort((a, b) => a - b),
+      this.load(),
+    ),
+  );
+  /** "the 2 full minutes inside the measured load (08:10:00 to 08:12:00)", or null without any. */
+  protected readonly fullMinutes = computed(() => {
+    const full = this.minutes().full;
+    if (full.length === 0) {
+      return null;
+    }
+    const words = `the ${full.length} full ${full.length === 1 ? 'minute' : 'minutes'} inside the measured load`;
+    const start = this.start();
+    if (!start) {
+      return words;
+    }
+    const from = Date.parse(start);
+    const half = SAMPLE_SECONDS / 2;
+    const first = clockTime(from, full[0] - half, SAMPLE_SECONDS);
+    return `${words} (${first} to ${clockTime(from, full.at(-1)! + half, SAMPLE_SECONDS)})`;
+  });
+  protected readonly moments = {
+    BEFORE_LOAD: 'before the load',
+    DURING_LOAD: 'during the load',
+    AFTER_LOAD: 'after the load',
+  };
+  /** The charts that a reader needs to see the behaviour of the resources. They stay open. */
+  protected readonly charts = computed<ChartView[]>(() =>
     [
       this.chart('Instances, active and idle', 'instances', 'instances'),
       this.chart('Concurrent requests per instance, mean', 'requests', 'concurrency'),
-      this.chart('CPU, mean', '%', 'cpu'),
-    ].filter(({ lines }) => lines.length > 0),
-  );
-  protected readonly detailCharts = computed(() =>
-    [
+      this.chart('CPU, mean of the instances', '%', 'cpu'),
+      this.chart('Memory, mean of the instances', '%', 'memory'),
       ...this.resources().map((resource) => ({
         title: `Requests by answer: ${resource.title}`,
         unit: 'requests/s',
@@ -171,21 +219,28 @@ export class InfrastructureSectionComponent {
           line(this.metric(resource, `answers${name}`), name, index),
         ),
       })),
-      this.chart('Memory, mean', '%', 'memory'),
-      this.chart('Database connections', 'connections', 'connections'),
-      this.chart('Disk, written', 'MB/s', 'diskWritten'),
-    ].filter(({ lines }) => lines.length > 0),
-  );
-  protected readonly latencyCharts = computed(() =>
-    this.resources()
-      .map((resource) => ({
-        title: `Cloud Run latency: ${resource.title}`,
+      ...this.resources().map((resource) => ({
+        title: `Latency measured by Cloud Run: ${resource.title}`,
         unit: 'ms',
+        logarithmic: true,
         lines: ['50', '95', '99'].flatMap((share, index) =>
           line(this.metric(resource, `latencyP${share}`), `p${share}`, index),
         ),
-      }))
-      .filter(({ lines }) => lines.length > 0),
+      })),
+      this.chart('Database connections', 'connections', 'connections'),
+    ].filter(({ lines }) => lines.length > 0),
+  );
+  protected readonly detailCharts = computed<ChartView[]>(() =>
+    [
+      this.chart('Disk, write operations', 'operations/s', 'diskWrites'),
+      this.chart('Disk, written', 'MB/s', 'diskWritten'),
+    ].filter(({ lines }) => lines.length > 0),
+  );
+  /** Answers of each Cloud Run service before, during and after the measured load, so that errors are not mixed. */
+  protected readonly phases = computed(() =>
+    this.resources()
+      .map((resource) => ({ title: resource.title, rows: answersByPhase(resource, this.load()) }))
+      .filter(({ rows }) => rows.length > 0),
   );
   protected readonly withLatency = computed(() =>
     this.resources().filter(({ latency }) => latency.length > 0),
@@ -209,9 +264,18 @@ export class InfrastructureSectionComponent {
     return { ...CONCLUSIONS[found.kind], facts: found.facts };
   });
   protected readonly transport = computed(() => transportErrors(this.execution()));
-  protected readonly natDrops = computed(() =>
-    natDropsOf(this.infrastructure()?.kronos ?? null, this.execution().workload.id),
-  );
+  /** The NAT measurement itself, to tell a real zero, a load without a full minute and a missing value apart. */
+  protected readonly nat = computed(() => {
+    const metric = this.kronos()?.metrics.find(({ id }) => id === 'natDrops') ?? null;
+    if (!metric) {
+      return null;
+    }
+    return {
+      total: metric.overall ?? null,
+      highest: metric.highestMinute ?? null,
+      missing: metric.missing ? MISSING_REASONS[metric.missing] : null,
+    };
+  });
   protected readonly retransmitted = computed(() => {
     const network = this.execution().generator?.network;
     return network && network.sentSegments > 0
@@ -220,10 +284,6 @@ export class InfrastructureSectionComponent {
   });
 
   private readonly samples = computed(() => this.recorded()?.generator ?? []);
-  protected readonly generatorRange = computed(() => {
-    const seconds = this.samples().map(({ second }) => second);
-    return { from: Math.min(0, ...seconds), to: Math.max(this.load(), 1, ...seconds) };
-  });
   protected readonly generatorCharts = computed<ChartView[]>(() =>
     [
       {

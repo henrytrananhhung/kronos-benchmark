@@ -25,8 +25,8 @@ final class RunResults {
 
     private static final Logger LOG = LoggerFactory.getLogger(RunResults.class);
     private static final List<String> PROVISIONAL_REASONS = List.of(
-            "The loss tolerance is a proposal and not approved yet. It decides only whether Kronos delivered the "
-                    + "load; errors of the application are reported against it, not judged",
+            "The loss tolerance is a proposal and not approved yet. It decides nothing: a shortfall of the load "
+                    + "and errors of the application are reported against it, not judged",
             "The request timeout is a proposal and not approved yet",
             "The rule for open work and the settlement time are proposals and not approved yet. Growing open work is "
                     + "reported, not judged",

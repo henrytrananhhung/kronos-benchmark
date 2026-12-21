@@ -6,6 +6,7 @@ describe('StatusIndicatorComponent', () => {
     ['PASS', '✓', 'Pass'],
     ['FAIL', '✕', 'Fail'],
     ['INCOMPLETE', '?', 'Incomplete'],
+    ['INVALID', '!', 'Needs review'],
     ['SOMETHING_NEW', '–', 'SOMETHING_NEW'],
   ])('shows %s as symbol and text', (status, symbol, label) => {
     const fixture = TestBed.createComponent(StatusIndicatorComponent);

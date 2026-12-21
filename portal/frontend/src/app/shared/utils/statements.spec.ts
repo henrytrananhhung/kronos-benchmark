@@ -38,7 +38,7 @@ describe('statements', () => {
   it.each([
     ['FAIL', 'Race: Not passed'],
     ['INCOMPLETE', 'Race: Result incomplete'],
-    ['INVALID', 'Race: Load not delivered'],
+    ['INVALID', 'Race: Needs review'],
   ] as const)('never presents %s as passed', (verdict, label) => {
     expect(officialStatements([run({ preset: 'race', verdict })])).toMatchObject([
       { status: verdict, label, current: false },
@@ -79,7 +79,7 @@ describe('the four statements', () => {
     ]);
     expect(both).toMatchObject({
       status: 'INVALID',
-      label: 'Race: Passed · Sustained load: Load not delivered',
+      label: 'Race: Passed · Sustained load: Needs review',
       at: '2026-12-16T11:00:00Z',
     });
   });

@@ -1,3 +1,4 @@
+import { LoadTiming } from './monitoring.model';
 import { OperationCounts, OperationMix, Preset, Verdict } from './run.model';
 
 /** Content of result.json. The worker writes it, and nothing here is calculated again. */
@@ -90,6 +91,8 @@ export interface ExecutionResult {
   } | null;
   cleanup: CleanupResult | null;
   notes: string[];
+  /** When the load ran, by the clock of Kronos. Missing in results written before the infrastructure monitoring. */
+  timing?: LoadTiming | null;
 }
 
 /** Why a request got no usable answer at the network level. */
@@ -103,6 +106,8 @@ export interface Workload {
   ratePerSecond?: number;
   durationSeconds?: number;
   warmUpSeconds: number;
+  /** Operations per second during the warm-up. Missing in older results. */
+  warmUpRatePerSecond?: number | null;
   preAllocatedVUs: number;
   maxVUs: number;
   /** Missing in results written before Phase 4.2: a race was reservations only, a constant load 70/20/10. */

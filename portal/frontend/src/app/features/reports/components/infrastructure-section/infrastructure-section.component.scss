@@ -1,3 +1,9 @@
+h3.section-heading {
+  margin: 0 0 0.25rem;
+  scroll-margin-top: 4rem;
+  font: var(--mat-sys-title-large);
+}
+
 h4 {
   margin-top: 0;
   font: var(--mat-sys-title-medium);
@@ -68,8 +74,23 @@ h5 {
   font-weight: 600;
 }
 
-@media print {
-  .charts {
-    display: block;
+.sampling {
+  margin: 0 0 1rem;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--state-neutral);
+  background: color-mix(in srgb, var(--state-neutral) 8%, var(--mat-sys-surface));
+}
+
+.data-table.compact {
+  th,
+  td {
+    padding-block: 0.25rem;
+  }
+}
+
+tr[data-errors] {
+  th,
+  td {
+    font-weight: 600;
   }
 }

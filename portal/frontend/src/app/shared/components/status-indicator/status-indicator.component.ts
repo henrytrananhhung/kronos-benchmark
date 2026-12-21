@@ -12,7 +12,7 @@ const APPEARANCES: Record<string, Appearance> = {
   PASS: { symbol: '✓', tone: 'good', label: 'Pass' },
   FAIL: { symbol: '✕', tone: 'critical', label: 'Fail' },
   INCOMPLETE: { symbol: '?', tone: 'warning', label: 'Incomplete' },
-  INVALID: { symbol: '!', tone: 'serious', label: 'Invalid' },
+  INVALID: { symbol: '!', tone: 'serious', label: 'Needs review' },
   NOT_APPLICABLE: { symbol: '–', tone: 'neutral', label: 'Not applicable' },
   NOT_VERIFIED: { symbol: '–', tone: 'neutral', label: 'Not verified' },
   REPORTED: { symbol: 'i', tone: 'neutral', label: 'Reported, not judged' },

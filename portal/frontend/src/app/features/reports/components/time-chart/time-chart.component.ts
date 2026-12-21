@@ -14,6 +14,7 @@ import {
   ChartDataset,
   Legend,
   LinearScale,
+  LogarithmicScale,
   LineController,
   LineElement,
   Plugin,
@@ -43,10 +44,46 @@ const TEXT = '#44474e';
 const SHADE = '#eef1f6';
 /** There is no half operation or instance. */
 const WHOLE_UNITS = ['operations per second', 'operations', 'instances', 'connections'];
-/** Width of a chart on an A4 page. */
-const PRINT_WIDTH = 660;
+/** Width of a chart on an A4 page, two side by side. */
+const PRINT_WIDTH = 330;
+const PRINT_HEIGHT = 190;
 
-Chart.register(Legend, LinearScale, LineController, LineElement, PointElement, Tooltip);
+Chart.register(
+  Legend,
+  LinearScale,
+  LogarithmicScale,
+  LineController,
+  LineElement,
+  PointElement,
+  Tooltip,
+);
+
+/** "80 s before the measured load", "second 12 of the measured load", "40 s after the measured load". */
+export function placeInLoad(second: number, load: number | undefined): string {
+  const seconds = Math.round(second).toLocaleString('en-US');
+  if (load === undefined) {
+    return `Second ${seconds}`;
+  }
+  if (second < 0) {
+    return `${Math.round(-second).toLocaleString('en-US')} s before the measured load`;
+  }
+  if (second > load) {
+    return `${Math.round(second - load).toLocaleString('en-US')} s after the measured load`;
+  }
+  return `Second ${seconds} of the measured load`;
+}
+
+/**
+ * The clock time of a second of the chart, as "08:09:30", in the time zone of the reader like the rest of the page. With a
+ * sample length, rounded to it: Google's minutes begin on the full minute, and the stored seconds are cut to whole ones.
+ */
+export function clockTime(start: number, second: number, sampleSeconds?: number): string {
+  const step = sampleSeconds ? sampleSeconds * 1_000 : 0;
+  const time = start + second * 1_000;
+  return new Date(step ? Math.round(time / step) * step : time).toLocaleTimeString('en-GB', {
+    hour12: false,
+  });
+}
 
 /**
  * Values over the seconds of a test. The same numbers are in a table next to it. With a load window, the axis also shows
@@ -58,7 +95,7 @@ Chart.register(Legend, LinearScale, LineController, LineElement, PointElement, T
   styleUrl: './time-chart.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: {
-    '(window:beforeprint)': 'chart?.resize(PRINT_WIDTH, 200)',
+    '(window:beforeprint)': 'chart?.resize(PRINT_WIDTH, PRINT_HEIGHT)',
     '(window:afterprint)': 'chart?.resize()',
   },
 })
@@ -70,9 +107,19 @@ export class TimeChartComponent {
   readonly load = input<number>();
   /** Seconds that the axis shows, so that several charts can be compared. */
   readonly range = input<{ from: number; to: number }>();
+  /** When second 0 was, as an ISO time, so that a tooltip can show the clock time. */
+  readonly start = input<string | null>();
+  /** Each point stands for this many seconds, such as one minute of Google; the tooltip shows its whole span. */
+  readonly sampleSeconds = input<number>();
+  /**
+   * A logarithmic axis, for answer times: a few very slow seconds, for example before the measured load or at its
+   * opening, then do not flatten the rest of the load into a line at the bottom.
+   */
+  readonly logarithmic = input(false);
 
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   protected readonly PRINT_WIDTH = PRINT_WIDTH;
+  protected readonly PRINT_HEIGHT = PRINT_HEIGHT;
   protected chart: Chart<'line', Point[]> | null = null;
 
   constructor() {
@@ -107,16 +154,26 @@ export class TimeChartComponent {
               text:
                 this.load() === undefined
                   ? 'Second of the test'
-                  : 'Seconds since the start of the measured load (shaded)',
+                  : 'Seconds from the start of the measured load (shaded); below 0 is before it',
               color: TEXT,
             },
             ticks: { color: TEXT, precision: 0 },
             grid: { display: false },
           },
           y: {
-            beginAtZero: true,
-            title: { display: true, text: this.unit(), color: TEXT },
-            ticks: { color: TEXT, ...(WHOLE_UNITS.includes(this.unit()) ? { precision: 0 } : {}) },
+            ...(this.logarithmic() ? { type: 'logarithmic' as const } : { beginAtZero: true }),
+            title: {
+              display: true,
+              text: this.logarithmic() ? `${this.unit()}, logarithmic scale` : this.unit(),
+              color: TEXT,
+            },
+            ticks: {
+              color: TEXT,
+              ...(WHOLE_UNITS.includes(this.unit()) ? { precision: 0 } : {}),
+              ...(this.logarithmic()
+                ? { callback: (value: string | number) => logarithmicTick(Number(value)) }
+                : {}),
+            },
             grid: { color: GRID },
             border: { display: false },
           },
@@ -129,14 +186,40 @@ export class TimeChartComponent {
           },
           tooltip: {
             callbacks: {
-              title: (items) => `Second ${items[0]?.parsed.x ?? ''}`,
+              title: (items) => this.tooltipTitle(items[0]?.parsed.x ?? null),
               label: (item) =>
-                `${item.dataset.label}: ${item.parsed.y?.toLocaleString('en-US') ?? '–'} ${this.unit()}`,
+                `${item.dataset.label}: ${
+                  item.parsed.y === null || item.parsed.y === undefined
+                    ? 'no value'
+                    : `${item.parsed.y.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${this.unit()}`
+                }`,
             },
           },
         },
       },
     });
+  }
+
+  /** Where the point lies in the benchmark, and when, never as a bare negative second. */
+  private tooltipTitle(second: number | null): string[] {
+    if (second === null) {
+      return [];
+    }
+    const span = this.sampleSeconds();
+    const start = this.start() ? Date.parse(this.start()!) : NaN;
+    if (span) {
+      const lines = [
+        `Sample of ${span} s, its middle ${placeInLoad(second, this.load()).toLowerCase()}`,
+      ];
+      if (!Number.isNaN(start)) {
+        lines.push(
+          `${clockTime(start, second - span / 2, span)} to ${clockTime(start, second + span / 2, span)}`,
+        );
+      }
+      return lines;
+    }
+    const place = placeInLoad(second, this.load());
+    return Number.isNaN(start) ? [place] : [place, `at ${clockTime(start, second)}`];
   }
 
   private axis(): { min: number; max?: number } {
@@ -186,4 +269,13 @@ export class TimeChartComponent {
       };
     });
   }
+}
+
+/** 1, 10, 100, 1,000 ms and the steps 2 and 5 between them; nothing else, so that the axis stays readable. */
+function logarithmicTick(value: number): string {
+  const power = 10 ** Math.floor(Math.log10(value));
+  const step = Math.round(value / power);
+  return [1, 2, 5].includes(step) && Math.abs(value - step * power) < power / 1_000
+    ? value.toLocaleString('en-US')
+    : '';
 }

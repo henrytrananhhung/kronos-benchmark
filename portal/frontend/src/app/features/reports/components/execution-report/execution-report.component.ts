@@ -1,15 +1,22 @@
-import { DecimalPipe } from '@angular/common';
+import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ApiError } from '../../../../core/services/api-error';
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { MessageComponent } from '../../../../shared/components/message/message.component';
 import { Infrastructure } from '../../../../shared/models/monitoring.model';
-import { Check, ExecutionResult, Outcome } from '../../../../shared/models/result.model';
+import {
+  Check,
+  ExecutionResult,
+  Matches,
+  Outcome,
+  Second,
+} from '../../../../shared/models/result.model';
 import { OPERATIONS, operationsIn, REFUSAL_REASONS } from '../../../../shared/models/operations';
 import { OperationMix } from '../../../../shared/models/run.model';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { InfrastructureSectionComponent } from '../infrastructure-section/infrastructure-section.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
+import { deliveryShare } from '../../utils/delivery-share';
 
 const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
 const HISTORICAL_RACE_MIX: OperationMix = { reserve: 100, spaces: 0, deposit: 0 };
@@ -17,18 +24,50 @@ const STATUS_WORDS = [
   { status: 'PASS', words: 'passed' },
   { status: 'FAIL', words: 'failed' },
   { status: 'INCOMPLETE', words: 'incomplete' },
-  { status: 'INVALID', words: 'invalid' },
+  { status: 'INVALID', words: 'need review' },
   { status: 'NOT_VERIFIED', words: 'not verified' },
   { status: 'REPORTED', words: 'reported, not judged' },
   { status: 'NOT_APPLICABLE', words: 'not applicable: not part of this workload, so not tested' },
 ];
 /** The groups that judge whether the application stored the right things. Java assigns them. */
 const BUSINESS_GROUPS: Check['group'][] = ['RESERVATION', 'FINANCIAL', 'RECONCILIATION'];
+/** Findings first, so that nothing important is at the end of a long list. */
+const STATUS_ORDER: Check['status'][] = [
+  'FAIL',
+  'INVALID',
+  'INCOMPLETE',
+  'REPORTED',
+  'NOT_VERIFIED',
+  'PASS',
+  'NOT_APPLICABLE',
+];
+/** The check of the delivery of the load, written by the worker. */
+const DELIVERY_CHECK = 'performance.load-delivered';
+/** The check whose result names what the audit reported as stored. */
+const AUDIT_CHECK = 'reconciliation.audit-complete';
+/** The opening of a constant load: the first block of 10 seconds, as in the delivery check. */
+const BLOCK_SECONDS = 10;
 
 export interface Limitation {
   text: string;
   /** Needs a look: errors, missing answers, missing evidence, or load that Kronos did not deliver. */
   serious: boolean;
+}
+
+/** One block of the measured load, from the numbers of each second. Nothing is judged here. */
+export interface Block {
+  from: number;
+  to: number;
+  scheduled: number;
+  submitted: number;
+  completed: number;
+  errors: number;
+  /** Sent of planned, in percent. Null when nothing was planned. */
+  delivery: number | null;
+  /** The highest of the values of single seconds, never a percentile of the block. */
+  highestP95: number | null;
+  highestP99: number | null;
+  mostOpen: number;
 }
 
 const OUTCOMES: { outcome: Outcome; label: string }[] = [
@@ -45,6 +84,7 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
   selector: 'kronos-execution-report',
   imports: [
     ChecksTableComponent,
+    DatePipe,
     DecimalPipe,
     InfrastructureSectionComponent,
     MessageComponent,
@@ -61,6 +101,8 @@ export class ExecutionReportComponent {
   /** Evidence about the infrastructure, which arrives later than the result. Null until the portal has answered. */
   readonly infrastructure = input<Infrastructure | null>(null);
   readonly infrastructureProblem = input<ApiError | null>(null);
+  /** The proposed loss tolerance of the run, in percent: a reference, not an approved limit. */
+  readonly tolerance = input<number | null>(null);
   readonly collectAgain = output<void>();
 
   /** Present when the application accepted requests and finished them later. */
@@ -113,22 +155,9 @@ export class ExecutionReportComponent {
     }));
   });
   /** How many checks have each status. Not applicable is counted apart, never as passed. */
-  protected readonly checkCounts = computed(() => {
-    const counts = new Map<string, number>();
-    for (const check of this.execution().checks) {
-      counts.set(check.status, (counts.get(check.status) ?? 0) + 1);
-    }
-    return STATUS_WORDS.filter(({ status }) => counts.has(status)).map(({ status, words }) => ({
-      status,
-      text: `${counts.get(status)} ${words}`,
-    }));
-  });
+  protected readonly checkCounts = computed(() => counts(this.execution().checks));
+  protected readonly businessCounts = computed(() => counts(this.businessChecks()));
 
-  protected readonly findings = computed(() =>
-    this.execution().checks.filter((check) =>
-      ['FAIL', 'INCOMPLETE', 'INVALID'].includes(check.status),
-    ),
-  );
   protected readonly operations = computed(() => {
     const metrics = this.execution().metrics;
     if (!metrics) {
@@ -151,8 +180,15 @@ export class ExecutionReportComponent {
   );
 
   protected readonly series = computed(() => this.execution().metrics?.series ?? []);
+  /** Second 0 of the charts: the start of the measured load, by the clock of Kronos. */
+  protected readonly start = computed(() => this.execution().timing?.measuredFrom ?? null);
+  /** Length of the measured load, for the shading and the tooltips of the charts. */
+  protected readonly loadSeconds = computed(
+    () => this.execution().workload.durationSeconds ?? this.series().length,
+  );
+  /** Target and actual throughput on one chart: the target is dashed. */
   protected readonly throughput = computed(() => [
-    { label: 'Planned', values: this.series().map((s) => s.scheduled), target: true },
+    { label: 'Target (planned)', values: this.series().map((s) => s.scheduled), target: true },
     { label: 'Sent', values: this.series().map((s) => s.submitted) },
     {
       label: this.completion() ? 'Finished' : 'Answered',
@@ -168,14 +204,54 @@ export class ExecutionReportComponent {
     { label: 'Open operations', values: this.series().map((s) => s.outstanding) },
   ]);
 
-  /** Business correctness: what the application stored, judged by Java. */
+  /** Business correctness: what the application stored, judged by Java. Findings first. */
   protected readonly businessChecks = computed(() =>
-    this.execution().checks.filter((check) => BUSINESS_GROUPS.includes(check.group)),
+    sorted(this.execution().checks.filter((check) => BUSINESS_GROUPS.includes(check.group))),
+  );
+  /** Rules that Kronos cannot establish from outside, such as first come, first served: for a review of the design. */
+  protected readonly forReview = computed(() =>
+    this.businessChecks().filter((check) => check.status === 'NOT_VERIFIED'),
+  );
+  protected readonly judgedRules = computed(() =>
+    this.businessChecks().filter((check) => check.status !== 'NOT_VERIFIED'),
   );
   /** Delivery of the load and handling of the requests. */
   protected readonly requestChecks = computed(() =>
     this.execution().checks.filter((check) => check.group === 'PERFORMANCE'),
   );
+  /** What the audit reported as stored, in the words of the worker. */
+  protected readonly stored = computed(
+    () => this.execution().checks.find((check) => check.id === AUDIT_CHECK)?.actual ?? null,
+  );
+  /**
+   * Successful answers of each operation that stores something, beside how they were matched with the audit. Several
+   * answers can belong to one stored record, so the numbers may differ without breaking a rule.
+   */
+  protected readonly records = computed(() => {
+    const { metrics, matching } = this.execution();
+    if (!metrics || !matching) {
+      return [];
+    }
+    // The matching is named like the records that it counts, "reservations" and "deposits".
+    const matches: Partial<Record<string, Matches>> = matching;
+    return OPERATIONS.filter(({ record, name }) => record && metrics.byOperation[name]).flatMap(
+      ({ name, plural, counted }) => {
+        const match = matches[counted];
+        return match
+          ? [
+              {
+                label: plural,
+                successes: metrics.byOperation[name].outcomes.SUCCESS,
+                byId: match.BY_ID,
+                concluded: match.BY_REQUEST,
+                ambiguous: match.AMBIGUOUS,
+                missing: match.MISSING,
+              },
+            ]
+          : [];
+      },
+    );
+  });
 
   /** Counts from result.json, from the plan to the business answers. Nothing is judged here. */
   protected readonly counts = computed(() => {
@@ -186,13 +262,20 @@ export class ExecutionReportComponent {
     const outcomes = metrics.total.outcomes;
     const errors = outcomes.CAPACITY_ERROR + outcomes.TECHNICAL_ERROR + outcomes.UNKNOWN;
     const workload = this.execution().workload;
-    // Answers per second of the measured time; a race has no constant rate.
+    // Per second of the measured time; a race has no constant rate.
     const answered = this.series().reduce((sum, second) => sum + second.completed, 0);
     const seconds = this.series().length || workload.durationSeconds || 0;
+    const constant = !this.race() && seconds > 0 && this.series().length > 0;
+    const last = this.series().at(-1);
+    const mostOpen = this.series().reduce<Second | null>(
+      (most, second) => (most === null || second.outstanding > most.outstanding ? second : most),
+      null,
+    );
     return {
       scheduled: metrics.scheduled,
       sent: metrics.submitted,
       dropped: metrics.dropped,
+      delivery: deliveryShare(metrics.submitted, metrics.scheduled),
       received: metrics.submitted - outcomes.UNKNOWN,
       valid: outcomes.SUCCESS + outcomes.REJECTED,
       successes: outcomes.SUCCESS,
@@ -203,10 +286,55 @@ export class ExecutionReportComponent {
       open: outcomes.PENDING,
       errors,
       errorRate: metrics.submitted > 0 ? (errors / metrics.submitted) * 100 : null,
-      throughput:
-        !this.race() && seconds > 0 && this.series().length > 0 ? answered / seconds : null,
+      target: constant ? (workload.ratePerSecond ?? null) : null,
+      sentRate: constant ? metrics.submitted / seconds : null,
+      throughput: constant ? answered / seconds : null,
+      openAtEnd: last?.outstanding ?? null,
+      mostOpen: mostOpen && mostOpen.outstanding > 0 ? mostOpen : null,
     };
   });
+
+  /** Sent of planned in each block of 10 seconds, from the numbers of each second. */
+  protected readonly blocks = computed<Block[]>(() => {
+    const series = this.series();
+    const blocks: Block[] = [];
+    for (let from = 0; from < series.length; from += BLOCK_SECONDS) {
+      blocks.push(block(series.slice(from, from + BLOCK_SECONDS), from));
+    }
+    return blocks;
+  });
+  /** The opening block and the rest of the load, so that a slow start is neither hidden nor spread over the load. */
+  protected readonly phases = computed(() => {
+    const series = this.series();
+    if (this.race() || series.length <= BLOCK_SECONDS) {
+      return [];
+    }
+    return [
+      { label: 'Opening', ...block(series.slice(0, BLOCK_SECONDS), 0) },
+      { label: 'Rest of the load', ...block(series.slice(BLOCK_SECONDS), BLOCK_SECONDS) },
+    ];
+  });
+  /** The lowest delivery of a single second and of a block of 10 seconds. A local gap stays visible. */
+  protected readonly lowest = computed(() => {
+    const seconds = this.series()
+      .filter((second) => second.scheduled > 0)
+      .map((second) => ({
+        second: second.second,
+        delivery: deliveryShare(second.submitted, second.scheduled)!,
+      }));
+    const blocks = this.blocks().filter((candidate) => candidate.delivery !== null);
+    if (seconds.length === 0 || blocks.length === 0) {
+      return null;
+    }
+    return {
+      second: seconds.reduce((low, next) => (next.delivery < low.delivery ? next : low)),
+      block: blocks.reduce((low, next) => (next.delivery! < low.delivery! ? next : low)),
+    };
+  });
+  /** What the worker said about the delivery, with the blocks that fell short. */
+  protected readonly deliveryCheck = computed(
+    () => this.execution().checks.find((check) => check.id === DELIVERY_CHECK) ?? null,
+  );
 
   /**
    * Answer times of each operation and of all business operations together. The worker calculated each distribution,
@@ -235,71 +363,76 @@ export class ExecutionReportComponent {
     ];
   });
 
-  /** What limits the measurement, and what needs a separate look. Stated, never judged. */
-  protected readonly limitations = computed<Limitation[]>(() => {
+  /**
+   * What needs a look, at the top of the workload: facts from the numbers and the checks that need a review or lack
+   * evidence. Stated, never judged; the verdict is the worker's.
+   */
+  protected readonly attention = computed<string[]>(() => {
     const result = this.execution();
     const metrics = result.metrics;
-    const list: Limitation[] = [];
+    const list: string[] = [];
     if (metrics) {
       const outcomes = metrics.total.outcomes;
       if (metrics.dropped > 0) {
-        list.push({
-          serious: true,
-          text: `Kronos dropped ${metrics.dropped} planned operations. That is a failure of the load generator, not of your application.`,
-        });
+        list.push(
+          `Kronos dropped ${whole(metrics.dropped)} planned operations. That is a limit of the load generator, not a fault of the application.`,
+        );
       }
       if (outcomes.UNKNOWN > 0) {
-        list.push({
-          serious: true,
-          text: `${outcomes.UNKNOWN} requests got no answer: a timeout or a transport error. Kronos cannot tell whether they reached your application. The network, the load generator or the application may be the cause; this needs a separate look at the network and the application's logs.`,
-        });
+        list.push(
+          `${whole(outcomes.UNKNOWN)} requests got no answer: a timeout or a transport error. Kronos cannot tell whether they reached the application; the network, the load generator and the application are all possible causes.`,
+        );
       }
       const answeredErrors = outcomes.CAPACITY_ERROR + outcomes.TECHNICAL_ERROR;
       if (answeredErrors > 0) {
-        list.push({
-          serious: true,
-          text: `${answeredErrors} requests were answered with an error (${outcomes.CAPACITY_ERROR} too much load, ${outcomes.TECHNICAL_ERROR} technical). No approved limit exists for errors, so they do not change the verdict.`,
-        });
+        list.push(
+          `${whole(answeredErrors)} requests were answered with an error (${whole(outcomes.CAPACITY_ERROR)} too much load, ${whole(outcomes.TECHNICAL_ERROR)} technical). No approved limit exists for errors, so they do not change the verdict.`,
+        );
       }
       if (outcomes.PENDING > 0) {
-        list.push({
-          serious: true,
-          text: `${outcomes.PENDING} operations were accepted, but have no final outcome.`,
-        });
+        list.push(
+          `${whole(outcomes.PENDING)} operations were accepted, but have no final outcome.`,
+        );
       }
-      if (metrics.launchSpreadMillis !== null) {
-        list.push({
-          serious: false,
-          text: `The race requests left within ${Math.round(metrics.launchSpreadMillis)} ms. The network may change their order on the way.`,
-        });
-      }
-      list.push({
-        serious: false,
-        text: 'Answer times are measured by the load generator of Kronos, so they include the network and connection set-up, not only your application.',
-      });
-      if (metrics.completion) {
-        list.push({
-          serious: false,
-          text: 'Times of work that was finished later come from your audit and are only as exact as its clocks.',
-        });
-      }
-    }
-    if (result.generator && result.generator.averageCpuPercent === undefined) {
-      list.push({
-        serious: false,
-        text: 'Only the highest processor and memory use of the load generator is recorded, not its use over time.',
-      });
     }
     for (const check of result.checks) {
-      if (check.status === 'INCOMPLETE') {
-        list.push({ serious: true, text: `${check.description}: ${check.actual}` });
-      } else if (check.status === 'REPORTED' || check.status === 'NOT_VERIFIED') {
-        list.push({ serious: false, text: `${check.description}: ${check.actual}` });
+      if (check.status === 'INVALID' || check.status === 'INCOMPLETE') {
+        list.push(`${check.description}: ${check.actual}`);
+      } else if (check.status === 'REPORTED' && check.id === DELIVERY_CHECK) {
+        // A known shortfall keeps the verdict, but the target was not reached and must stay visible.
+        list.push(`Workload target not reached: ${check.actual}`);
       }
     }
     return list;
   });
-  protected readonly serious = computed(() => this.limitations().some(({ serious }) => serious));
+
+  /** How to read the numbers. Not findings, so they stay small. */
+  protected readonly notes = computed<string[]>(() => {
+    const result = this.execution();
+    const metrics = result.metrics;
+    const list: string[] = [];
+    if (metrics) {
+      if (metrics.launchSpreadMillis !== null) {
+        list.push(
+          `The race requests left within ${Math.round(metrics.launchSpreadMillis)} ms. The network may change their order on the way.`,
+        );
+      }
+      list.push(
+        'Answer times are measured by the load generator of Kronos, so they include the network and connection set-up, not only the application.',
+      );
+      if (metrics.completion) {
+        list.push(
+          'Times of work that was finished later come from the audit and are only as exact as its clocks.',
+        );
+      }
+    }
+    if (result.generator && result.generator.averageCpuPercent === undefined) {
+      list.push(
+        'Only the highest processor and memory use of the load generator is recorded, not its use over time.',
+      );
+    }
+    return list;
+  });
 
   protected readonly matches = computed(() => {
     const matching = this.execution().matching;
@@ -310,4 +443,48 @@ export class ExecutionReportComponent {
         ]
       : [];
   });
+}
+
+function counts(checks: Check[]): { status: string; text: string }[] {
+  const found = new Map<string, number>();
+  for (const check of checks) {
+    found.set(check.status, (found.get(check.status) ?? 0) + 1);
+  }
+  return STATUS_WORDS.filter(({ status }) => found.has(status)).map(({ status, words }) => ({
+    status,
+    text: `${found.get(status)} ${words}`,
+  }));
+}
+
+function sorted(checks: Check[]): Check[] {
+  return [...checks].sort(
+    (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
+  );
+}
+
+function block(seconds: Second[], from: number): Block {
+  const sum = (value: (second: Second) => number) =>
+    seconds.reduce((total, second) => total + value(second), 0);
+  const highest = (value: (second: Second) => number | null) => {
+    const values = seconds.map(value).filter((found): found is number => found !== null);
+    return values.length === 0 ? null : Math.max(...values);
+  };
+  const scheduled = sum((second) => second.scheduled);
+  const submitted = sum((second) => second.submitted);
+  return {
+    from,
+    to: from + seconds.length,
+    scheduled,
+    submitted,
+    completed: sum((second) => second.completed),
+    errors: sum((second) => second.errors),
+    delivery: deliveryShare(submitted, scheduled),
+    highestP95: highest((second) => second.p95),
+    highestP99: highest((second) => second.p99),
+    mostOpen: Math.max(0, ...seconds.map((second) => second.outstanding)),
+  };
+}
+
+function whole(value: number): string {
+  return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }

@@ -53,7 +53,11 @@
   <dd>
     Planned is the load that was agreed. Sent is what Kronos really sent. The difference is
     <strong>dropped by Kronos</strong>: no virtual user was free at that moment. Dropped operations
-    never count against your application, but too many make the run invalid.
+    never count against your application. A shortfall is shown with its size, and the report says
+    that the target was not reached, but it does not change the result. The proposed tolerance of 1%
+    is only a reference for its size: it is not approved and decides nothing. The run needs a review
+    only when operations are missing that Kronos cannot account for, because then the evidence of
+    the load itself is in doubt.
   </dd>
   <dt>Answers received and valid business outcomes</dt>
   <dd>

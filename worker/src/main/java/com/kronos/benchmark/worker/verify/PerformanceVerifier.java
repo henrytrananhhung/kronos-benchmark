@@ -10,6 +10,7 @@ import com.kronos.benchmark.worker.result.CheckGroup;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -18,10 +19,13 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 
 /**
- * Whether we delivered the load, and how the application handled the requests. Only the delivery decides: without the
- * agreed load the run is INVALID. How the requests were handled is reported against proposed limits and never fails the
- * application, until those limits are approved. It is INCOMPLETE only when not one request of an operation was served
- * correctly, because then nothing shows that the application works at all.
+ * Whether we delivered the load, and how the application handled the requests. Neither changes the verdict on its own
+ * (decision 105): a shortfall that k6 accounts for with dropped iterations is reported with its size, against the
+ * proposed loss tolerance as a reference only. The run is INVALID, shown as "Needs review", only when the evidence of
+ * the delivery is unreliable: a shortfall that the dropped iterations do not explain, or no summary of k6 at all. How
+ * the requests were handled is reported against proposed limits and never fails the application, until those limits are
+ * approved. It is INCOMPLETE only when not one request of an operation was served correctly, because then nothing shows
+ * that the application works at all.
  */
 final class PerformanceVerifier {
 
@@ -30,7 +34,10 @@ final class PerformanceVerifier {
     private static final int PACE_SECONDS = 180;
 
     private static final Rule DELIVERED = rule("load-delivered", "Kronos sent the agreed load",
-            "Enough operations in every block of 10 seconds", EvidenceSource.OBSERVED);
+            "Every planned operation of the measured load sent. A shortfall that k6 accounts for is reported, not "
+                    + "judged; the proposed loss tolerance is only a reference. A shortfall without evidence needs a "
+                    + "review",
+            EvidenceSource.OBSERVED);
     private static final Rule SERVED = rule("served", "The application answered every request",
             "A success or a business refusal for every request. Errors are compared with the proposed tolerance in "
                     + "every block of 10 seconds, by send time: reported, not judged", EvidenceSource.BOTH);
@@ -111,20 +118,59 @@ final class PerformanceVerifier {
         return List.of(delivered, onlyWithFullLoad(served(), delivered), onlyWithFullLoad(pace(), delivered));
     }
 
+    /**
+     * The planned load against what was sent, with the blocks of 10 seconds that fell short, so that a local gap is
+     * never hidden behind the total. A shortfall is reported, and does not change the verdict, when the iterations
+     * that k6 dropped account for it. Otherwise records are missing or damaged, and the run needs a review
+     * (decision 105). k6 counts its drops over the whole test, so the comparison is only an upper bound; lost records
+     * are judged on their own by {@code reconciliation.records}.
+     */
     private Check delivered() {
         List<String> offenders = new ArrayList<>();
+        long scheduled = 0;
+        long submitted = 0;
         for (Block block : blocks()) {
+            scheduled += block.scheduled();
+            submitted += block.submitted();
             // One operation may fall on the other side of a block's border.
-            long allowed = Math.max(1, evidence.limits().allowedLoss(block.scheduled()));
-            if (block.scheduled() - block.submitted() > allowed) {
+            if (block.scheduled() - block.submitted() > 1) {
                 offenders.add(block.name() + ": " + block.submitted() + " of " + block.scheduled() + " sent");
             }
         }
         String actual = metrics.submitted() + " of " + metrics.scheduled() + " sent, k6 dropped "
                 + metrics.dropped() + " in the whole test, " + virtualUsers() + " of " + workload.maxVUs()
                 + " virtual users in the pool";
-        return DELIVERED.result(offenders.isEmpty() ? Status.PASS : Status.INVALID, actual, offenders,
-                offenders.isEmpty() ? null : "Repeat with more virtual users or on a stronger machine");
+        long missing = scheduled - submitted;
+        if (missing <= 0) {
+            return DELIVERED.result(Status.PASS, actual);
+        }
+        String shortfall = actual + ". Target not reached: " + percent(submitted, scheduled, RoundingMode.DOWN)
+                + "% delivered, " + missing + " planned operations not sent (" + percent(missing, scheduled,
+                RoundingMode.UP) + "%, " + (missing > evidence.limits().allowedLoss(scheduled) ? "above" : "within")
+                + " the proposed reference of " + evidence.limits().lossTolerancePercent().toPlainString()
+                + "%, which is not approved)";
+        String hint = "Look at the load generator and the virtual users, then repeat the run";
+        if (evidence.load().summary() == null) {
+            return DELIVERED.result(Status.INVALID, shortfall + ". k6 left no summary, so Kronos cannot tell whether "
+                    + "they were dropped or their records are lost. The run needs a review before its numbers are "
+                    + "used; this is not a failure of the application", offenders, hint);
+        }
+        if (missing > metrics.dropped()) {
+            return DELIVERED.result(Status.INVALID, shortfall + ". k6 dropped only " + metrics.dropped()
+                    + ", so " + (missing - metrics.dropped()) + " have no record and no known cause. The run needs a "
+                    + "review before its numbers are used; this is not a failure of the application", offenders, hint);
+        }
+        return DELIVERED.result(Status.REPORTED, shortfall + ". k6 dropped these iterations, a limit of the load "
+                + "generator. Reported, not judged: it does not change the verdict", offenders, hint);
+    }
+
+    /**
+     * A share in percent with three decimals, rounded away from the misleading side: a delivery is rounded down, so
+     * 269,999 of 270,000 is never shown as 100%, and a shortfall is rounded up, so it is never shown as 0%.
+     */
+    private static String percent(long part, long whole, RoundingMode rounding) {
+        return BigDecimal.valueOf(part * 100).divide(BigDecimal.valueOf(whole), 3, rounding).stripTrailingZeros()
+                .toPlainString();
     }
 
     private String virtualUsers() {
@@ -235,13 +281,13 @@ final class PerformanceVerifier {
                 .orElse(0);
     }
 
-    /** Without the agreed load, a bad result proves nothing about the application. */
+    /** Without reliable evidence of the load, a bad result proves nothing about the application. */
     private static Check onlyWithFullLoad(Check check, Check delivered) {
-        if (check.status() != Status.FAIL || delivered.status() == Status.PASS) {
+        if (check.status() != Status.FAIL || delivered.status() != Status.INVALID) {
             return check;
         }
         return new Check(check.id(), check.group(), Status.INVALID, check.description(), check.expected(),
-                check.actual() + ". Not judged, because the load was not delivered", check.evidence(),
+                check.actual() + ". Not judged, because the evidence of the load needs a review", check.evidence(),
                 check.offenders(), check.offenderCount(), check.hint());
     }
 

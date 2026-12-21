@@ -30,19 +30,38 @@ needs a separate review of the application's design.
 | Kind of finding | Checks | Effect on the verdict |
 |---|---|---|
 | Business correctness | `reservation.*`, `financial.*`, `reconciliation.*` | Decides: `FAIL` for a proven violation, `INCOMPLETE` for missing evidence. Also given per execution as `correctness` |
-| Delivery by Kronos | `performance.load-delivered` | `INVALID` when Kronos lost more than the proposed 1% |
-| Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: errors, missing answers, loss above the proposed 1% per 10 s block, growing open work |
+| Delivery by Kronos | `performance.load-delivered` | Sustained: `PASS` when the whole planned load was sent. A shortfall that k6 reports as dropped iterations is `REPORTED`: target, sent operations, delivered share (rounded down, never shown as 100%), the shortfall against the proposed 1% as a reference, and the short blocks of 10 seconds; it does not change the verdict, and "Workload target not reached" stands beside the result, in the key findings and in the execution's heading. `INVALID`, shown as **"Needs review"**, only when the evidence is unreliable: operations missing that the dropped iterations do not explain, or no summary of k6 (decision 105). Race: unchanged, every one of the 1,000 users must send |
+| Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: errors, missing answers, growing open work |
 
-- Only requirements decide. The 1% and the rule for open work are **proposals**: they decide whether Kronos delivered the
-  load, and otherwise only describe the application, until the mentor approves them.
+The words in the report: **Pass**, **Fail**, **Needs review** (`INVALID`: a limit of the workload or of the measurement must
+be investigated; not a failure of the application, and the cause is not yet known), **Incomplete**, **Not verified**
+(first come, first served, for an architectural review) and **Reported** (shown, not judged).
+
+| | Original requirement | Proposed diagnostic reference, not approved |
+|---|---|---|
+| Workloads | Race: 1,000 users, 80 spaces. Sustained: 1,500 operations/s for 180 s, mix 70/20/10 | – |
+| Business rules | The parking rules of the checks above | – |
+| Delivery | The workload is sent as planned | 1% loss, named only to say how large a shortfall is; delivery overall, per 10 s block and per second is shown beside it |
+| Requests | – | Request timeout 30 s; open work must not keep growing |
+| Infrastructure | – | None: no limit for CPU, memory, instances or connections |
+
+- Only requirements decide. The 1% and the rule for open work are **proposals** and decide nothing until the mentor
+  approves them. Workload delivery is kept apart from business correctness: a known shortfall, such as 269,999 of 270,000
+  with one dropped iteration, is shown and keeps the verdict, but the full target is never claimed. Known dropped
+  iterations are told apart from missing or damaged measurement evidence; only the latter is "Needs review", which says
+  that a person has to look first: it neither fails the application nor confirms its performance. Lost records are also
+  judged by `reconciliation.records`.
 - **Never a PASS for nothing:** when not one request of a planned operation was served correctly, `performance.served` is
   `INCOMPLETE`.
 - A refusal such as "space taken" beside an error for the same space or user is `INCOMPLETE`, not `FAIL`. A negative closing
   balance is `FAIL`.
-- The report shows business correctness first, then requests and performance (counts, throughput, error rate, average,
-  p50, p95, p99 per operation and overall, without warm-up, Seed, Audit and Cleanup; for accepted-later work the answer
-  and the completion apart), then the measurement's limitations. Results before definition version 3 show their own
-  verdict, and an average they lack as "Not recorded".
+- The report starts with the key findings of every execution, then per execution: what needs attention, business
+  correctness, the delivery of the workload and the performance of the application (counts, target and actual
+  throughput, error rate, average, p50, p95, p99 per operation and overall, the first 10 seconds apart from the rest,
+  delivery of the whole load, its lowest block of 10 seconds and its lowest second, without warm-up, Seed, Audit and
+  Cleanup; for accepted-later work the answer and the completion apart), Google Cloud, the load generator, and the details.
+  Results before definition version 3 show their own verdict, and an average they lack as "Not recorded". Results of
+  version 3 keep their verdict: a run that a short block made `INVALID` stays so, shown as "Needs review".
 
 ## Evidence about causes
 
@@ -58,8 +77,12 @@ instances or connections exists (decision 104).
 
 - **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no
   memory of k6, and no processor share when it is shorter than 0.1 s, where Linux's steps of 10 ms would only be rounding.
-- **Google has one value per minute.** A race, or a trial, usually contains no full minute: then there is no average, and
-  the "Highest minute" also contains Seed and Audit. Only the load generator's values show the burst.
+- **Google has one value per minute.** The "Load average" uses only the minutes completely inside the measured load, the
+  "Highest sampled minute" every minute that touches it; it is not an instantaneous peak. A race, or a trial, usually
+  contains no full minute: then there is no average, and the highest minute also contains Seed and Audit. Only the load
+  generator's values show the burst. Answers of each status class are also shown before, during and after the load, so that
+  errors during Seed or warm-up are not taken for errors of the measured load.
+- **Cloud NAT:** Google reports a real zero when nothing was dropped. A missing value is shown as missing, with its reason.
 - **The report names a sign of a limit on the side of Kronos only from facts:** dropped operations although virtual users
   were free, packets dropped by Cloud NAT, or an error of k6 itself. "No sign" does not prove that there was none.
 - Two high values at the same time make a cause likely. They do not prove it.
@@ -76,7 +99,7 @@ instances or connections exists (decision 104).
 | Largest number of virtual users | At least the pre-allocated number | 4,000 |
 | Reservations | At least 70% | 70% |
 | Space reads and deposits | The rest, together 100% | 20% and 10% |
-| Executions | At least 1 | 1 |
+| Executions | At least 1 | 1 at first; two independent executions recommended for reproducibility |
 
 **The default numbers of virtual users are not proven yet.** They were chosen in Phase 4.3 and have not run under a full
 official load. The only complete run at 1,500 per second ([feasibility](feasibility-phase3.md)) used 4,000 from the start.
@@ -87,6 +110,15 @@ Valid mixes are, for example, 70/15/15, 80/10/10, 90/5/5 and 100/0/0. `full` is 
 
 Executions run one after the other, each with fresh test data. Each has its own result. Nothing is averaged, and the worst
 execution decides the overall result. **Do not rank applications that were measured with different settings.**
+
+**Requirement, recommendation and preset are three things** (decision 105):
+
+- *Original probation requirement:* 1,500 operations per second for 180 seconds: 270,000 operations.
+- *Kronos's recommendation for reproducibility:* two independent executions of it, each with its own test data and result.
+  A second execution shows whether the first was typical; it is no requirement.
+- *What the official `sustained` preset runs:* one execution, unless the person who starts it sets another number (up to the
+  runner's limit). `full` runs the race and then the same executions. The number stays configurable, and a run with one
+  execution is as official as one with two.
 
 ## Custom
 
@@ -120,7 +152,7 @@ before Phase 4.2.
 - "Operations outside the workload left no trace" fails when the audit has a reservation, charge or deposit that nobody
   asked for. Balances and isolation are always checked. The cleanup is reported apart and never changes the verdict
   (decision 100).
-- An operation that was **planned but not sent** is something else: its checks stay, and the delivery rule judges it.
+- An operation that was **planned but not sent** is something else: its checks stay, and the delivery rule reports it.
 
 **Warm-up:** every execution first reads the parking spaces to open connections, also when the mix has no reads: once per
 user in a race, 1,999 times in an official sustained load. These reads are not measured and not in the counts, and

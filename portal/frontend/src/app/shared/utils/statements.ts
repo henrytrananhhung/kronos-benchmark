@@ -15,7 +15,7 @@ const WORDS: Record<Verdict, string> = {
   PASS: 'Passed',
   FAIL: 'Not passed',
   INCOMPLETE: 'Result incomplete',
-  INVALID: 'Load not delivered',
+  INVALID: 'Needs review',
 };
 const OFFICIAL = { race: 'Race', sustained: 'Sustained load', full: 'Full benchmark' };
 

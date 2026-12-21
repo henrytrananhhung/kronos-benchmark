@@ -58,7 +58,7 @@ const WORDS = {
   PASS: 'Passed',
   FAIL: 'Not passed',
   INCOMPLETE: 'Result incomplete',
-  INVALID: 'Load not delivered',
+  INVALID: 'Needs review',
 };
 
 /**

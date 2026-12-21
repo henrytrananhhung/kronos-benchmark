@@ -11,16 +11,16 @@
 }
 
 @if (result(); as report) {
-  <header class="mb-5 flex flex-wrap items-start gap-4">
+  <header class="mb-4 flex flex-wrap items-start gap-4">
     <div class="mr-auto">
-      <h1>Report</h1>
+      <p class="eyebrow">Benchmark report</p>
       <kronos-app-identity
-        class="mb-2 block text-lg"
+        class="identity mb-2 block"
         [applicationId]="report.application.id"
         [baseUrl]="report.application.baseUrl"
         [name]="report.application.name"
       />
-      <p>
+      <p class="mb-1">
         @if (report.preset === 'trial') {
           <strong>Integration trial</strong>: not an official benchmark, and not proof of
           performance.
@@ -60,26 +60,13 @@
     </div>
   </header>
 
-  @if (progress(); as state) {
-    <kronos-report-access
-      class="mb-6"
-      [run]="state.run"
-      (changed)="progress.set($event)"
-      (deleted)="leave()"
-    />
-    @if (state.pendingCleanup; as pending) {
-      <section class="mb-6 print:hidden">
-        <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested($event)" />
-      </section>
-    } @else if (state.run.cleanup === 'CLEAN') {
-      <p class="mb-6 flex flex-wrap items-center gap-3">
-        <strong>Test data</strong> <kronos-status-indicator status="CLEAN" />
-        <span class="muted">Apart from the verdict.</span>
-      </p>
-    }
-  }
-
-  <section class="verdict print-together mb-6" [attr.data-verdict]="report.verdict">
+  <section
+    id="overview"
+    class="verdict print-together mb-4"
+    [attr.data-verdict]="report.verdict"
+    aria-labelledby="overview-title"
+  >
+    <h2 id="overview-title" class="cdk-visually-hidden">Overview and key findings</h2>
     <p class="flex flex-wrap items-center gap-3">
       <kronos-status-indicator class="large" [status]="report.verdict" />
       @if (report.provisional) {
@@ -88,86 +75,163 @@
       @if (report.cancelled) {
         <strong>Cancelled</strong>
       }
+      @if (shortfalls().length > 0) {
+        <strong class="shortfall-tag">Workload target not reached</strong>
+      }
     </p>
     <p class="meaning">{{ meaning() }}</p>
-    @if (errors(); as count) {
-      <p class="errors" role="note">
-        <strong>{{ count.errors | number }} of {{ count.sent | number }} requests</strong>
-        ({{ count.rate | number: '1.0-2' }}%) ended in an error or without an answer.
-        @if (report.verdict === 'PASS') {
-          No approved limit exists for errors, so they did not change the verdict.
+    @if (shortfalls().length > 0) {
+      <p class="shortfall" role="note">
+        <strong>Workload target not reached.</strong>
+        @for (row of shortfalls(); track row.id) {
+          {{ row.id }}: {{ row.sent | number }} of {{ row.scheduled | number }} planned operations
+          sent ({{ row.delivery | number: '1.2-2' }}%).&ngsp;
         }
-        Each workload below shows them, and what needs a separate look.
+        The result judges business correctness. It does not show that the application handled the
+        full official workload.
       </p>
     }
     @if (report.problems.length > 0) {
-      <h2 class="mt-3 text-base">Problems</h2>
+      <h3 class="mt-3 text-base">Problems</h3>
       <ul class="m-0 pl-5">
         @for (problem of report.problems; track $index) {
           <li>{{ problem }}</li>
         }
       </ul>
     }
-    @if (report.provisional) {
-      <h2 class="mt-3 text-base">Why the result is provisional</h2>
-      <ul class="m-0 pl-5">
-        @for (reason of report.provisionalReasons; track $index) {
-          <li>{{ reason }}</li>
-        }
-      </ul>
-      <p class="mt-1">
-        Used limits: {{ report.limits.lossTolerancePercent | number }}% loss,
-        {{ report.limits.requestTimeoutMillis / 1000 | number }} s for a request,
-        {{ report.limits.settlementTimeoutSeconds | number }} s for finishing open work.
-      </p>
-    }
-  </section>
 
-  @if (report.executions.length > 1) {
-    <section class="print-together mb-6 overflow-x-auto">
-      <h2 class="mb-1">Workloads</h2>
-      <p>
-        Each workload is judged on its own, with its own result; nothing is averaged. The worst one
-        decides the overall result.
-      </p>
-      <table class="data-table">
+    <div class="mt-3 overflow-x-auto">
+      <table class="data-table findings">
+        <caption>
+          {{
+            report.executions.length > 1
+              ? 'Key findings of each workload. Each is judged on its own; nothing is averaged, and the worst one decides the result.'
+              : 'Key findings'
+          }}
+        </caption>
         <thead>
           <tr>
-            <th scope="col">Result</th>
             <th scope="col">Workload</th>
+            <th scope="col">Result</th>
+            <th scope="col">Business correctness</th>
+            <th scope="col" class="number">Sent of planned</th>
+            <th scope="col" class="number">Throughput, actual of target</th>
+            <th scope="col" class="number">Technical errors</th>
+            <th scope="col" class="number">95% answer time</th>
             <th scope="col">Mix ({{ initials }})</th>
-            <th scope="col" class="number">Sent</th>
-            <th scope="col" class="number">Planned</th>
-            <th scope="col" class="number">95% (ms)</th>
-            <th scope="col" class="number">Errors</th>
-            <th scope="col" class="number">Broken rules</th>
           </tr>
         </thead>
         <tbody>
-          @for (execution of report.executions; track execution.workload.id) {
+          @for (row of findings(); track row.id) {
             <tr>
-              <td><kronos-status-indicator [status]="execution.verdict" /></td>
-              <td>{{ execution.workload.id }}</td>
+              <th scope="row">
+                <button type="button" class="link" (click)="jump('workload-' + row.id)">
+                  {{ row.id }}
+                </button>
+              </th>
               <td>
-                @if (execution.workload.mix; as mix) {
-                  {{ mix | mix }}
-                } @else {
-                  not recorded
+                <kronos-status-indicator [status]="row.verdict" />
+                @if (row.shortfall) {
+                  <div class="shortfall-tag mt-1">Target not reached</div>
                 }
               </td>
-              <td class="number">{{ (execution.metrics?.submitted | number) ?? '–' }}</td>
-              <td class="number">{{ (execution.metrics?.scheduled | number) ?? '–' }}</td>
-              <td class="number">
-                {{ (execution.metrics?.total?.latency?.p95 | number: '1.0-1') ?? '–' }}
+              <td>
+                @if (row.correctness) {
+                  <kronos-status-indicator [status]="row.correctness" />
+                } @else {
+                  <span class="muted">Not recorded</span>
+                }
               </td>
-              <td class="number">{{ errorCount(execution.metrics?.total) | number }}</td>
-              <td class="number">{{ brokenRules(execution) }}</td>
+              <td class="number">
+                @if (row.delivery !== null) {
+                  {{ row.delivery | number: '1.2-2' }}%
+                  <div class="muted">
+                    {{ row.sent | number }} of {{ row.scheduled | number }},
+                    {{ row.dropped | number }}
+                    dropped
+                  </div>
+                } @else {
+                  –
+                }
+              </td>
+              <td class="number">
+                @if (row.throughput !== null) {
+                  {{ row.throughput | number: '1.0-1' }} /s
+                  <div class="muted">of {{ (row.target | number) ?? '–' }} /s</div>
+                } @else {
+                  {{ row.race ? 'One burst' : '–' }}
+                }
+              </td>
+              <td class="number" [attr.data-alert]="row.errors ? '' : null">
+                {{ row.errors === null ? '–' : (row.errors | number) }}
+                @if (row.errorRate !== null) {
+                  <div class="muted">{{ row.errorRate | number: '1.0-3' }}%</div>
+                }
+              </td>
+              <td class="number">
+                {{ row.p95 === null ? '–' : (row.p95 | number: '1.0-1') + ' ms' }}
+              </td>
+              <td>{{ row.mix }}</td>
             </tr>
           }
         </tbody>
       </table>
-    </section>
+    </div>
+
+    @if (report.provisional) {
+      <details class="report-details provisional mt-3">
+        <summary>
+          Why the result is provisional: {{ report.provisionalReasons.length }} proposed limits wait
+          for approval
+        </summary>
+        <ul class="m-0 mt-2 pl-5">
+          @for (reason of report.provisionalReasons; track $index) {
+            <li>{{ reason }}</li>
+          }
+        </ul>
+        <p class="mt-1">
+          Used limits: {{ report.limits.lossTolerancePercent | number }}% loss,
+          {{ report.limits.requestTimeoutMillis / 1000 | number }} s for a request,
+          {{ report.limits.settlementTimeoutSeconds | number }} s for finishing open work. They are
+          references for review, not approved requirements.
+        </p>
+      </details>
+    }
+  </section>
+
+  @if (progress(); as state) {
+    <kronos-report-access
+      class="mb-4"
+      [run]="state.run"
+      (changed)="progress.set($event)"
+      (deleted)="leave()"
+    />
+    @if (state.pendingCleanup; as pending) {
+      <section class="mb-4 print:hidden">
+        <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested($event)" />
+      </section>
+    } @else if (state.run.cleanup === 'CLEAN') {
+      <p class="mb-4 flex flex-wrap items-center gap-3">
+        <strong>Test data</strong> <kronos-status-indicator status="CLEAN" />
+        <span class="muted">Apart from the verdict.</span>
+      </p>
+    }
   }
+
+  <nav class="sections print:hidden" aria-label="Sections of the report">
+    @for (execution of report.executions; track execution.workload.id) {
+      <div class="section-links">
+        @if (report.executions.length > 1) {
+          <strong>{{ execution.workload.id }}</strong>
+        }
+        @for (link of sections; track link.id) {
+          <button type="button" class="link" (click)="jump(link.id + '-' + execution.workload.id)">
+            {{ link.label }}
+          </button>
+        }
+      </div>
+    }
+  </nav>
 
   @for (execution of report.executions; track execution.workload.id; let first = $first) {
     <kronos-execution-report
@@ -176,6 +240,7 @@
       [execution]="execution"
       [infrastructure]="infrastructure()"
       [infrastructureProblem]="infrastructureProblem()"
+      [tolerance]="report.limits.lossTolerancePercent"
       (collectAgain)="collectAgain()"
     />
   } @empty {

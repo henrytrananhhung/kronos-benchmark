@@ -150,11 +150,12 @@
                 </button>
               </div>
               <p class="m-0">
-                Recommended, and set at first:
-                {{ s.recommended.executions }} execution,
+                Set at first: {{ s.recommended.executions }} execution,
                 {{ s.recommended.preAllocatedVUs | number }} pre-allocated virtual users, up to
                 {{ s.recommended.maxVUs | number }} virtual users, mix
-                {{ s.recommended.mix | mix }} ({{ operations }}).
+                {{ s.recommended.mix | mix }} ({{ operations }}). One execution meets the
+                requirement. For reproducibility, Kronos recommends two independent executions: each
+                is judged on its own, and nothing is averaged.
               </p>
               <div class="flex flex-wrap items-start gap-3">
                 <mat-form-field class="w-36">
@@ -235,14 +236,16 @@
         </mat-expansion-panel-header>
         <p>
           No space and no money may be lost or used twice, and refusals must be true. That is fixed,
-          and it decides the result together with the delivery of the load by Kronos. The following
-          limits are proposals until the mentor approves them, so every result is marked as
-          provisional:
+          and it alone decides the result. A shortfall of the load by Kronos is shown with its size
+          and does not change it; the run needs a review only when the evidence of the load is
+          missing or unreliable. The following limits are proposals until the mentor approves them,
+          so every result is marked as provisional:
         </p>
         <ul class="mb-0">
           <li>
-            1% of the operations in any block of 10 seconds. Kronos must deliver the load within it.
-            Errors of your application are reported against it, not judged.
+            1% of the operations, overall and in any block of 10 seconds. Only a reference: a
+            shortfall of the load and errors of your application are reported against it, not
+            judged.
           </li>
           <li>A request may take up to 30 seconds.</li>
           <li>

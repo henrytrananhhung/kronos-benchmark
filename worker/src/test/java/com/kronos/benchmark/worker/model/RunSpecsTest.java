@@ -44,7 +44,7 @@ class RunSpecsTest {
         ObjectNode file = JsonMappers.standard().valueToTree(spec);
 
         assertThat(file.at("/benchmark/id").asString()).isEqualTo("parking-reservation");
-        assertThat(file.at("/benchmark/version").asString()).isEqualTo("3");
+        assertThat(file.at("/benchmark/version").asString()).isEqualTo("4");
         assertThat(ContractSchema.RUN_SPEC.validate(file)).isEmpty();
 
         file.remove("benchmark");

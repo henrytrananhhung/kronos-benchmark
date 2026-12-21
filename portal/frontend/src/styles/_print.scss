@@ -24,9 +24,33 @@
     break-inside: avoid;
   }
 
+  // Scroll areas of the screen would cut a long table at their height: on paper it continues on the next pages,
+  // with its heading repeated.
+  .overflow-x-auto,
+  .overflow-auto {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .data-table {
+    font-size: 0.78rem;
+
+    thead {
+      display: table-header-group;
+    }
+  }
+
+  // Two charts side by side: each still has its own axis, legend and title.
+  .charts {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 0.75rem 1rem !important;
+  }
+
   // Titles stay together with what follows, also the title of a group inside a table.
   h2,
   h3,
+  h4,
   .data-table tr:has(> th[scope='colgroup']) {
     break-after: avoid;
   }

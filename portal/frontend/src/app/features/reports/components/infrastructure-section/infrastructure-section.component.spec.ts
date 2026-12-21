@@ -68,9 +68,11 @@ describe('InfrastructureSectionComponent', () => {
     const cells = [...element.querySelectorAll('.resource tbody td')].map((cell) =>
       cell.textContent!.trim(),
     );
-    expect(cells).toEqual(['41.3%', '63.5%', '2 vCPU', 'Observed']);
+    expect(cells).toEqual(['41.3%', '63.5%', '2 vCPU', 'Observed, average']);
     // A minute without a value stays a gap.
-    expect(text).toContain('[CPU, mean|180|-30..180|Cloud Run service 1#0:2,63.5,]');
+    expect(text).toContain(
+      '[CPU, mean of the instances|180|-30..180|Cloud Run service 1#0:2,63.5,]',
+    );
     expect(element.querySelector('details')!.open).toBe(false);
   });
 
@@ -86,8 +88,8 @@ describe('InfrastructureSectionComponent', () => {
   ] as const)('explains the state %s and still shows the load generator', (status, words) => {
     const { text } = show(infrastructureOf({ status, resources: [] }));
     expect(text).toContain(words);
-    expect(text).toContain('41% on average, 71.5% at its highest');
-    expect(text).toContain('12 at most, of 4,000');
+    expect(text).toContain('41% on average, 71.5% in its highest second');
+    expect(text).toContain('Configured: at most 4,000. Observed: 12 at most');
     expect(text).toContain('5 TCP segments sent again (0.5%)');
     expect(text).toContain('which does not prove that there was none');
   });
@@ -160,7 +162,10 @@ describe('InfrastructureSectionComponent', () => {
     );
     expect(text).toContain('No full minute');
     expect(text).toContain('63.5%');
-    expect(text).toContain('cannot show the burst of the race');
+    expect(text).toContain(
+      'The minutes of a race also contain Seed and Audit, so they cannot show its burst',
+    );
+    expect(text).not.toContain('0 minutes');
   });
 
   it('shows names only when the portal sent them, and keeps latency apart', () => {

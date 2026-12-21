@@ -45,9 +45,91 @@
   letter-spacing: normal;
 }
 
-.errors {
+.errors,
+.shortfall {
   margin: 0.5rem 0 0;
   padding: 0.5rem 0.75rem;
   border-left: 4px solid var(--state-warning);
   background: color-mix(in srgb, var(--state-warning) 10%, var(--mat-sys-surface));
+}
+
+/* A known shortfall beside a passed result: a word in the warning colour, never the colour alone. */
+.shortfall-tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--state-warning);
+  border-radius: 4px;
+  color: var(--state-warning-text);
+  font-weight: 600;
+}
+
+.eyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-title-small);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+// The application ID is what a reader looks for first.
+.identity {
+  font: var(--mat-sys-headline-small);
+}
+
+.findings {
+  caption {
+    padding-bottom: 0.25rem;
+    font-weight: 600;
+    text-align: left;
+    caption-side: top;
+  }
+
+  .muted {
+    font: var(--mat-sys-body-small);
+  }
+
+  td[data-alert] {
+    color: var(--state-critical);
+    font-weight: 600;
+  }
+}
+
+.provisional > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.sections {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 1.5rem;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+  background: var(--mat-sys-surface);
+}
+
+.section-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+button.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mat-sys-primary);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+#overview {
+  scroll-margin-top: 4rem;
 }

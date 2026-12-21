@@ -21,9 +21,11 @@ public final class ParkingBenchmark {
      * Version 2 changed only the rules for work that an application accepts first and finishes later. Version 3
      * separates business correctness from request handling (decision 103): the race judges only the stored state,
      * errors and proposed limits are reported without changing the verdict, a refusal beside an error for the same
-     * space or user is left open, and a negative closing balance fails.
+     * space or user is left open, and a negative closing balance fails. Version 4 keeps the delivery of a constant
+     * load apart from correctness (decision 105): a shortfall that k6 dropped is reported with its size, and only a
+     * shortfall without evidence needs a review.
      */
-    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "3");
+    public static final BenchmarkDefinition DEFINITION = new BenchmarkDefinition("parking-reservation", "4");
 
     /** A user reserves one space for the fixed price. */
     public static final BenchmarkOperation RESERVE =

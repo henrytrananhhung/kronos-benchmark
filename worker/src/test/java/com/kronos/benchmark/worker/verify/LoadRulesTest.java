@@ -48,6 +48,72 @@ class LoadRulesTest {
         assertThat(pace.status()).as(pace.actual()).isEqualTo(expected);
     }
 
+    @ParameterizedTest(name = "{0} operations missing in the first 10 seconds, k6 dropped {1}, summary {2}: {3}")
+    @CsvSource({
+        "0, 0, true, PASS, ''",
+        "1, 1, true, REPORTED, within",
+        "18, 18, true, REPORTED, within",
+        "19, 19, true, REPORTED, above",
+        "19, 5, true, INVALID, above",
+        "1, 0, false, INVALID, within"})
+    @DisplayName("a shortfall that k6 dropped is reported and keeps the verdict; one without evidence needs a review")
+    void delivery(int missing, long dropped, boolean k6Finished, Status expected, String reference) {
+        Scenario scenario = new Scenario();
+        // 10 per second for 180 seconds: 1,800 planned, 1% of them is 18.
+        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
+        scenario.attempts.clear();
+        scenario.dropped = dropped;
+        scenario.k6Finished = k6Finished;
+        IntStream.range(missing, 1_800).forEach(i -> scenario.attempts.add(read(i, i * 100L, 10)));
+
+        Check delivered = check(scenario, "performance.load-delivered");
+
+        assertThat(delivered.status()).as(delivered.actual()).isEqualTo(expected);
+        assertThat(Verifier.verdict(List.of(delivered)))
+                .isEqualTo(expected == Status.INVALID ? Verdict.INVALID : Verdict.PASS);
+        if (missing == 0) {
+            return;
+        }
+        assertThat(delivered.actual())
+                .contains("Target not reached")
+                .contains(missing + " planned operations not sent")
+                .contains(reference + " the proposed reference of 1%, which is not approved")
+                .doesNotContain("100%");
+        if (expected == Status.REPORTED) {
+            assertThat(delivered.actual()).contains("k6 dropped these iterations")
+                    .contains("it does not change the verdict");
+        } else {
+            assertThat(delivered.actual()).contains("needs a review").contains("not a failure of the application")
+                    .contains(k6Finished ? (missing - dropped) + " have no record and no known cause"
+                            : "k6 left no summary");
+        }
+        // A single operation may belong to the next block, so only a larger gap names its block.
+        if (missing > 1) {
+            assertThat(delivered.offenders()).containsExactly(
+                    "seconds 0 to 10: " + (100 - missing) + " of 100 sent");
+        } else {
+            assertThat(delivered.offenders()).isEmpty();
+        }
+    }
+
+    @Test
+    @DisplayName("269,999 of 270,000 is never shown as delivered in full, and its shortfall never as 0%")
+    void deliveryShare() {
+        Scenario scenario = new Scenario();
+        // 1,500 per second for 180 seconds: 270,000 planned.
+        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1_500, 180, 0, 1, 1, 1, null);
+        scenario.attempts.clear();
+        scenario.dropped = 1;
+        IntStream.range(1, 270_000).forEach(i -> scenario.attempts.add(read(i, i * 2L / 3, 10)));
+
+        Check delivered = check(scenario, "performance.load-delivered");
+
+        assertThat(delivered.status()).as(delivered.actual()).isEqualTo(Status.REPORTED);
+        assertThat(delivered.actual()).contains("269999 of 270000 sent")
+                .contains("Target not reached: 99.999% delivered, 1 planned operations not sent (0.001%, within");
+        assertThat(Verifier.verdict(List.of(delivered))).isEqualTo(Verdict.PASS);
+    }
+
     @Test
     @DisplayName("a race is judged by its stored reservations; errors are reported, not judged")
     void raceTotal() {

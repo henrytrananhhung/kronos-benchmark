@@ -9,8 +9,8 @@ The current checkpoint: where the project stands and what comes next. Results of
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to `ce5d04d`), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review; Checkpoints C and D (`b12b390` and this status), pushed the same day the same way |
 | **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: no participants before the live checks of B pass; no official benchmark yet. Further pushes need the owner's approval |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | The owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
-| **Uncommitted work** | None |
+| **Next task** | Decision 105 is approved and committed locally; push and deployment wait for the owner's approval. Then the owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
+| **Uncommitted work** | None. The [report and evaluation refinement](#report-and-evaluation-refinement-decision-105-2026-12-21) (decision 105) is committed locally, not pushed, not deployed |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
@@ -1505,8 +1505,7 @@ With the real images, the synchronous mock and a stand-in for Google's APIs and 
 - **Not yet tried with Google Cloud:** a whole collection after a run, the metrics of Cloud Run and Cloud SQL with their names and
   delays, the roles in a participant's project, the rollback.
 - No load near the official one was watched. What the sampler costs there is not known; at 100 operations/s it was not noticeable.
-- Cloud NAT: the report says beside a missing value that Google also reports nothing when nothing was dropped. On the Kronos VM
-  Google did report zeros (2026-12-20), so a missing value there rather means "not measured". The wording is still the old one.
+- Cloud NAT: Google reports real zeros on the Kronos VM (2026-12-20). The report's wording was corrected with decision 105.
 - A configuration that changed and changed back during the load is not noticed.
 - The viewer roles let Kronos read the measurements of the participant's whole project. The price of these queries was not examined.
 - The local version has no monitor and shows only the load generator.
@@ -1558,6 +1557,66 @@ found: the access check works like this, but a trial (step 6) needs the parking 
 | 8 | One official 180 s run, when the owner wants one | Dropped operations, NAT drops and the load generator are recorded, no sign that the monitor disturbs the load |
 | 9 | `deactivate` while a collection is pending, then `reactivate` | deactivate names it; the collection ends afterwards |
 | 10 | `participant-access.sh revoke`, "Collect again" | Says "no permission"; values from before stay |
+
+## Report and evaluation refinement (decision 105, 2026-12-21)
+
+The owner's brief of 2026-12-21: finish the agreed improvements of the report and the evaluation, with the real evidence of
+run `20261220-080620-d25358`. Approved by the owner on 2026-12-21; **committed locally, not pushed, not deployed.** The contract, the plugin, the workloads and the
+participant applications are unchanged; no Google Cloud resource was read or changed, and no benchmark was run.
+
+### Built
+
+- **Evaluation (corrected twice by the owner before the commit):** workload delivery is apart from business correctness.
+  For a sustained load, `performance.load-delivered` is `PASS` when everything was sent; a shortfall that the iterations k6
+  dropped account for is `REPORTED` (target, sent, delivered share rounded down so it is never 100% while anything is
+  missing, the shortfall against the proposed 1% as a reference, the short blocks of 10 seconds) and keeps the verdict,
+  while the report says "Workload target not reached". Only a shortfall the drops do not explain, or no summary of k6, is
+  `INVALID` ("Needs review"). The race keeps its rule. The tolerance decides nothing. Approved: "Workload target not
+  reached" stands beside a passed result, with a note per execution, in the key findings and in each execution's heading. Benchmark definition version 4. Stored
+  results are unchanged and keep their verdict.
+- **Sustained executions:** requirement (1,500/s for 180 s), Kronos's recommendation (two independent executions) and what
+  the preset runs (one unless changed; configurable) are told apart in `docs/workloads.md`, the run form and the guide. No
+  workload change.
+- **Words:** `INVALID` is shown as "Needs review" in the report, the status, the summaries and both guides.
+- **Report:** overview with the application ID and key findings per execution, section navigation, one "Needs attention" box
+  per execution, successful answers next to stored records, the architectural review of first come, first served, delivery
+  over time (whole load, lowest block, lowest second), the opening apart from the rest, target and actual throughput on one
+  chart, answer times on a logarithmic axis.
+- **Google Cloud:** configured capacity per resource, load average over the full minutes and the highest sampled minute with
+  their exact times, answers by status class before, during and after the load, all charts on one time axis with clock times
+  in the tooltips, the load generator open, details collapsed. Cloud NAT: a real zero, a missing value with its reason, and
+  a load without a full minute are told apart (the old text is corrected).
+- **Print:** two charts per row, long tables continue across pages with their heading, scroll areas are not cut, large cards
+  may break between rows instead of leaving half-empty pages.
+
+### Verified (2026-12-21, after the last code change)
+
+| Check | Result |
+|---|---|
+| Worker tests | 375, 0 failures, after the owner's second correction: the delivery test (0 missing PASS; 1, 18 and 19 dropped `REPORTED` within or above the reference; 19 missing with 5 dropped and 1 missing without a k6 summary "Needs review"), 269,999 of 270,000 shown as 99.999% and 0.001%, correctness apart from delivery, and the golden texts. In those only the delivery lines changed, plus two verdicts: "k6 did not send enough" (all known drops) went from `INVALID` to `PASS`, and the new damage "operations are missing that k6 did not drop" is `INVALID` |
+| `:core:test`, `:portal:backend:test` | 226 and 146, 0 failures |
+| Frontend `npm test` | 501 in 68 files, 0 failures; new tests for the chart times, the minute windows, the answers by phase, the delivery blocks and "Needs review". After the second correction the reports, guides and run form were run again: 80 of 80 in 9 files, with the new rounding helper `delivery-share`. After the approval, the shortfall beside the result: the report page and execution report specs, 30 of 30 |
+| `prettier --check`, production `ng build` | Pass, no warning |
+| Browser (headless Chrome, the built portal jar on a copy of the data outside the repository) | The real report; a synthetic short block (PASS with "Needs attention"); a historical version 1 `INVALID` (shown as "Needs review", outcome kept); a run of two executions (comparison table, `INCOMPLETE` kept); a race, a double booking and missing evidence. No console error |
+| PDF of the real report (A4) | 21 pages, no clipped table or chart; the two historical reports 9 pages each |
+
+**Real Google Cloud monitoring, verified with its evidence:** run `20261220-080620-d25358` (official sustained load, 270,000 of
+270,000 sent, 0 dropped, 1,500 of 4,000 virtual users) collected Cloud Run `parking-reservation`, Cloud SQL `parking-db` and the
+Kronos VM; Cloud NAT reported real zeros. This covers step 8 of the [live verification of C and D](#live-verification-of-c-and-d);
+the other open steps were not checked here. The evidence is kept outside Git in `local-data/real-evidence-20261220/`.
+
+### Not tested, and open
+
+- Not deployed, so not seen through the real IAP; a shared report was checked only through the existing unit tests.
+- The old PDF of 2026-12-20 is from an earlier run (268,656 of 270,000 sent). It stays `INVALID` under version 3. Under
+  version 4 it would be `REPORTED` if k6's dropped iterations account for the 1,344, otherwise "Needs review"; not checked.
+- Damages in which our own record of an operation is lost show the delivery check as "Needs review" (no drop explains the
+  gap); their verdict stays `INCOMPLETE` or `FAIL` from the other checks.
+- k6 counts dropped iterations over the whole test, warm-up included, so the comparison is an upper bound; lost records are
+  caught by `reconciliation.records` on their own.
+- The browser and PDF checks were not repeated after the owner's corrections, which changed one rule, the rounding of the
+  delivery share and texts.
+- Windows `gcloud` SSH exit 139 is a separate maintenance task.
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 

@@ -39,19 +39,32 @@ import { ExecutionReportComponent } from '../components/execution-report/executi
 import { ReportAccessComponent } from '../components/report-access/report-access.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
-import { errorCount, runErrors } from '../../../shared/utils/outcomes';
+import { errorCount } from '../../../shared/utils/outcomes';
+import { deliveryShare } from '../utils/delivery-share';
+
+/** The check of the delivery of the load, written by the worker. */
+const DELIVERY_CHECK = 'performance.load-delivered';
 
 /** Google publishes its measurements some minutes after the load, so asking more often finds nothing. */
 const INFRASTRUCTURE_MILLIS = 30_000;
 
 const MEANINGS: Record<Verdict, string> = {
-  PASS: 'No business rule was broken, and all evidence of what was stored is there.',
-  FAIL: 'The application broke at least one business rule, and there is proof for it.',
+  PASS: 'The evaluated business requirements are satisfied: no business rule was broken, and all evidence of what was stored is there.',
+  FAIL: 'The evidence confirms that the application broke at least one agreed business rule.',
   INCOMPLETE:
     'Evidence is missing, so Kronos cannot judge. No broken rule was proven: this is neither a pass nor a proven failure of the application.',
   INVALID:
-    'Kronos did not deliver the agreed load. That is a failure of the measurement, not of the application, so the result says nothing about it.',
+    'A limitation of the workload or of the measurement must be investigated before the numbers say anything about the application. It is not a failure of the application, and the cause is not yet known.',
 };
+
+/** The parts of each workload, in the order of the page. */
+const SECTIONS = [
+  { id: 'correctness', label: 'Business correctness' },
+  { id: 'performance', label: 'Delivery and performance' },
+  { id: 'infrastructure', label: 'Google Cloud' },
+  { id: 'generator', label: 'Load generator' },
+  { id: 'details', label: 'Details and evidence' },
+];
 
 /** The result of one run, made for reading on the screen and on paper. */
 @Component({
@@ -67,7 +80,6 @@ const MEANINGS: Record<Verdict, string> = {
     GuideLinkComponent,
     MatButtonModule,
     MessageComponent,
-    MixPipe,
     PendingCleanupComponent,
     ReportAccessComponent,
     RouterLink,
@@ -83,6 +95,8 @@ export class ReportPageComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly runs = inject(RunsService);
   protected readonly initials = MIX_INITIALS;
+  protected readonly sections = SECTIONS;
+  private readonly mixPipe = new MixPipe();
 
   /** From the address. */
   readonly runId = input.required<string>();
@@ -181,20 +195,24 @@ export class ReportPageComponent {
     void this.router.navigate(['/reports']);
   }
 
-  /** Errors and missing answers of all workloads, as counted by the worker. Null without any. */
-  protected readonly errors = computed(() => {
-    const result = this.result();
-    if (!result) {
-      return null;
+  /** One row for each workload with what a reader needs first. Only numbers of result.json, nothing judged here. */
+  protected readonly findings = computed(() =>
+    (this.result()?.executions ?? []).map((execution) => this.finding(execution)),
+  );
+  /**
+   * Executions whose shortfall the worker reported without changing the verdict. Shown beside the result, so that a
+   * passed business correctness is never read as the full official workload.
+   */
+  protected readonly shortfalls = computed(() => this.findings().filter((row) => row.shortfall));
+
+  /** Goes to a part of the report without changing the address, so that the router is not involved. */
+  protected jump(id: string): void {
+    const target = this.host.nativeElement.querySelector<HTMLElement>(`[id="${id}"]`);
+    if (target instanceof HTMLDetailsElement) {
+      target.open = true;
     }
-    const errors = runErrors(result);
-    const sent = result.executions.reduce(
-      (sum, execution) => sum + (execution.metrics?.submitted ?? 0),
-      0,
-    );
-    return errors > 0 && sent > 0 ? { errors, sent, rate: (errors / sent) * 100 } : null;
-  });
-  protected readonly errorCount = errorCount;
+    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   protected openDetails(): void {
     this.host.nativeElement
@@ -202,8 +220,34 @@ export class ReportPageComponent {
       .forEach((details) => (details.open = true));
   }
 
-  protected brokenRules(execution: ExecutionResult): number {
-    return execution.checks.filter((check) => check.status === 'FAIL').length;
+  private finding(execution: ExecutionResult) {
+    const metrics = execution.metrics;
+    const race = execution.workload.type === 'RACE';
+    const series = metrics?.series ?? [];
+    const answered = series.reduce((sum, second) => sum + second.completed, 0);
+    const errors = metrics ? errorCount(metrics.total) : null;
+    return {
+      id: execution.workload.id,
+      verdict: execution.verdict,
+      correctness: execution.correctness ?? null,
+      race,
+      scheduled: metrics?.scheduled ?? null,
+      sent: metrics?.submitted ?? null,
+      dropped: metrics?.dropped ?? null,
+      delivery: metrics ? deliveryShare(metrics.submitted, metrics.scheduled) : null,
+      shortfall: execution.checks.some(
+        (check) => check.id === DELIVERY_CHECK && check.status === 'REPORTED',
+      ),
+      throughput: !race && series.length > 0 ? answered / series.length : null,
+      target: execution.workload.ratePerSecond ?? null,
+      errors,
+      errorRate:
+        metrics && errors !== null && metrics.submitted > 0
+          ? (errors / metrics.submitted) * 100
+          : null,
+      p95: metrics?.total?.latency?.p95 ?? null,
+      mix: execution.workload.mix ? this.mixPipe.transform(execution.workload.mix) : 'not recorded',
+    };
   }
 
   protected print(): void {

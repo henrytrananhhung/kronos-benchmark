@@ -386,8 +386,10 @@ for your own security.
    whether the setup fits your application, and says nothing about performance. A case that did not occur is not an error.
 2. **Benchmarks:** official race, official sustained load, full, or custom. Requirements and recommended settings are in
    [workloads](workloads.md).
-3. **Report:** `PASS`, `FAIL` (a broken rule is proven), `INCOMPLETE` (evidence is missing) or `INVALID` (Kronos did not deliver
-   the load; not your fault). A refusal such as "space taken" is correct behaviour, not an error. The verdict judges
+3. **Report:** `PASS`, `FAIL` (a broken rule is proven), `INCOMPLETE` (evidence is missing) or `INVALID`, shown as "Needs review"
+   (the evidence of the load is missing or unreliable, so a person looks at the cause before the numbers are used; not a
+   failure of your application). When Kronos sent less than planned and knows why, the report shows the shortfall and says
+   that the target was not reached, but the verdict stays. A refusal such as "space taken" is correct behaviour, not an error. The verdict judges
    what your application stored. Errors, missing answers and answer times are shown beside it, "reported, not judged",
    until limits for them are approved. First come, first served is not verified by Kronos: the order is decided inside
    your application, for example by a lock or a queue, and needs a separate review of its design.

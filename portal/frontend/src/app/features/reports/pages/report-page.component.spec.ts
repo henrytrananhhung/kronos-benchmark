@@ -106,9 +106,85 @@ describe('ReportPageComponent', () => {
     });
     fixture.detectChanges();
 
-    const errors = element.querySelector('.verdict .errors')!.textContent!.replace(/\s+/g, ' ');
-    expect(errors).toContain('14 of 1,000 requests (1.4%) ended in an error or without an answer');
-    expect(errors).toContain('did not change the verdict');
+    const row = element.querySelector('.verdict table.findings tbody tr')!;
+    const errors = row.querySelectorAll('td')[4].textContent!.replace(/\s+/g, ' ');
+    expect(errors).toContain('14');
+    expect(errors).toContain('1.4%');
+    expect(element.textContent).toContain('so they do not change the verdict');
+  });
+
+  it('puts a known shortfall beside a passed result, so it is not read as the full workload', () => {
+    const { fixture, request, element } = create();
+    const metrics = {
+      scheduled: 270_000,
+      submitted: 269_999,
+      dropped: 1,
+      httpRequests: 269_999,
+      launchSpreadMillis: null,
+      total: {
+        submitted: 269_999,
+        outcomes: {
+          SUCCESS: 269_999,
+          REJECTED: 0,
+          PENDING: 0,
+          CAPACITY_ERROR: 0,
+          TECHNICAL_ERROR: 0,
+          UNKNOWN: 0,
+        },
+        rejectionReasons: {},
+        latency: null,
+      },
+      byOperation: {},
+      series: [],
+    };
+    const delivered = {
+      id: 'performance.load-delivered',
+      group: 'PERFORMANCE',
+      status: 'REPORTED',
+      description: 'Kronos sent the agreed load',
+      expected: 'Every planned operation of the measured load sent',
+      actual: '269999 of 270000 sent. Target not reached',
+      evidence: 'OBSERVED',
+      offenders: [],
+      offenderCount: 0,
+      hint: null,
+    };
+    request.flush({
+      ...RESULT,
+      verdict: 'PASS',
+      cancelled: false,
+      problems: [],
+      executions: [
+        {
+          ...RESULT.executions[1],
+          verdict: 'PASS',
+          correctness: 'PASS',
+          metrics,
+          checks: [delivered],
+        },
+      ],
+    });
+    fixture.detectChanges();
+
+    const overview = element.querySelector('.verdict')!;
+    expect(overview.querySelector('p .shortfall-tag')!.textContent).toContain(
+      'Workload target not reached',
+    );
+    const note = overview.querySelector('.shortfall')!.textContent!.replace(/\s+/g, ' ');
+    expect(note).toContain('sustained-1: 269,999 of 270,000 planned operations sent (99.99%)');
+    expect(note).toContain('does not show that the application handled the full official workload');
+    expect(overview.querySelector('table.findings tbody td')!.textContent).toContain(
+      'Target not reached',
+    );
+    expect(overview.textContent).not.toContain('100.00%');
+  });
+
+  it('marks no shortfall when the whole load was sent', () => {
+    const { fixture, request, element } = create();
+    request.flush(RESULT);
+    fixture.detectChanges();
+
+    expect(element.querySelector('.shortfall, .shortfall-tag')).toBeNull();
   });
 
   it('offers the evidence only to who may see the setup in it', async () => {
@@ -197,8 +273,11 @@ describe('ReportPageComponent', () => {
     expect(text).not.toContain('Batch ID');
     expect(text).not.toContain('Evidence (ZIP)');
     expect(element.querySelectorAll('kronos-execution-report')).toHaveLength(2);
-    const buttons = [...element.querySelectorAll('button')].map((b) => b.textContent.trim());
-    expect(buttons).toEqual(['Print or save as PDF']);
+    // Links within the report move around in it; no other action is offered.
+    const actions = [...element.querySelectorAll('button:not(.link)')].map((b) =>
+      b.textContent.trim(),
+    );
+    expect(actions).toEqual(['Print or save as PDF']);
   });
 
   it('shows the login check apart from the result, and only when there is one', () => {

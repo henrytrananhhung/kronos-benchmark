@@ -30,9 +30,9 @@ export class GuideReportsComponent {
     {
       status: 'INVALID',
       means:
-        'Kronos did not deliver the agreed load. That is a failure of the measurement, not of your application.',
+        'The evidence of the load is missing or unreliable: operations are missing that Kronos cannot account for, a race did not get all its users, or something outside the test, such as another user of the spaces, interfered. It is not a failure of your application, and the cause is not yet known.',
       action:
-        'Repeat it with more virtual users, or on a computer with more free memory and processor time.',
+        'Read “Needs attention” and the load generator. Then repeat it, for example with more virtual users, or on a computer with more free memory and processor time.',
     },
   ];
 }

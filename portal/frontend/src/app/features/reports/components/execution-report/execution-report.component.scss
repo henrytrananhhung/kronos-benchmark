@@ -1,6 +1,6 @@
 .tiles {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
   gap: 0.75rem;
   margin: 0;
 
@@ -18,6 +18,10 @@
   dd {
     margin: 0;
     font: var(--mat-sys-headline-small);
+  }
+
+  span {
+    font: var(--mat-sys-body-small);
   }
 }
 
@@ -44,12 +48,8 @@
 }
 
 @media print {
-  .charts {
-    display: block;
-  }
-
   .tiles {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 }
 
@@ -127,4 +127,141 @@
 
 .report-details[open] > summary {
   margin-bottom: 0.5rem;
+}
+
+.section-heading {
+  margin: 0;
+  scroll-margin-top: 4rem;
+}
+
+h3.section-heading {
+  font: var(--mat-sys-title-large);
+}
+
+// On a wide screen the rules take two columns, so that the list does not need scrolling.
+@media (min-width: 72rem) {
+  .rules.two-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.375rem 2rem;
+
+    li {
+      align-content: start;
+    }
+
+    kronos-status-indicator {
+      min-width: 8rem;
+    }
+
+    .finding {
+      padding-left: 8.75rem;
+    }
+  }
+}
+
+.records,
+.review {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+}
+
+.review {
+  border-left: 4px solid var(--state-neutral);
+}
+
+.timeline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.5rem;
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+
+  li + li::before {
+    content: '→';
+    margin-right: 0.5rem;
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.windows {
+  margin-bottom: 0;
+  padding: 0.5rem 0.75rem;
+  border-left: 4px solid var(--state-good);
+  background: color-mix(in srgb, var(--state-good) 8%, var(--mat-sys-surface));
+
+  &[data-alert] {
+    border-left-color: var(--state-warning);
+    background: color-mix(in srgb, var(--state-warning) 12%, var(--mat-sys-surface));
+  }
+}
+
+.notes {
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.data-table.compact {
+  th,
+  td {
+    padding-block: 0.25rem;
+  }
+}
+
+.seconds {
+  max-height: 24rem;
+}
+
+.attention {
+  display: block;
+}
+
+@media print {
+  // Long tables continue on the next pages instead of being cut at the height of the screen.
+  .seconds {
+    max-height: none;
+  }
+
+  .records,
+  .review,
+  .windows,
+  .timeline {
+    break-inside: avoid;
+  }
+
+  .rules.two-columns {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.25rem 1.5rem;
+
+    // A column on paper is narrow: the status keeps its own column, the rule and the finding the rest.
+    li {
+      display: grid;
+      grid-template-columns: 7.5rem 1fr;
+      align-content: start;
+      column-gap: 0.5rem;
+      break-inside: avoid;
+    }
+
+    kronos-status-indicator {
+      min-width: 0;
+    }
+
+    .finding {
+      grid-column: 2;
+      padding-left: 0;
+    }
+  }
+}
+
+/* A known shortfall beside a passed result: a word in the warning colour, never the colour alone. */
+.shortfall-tag {
+  padding: 0 0.4rem;
+  border: 1px solid var(--state-warning);
+  border-radius: 4px;
+  color: var(--state-warning-text);
+  font-weight: 600;
 }
