@@ -2,13 +2,14 @@
 # Manual edits can break the build and are not advised.
 # This file is expected to be part of source control.
 # To regenerate this file, run: ./gradlew :worker:dependencies --write-locks
-ch.qos.logback:logback-classic:1.5.38=runtimeClasspath,testRuntimeClasspath
-ch.qos.logback:logback-core:1.5.38=runtimeClasspath,testRuntimeClasspath
 com.ethlo.time:itu:1.17.0=runtimeClasspath,testRuntimeClasspath
 com.fasterxml.jackson.core:jackson-annotations:2.21=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 com.networknt:json-schema-validator:3.0.9=runtimeClasspath,testRuntimeClasspath
 info.picocli:picocli:4.7.7=compileClasspath,runtimeClasspath,testCompileClasspath,testRuntimeClasspath
 net.bytebuddy:byte-buddy:1.18.17=testCompileClasspath,testRuntimeClasspath
+org.apache.logging.log4j:log4j-api:2.25.6=runtimeClasspath,testRuntimeClasspath
+org.apache.logging.log4j:log4j-core:2.25.6=runtimeClasspath,testRuntimeClasspath
+org.apache.logging.log4j:log4j-slf4j2-impl:2.25.6=runtimeClasspath,testRuntimeClasspath
 org.apiguardian:apiguardian-api:1.1.2=testCompileClasspath
 org.assertj:assertj-core:3.27.7=testCompileClasspath,testRuntimeClasspath
 org.jspecify:jspecify:1.0.1=testCompileClasspath

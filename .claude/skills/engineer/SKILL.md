@@ -36,7 +36,7 @@ Unless the user specifies otherwise, write code targeting:
 - **Spring Boot 4.x** for any web/service code
 - **JUnit 5 + Mockito + AssertJ** for tests
 - **Lombok** sparingly (prefer records for data holders)
-- **SLF4J + Logback** for logging (never `System.out.println` in production code)
+- **SLF4J + Log4j 2** for logging (never `System.out.println` in production code)
 
 ---
 

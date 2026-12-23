@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- No shutdown hook: Log4j would stop while ShutdownGuard still cleans up in its own hook, and hide what it reports. -->
+<Configuration status="WARN" shutdownHook="disable">
+  <Appenders>
+    <!-- Progress goes to stderr, so stdout stays free for command results. -->
+    <Console name="STDERR" target="SYSTEM_ERR">
+      <PatternLayout pattern="%d{HH:mm:ss.SSS} %-5level %c{1} - %msg%n%ex"/>
+    </Console>
+  </Appenders>
+  <Loggers>
+    <Root level="INFO">
+      <AppenderRef ref="STDERR"/>
+    </Root>
+  </Loggers>
+</Configuration>

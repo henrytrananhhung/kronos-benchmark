@@ -12,6 +12,8 @@ paths:
   would print keys and tokens.
 - MapStruct only in `mock-app` and `portal`, for plain translations between objects and DTOs. A target field without a source is an
   error. What decides who may see something (`SharedResult`, `InfrastructureReport`, roles) stays written out field by field.
+- Log through SLF4J; Log4j 2 is the only implementation. Never add Logback or a bridge from Log4j to SLF4J. The worker logs to stderr,
+  because stdout holds results, and `log4j2.xml` keeps Log4j's shutdown hook off, so that the cleanup of `ShutdownGuard` is logged.
 - Money is `long` minor units. Parse decimals as `BigDecimal` and convert exactly; rounding is an error. Never `double`.
 - `core` must not import Spring, Docker or cloud SDKs. JSON is Jackson 3 (`tools.jackson.*`); annotations stay in
   `com.fasterxml.jackson.annotation`.
