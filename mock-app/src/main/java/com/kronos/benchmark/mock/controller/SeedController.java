@@ -1,5 +1,6 @@
 package com.kronos.benchmark.mock.controller;
 
+import com.kronos.benchmark.mock.config.MockProperties;
 import com.kronos.benchmark.mock.dto.SeedRequest;
 import com.kronos.benchmark.mock.dto.SeedResponse;
 import com.kronos.benchmark.mock.mapper.SeedMapper;
@@ -19,9 +20,10 @@ class SeedController {
 
     private final SeedService service;
     private final SeedMapper mapper;
+    private final MockProperties properties;
 
     @PostMapping("${mock.paths.seed}")
     SeedResponse seed(@Valid @RequestBody SeedRequest request) {
-        return mapper.toStandard(service.seed(mapper.toService(request)));
+        return mapper.toStandard(service.seed(mapper.toService(request)), properties);
     }
 }

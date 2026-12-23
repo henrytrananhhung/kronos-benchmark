@@ -28,6 +28,6 @@ class WorkloadController {
     /** Sends nothing to any application: only plans. */
     @PostMapping("/preview")
     WorkloadPreview preview(@Valid @RequestBody WorkloadRequest request) {
-        return workloads.preview(request.preset(), request.toRunOptions());
+        return workloads.preview(request);
     }
 }

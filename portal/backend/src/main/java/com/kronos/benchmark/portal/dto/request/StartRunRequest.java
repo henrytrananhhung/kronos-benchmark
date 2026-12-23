@@ -2,7 +2,6 @@ package com.kronos.benchmark.portal.dto.request;
 
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
-import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.Workload;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -40,11 +39,5 @@ public record StartRunRequest(
             Workload.Type shape,
             Integer executions,
             OperationMix mix) {
-    }
-
-    public RunOptions toRunOptions() {
-        return options == null ? RunOptions.DEFAULTS : new RunOptions(options.users(), options.ratePerSecond(),
-                options.durationSeconds(), options.preAllocatedVUs(), options.maxVUs(), options.openingBalance(),
-                options.shape(), options.executions(), options.mix());
     }
 }

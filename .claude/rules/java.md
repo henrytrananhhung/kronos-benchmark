@@ -11,11 +11,13 @@ paths:
   `@Getter` in classes and enums. A constructor that computes, checks or explains stays written.
 - `lombok.config` makes accessors fluent, like those of records, and makes `@Data`, `@Value`, `@ToString`, `@EqualsAndHashCode` and
   `@SneakyThrows` errors: a generated `toString` would print keys and tokens.
-- `@Builder` only for responses of the portal with many values. Never for results, evidence and requests in files, where a
+- `@Builder` only for answers of an HTTP API with many values. Never for results, evidence and requests in files, where a
   forgotten value has to be a compile error, and never for a type with a key or token: the builder has a `toString`.
 - No `@Setter`: state changes through a method that says what happens.
 - MapStruct only in `mock-app` and `portal`, for plain translations between objects and DTOs. A target field without a source is an
   error. What decides who may see something (`SharedResult`, `InfrastructureReport`, roles) stays written out field by field.
+- The `MappingRules` of a module switch implicit conversions off, so that cents never become dollars by accident: write a conversion as
+  a `@Named` method. A mapper sees no fluent accessors, and it takes the `with` methods of `@With` for setters.
 - Log through SLF4J; Log4j 2 is the only implementation. Never add Logback or a bridge from Log4j to SLF4J. The worker logs to stderr,
   because stdout holds results, and `log4j2.xml` keeps Log4j's shutdown hook off, so that the cleanup of `ShutdownGuard` is logged.
 - Money is `long` minor units. Parse decimals as `BigDecimal` and convert exactly; rounding is an error. Never `double`.

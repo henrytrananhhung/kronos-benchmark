@@ -22,6 +22,7 @@ import com.kronos.benchmark.portal.dto.response.RunProgress;
 import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.mapper.WorkloadMapper;
 import com.kronos.benchmark.portal.model.ApplicationRole;
 import com.kronos.benchmark.portal.model.BatchMarker;
 import com.kronos.benchmark.portal.model.EvidenceDecision;
@@ -73,6 +74,7 @@ public class RunService {
     private final RunAccess rules;
     private final ParticipantDirectory participantDirectory;
     private final Clock clock;
+    private final WorkloadMapper mapper;
 
     /** What this person may do with the run, see {@link RunAccess}. */
     private RunRights rights(RunRecord run, CurrentUser user) {
@@ -215,7 +217,7 @@ public class RunService {
 
     /** One after another, so that two quick clicks cannot start two benchmarks. */
     public synchronized RunProgress start(StartRunRequest request, CurrentUser user) {
-        RunOptions options = request.toRunOptions();
+        RunOptions options = mapper.toRunOptions(request.options());
         ApplicationService.Ready ready = applications.requireReady(request.applicationId(), user);
         ConfigurationReader.Loaded application = ready.configuration();
         try {

@@ -24,19 +24,5 @@ public record WorkloadPreview(
             String id, Workload.Type type, int users, int spaces, Integer ratePerSecond, Integer durationSeconds,
             int preAllocatedVUs, int maxVUs, OperationMix mix, int scheduledOperations, OperationCounts planned,
             int warmUpSeconds, int warmUpOperations) {
-
-        public static Execution of(Workload workload) {
-            return new Execution(workload.id(), workload.type(), workload.users(), workload.spaces(),
-                    workload.ratePerSecond(), workload.durationSeconds(), workload.preAllocatedVUs(),
-                    workload.maxVUs(), workload.mix(), workload.scheduledOperations(), workload.planned(),
-                    workload.warmUpSeconds(), workload.warmUpOperations());
-        }
-    }
-
-    public static WorkloadPreview of(Preset preset, List<Workload> workloads) {
-        List<Execution> executions = workloads.stream().map(Execution::of).toList();
-        return new WorkloadPreview(preset, preset.category(), preset.isOfficial(), executions,
-                executions.stream().mapToInt(Execution::scheduledOperations).sum(),
-                OperationCounts.sum(executions.stream().map(Execution::planned).toList()));
     }
 }

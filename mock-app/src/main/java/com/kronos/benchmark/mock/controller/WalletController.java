@@ -3,8 +3,8 @@ package com.kronos.benchmark.mock.controller;
 import com.kronos.benchmark.mock.dto.AcceptedResponse;
 import com.kronos.benchmark.mock.dto.AccountResponse;
 import com.kronos.benchmark.mock.dto.DepositRequest;
-import com.kronos.benchmark.mock.dto.DepositResponse;
 import com.kronos.benchmark.mock.exception.ApiException;
+import com.kronos.benchmark.mock.mapper.BusinessMapper;
 import com.kronos.benchmark.mock.mapper.Money;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.service.BackgroundProcessor;
@@ -28,6 +28,7 @@ class WalletController {
 
     private final WalletService service;
     private final BackgroundProcessor background;
+    private final BusinessMapper mapper;
 
     @GetMapping("/api/account")
     AccountResponse account(@AuthenticationPrincipal Account account) {
@@ -48,7 +49,6 @@ class WalletController {
                     background.deposit(account, key, Money.toMinor(request.amount()))));
         }
         WalletService.Receipt receipt = service.deposit(account, key, Money.toMinor(request.amount()));
-        return ResponseEntity.ok(new DepositResponse(receipt.deposit().depositId(),
-                Money.fromMinor(receipt.deposit().amountMinor()), Money.fromMinor(receipt.balanceMinor())));
+        return ResponseEntity.ok(mapper.toResponse(receipt.deposit(), receipt.balanceMinor()));
     }
 }

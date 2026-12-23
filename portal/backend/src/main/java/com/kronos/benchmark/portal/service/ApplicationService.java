@@ -23,6 +23,7 @@ import com.kronos.benchmark.portal.dto.response.ApplicationSummary.TargetStatus;
 import com.kronos.benchmark.portal.dto.response.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.mapper.ApplicationMapper;
 import com.kronos.benchmark.portal.model.ApplicationOwner;
 import com.kronos.benchmark.portal.model.ApplicationRole;
 import com.kronos.benchmark.portal.model.AuditEntry;
@@ -69,13 +70,14 @@ public class ApplicationService {
     private final AuditRepository audit;
     private final AdminService admin;
     private final Clock clock;
+    private final ApplicationMapper mapper;
     private final boolean shared;
     private final boolean monitored;
     private final ConfigurationReader reader = new ConfigurationReader();
 
     ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
             TargetApprovalRepository approvals, MonitoringRepository monitoring, RunAccess access, AuditRepository audit,
-            AdminService admin, Clock clock, PortalProperties properties) {
+            AdminService admin, Clock clock, ApplicationMapper mapper, PortalProperties properties) {
         this.admin = admin;
         this.applications = applications;
         this.keys = keys;
@@ -85,6 +87,7 @@ public class ApplicationService {
         this.access = access;
         this.audit = audit;
         this.clock = clock;
+        this.mapper = mapper;
         this.shared = properties.auth().mode() == AuthMode.IAP;
         this.monitored = properties.monitoring().enabled();
     }
@@ -217,7 +220,7 @@ public class ApplicationService {
             return new Target(text, TargetStatus.NOT_ALLOWED, null, null);
         }
         return approvals.find(owner, text)
-                .map(found -> new Target(text, TargetStatus.APPROVED, found.approvedBy(), found.approvedAt()))
+                .map(mapper::toApprovedTarget)
                 .orElseGet(() -> new Target(text, TargetStatus.WAITING, null, null));
     }
 
@@ -264,7 +267,7 @@ public class ApplicationService {
     public ApplicationAccess access(String id, Set<String> participants, CurrentUser user) {
         StoredApplication stored = managed(id, user);
         ApplicationOwner owner = ownerFile(id);
-        return ApplicationAccess.of(owner, participants.stream()
+        return mapper.toAccess(owner, participants.stream()
                 .filter(email -> !email.equals(stored.owner()))
                 .filter(email -> owner.grant(email).isEmpty())
                 .sorted().toList());
@@ -431,7 +434,7 @@ public class ApplicationService {
                 .lastRuns(lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all))
                 .managed(managed)
                 .role(access.role(stored.id(), user).orElse(null))
-                .sharing(managed ? applications.owner(stored.id()).map(ApplicationSummary.Sharing::of)
+                .sharing(managed ? applications.owner(stored.id()).map(mapper::toSharing)
                         .orElse(ApplicationSummary.Sharing.NONE) : null)
                 .monitoring(monitored && managed ? monitoringStatus(stored.id(), stored.owner()) : null)
                 .build();
@@ -477,14 +480,13 @@ public class ApplicationService {
     }
 
     /** @param all all runs, newest first */
-    private static List<LastRun> lastRuns(
+    private List<LastRun> lastRuns(
             String id, JsonNode current, Optional<Instant> keySavedAt, List<RunRecord> all) {
         Map<Preset, LastRun> last = new EnumMap<>(Preset.class);
         for (RunRecord run : all) {
             if (id.equals(run.applicationId()) && run.preset() != null && run.status() != null
                     && run.status().state() == RunStatus.State.FINISHED) {
-                last.putIfAbsent(run.preset(), new LastRun(run.runId(), run.preset(), run.requestedAt(),
-                        run.status().verdict(), isOutdated(run, current, keySavedAt)));
+                last.putIfAbsent(run.preset(), mapper.toLastRun(run, isOutdated(run, current, keySavedAt)));
             }
         }
         return List.copyOf(last.values());

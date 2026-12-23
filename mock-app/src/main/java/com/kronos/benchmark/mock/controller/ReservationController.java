@@ -3,8 +3,7 @@ package com.kronos.benchmark.mock.controller;
 import com.kronos.benchmark.mock.config.MockProperties;
 import com.kronos.benchmark.mock.dto.AcceptedResponse;
 import com.kronos.benchmark.mock.dto.ReservationRequest;
-import com.kronos.benchmark.mock.dto.ReservationResponse;
-import com.kronos.benchmark.mock.mapper.Money;
+import com.kronos.benchmark.mock.mapper.BusinessMapper;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Reservation;
 import com.kronos.benchmark.mock.service.BackgroundProcessor;
@@ -25,6 +24,7 @@ class ReservationController {
 
     private final ReservationService service;
     private final BackgroundProcessor background;
+    private final BusinessMapper mapper;
     private final MockProperties properties;
 
     @PostMapping("/api/reservations")
@@ -35,8 +35,6 @@ class ReservationController {
                     background.reserve(account, request.vehicleId(), request.spaceId())));
         }
         Reservation reservation = service.reserve(account, request.vehicleId(), request.spaceId());
-        return ResponseEntity.status(HttpStatus.CREATED).body(new ReservationResponse(
-                reservation.reservationId(), reservation.spaceId(), account.vehicleId(),
-                reservation.date(), Money.fromMinor(properties.priceMinor())));
+        return ResponseEntity.status(HttpStatus.CREATED).body(mapper.toResponse(reservation, properties.priceMinor()));
     }
 }

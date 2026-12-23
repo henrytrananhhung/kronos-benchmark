@@ -14,8 +14,4 @@ import java.util.List;
 public record ApplicationAccess(
         List<ApplicationOwner.Grant> grants, ApplicationOwner.Everyone everyone,
         List<ApplicationOwner.Exclusion> excluded, List<String> candidates) {
-
-    public static ApplicationAccess of(ApplicationOwner owner, List<String> candidates) {
-        return new ApplicationAccess(owner.grants(), owner.everyone(), owner.excluded(), candidates);
-    }
 }

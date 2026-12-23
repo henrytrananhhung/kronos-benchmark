@@ -5,6 +5,7 @@ import com.kronos.benchmark.mock.dto.AuditPageResponse;
 import com.kronos.benchmark.mock.dto.AuditRequest;
 import com.kronos.benchmark.mock.dto.AuditStatusResponse;
 import com.kronos.benchmark.mock.exception.ApiException;
+import com.kronos.benchmark.mock.mapper.ManagementMapper;
 import com.kronos.benchmark.mock.model.Fault;
 import com.kronos.benchmark.mock.model.Job;
 import java.time.Clock;
@@ -29,6 +30,7 @@ public class AuditReportService {
     private static final int REFUSED_QUESTIONS = 2;
 
     private final AuditService audit;
+    private final ManagementMapper mapper;
     private final MockProperties properties;
     private final FaultInjector faults;
     private final Clock clock;
@@ -63,13 +65,12 @@ public class AuditReportService {
 
     public AuditPageResponse page(AuditRequest request) {
         List<?> all = switch (request.section()) {
-            case RESERVATIONS -> audit.reservations(request.batchId()).stream()
-                    .map(item -> new AuditPageResponse.Reservation(item.reservationId(),
-                            String.valueOf(item.account().userId()), item.account().vehicleId(), item.spaceId(),
-                            item.date()))
-                    .toList();
-            case CHARGES -> faults.isEnabled(Fault.MISSING_AUDIT_EVIDENCE) ? List.of() : charges(request.batchId());
-            case ACCOUNTS -> accounts(request.batchId());
+            case RESERVATIONS -> mapper.toReservations(audit.reservations(request.batchId()));
+            case CHARGES -> faults.isEnabled(Fault.MISSING_AUDIT_EVIDENCE) ? List.of()
+                    : mapper.toCharges(audit.charges(request.batchId()));
+            case ACCOUNTS -> faults.isEnabled(Fault.MISSING_AUDIT_EVIDENCE)
+                    ? mapper.toAccountsWithoutMoney(audit.accounts(request.batchId()))
+                    : mapper.toAccounts(audit.accounts(request.batchId()));
             case OPERATIONS -> operations(request.batchId());
             case STATUS -> List.of();
         };
@@ -89,56 +90,39 @@ public class AuditReportService {
 
     /** The mistakes depend on the position, so that every page of the same batch is the same when it is repeated. */
     private List<AuditPageResponse.Operation> operations(String batchId) {
-        List<AuditPageResponse.Operation> operations = new ArrayList<>();
-        for (Job.Finished finished : audit.finishedJobs(batchId)) {
-            Job job = finished.job();
-            boolean first = operations.isEmpty();
-            boolean other = first && faults.isEnabled(Fault.WRONG_OPERATION_TYPE);
-            operations.add(new AuditPageResponse.Operation(job.requestId(),
-                    (other ? otherThan(job.type()) : job.type()).name(),
-                    first && faults.isEnabled(Fault.WRONG_OPERATION_USER) ? "another-user"
-                            : String.valueOf(job.account().userId()),
-                    job.spaceId(), job.amount(), finished.success() ? "SUCCESS" : "REJECTED", finished.reason(),
-                    finished.reservationId(),
-                    first && faults.isEnabled(Fault.IMPOSSIBLE_COMPLETION)
-                            ? finished.completedAt().minus(1, ChronoUnit.HOURS) : finished.completedAt()));
+        List<Job.Finished> finished = audit.finishedJobs(batchId);
+        List<AuditPageResponse.Operation> operations = new ArrayList<>(mapper.toOperations(finished));
+        if (operations.isEmpty()) {
+            return operations;
         }
-        if (faults.isEnabled(Fault.LOST_OPERATION) && !operations.isEmpty()) {
+        operations.set(0, withMistakes(operations.getFirst(), finished.getFirst().job().type()));
+        if (faults.isEnabled(Fault.LOST_OPERATION)) {
             operations.removeFirst();
         }
         if (faults.isEnabled(Fault.CONTRADICTING_OPERATION) && !operations.isEmpty()) {
             AuditPageResponse.Operation one = operations.getFirst();
             boolean success = one.outcome().equals("SUCCESS");
-            operations.add(new AuditPageResponse.Operation(one.correlationId(), one.type(), one.userId(),
-                    one.spaceId(), one.amountMinor(), success ? "REJECTED" : "SUCCESS", success ? "OTHER" : null, null,
-                    one.completedAt()));
+            operations.add(one.toBuilder().outcome(success ? "REJECTED" : "SUCCESS").reason(success ? "OTHER" : null)
+                    .reservationId(null).build());
         }
         return operations;
     }
 
+    private AuditPageResponse.Operation withMistakes(AuditPageResponse.Operation row, Job.Type type) {
+        AuditPageResponse.Operation.OperationBuilder wrong = row.toBuilder();
+        if (faults.isEnabled(Fault.WRONG_OPERATION_TYPE)) {
+            wrong.type(otherThan(type).name());
+        }
+        if (faults.isEnabled(Fault.WRONG_OPERATION_USER)) {
+            wrong.userId("another-user");
+        }
+        if (faults.isEnabled(Fault.IMPOSSIBLE_COMPLETION)) {
+            wrong.completedAt(row.completedAt().minus(1, ChronoUnit.HOURS));
+        }
+        return wrong.build();
+    }
+
     private static Job.Type otherThan(Job.Type type) {
         return type == Job.Type.RESERVE ? Job.Type.DEPOSIT : Job.Type.RESERVE;
-    }
-
-    private List<?> charges(String batchId) {
-        return audit.charges(batchId).stream()
-                .map(item -> new AuditPageResponse.Charge(item.charge().chargeId(),
-                        String.valueOf(item.account().userId()), item.charge().reservationId(),
-                        item.charge().amountMinor()))
-                .toList();
-    }
-
-    private List<?> accounts(String batchId) {
-        boolean money = !faults.isEnabled(Fault.MISSING_AUDIT_EVIDENCE);
-        return audit.accounts(batchId).stream()
-                .map(item -> new AuditPageResponse.Account(
-                        String.valueOf(item.account().userId()),
-                        item.account().vehicleId(),
-                        money ? item.account().openingMinor() : null,
-                        money ? item.depositCount() : null,
-                        money ? item.depositMinor() : null,
-                        money ? item.chargedMinor() : null,
-                        money ? item.closingMinor() : null))
-                .toList();
     }
 }

@@ -7,38 +7,42 @@ import com.kronos.benchmark.mock.dto.SeedRequest;
 import com.kronos.benchmark.mock.dto.SeedResponse;
 import com.kronos.benchmark.mock.model.Batch;
 import com.kronos.benchmark.mock.service.SeedService;
+import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.Map;
 import java.util.stream.IntStream;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Component;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
 
-/** Translates both seed formats to the same service call. */
-@Component
-@RequiredArgsConstructor
-public class SeedMapper {
+/** Translates both seed formats to the same service call. The answers hand out login tokens, so they stay written out. */
+@Mapper(config = MappingRules.class, uses = Money.class)
+public interface SeedMapper {
 
-    private final MockProperties properties;
+    @Mapping(target = "openingMinor", source = "initialBalance", qualifiedByName = "toMinor")
+    SeedService.Request toService(SeedRequest request);
 
-    public SeedService.Request toService(SeedRequest request) {
-        return new SeedService.Request(request.batchId(), request.offset(), request.count(), request.totalUsers(),
-                Money.toMinor(request.initialBalance()), request.currency(), request.requiredSpaces(),
-                request.credentialsValidUntil().toInstant());
+    @Mapping(target = "batchId", source = "batch")
+    @Mapping(target = "offset", source = "page.from")
+    @Mapping(target = "count", source = "page.size")
+    @Mapping(target = "totalUsers", source = "page.of")
+    @Mapping(target = "openingMinor", source = "wallet.openingCents")
+    @Mapping(target = "currency", source = "wallet.currency")
+    @Mapping(target = "requiredSpaces", source = "slots")
+    @Mapping(target = "credentialsValidUntil", source = "loginUntil")
+    SeedService.Request toService(CustomSeedRequest request);
+
+    default Instant toInstant(OffsetDateTime time) {
+        return time.toInstant();
     }
 
-    public SeedService.Request toService(CustomSeedRequest request) {
-        return new SeedService.Request(request.batch(), request.page().from(), request.page().size(),
-                request.page().of(), request.wallet().openingCents(), request.wallet().currency(), request.slots(),
-                request.loginUntil().toInstant());
-    }
-
-    public SeedResponse toStandard(SeedService.Page page) {
+    default SeedResponse toStandard(SeedService.Page page, MockProperties properties) {
         Batch batch = page.batch();
         boolean login = properties.userLogin();
         return new SeedResponse(
                 batch.id(),
                 login ? batch.credentialsExpireAt() : null,
                 new SeedResponse.Booking(true, batch.window().date(), Money.fromMinor(properties.priceMinor())),
-                spaceIds().mapToObj(id -> new SeedResponse.Space(id, id)).toList(),
+                spaceIds(properties).mapToObj(id -> new SeedResponse.Space(id, id)).toList(),
                 page.accounts().stream()
                         .map(account -> new SeedResponse.User(
                                 String.valueOf(account.userId()),
@@ -48,19 +52,19 @@ public class SeedMapper {
                         .toList());
     }
 
-    public CustomSeedResponse toCustom(SeedService.Page page) {
+    default CustomSeedResponse toCustom(SeedService.Page page, MockProperties properties) {
         Batch batch = page.batch();
         return new CustomSeedResponse(
                 batch.credentialsExpireAt(),
                 new CustomSeedResponse.Window(true, batch.window().date(), Money.fromMinor(properties.priceMinor())),
-                spaceIds().mapToObj(id -> new CustomSeedResponse.Slot(id, id)).toList(),
+                spaceIds(properties).mapToObj(id -> new CustomSeedResponse.Slot(id, id)).toList(),
                 page.accounts().stream()
                         .map(account -> new CustomSeedResponse.Account(account.userId(), account.vehicleId(),
                                 account.token(), Money.fromMinor(account.openingMinor())))
                         .toList());
     }
 
-    private IntStream spaceIds() {
+    private static IntStream spaceIds(MockProperties properties) {
         return IntStream.rangeClosed(1, properties.spaces());
     }
 }

@@ -37,10 +37,6 @@ public record ApplicationSummary(
             List<ApplicationOwner.Exclusion> excluded) {
 
         public static final Sharing NONE = new Sharing(List.of(), null, List.of());
-
-        public static Sharing of(ApplicationOwner owner) {
-            return new Sharing(owner.grants(), owner.everyone(), owner.excluded());
-        }
     }
 
     /**

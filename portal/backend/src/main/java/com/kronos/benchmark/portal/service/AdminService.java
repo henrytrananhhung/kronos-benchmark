@@ -1,6 +1,5 @@
 package com.kronos.benchmark.portal.service;
 
-import com.kronos.benchmark.core.model.access.AccessAuditEntry;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
@@ -15,6 +14,7 @@ import com.kronos.benchmark.portal.dto.response.AdminAccessResponse.Source;
 import com.kronos.benchmark.portal.dto.response.AdminAccessResponse.Status;
 import com.kronos.benchmark.portal.dto.response.AuditLine;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.mapper.AdminMapper;
 import com.kronos.benchmark.portal.model.AuditEntry;
 import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.AuditRepository;
@@ -61,15 +61,17 @@ public class AdminService {
     private final ParticipantDirectory directory;
     private final AuditRepository audit;
     private final Clock clock;
+    private final AdminMapper mapper;
     private final SecureRandom random = new SecureRandom();
 
     AdminService(PortalProperties properties, AccessRepository access, ParticipantDirectory directory,
-            AuditRepository audit, Clock clock) {
+            AuditRepository audit, Clock clock, AdminMapper mapper) {
         this.mode = properties.auth().mode();
         this.access = access;
         this.directory = directory;
         this.audit = audit;
         this.clock = clock;
+        this.mapper = mapper;
     }
 
     public AdminAccessResponse access(CurrentUser user) {
@@ -85,9 +87,8 @@ public class AdminService {
         Freshness freshness = directory.freshness(now);
         List<AccessChangeRequest> pending = directory.pending();
         List<AccessChangeResult> recent = directory.results(RECENT);
-        Policy policy = snapshot == null ? null : new Policy(snapshot.readAt(), freshness,
-                directory.heartbeat().orElse(null), snapshot.changesEnabled(), snapshot.domains(), snapshot.outside(),
-                snapshot.otherRoles(), snapshot.changedOutsideAt());
+        Policy policy = snapshot == null ? null
+                : mapper.toPolicy(snapshot, freshness, directory.heartbeat().orElse(null));
         AccessRepository.Access current = access.load();
         String whyNot = whyNot(current, snapshot, freshness);
         List<Participant> people = current.listsParticipants()
@@ -160,8 +161,8 @@ public class AdminService {
         List<AuditLine> lines = new ArrayList<>();
         for (YearMonth month = YearMonth.from(from.atZone(ZoneOffset.UTC));
                 !month.isAfter(YearMonth.from(now.atZone(ZoneOffset.UTC))); month = month.plusMonths(1)) {
-            audit.read(month).stream().map(AdminService::line).forEach(lines::add);
-            directory.audit(month).stream().map(AdminService::line).forEach(lines::add);
+            lines.addAll(mapper.toPortalLines(audit.read(month)));
+            lines.addAll(mapper.toMonitorLines(directory.audit(month)));
         }
         String who = actor == null || actor.isBlank() ? null : actor.trim().toLowerCase(Locale.ROOT);
         String what = action == null || action.isBlank() ? null : action.trim().toUpperCase(Locale.ROOT);
@@ -268,16 +269,6 @@ public class AdminService {
             parts.add(second + ": " + String.join(", ", secondItems));
         }
         return String.join("; ", parts);
-    }
-
-    private static AuditLine line(AuditEntry entry) {
-        return new AuditLine(entry.at(), "PORTAL", entry.actor(), entry.action(), entry.applicationId(),
-                entry.subject(), entry.detail());
-    }
-
-    private static AuditLine line(AccessAuditEntry entry) {
-        return new AuditLine(entry.at(), "MONITOR", entry.actor(), entry.action(), null, entry.subject(),
-                entry.detail());
     }
 
     private static void requireAdmin(CurrentUser user) {
