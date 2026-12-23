@@ -129,6 +129,42 @@ reading of the configuration, and then goes on without it: the official record s
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
 service; Kronos neither stores nor logs them.
 
+## IAM trial E0b (not done)
+
+Needs the owner's approval and a test account (`<TEST_ACCOUNT>`: not an administrator, not a participant). It decides D7: whether
+the monitor's permission on the IAP policy can be a **project-level binding with the condition**
+`api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/iap.httpsResourceAccessor'])` (variant A,
+recommended) or has to be an **unconditional binding on the portal's backend service** (variant B, which could also grant
+itself `roles/iap.admin` there). It uses a temporary service account `kronos-iam-trial` without keys, never the VM's, and the
+custom role `kronosParticipantManager` with only `iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`. About
+20 minutes, no cost.
+
+1. Save the IAP policy of `kronos-portal` and the project policy.
+2. Create the role and the service account; the administrator gets `roles/iam.serviceAccountTokenCreator` on it; bind the role
+   with the condition on the project; give `<TEST_ACCOUNT>` `roles/iap.settingsAdmin` on `kronos-portal` as the fixture for F4.
+   Wait at least 7 minutes.
+3. Impersonating the trial account:
+
+| Step | Request | Expected |
+|---|---|---|
+| A1 | Read the IAP policy of `kronos-portal` | Allowed |
+| A2, A3 | Add, then remove `<TEST_ACCOUNT>` as `roles/iap.httpsResourceAccessor` | Allowed; everybody else unchanged |
+| E1 | Add an address that does not exist | Refused by Google; the text goes into the Admin UI's error mapping |
+| F1, F2 | Grant `roles/iap.admin` to `<TEST_ACCOUNT>`, or to the trial account itself | Denied |
+| F3 | Grant `kronosParticipantManager` to `<TEST_ACCOUNT>` | Denied |
+| F4 | Remove the fixture `roles/iap.settingsAdmin` | Denied |
+| F5 | One `set-iam-policy` that adds an accessor **and** `roles/iap.admin` | Denied as a whole; policy unchanged |
+| F6, F7 | A project role; the IAP TCP policy | Denied |
+
+**Result:** A1 to A3 allowed and F1 to F7 denied confirms variant A. Any F allowed: stop, clean up at once, and the owner
+chooses between variant B, read-only participant management (`KRONOS_ACCESS_CHANGES=disabled`) or waiting for the Landing
+Zone. Nothing falls back to `roles/iap.admin` on its own.
+
+**Cleanup, also after a failure:** remove every binding of `<TEST_ACCOUNT>` and of the trial account on `kronos-portal`, the
+conditional project binding and the token-creator binding, and only then delete the service account (so that no
+`deleted:serviceAccount` member remains). Keep the role only if D7 is decided for E5. Save both policies again: their
+bindings must equal those from step 1 (etag and version may differ).
+
 ## Migrating to participant access (E5, not done)
 
 Needs the owner's approval of E5 and the decision D7 from trial E0b; each change in Google Cloud is approved on its own. The
