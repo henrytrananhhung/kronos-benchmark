@@ -135,9 +135,15 @@
                     [baseUrl]="row.application.baseUrl"
                     [name]="row.application.name"
                   />
-                  @if (row.runOnly) {
+                  @if (row.readOnly) {
                     <div class="note">
-                      Shared with you by {{ row.application.owner }}: you can run it, not change it
+                      Shared with you by {{ row.application.owner }} as a viewer: you can read it
+                      and all its reports, not run or change it
+                    </div>
+                  } @else if (row.runOnly) {
+                    <div class="note">
+                      Shared with you by {{ row.application.owner }} as a runner: you can run it and
+                      read all its reports, not change it
                     </div>
                   } @else if (administers()) {
                     <div class="note">Owner: {{ row.application.owner ?? 'not known' }}</div>
@@ -241,8 +247,11 @@
                       mat-stroked-button
                       routerLink="/run"
                       [queryParams]="{ application: row.application.id }"
-                      [attr.aria-label]="'Run a trial or a benchmark with ' + row.application.name"
-                      >Run</a
+                      [attr.aria-label]="
+                        (row.readOnly ? 'Open ' : 'Run a trial or a benchmark with ') +
+                        row.application.name
+                      "
+                      >{{ row.readOnly ? 'Open' : 'Run' }}</a
                     >
                   } @else if (row.open) {
                     <button

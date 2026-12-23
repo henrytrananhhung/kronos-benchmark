@@ -82,7 +82,7 @@ describe('SetupFlow and the approval of a target', () => {
 
   it('sends somebody who may only run an application to Run Benchmark, without opening its setup', () => {
     const navigate = TestBed.inject(Router).navigate as unknown as ReturnType<typeof vi.fn>;
-    flow.open(summaryOf({ id: 'shared', managed: false, sharedWith: null }), 'review');
+    flow.open(summaryOf({ id: 'shared', managed: false, role: 'RUNNER', sharing: null }), 'review');
 
     expect(navigate).toHaveBeenCalledWith(['/run'], { queryParams: { application: 'shared' } });
     http.expectNone('/api/applications/shared');
@@ -90,7 +90,7 @@ describe('SetupFlow and the approval of a target', () => {
   });
 
   it('neither exports nor copies a setup that the backend withholds', () => {
-    const shared = summaryOf({ id: 'shared', managed: false, sharedWith: null });
+    const shared = summaryOf({ id: 'shared', managed: false, role: 'RUNNER', sharing: null });
     flow.export(shared);
     http.expectOne('/api/applications/shared').flush({ summary: shared, configuration: null });
     expect(flow.error()!.message).toContain('Only the owner');

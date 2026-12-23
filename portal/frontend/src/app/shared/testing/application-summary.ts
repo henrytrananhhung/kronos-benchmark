@@ -16,7 +16,8 @@ export function summaryOf(changes: Partial<ApplicationSummary> = {}): Applicatio
     issues: [],
     lastRuns: [],
     managed: true,
-    sharedWith: [],
+    role: 'OWNER',
+    sharing: { grants: [], everyone: null, excluded: [] },
     monitoring: null,
     ...changes,
   };

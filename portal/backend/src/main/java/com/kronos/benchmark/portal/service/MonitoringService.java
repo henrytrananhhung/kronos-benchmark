@@ -285,15 +285,18 @@ public class MonitoringService {
         return executions;
     }
 
-    /** What this person may see. The caller has checked that the person may read the report at all. */
-    public InfrastructureResponse infrastructure(RunRecord run, CurrentUser user) {
+    /**
+     * What this person may see. The caller has checked that the person may read the report at all.
+     *
+     * @param withNames whether the person may see the names of the resources: everybody with a role on the application
+     * @param mine      whether the person may collect the measurements again: the owner and administrators
+     */
+    public InfrastructureResponse infrastructure(RunRecord run, boolean withNames, boolean mine) {
         Optional<MonitoringRequest> request = monitoring.request(run.runId());
         Optional<MonitoringResult> result = request.flatMap(monitoring::result);
-        boolean withNames = user.manages(run.ownership().owner());
         List<Resource> resources = result.map(found ->
                 InfrastructureReport.resources(request.get(), found, withNames)).orElse(List.of());
         Status status = InfrastructureReport.status(settings.enabled(), request, resources);
-        boolean mine = user.managesRun(run.ownership().owner(), run.ownership().startedBy());
         return new InfrastructureResponse(status,
                 settings.enabled() && request.isPresent() && result.filter(MonitoringResult::finished).isEmpty(),
                 result.map(MonitoringResult::nextAttemptAt).orElse(null), isMonitorRunning(),
@@ -313,7 +316,7 @@ public class MonitoringService {
     }
 
     /** Asks for the measurements of a finished run once more. The benchmark is not repeated. */
-    public synchronized InfrastructureResponse collectAgain(RunRecord run, CurrentUser user) {
+    public synchronized InfrastructureResponse collectAgain(RunRecord run, boolean withNames, boolean mine) {
         Again again = again(run);
         if (again.request() == null) {
             throw PortalException.conflict(again.code(), again.refusal());
@@ -323,7 +326,7 @@ public class MonitoringService {
             throw PortalException.notFound("This run");
         }
         monitoring.saveRequest(again.request());
-        return infrastructure(run, user);
+        return infrastructure(run, withNames, mine);
     }
 
     /** Either a new request, or why there is none. */

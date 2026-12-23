@@ -3,6 +3,7 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
 import {
   ApplicationAccess,
+  GrantableRole,
   ApplicationSummary,
   DemoAvailability,
   DemoMode,
@@ -46,24 +47,41 @@ export class ApplicationsService {
     return this.http.delete<SavedApplication>(`${this.url(id)}/target-approval`);
   }
 
-  /** For the owner and administrators: who else may run the application. */
+  /** For the owner and administrators: who else has which role on the application and all its runs. */
   access(id: string): Observable<ApplicationAccess> {
     return this.http.get<ApplicationAccess>(`${this.url(id)}/access`);
   }
 
-  /** Lets a registered participant open the application and start runs of it, without changing it. */
-  grantAccess(id: string, email: string): Observable<ApplicationAccess> {
-    return this.http.put<ApplicationAccess>(
-      `${this.url(id)}/access/${encodeURIComponent(email)}`,
-      null,
-    );
+  /** Gives one or several registered participants a role. When one cannot get it, nobody does. */
+  grantAccess(id: string, emails: string[], role: GrantableRole): Observable<ApplicationAccess> {
+    return this.http.post<ApplicationAccess>(`${this.url(id)}/access`, { emails, role });
   }
 
-  /** New runs of this person are refused from now on. Runs started before go on. */
+  /** Gives one person another role. */
+  changeRole(id: string, email: string, role: GrantableRole): Observable<ApplicationAccess> {
+    return this.http.put<ApplicationAccess>(`${this.url(id)}/access/${encodeURIComponent(email)}`, {
+      role,
+    });
+  }
+
+  /**
+   * Ends the person's access to the application and all its reports, and excludes the person while it is shared with
+   * all participants. Runs the person started go on, and stay theirs to follow, stop and clean up.
+   */
   revokeAccess(id: string, email: string): Observable<ApplicationAccess> {
     return this.http.delete<ApplicationAccess>(
       `${this.url(id)}/access/${encodeURIComponent(email)}`,
     );
+  }
+
+  /** Every registered participant, now and later, gets this role unless excluded. */
+  shareWithEveryone(id: string, role: GrantableRole): Observable<ApplicationAccess> {
+    return this.http.put<ApplicationAccess>(`${this.url(id)}/access-all`, { role });
+  }
+
+  /** Ends the sharing with all. Roles of their own and exclusions stay. */
+  unshareWithEveryone(id: string): Observable<ApplicationAccess> {
+    return this.http.delete<ApplicationAccess>(`${this.url(id)}/access-all`);
   }
 
   saveKey(id: string, key: string): Observable<void> {

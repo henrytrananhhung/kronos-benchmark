@@ -91,10 +91,16 @@
       >
     </div>
 
-    @if (application.managed === false) {
-      <kronos-message heading="Shared with you by {{ application.owner }}">
-        You can run trials and benchmarks with this application and read the reports of your own
-        runs. Only its owner can change the setup or the management key.
+    @if (application.role === 'VIEWER') {
+      <kronos-message heading="Shared with you by {{ application.owner }} as a viewer">
+        You can read all reports of this application, past and future. You cannot start runs. Ask
+        its owner for the role of a runner if you need to.
+      </kronos-message>
+    } @else if (application.managed === false) {
+      <kronos-message heading="Shared with you by {{ application.owner }} as a runner">
+        You can run trials and benchmarks with this application and read all its reports, past and
+        future. You can stop and clean up the runs you started. Only its owner can change the setup
+        or the management key.
       </kronos-message>
     }
     <kronos-busy-notice [worker]="worker()" [applicationId]="application.id" />

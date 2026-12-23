@@ -109,12 +109,19 @@ parking runs do today.
   administrators. Whatever adds files to a finished run later must skip a run that is marked as deleted.
 - **A shared report** is a reduced copy of `result.json`, made for each request from a list of permitted fields
   (`SharedResult`): no address, batch ID, offender, quoted answer or evidence.
-- **A shared application** (decision 103): `owners/applications/<id>.json` lists `sharedWith`. `ApplicationService` has two
-  levels: *may use* (owner, administrator, or listed in IAP mode: list, open, start) and *may manage* (owner, administrator:
-  save, key, delete, access, approval, export). Rights on a run come from the run (`owner`, `startedBy`), not from the grant,
-  so revoking stops new starts only. Grant and revoke take the same lock as a start.
+- **Application roles** (decision 106): `owners/applications/<id>.json` holds the owner, `grants` (Runner or Viewer per
+  person), `everyone` (the role of all registered participants, if shared with them) and `excluded`. `RunAccess` is the one
+  place that turns them into rights: the role of a person on an application (administrator ▸ owner ▸ the higher of the
+  direct grant and the grant to all participants unless excluded), and for a run whether this person reads the report,
+  sees the status, may stop and clean up, or manages it. Rights on a run come from today's role on its application, so
+  a grant covers all runs and a revocation ends them all; only who started an unfinished run keeps its status, stop and
+  cleanup. Roles count only in IAP mode; locally the one person is the administrator. Grant and revoke take the same lock
+  as a start, and each change is appended to `audit/portal-YYYY-MM.jsonl`.
+- **Data schema** (decision 106): `owners/schema.json` records the version of the ownership files (2 since application
+  roles). At start the portal migrates older files (`sharedWith` becomes runner grants) and refuses data newer than it
+  knows, so an older release cannot read newer access rules more loosely.
 - **The busy state** (`GET /api/worker`) adds `busyWith`, the active run or else the oldest waiting one, only for whoever
-  may use its application or started it; `startedBy` in it only for owners and administrators. Everybody else gets `busy`
+  has a role on its application or started it; `startedBy` in it only for owners and administrators. Everybody else gets `busy`
   alone. The pages poll it and reload their data when the run has ended.
 - **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
   (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
@@ -150,8 +157,9 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   the measured part, "Highest minute" every minute that touches it.
 - **What a value is:** Configured, Observed (measured by Google), Derived (calculated from it) or Estimated (a percentile
   from merged buckets). A missing value has a reason: not yet visible, no permission, not found, no data, API disabled, error.
-- **Who sees what:** owner and administrators change the settings. A shared report gets a reduced form with "Cloud Run service 1"
-  instead of names. The evidence ZIP contains `infrastructure.json`.
+- **Who sees what:** owner and administrators change the settings. Everybody with a role on the application sees the
+  resources with their names (decision 106). The published `SHARED` copy, and who started a run without a role any more,
+  get a reduced form with "Cloud Run service 1" instead of names. The evidence ZIP contains `infrastructure.json`.
 - **Adding another service** takes one `ResourceCollector`, one `ResourceType` and its fields in the dialog.
 
 ## A run

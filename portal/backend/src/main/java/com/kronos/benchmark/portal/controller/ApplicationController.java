@@ -1,6 +1,8 @@
 package com.kronos.benchmark.portal.controller;
 
+import com.kronos.benchmark.portal.dto.request.AccessRequest;
 import com.kronos.benchmark.portal.dto.request.ManagementKeyRequest;
+import com.kronos.benchmark.portal.dto.request.RoleRequest;
 import com.kronos.benchmark.portal.dto.request.SaveApplicationRequest;
 import com.kronos.benchmark.portal.dto.request.TargetApprovalRequest;
 import com.kronos.benchmark.portal.dto.response.ApplicationAccess;
@@ -16,6 +18,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -81,22 +84,46 @@ class ApplicationController {
         return applications.revokeTarget(id, user);
     }
 
-    /** For the owner and administrators: who else may open the application and start runs of it. */
+    /** For the owner and administrators: who else has which role on the application and all its runs. */
     @GetMapping("/{id}/access")
     ApplicationAccess access(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.access(id, user);
     }
 
-    @PutMapping("/{id}/access/{email}")
-    ApplicationAccess grantAccess(@PathVariable String id, @PathVariable String email,
+    /** Gives one or several registered participants a role. When one of them cannot get it, nobody does. */
+    @PostMapping("/{id}/access")
+    ApplicationAccess grantAccess(@PathVariable String id, @Valid @RequestBody AccessRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
-        return runs.grantAccess(id, email, user);
+        return runs.grantAccess(id, request.emails(), request.role(), user);
     }
 
-    /** New runs are refused from now on. Runs the person started go on and stay theirs. */
+    /** Gives one person a role, or changes it. */
+    @PutMapping("/{id}/access/{email}")
+    ApplicationAccess grantAccess(@PathVariable String id, @PathVariable String email,
+            @Valid @RequestBody RoleRequest request, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.grantAccess(id, List.of(email), request.role(), user);
+    }
+
+    /**
+     * Ends the person's access to the application and all its reports, and excludes the person while it is shared with
+     * all. Runs the person started go on and stay theirs to follow, stop and clean up.
+     */
     @DeleteMapping("/{id}/access/{email}")
     ApplicationAccess revokeAccess(@PathVariable String id, @PathVariable String email,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.revokeAccess(id, email, user);
+    }
+
+    /** Shares the application with every registered participant, also future ones, in one role. */
+    @PutMapping("/{id}/access-all")
+    ApplicationAccess shareWithEveryone(@PathVariable String id, @Valid @RequestBody RoleRequest request,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.shareWithEveryone(id, request.role(), user);
+    }
+
+    @DeleteMapping("/{id}/access-all")
+    ApplicationAccess unshareWithEveryone(@PathVariable String id,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.unshareWithEveryone(id, user);
     }
 }

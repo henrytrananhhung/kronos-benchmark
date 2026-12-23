@@ -176,7 +176,7 @@ describe('BenchmarkPageComponent', () => {
     const headings = [...element.querySelectorAll('kronos-message .heading')].map(
       (h) => h.textContent,
     );
-    expect(headings).toContain('Shared with you by anna@x');
+    expect(headings).toContain('Shared with you by anna@x as a runner');
     expect(headings).toContain('Another person is running a benchmark of this application');
     expect(element.textContent).toContain('Kronos is busy with a benchmark, see above');
 
@@ -193,6 +193,27 @@ describe('BenchmarkPageComponent', () => {
 
     expect(element.textContent).not.toContain('is running a benchmark');
     expect(element.textContent).not.toContain('Kronos is busy');
+  });
+
+  it('tells a viewer that they can read the reports but start nothing', () => {
+    pass(0);
+    http.expectOne('/api/me').flush({ email: 'ben@x', admin: false, mode: 'IAP' });
+    http
+      .expectOne('/api/applications')
+      .flush([{ ...APPLICATION, managed: false, role: 'VIEWER', owner: 'anna@x' }]);
+    http
+      .match('/api/worker')
+      .forEach((request) => request.flush({ available: true, activeRunId: null }));
+    fixture.detectChanges();
+
+    const element = fixture.nativeElement as HTMLElement;
+    const headings = [...element.querySelectorAll('kronos-message .heading')].map(
+      (h) => h.textContent,
+    );
+    expect(headings).toContain('Shared with you by anna@x as a viewer');
+    expect(element.textContent).toContain(
+      'As a viewer you can read the reports of this application, but not start runs.',
+    );
   });
 
   it('tells an administrator to approve the target under My App', () => {

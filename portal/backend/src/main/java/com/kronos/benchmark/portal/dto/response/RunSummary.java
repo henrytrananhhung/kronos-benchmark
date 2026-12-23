@@ -15,17 +15,21 @@ import java.time.Instant;
  * @param verdict  of the benchmark. It does not depend on the cleanup
  * @param cleanup  whether the test data is gone. Null while the run is active, and for a run that was not started
  * @param owner    who the run belongs to, or null when that is not known
- * @param managed  whether the person asking may change, stop and clean up this run. Otherwise the report was shared: the
- *                 address and the state of the test data are then left out
- * @param startedBy who started the run. Only for those who manage it; null for everybody else
+ * @param managed  whether the person sees the run itself, not only the copy of the report that its owner published: the
+ *                 address and the state of the test data are left out of that copy
+ * @param startedBy who started the run. Only for the owner, administrators and the person who started it
  * @param mayShare  whether the person may share the report or make it private again: the application's owner and
- *                  administrators. Somebody who only started the run may not
+ *                  administrators
+ * @param mayControl whether the person may stop the run and clean up its test data: the owner and administrators, and
+ *                  who started an unfinished run
+ * @param report    whether the person may read the full report: everybody with a role on the application (decision
+ *                  106). False for the published copy, and for who started the run but has no role any more
  */
 public record RunSummary(
         String runId, String applicationId, String applicationName, String baseUrl, Preset preset,
         Preset.Category category, Instant requestedAt, State state, Verdict verdict, boolean official, String size,
         CleanupState cleanup, String owner, Visibility visibility, boolean managed, String startedBy,
-        boolean mayShare) {
+        boolean mayShare, boolean mayControl, boolean report) {
 
     /** The state for the browser. QUEUED exists only here: the worker has not taken the request yet. */
     public enum State {

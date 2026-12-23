@@ -100,7 +100,7 @@ Built (decision 104), not yet deployed or tried with a real project. Optional fo
 | Nobody reads another participant's project through the shared account | Done: an administrator approves each project once per owner. Kronos cannot prove who owns a project |
 | Only the container that needs it gets a Google token | Done: only the monitor reaches the metadata server; portal and runner stay blocked |
 | No secrets from a service's configuration | Done: Google returns the plain environment values of a Cloud Run service with its configuration. Kronos keeps only the named sizes and limits, and neither stores nor logs the rest. Secrets belong in Secret Manager anyway |
-| No names for readers of a shared report | Done: numbers only, also in error texts and charts |
+| No names for readers of a published report | Done: numbers only, also in error texts and charts. People with a role on the application see the names (decision 106) |
 | Taking the access back | The participant removes the roles; an administrator withdraws the approval; the owner turns it off. Values already collected stay in the reports |
 
 The three viewer roles allow reading the measurements of the **whole project**, not only of the named resources.

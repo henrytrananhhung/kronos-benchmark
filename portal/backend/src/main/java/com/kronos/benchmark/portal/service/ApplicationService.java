@@ -24,10 +24,13 @@ import com.kronos.benchmark.portal.dto.response.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.response.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.ApplicationOwner;
+import com.kronos.benchmark.portal.model.ApplicationRole;
+import com.kronos.benchmark.portal.model.AuditEntry;
 import com.kronos.benchmark.portal.model.RunRecord;
 import com.kronos.benchmark.portal.model.StoredApplication;
 import com.kronos.benchmark.portal.model.TargetApproval;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
+import com.kronos.benchmark.portal.repository.AuditRepository;
 import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
 import com.kronos.benchmark.portal.repository.MonitoringRepository;
 import com.kronos.benchmark.portal.repository.RunRepository;
@@ -36,6 +39,7 @@ import com.kronos.benchmark.portal.security.CurrentUser;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -48,8 +52,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Saves and checks the configurations of applications. An application belongs to the person who created it. That person
- * and administrators manage it. The owner can let selected participants use it: open it and start runs of it, without
- * changing it. For everybody else it does not exist.
+ * and administrators manage it. The owner can give registered participants, one, several or all of them, the role of a
+ * runner or a viewer for the application and all its runs (decision 106). For everybody else it does not exist.
  */
 @Service
 public class ApplicationService {
@@ -61,19 +65,23 @@ public class ApplicationService {
     private final RunRepository runs;
     private final TargetApprovalRepository approvals;
     private final MonitoringRepository monitoring;
+    private final RunAccess access;
+    private final AuditRepository audit;
     private final Clock clock;
     private final boolean shared;
     private final boolean monitored;
     private final ConfigurationReader reader = new ConfigurationReader();
 
     ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
-            TargetApprovalRepository approvals, MonitoringRepository monitoring, Clock clock,
-            PortalProperties properties) {
+            TargetApprovalRepository approvals, MonitoringRepository monitoring, RunAccess access, AuditRepository audit,
+            Clock clock, PortalProperties properties) {
         this.applications = applications;
         this.keys = keys;
         this.runs = runs;
         this.approvals = approvals;
         this.monitoring = monitoring;
+        this.access = access;
+        this.audit = audit;
         this.clock = clock;
         this.shared = properties.auth().mode() == AuthMode.IAP;
         this.monitored = properties.monitoring().enabled();
@@ -88,15 +96,14 @@ public class ApplicationService {
 
     public ApplicationResponse find(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
-        // Who may only run the application gets no copy of its setup: it is the owner's work.
+        // Runners and viewers get no copy of the setup: it is the owner's work.
         return new ApplicationResponse(describe(stored, runsOf(user), user),
                 user.manages(stored.owner()) ? stored.configuration() : null);
     }
 
-    /** The last runs of an application tell only about runs that the person may open. */
+    /** The last runs of an application tell only about runs whose report the person may read. */
     private List<RunRecord> runsOf(CurrentUser user) {
-        return runs.findAll().stream()
-                .filter(run -> user.managesRun(run.ownership().owner(), run.ownership().startedBy())).toList();
+        return runs.findAll().stream().filter(run -> access.readsReport(run, user)).toList();
     }
 
     /**
@@ -129,8 +136,8 @@ public class ApplicationService {
     private void refuseOverwriting(String id, String basedOn, boolean isNew, CurrentUser user) {
         Optional<StoredApplication> existing = applications.find(id);
         Optional<ApplicationOwner> creator = applications.owner(id);
-        if (existing.isPresent() && creator.filter(found -> found.isSharedWith(user.email())).isPresent()
-                && !user.manages(creator.get().owner())) {
+        if (existing.isPresent() && !user.manages(creator.map(ApplicationOwner::owner).orElse(null))
+                && access.role(id, user).isPresent()) {
             throw PortalException.forbidden("Only the owner of this application can change it");
         }
         if ((existing.isPresent() || creator.isPresent())
@@ -172,6 +179,7 @@ public class ApplicationService {
             throw PortalException.invalid("TARGET_NOT_ALLOWED", NOT_ALLOWED);
         }
         approvals.save(new TargetApproval(stored(id, user).owner(), origin, user.email(), clock.instant()));
+        record(user, "TARGET_APPROVED", id, origin, null);
         return find(id, user);
     }
 
@@ -180,6 +188,7 @@ public class ApplicationService {
         Target target = targetForDecision(id, user);
         if (target.origin() != null) {
             approvals.delete(stored(id, user).owner(), target.origin());
+            record(user, "TARGET_REVOKED", id, target.origin(), null);
         }
         return find(id, user);
     }
@@ -243,63 +252,118 @@ public class ApplicationService {
         managed(id, user);
         keys.delete(id);
         applications.delete(id);
-        applications.owner(id).filter(owner -> !owner.sharedWith().isEmpty())
-                .ifPresent(owner -> applications.saveOwner(id, owner.with(List.of())));
+        applications.owner(id).filter(ApplicationOwner::isShared)
+                .ifPresent(owner -> applications.saveOwner(id, owner.withoutSharing()));
+        record(user, "APPLICATION_DELETED", id, null, null);
     }
 
-    /** Who may run the application besides its owner, for those who manage it. */
+    /** Who may use the application besides its owner, for those who manage it. */
     public ApplicationAccess access(String id, Set<String> participants, CurrentUser user) {
         StoredApplication stored = managed(id, user);
-        List<ApplicationOwner.Access> current = sharing(id);
-        return new ApplicationAccess(current, participants.stream()
+        ApplicationOwner owner = ownerFile(id);
+        return ApplicationAccess.of(owner, participants.stream()
                 .filter(email -> !email.equals(stored.owner()))
-                .filter(email -> current.stream().noneMatch(access -> access.email().equals(email)))
+                .filter(email -> owner.grant(email).isEmpty())
                 .sorted().toList());
     }
 
     /**
-     * Lets a registered participant open the application and start runs of it. Changing it, its key, its access and the
-     * sharing of its reports stay with the owner and the administrators. Granting twice changes nothing.
+     * Gives one or several registered participants a role, or changes it. All are checked first: when one cannot get
+     * it, nobody does. Changing the application, its key, its access and the sharing of its reports stay with the owner
+     * and the administrators. Granting the same role twice changes nothing.
      */
     public synchronized ApplicationAccess grant(
-            String id, String email, Set<String> participants, CurrentUser user) {
+            String id, Collection<String> emails, ApplicationRole role, Set<String> participants, CurrentUser user) {
         StoredApplication stored = managed(id, user);
-        if (!participants.contains(email) || email.equals(stored.owner())) {
-            throw PortalException.invalid("NOT_A_PARTICIPANT",
-                    "Only registered participants other than the owner can get access to an application");
+        requireGrantable(role);
+        List<String> refused = emails.stream()
+                .filter(email -> !participants.contains(email) || email.equals(stored.owner())).toList();
+        if (!refused.isEmpty()) {
+            throw PortalException.invalid("NOT_A_PARTICIPANT", "Only registered participants other than the owner can "
+                    + "get a role: " + String.join(", ", refused));
         }
-        ApplicationOwner owner = applications.owner(id).orElseThrow(() -> PortalException.notFound("This application"));
-        if (!owner.isSharedWith(email)) {
-            List<ApplicationOwner.Access> changed = new ArrayList<>(owner.sharedWith());
-            changed.add(new ApplicationOwner.Access(email, clock.instant()));
-            applications.saveOwner(id, owner.with(changed));
+        ApplicationOwner owner = ownerFile(id);
+        for (String email : emails.stream().distinct().toList()) {
+            boolean same = owner.grant(email).filter(grant -> grant.role() == role).isPresent()
+                    && !owner.isExcluded(email);
+            if (!same) {
+                owner = owner.granted(email, role, clock.instant(), user.email());
+                applications.saveOwner(id, owner);
+                record(user, "ACCESS_GRANTED", id, email, role.name());
+            }
         }
         return access(id, participants, user);
     }
 
     /**
-     * Ends the access of one person. New runs are refused from now on; runs that person started keep running, and that
-     * person can still follow, clean up and read them.
+     * Ends the access of one person to the application and all its runs. While it is shared with all, the person is
+     * excluded from that too. Runs that person started keep running; the person can still follow, stop and clean them
+     * up until they are finished and clean, but no longer read their reports.
      */
     public synchronized ApplicationAccess revoke(
             String id, String email, Set<String> participants, CurrentUser user) {
         managed(id, user);
-        applications.owner(id).filter(owner -> owner.isSharedWith(email)).ifPresent(owner -> applications.saveOwner(id,
-                owner.with(owner.sharedWith().stream().filter(access -> !access.email().equals(email)).toList())));
+        ApplicationOwner owner = ownerFile(id);
+        boolean known = owner.grant(email).isPresent() || owner.everyone() != null && !owner.isExcluded(email);
+        if (known) {
+            applications.saveOwner(id, owner.revoked(email, clock.instant(), user.email()));
+            record(user, "ACCESS_REVOKED", id, email, owner.everyone() != null ? "excluded from all participants" : null);
+        }
         return access(id, participants, user);
     }
 
-    private List<ApplicationOwner.Access> sharing(String id) {
-        return applications.owner(id).map(ApplicationOwner::sharedWith).orElse(List.of());
+    /** Shares the application with every registered participant, also those registered later, in this role. */
+    public synchronized ApplicationAccess shareWithEveryone(
+            String id, ApplicationRole role, Set<String> participants, CurrentUser user) {
+        managed(id, user);
+        requireGrantable(role);
+        ApplicationOwner owner = ownerFile(id);
+        if (owner.everyone() == null || owner.everyone().role() != role) {
+            applications.saveOwner(id, owner.sharedWithEveryone(role, clock.instant(), user.email()));
+            record(user, "SHARED_WITH_ALL", id, null, role.name());
+        }
+        return access(id, participants, user);
+    }
+
+    /** Ends the sharing with all. Direct grants and exclusions stay. */
+    public synchronized ApplicationAccess unshareWithEveryone(String id, Set<String> participants, CurrentUser user) {
+        managed(id, user);
+        ApplicationOwner owner = ownerFile(id);
+        if (owner.everyone() != null) {
+            applications.saveOwner(id, owner.notSharedWithEveryone());
+            record(user, "UNSHARED_WITH_ALL", id, null, null);
+        }
+        return access(id, participants, user);
+    }
+
+    private static void requireGrantable(ApplicationRole role) {
+        if (role == null || !role.isGrantable()) {
+            throw PortalException.invalid("INVALID_ROLE", "Choose the role RUNNER or VIEWER");
+        }
+    }
+
+    private ApplicationOwner ownerFile(String id) {
+        return applications.owner(id).orElseThrow(() -> PortalException.notFound("This application"));
+    }
+
+    void record(CurrentUser user, String action, String applicationId, String subject, String detail) {
+        audit.append(new AuditEntry(clock.instant(), user.email(), action, applicationId, subject, detail));
     }
 
     /** @param owner of the application, who will also own the run. Null when it is not known */
     public record Ready(ConfigurationReader.Loaded configuration, String owner) {
     }
 
-    /** A configuration that can be used for a benchmark, at a destination that may be used. */
+    /**
+     * A configuration that can be used for a benchmark, at a destination that may be used, for somebody who may start
+     * runs of it: a viewer may not.
+     */
     public Ready requireReady(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
+        if (access.role(id, user).filter(role -> role.atLeast(ApplicationRole.RUNNER)).isEmpty()) {
+            throw PortalException.forbidden("You may read the reports of this application, but not start runs of it. "
+                    + "Ask its owner for the role of a runner");
+        }
         ConfigurationReader.Loaded loaded;
         try {
             loaded = reader.read(stored.configuration());
@@ -321,7 +385,7 @@ public class ApplicationService {
         return new Ready(loaded, stored.owner());
     }
 
-    /** An application that the person may use: manage it, or run it because the owner shared it. */
+    /** An application that the person may use: manage it, or have a role on it. */
     private StoredApplication stored(String id, CurrentUser user) {
         return applications.find(id)
                 .filter(stored -> mayUse(stored, user))
@@ -336,14 +400,13 @@ public class ApplicationService {
         return stored;
     }
 
-    /** Whether the person may run this application: as its owner, an administrator, or because it was shared. */
+    /** Whether the person has any role on this application: owner, administrator, runner or viewer. */
     public boolean mayUse(String id, CurrentUser user) {
         return applications.find(id).filter(stored -> mayUse(stored, user)).isPresent();
     }
 
     private boolean mayUse(StoredApplication stored, CurrentUser user) {
-        return user.manages(stored.owner())
-                || shared && applications.owner(stored.id()).filter(owner -> owner.isSharedWith(user.email())).isPresent();
+        return user.manages(stored.owner()) || access.role(stored.id(), user).isPresent();
     }
 
     private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all, CurrentUser user) {
@@ -354,7 +417,9 @@ public class ApplicationService {
                 checked.issues().stream().noneMatch(ValidationIssue::isError),
                 needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
                 lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all),
-                user.manages(stored.owner()), user.manages(stored.owner()) ? sharing(stored.id()) : null,
+                user.manages(stored.owner()), access.role(stored.id(), user).orElse(null),
+                user.manages(stored.owner()) ? applications.owner(stored.id()).map(ApplicationSummary.Sharing::of)
+                        .orElse(ApplicationSummary.Sharing.NONE) : null,
                 monitored && user.manages(stored.owner()) ? monitoringStatus(stored.id(), stored.owner()) : null);
     }
 

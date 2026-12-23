@@ -23,32 +23,83 @@ export interface ApplicationSummary {
   /** The last finished run of each preset that this person may open. */
   lastRuns: LastRun[];
   /**
-   * Whether this person may change and delete it, its key and who may run it. False when the owner only lets this
-   * person run it.
+   * Whether this person may change and delete it, its key and who may use it: the owner and administrators. False for
+   * runners and viewers.
    */
   managed: boolean;
-  /** Who else may run it. Only for those who manage it; null otherwise. */
-  sharedWith: SharedAccess[] | null;
+  /** This person's role on the application and all its runs. Older answers lack it. */
+  role?: ApplicationRole | null;
+  /** Who else may use it. Only for those who manage it; null otherwise. */
+  sharing: Sharing | null;
   /** Only for those who manage it, and only where this Kronos can read from Google Cloud; null otherwise. */
   monitoring: MonitoringStatus | null;
 }
 
-/** A registered participant whom the owner lets open the application and start runs of it. */
-export interface SharedAccess {
+/**
+ * What a person may do with an application and all its runs, past and future. VIEWER reads; RUNNER also starts runs and
+ * controls its own; OWNER and ADMIN manage. The backend decides every right; this only labels it.
+ */
+export type ApplicationRole = 'VIEWER' | 'RUNNER' | 'OWNER' | 'ADMIN';
+
+/** The roles that an owner can give. */
+export type GrantableRole = 'VIEWER' | 'RUNNER';
+
+/** A registered participant with a role of their own. */
+export interface Grant {
   email: string;
+  role: GrantableRole;
   grantedAt: string;
+  /** Null for a grant from before roles existed. */
+  grantedBy: string | null;
 }
 
-/** Who may run an application besides its owner, and who could be added. */
-export interface ApplicationAccess {
-  sharedWith: SharedAccess[];
-  /** Registered participants who do not have access yet. */
+/** The role of every registered participant, including those registered later. */
+export interface Everyone {
+  role: GrantableRole;
+  grantedAt: string;
+  grantedBy: string;
+}
+
+/** Somebody whose access the owner ended while the application was shared with all participants. */
+export interface Exclusion {
+  email: string;
+  excludedAt: string;
+  excludedBy: string;
+}
+
+export interface Sharing {
+  grants: Grant[];
+  everyone: Everyone | null;
+  excluded: Exclusion[];
+}
+
+/** Who may use an application besides its owner, and who could get a role of their own. */
+export interface ApplicationAccess extends Sharing {
+  /** Registered participants without a role of their own. */
   candidates: string[];
 }
 
-/** Whether somebody else owns the application and only lets this person run it. Older answers count as managed. */
+/** Whether somebody else owns the application, and this person only runs or reads it. Older answers count as managed. */
 export function sharedWithMe(application: ApplicationSummary): boolean {
   return application.managed === false;
+}
+
+/** Whether this person may only read the application and its reports, and start nothing. */
+export function viewOnly(application: ApplicationSummary): boolean {
+  return application.role === 'VIEWER';
+}
+
+/** "Shared with 2 people and all participants", or null when nobody else has a role. */
+export function sharingSummary(sharing: Sharing | null): string | null {
+  const people = sharing?.grants.length ?? 0;
+  const parts = [];
+  if (people > 0) {
+    parts.push(`${people} ${people === 1 ? 'person' : 'people'}`);
+  }
+  if (sharing?.everyone) {
+    parts.push('all participants');
+  }
+  return parts.length === 0 ? null : `Shared with ${parts.join(' and ')}`;
 }
 
 /**

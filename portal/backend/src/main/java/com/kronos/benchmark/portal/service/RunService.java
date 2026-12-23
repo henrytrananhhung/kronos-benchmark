@@ -22,6 +22,7 @@ import com.kronos.benchmark.portal.dto.response.RunProgress;
 import com.kronos.benchmark.portal.dto.response.RunSummary;
 import com.kronos.benchmark.portal.dto.response.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
+import com.kronos.benchmark.portal.model.ApplicationRole;
 import com.kronos.benchmark.portal.model.BatchMarker;
 import com.kronos.benchmark.portal.model.RunOwnership;
 import com.kronos.benchmark.portal.model.RunRecord;
@@ -29,6 +30,7 @@ import com.kronos.benchmark.portal.model.Visibility;
 import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
+import com.kronos.benchmark.portal.service.RunAccess.RunRights;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -53,8 +55,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * Asks the worker to start and stop benchmarks, and shows what it has written. The worker decides everything else.
  *
- * <p>A run belongs to the owner of its application. Only that person and administrators may follow, stop and clean it
- * up. Others can read its report once it is shared; a run that they may not read does not exist for them.
+ * <p>A run belongs to the owner of its application. What a person may do with it comes from the person's role on that
+ * application, see {@link RunAccess}. A run that a person may not read does not exist for them.
  */
 @Service
 public class RunService {
@@ -65,15 +67,26 @@ public class RunService {
     private final ApplicationService applications;
     private final AccessRepository access;
     private final MonitoringService monitoring;
+    private final RunAccess rules;
     private final Clock clock;
 
     RunService(RunRepository runs, ApplicationService applications, AccessRepository access,
-            MonitoringService monitoring, Clock clock) {
+            MonitoringService monitoring, RunAccess rules, Clock clock) {
         this.runs = runs;
         this.applications = applications;
         this.access = access;
         this.monitoring = monitoring;
+        this.rules = rules;
         this.clock = clock;
+    }
+
+    /** What this person may do with the run, see {@link RunAccess}. */
+    private RunRights rights(RunRecord run, CurrentUser user) {
+        RunSummary.State state = state(run);
+        boolean unfinished = state == RunSummary.State.QUEUED || state == RunSummary.State.RUNNING
+                || runs.isCleanupRequested(run.runId())
+                || runs.openBatches().stream().anyMatch(batch -> batch.runId().equals(run.runId()));
+        return rules.rights(run, unfinished, user);
     }
 
     /**
@@ -86,7 +99,7 @@ public class RunService {
         List<PendingCleanup> pending = pendingCleanups().stream().filter(entry -> manages(entry, user)).toList();
         boolean busy = active.isPresent() || runs.hasRequests();
         return new WorkerResponse(worker.isPresent(), busy,
-                active.filter(runId -> managesRun(runId, user)).orElse(null),
+                active.filter(runId -> follows(runId, user)).orElse(null),
                 pending.stream().map(PendingCleanup::applicationId).distinct().toList(),
                 runs.heartbeat().map(Heartbeat::updatedAt).orElse(null), pending,
                 busy ? busyWith(active, user) : null);
@@ -96,14 +109,14 @@ public class RunService {
     private WorkerResponse.BusyWith busyWith(Optional<String> active, CurrentUser user) {
         Optional<RunRecord> run = active.flatMap(runs::find).or(() -> runs.findAll().stream()
                 .filter(RunRecord::queued).reduce((newer, older) -> older));
-        return run.filter(found -> managesRun(found, user) || applications.mayUse(found.applicationId(), user))
+        return run.filter(found -> rights(found, user).status() || applications.mayUse(found.applicationId(), user))
                 .map(found -> {
                     RunStatus status = found.status();
                     boolean running = status != null && status.state() == RunStatus.State.RUNNING;
                     return new WorkerResponse.BusyWith(found.runId(), found.applicationId(), found.applicationName(),
                             found.preset(), found.requestedAt(), !running,
                             user.email().equals(found.ownership().startedBy()),
-                            user.manages(found.ownership().owner()) ? found.ownership().startedBy() : null,
+                            rights(found, user).manage() ? found.ownership().startedBy() : null,
                             running && status.stage() != null ? status.stage().name() : null,
                             running ? status.executionNumber() : 0, running ? status.executionCount() : 0);
                 })
@@ -112,20 +125,24 @@ public class RunService {
 
     public List<RunSummary> findAll(CurrentUser user) {
         Map<String, PendingCleanup> pending = pendingByRun();
-        return runs.findAll().stream().filter(run -> canRead(run, user)).map(run -> summary(run, pending, user))
+        return runs.findAll().stream()
+                .map(run -> Map.entry(run, rights(run, user)))
+                .filter(entry -> entry.getValue().readable())
+                .map(entry -> summary(entry.getKey(), pending, user, entry.getValue()))
                 .toList();
     }
 
-    /** Who may not manage the run but read its shared report gets its summary and nothing about its work. */
+    /** Who may read only the published copy of the report gets its summary and nothing about its work. */
     public RunProgress find(String runId, CurrentUser user) {
         RunRecord run = readable(runId, user);
-        if (!managesRun(run, user)) {
-            return new RunProgress(summary(run, Map.of(), user), null, null, 0, 0, null, true, false, false, null, null,
-                    null, 0, 0, null, null, null);
+        RunRights rights = rights(run, user);
+        if (!rights.status()) {
+            return new RunProgress(summary(run, Map.of(), user, rights), null, null, 0, 0, null, true, false, false,
+                    null, null, null, 0, 0, null, null, null);
         }
         RunStatus status = run.status();
         Map<String, PendingCleanup> pending = pendingByRun();
-        RunSummary summary = summary(run, pending, user);
+        RunSummary summary = summary(run, pending, user, rights);
         boolean active = summary.state() == RunSummary.State.QUEUED || summary.state() == RunSummary.State.RUNNING;
         Optional<Heartbeat> heartbeat = runs.heartbeat();
         boolean fresh = freshHeartbeat().isPresent();
@@ -141,7 +158,7 @@ public class RunService {
                 status == null ? null : status.updatedAt(),
                 !active || !run.queued() || fresh,
                 runs.isCancelRequested(runId),
-                active && run.queued(),
+                active && run.queued() && rights.control(),
                 status == null ? null : status.detail(),
                 liveness(summary.state(), run.queued(), fresh),
                 heartbeat.map(Heartbeat::updatedAt).orElse(null),
@@ -149,7 +166,7 @@ public class RunService {
                 totalLoadSeconds(run.workloads()),
                 loadEnd,
                 run.settlement(),
-                pending.get(runId));
+                rights.control() ? pending.get(runId) : null);
     }
 
     /**
@@ -262,7 +279,7 @@ public class RunService {
      * request while the first waits changes nothing. Leaving or closing a page never asks for it.
      */
     public synchronized RunProgress cleanUp(String runId, CurrentUser user) {
-        managed(runId, user);
+        controlled(runId, user);
         RunProgress progress = find(runId, user);
         if (progress.pendingCleanup() == null) {
             throw PortalException.conflict("NOTHING_TO_CLEAN",
@@ -326,22 +343,31 @@ public class RunService {
         monitoring.applicationDeleted(id);
     }
 
-    /** Who may run the application besides its owner. Only for those who manage it, and only in a shared deployment. */
+    /** Who may use the application besides its owner. Only for those who manage it. */
     public ApplicationAccess access(String id, CurrentUser user) {
         return applications.access(id, participants(), user);
     }
 
     /** Under the lock of {@link #start}, so that a start never interleaves with a change of access. */
-    public synchronized ApplicationAccess grantAccess(String id, String email, CurrentUser user) {
-        return applications.grant(id, normalized(email), participants(), user);
+    public synchronized ApplicationAccess grantAccess(
+            String id, List<String> emails, ApplicationRole role, CurrentUser user) {
+        return applications.grant(id, emails.stream().map(RunService::normalized).toList(), role, participants(), user);
     }
 
     /**
-     * Under the lock of {@link #start}: once the answer is there, this person cannot start a new run. Runs that the person
-     * started already go on, and stay theirs to follow, clean up and read.
+     * Under the lock of {@link #start}: once the answer is there, this person cannot start a new run or read a report of
+     * the application. Runs that the person started go on, and stay theirs to follow, stop and clean up.
      */
     public synchronized ApplicationAccess revokeAccess(String id, String email, CurrentUser user) {
         return applications.revoke(id, normalized(email), participants(), user);
+    }
+
+    public synchronized ApplicationAccess shareWithEveryone(String id, ApplicationRole role, CurrentUser user) {
+        return applications.shareWithEveryone(id, role, participants(), user);
+    }
+
+    public synchronized ApplicationAccess unshareWithEveryone(String id, CurrentUser user) {
+        return applications.unshareWithEveryone(id, participants(), user);
     }
 
     private Set<String> participants() {
@@ -357,11 +383,12 @@ public class RunService {
      * administrators decide it, not somebody who was only allowed to run the application.
      */
     public synchronized RunProgress setVisibility(String runId, Visibility visibility, CurrentUser user) {
-        RunRecord run = managed(runId, user);
-        if (!user.manages(run.ownership().owner())) {
+        RunRecord run = readable(runId, user);
+        if (!rights(run, user).manage()) {
             throw PortalException.forbidden("Only the owner of the application or an administrator can share this report");
         }
         runs.saveOwnership(runId, run.ownership().with(visibility));
+        applications.record(user, "REPORT_" + visibility.name(), run.applicationId(), runId, null);
         return find(runId, user);
     }
 
@@ -390,11 +417,12 @@ public class RunService {
         }
         LOG.info("{} deletes the report of run {} ({})", user.email(), runId, run.applicationId());
         runs.delete(runId, run.ownership().deleted(user.email(), clock.instant()));
+        applications.record(user, "REPORT_DELETED", run.applicationId(), runId, null);
         monitoring.runDeleted(runId);
     }
 
     public RunProgress cancel(String runId, CurrentUser user) {
-        managed(runId, user);
+        controlled(runId, user);
         if (!find(runId, user).cancellable()) {
             throw PortalException.conflict("NOT_CANCELLABLE",
                     "This run has ended, or it belongs to the command line and has to be stopped there");
@@ -428,12 +456,23 @@ public class RunService {
                 failed.map(BatchMarker::problem).orElse(null), failed.map(BatchMarker::problemAt).orElse(null));
     }
 
-    /** The file of the worker for those who manage the run, and its permitted part for everybody else. */
+    /**
+     * The file of the worker for everybody with a role on the application, and the published part for everybody else.
+     * Who started the run but has no role any more reads neither.
+     */
     public Resource result(String runId, CurrentUser user) {
         RunRecord run = readable(runId, user);
+        RunRights rights = rights(run, user);
+        if (!rights.report() && !rights.sharedCopy()) {
+            throw noReport();
+        }
         Path file = resultFile(runId);
-        return managesRun(run, user) ? new FileSystemResource(file)
-                : new ByteArrayResource(SharedResult.of(file));
+        return rights.report() ? new FileSystemResource(file) : new ByteArrayResource(SharedResult.of(file));
+    }
+
+    private static PortalException noReport() {
+        return PortalException.forbidden("Your access to this application has ended. You can still follow, stop and "
+                + "clean up the runs you started, but not read their reports");
     }
 
     private Path resultFile(String runId) {
@@ -445,7 +484,7 @@ public class RunService {
      * the setup of the application, so somebody who only started the run reads its report but not this.
      */
     public Path evidence(String runId, CurrentUser user) {
-        if (!user.manages(managed(runId, user).ownership().owner())) {
+        if (!rights(readable(runId, user), user).manage()) {
             throw PortalException.forbidden("The evidence contains the setup of the application. Only its owner or an "
                     + "administrator can download it");
         }
@@ -453,51 +492,63 @@ public class RunService {
         return runs.folder(runId);
     }
 
-    /** What the infrastructure did during the run, for everybody who may read the report. Names only for its owner. */
+    /**
+     * What the infrastructure did during the run. With resource names for everybody with a role on the application,
+     * without them in the published copy.
+     */
     public InfrastructureResponse infrastructure(String runId, CurrentUser user) {
-        return monitoring.infrastructure(readable(runId, user), user);
+        RunRecord run = readable(runId, user);
+        RunRights rights = rights(run, user);
+        if (!rights.report() && !rights.sharedCopy()) {
+            throw noReport();
+        }
+        return monitoring.infrastructure(run, rights.report(), rights.manage());
     }
 
-    /** Collects the measurements once more, for whoever manages the run. The benchmark is not repeated. */
+    /** Collects the measurements once more, for the owner and administrators. The benchmark is not repeated. */
     public InfrastructureResponse collectInfrastructure(String runId, CurrentUser user) {
-        return monitoring.collectAgain(managed(runId, user), user);
+        RunRecord run = readable(runId, user);
+        RunRights rights = rights(run, user);
+        if (!rights.manage()) {
+            throw PortalException.forbidden("Only the owner of the application or an administrator can collect the "
+                    + "measurements again");
+        }
+        return monitoring.collectAgain(run, rights.report(), rights.manage());
     }
 
-    /** The response cases the run was started with, to judge its findings against. */
+    /** The response cases the run was started with, to judge its findings against. Part of the full report. */
     public RunCases cases(String runId, CurrentUser user) {
-        return applications.cases(managed(runId, user));
-    }
-
-    /** A shared run can be read by others only when it has a report. */
-    private static boolean canRead(RunRecord run, CurrentUser user) {
-        return managesRun(run, user)
-                || run.ownership().visibility() == Visibility.SHARED && state(run) == RunSummary.State.FINISHED;
+        RunRecord run = readable(runId, user);
+        if (!rights(run, user).report()) {
+            throw rights(run, user).status() ? noReport()
+                    : PortalException.forbidden("This report was shared with you for reading only");
+        }
+        return applications.cases(run);
     }
 
     private RunRecord readable(String runId, CurrentUser user) {
-        return runs.find(runId).filter(run -> canRead(run, user))
+        return runs.find(runId).filter(run -> rights(run, user).readable())
                 .orElseThrow(() -> PortalException.notFound("This run"));
     }
 
-    private RunRecord managed(String runId, CurrentUser user) {
+    /** A run that this person may stop and clean up. */
+    private RunRecord controlled(String runId, CurrentUser user) {
         RunRecord run = readable(runId, user);
-        if (!managesRun(run, user)) {
-            throw PortalException.forbidden("This report was shared with you for reading only");
+        if (!rights(run, user).control()) {
+            throw PortalException.forbidden("Only the owner of the application, an administrator, or who started this "
+                    + "run can stop it or clean it up");
         }
         return run;
     }
 
-    /** The owner of the application, administrators and who started the run, also after a shared access has ended. */
-    private static boolean managesRun(RunRecord run, CurrentUser user) {
-        return user.managesRun(run.ownership().owner(), run.ownership().startedBy());
+    /** Whether the person may learn the ID and progress of this run. */
+    private boolean follows(String runId, CurrentUser user) {
+        return user.admin() || runs.find(runId).filter(run -> rights(run, user).status()).isPresent();
     }
 
-    private boolean managesRun(String runId, CurrentUser user) {
-        return user.admin() || runs.find(runId).filter(run -> managesRun(run, user)).isPresent();
-    }
-
+    /** Whether the person may clean up the test data of this run. */
     private boolean manages(PendingCleanup pending, CurrentUser user) {
-        return managesRun(pending.runId(), user);
+        return user.admin() || runs.find(pending.runId()).filter(run -> rights(run, user).control()).isPresent();
     }
 
     private Optional<Heartbeat> freshHeartbeat() {
@@ -511,8 +562,10 @@ public class RunService {
                 : RunSummary.State.valueOf(status.state().name());
     }
 
-    private static RunSummary summary(RunRecord run, Map<String, PendingCleanup> pending, CurrentUser user) {
-        boolean managed = managesRun(run, user);
+    private static RunSummary summary(
+            RunRecord run, Map<String, PendingCleanup> pending, CurrentUser user, RunRights rights) {
+        boolean managed = rights.status();
+        boolean starter = user.email().equals(run.ownership().startedBy());
         RunStatus status = run.status();
         RunSummary.State state = state(run);
         Preset.Category category = run.preset() == null ? null : run.preset().category();
@@ -523,7 +576,8 @@ public class RunService {
                 category, run.requestedAt(), state, status == null ? null : status.verdict(),
                 category == Preset.Category.OFFICIAL, size(run.workloads()), cleanup,
                 run.ownership().owner(), run.ownership().visibility(), managed,
-                managed ? run.ownership().startedBy() : null, user.manages(run.ownership().owner()));
+                rights.manage() || starter ? run.ownership().startedBy() : null, rights.manage(), rights.control(),
+                rights.report());
     }
 
     /**

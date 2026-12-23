@@ -2,6 +2,7 @@ package com.kronos.benchmark.core.storage;
 
 import com.kronos.benchmark.core.model.run.GeneratorSamples;
 import java.nio.file.Path;
+import java.time.YearMonth;
 
 /** Where portal and worker find their shared files. None of them may contain credentials. */
 public record DataLayout(Path root) {
@@ -20,9 +21,30 @@ public record DataLayout(Path root) {
         return root.resolve("owners");
     }
 
+    /**
+     * The version of the files under {@link #owners()}, {@code {"version": 2}} since application roles (decision 106). A
+     * portal refuses to start on a higher version, and a rollback refuses an older portal than the data.
+     */
+    public Path dataSchema() {
+        return owners().resolve("schema.json");
+    }
+
+    /** What people changed in the portal: sharing, approvals, deletions. One JSON object per line, one file a month. */
+    public Path portalAudit(YearMonth month) {
+        return root.resolve("audit").resolve("portal-" + month + ".jsonl");
+    }
+
+    public Path audit() {
+        return root.resolve("audit");
+    }
+
+    public Path applicationOwners() {
+        return owners().resolve("applications");
+    }
+
     /** Stays when the application is deleted, so that nobody else can take over its ID and its history. */
     public Path applicationOwner(String applicationId) {
-        return owners().resolve("applications").resolve(applicationId + ".json");
+        return applicationOwners().resolve(applicationId + ".json");
     }
 
     /**

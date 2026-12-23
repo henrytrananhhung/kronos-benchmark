@@ -46,17 +46,25 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
@@ -64,6 +72,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -650,7 +659,11 @@ class SharedPortalTest {
     }
 
     private Answer grant(String person, String id, String email) {
-        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/access/" + email, null);
+        return grant(person, id, email, "RUNNER");
+    }
+
+    private Answer grant(String person, String id, String email, String role) {
+        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/access/" + email, Map.of("role", role));
     }
 
     private Answer revoke(String person, String id, String email) {
@@ -671,28 +684,34 @@ class SharedPortalTest {
         assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
 
         JsonNode access = get(ANNA, "/api/applications/parking-anna/access").json();
-        assertThat(access.path("sharedWith")).isEmpty();
+        assertThat(access.path("grants")).isEmpty();
+        assertThat(access.path("everyone").isNull()).isTrue();
         assertThat(access.path("candidates").toString()).contains(BEN).contains(CARL).doesNotContain(ANNA);
         assertThat(grant(ANNA, "parking-anna", "outsider@example.com").outcome()).isEqualTo("422 NOT_A_PARTICIPANT");
         assertThat(grant(ANNA, "parking-anna", ANNA).outcome()).isEqualTo("422 NOT_A_PARTICIPANT");
         assertThat(grant(ANNA, "parking-anna", "Ben@Example.com").outcome()).isEqualTo("200");
-        assertThat(grant(ANNA, "parking-anna", BEN).json().path("sharedWith")).hasSize(1);
+        assertThat(grant(ANNA, "parking-anna", BEN).json().path("grants")).hasSize(1);
+        assertThat(grant(ANNA, "parking-anna", BEN, "OWNER").outcome()).isEqualTo("422 INVALID_ROLE");
 
         JsonNode summary = get(BEN, "/api/applications").json().get(0);
         assertThat(summary.path("id").asString()).isEqualTo("parking-anna");
         assertThat(summary.path("owner").asString()).isEqualTo(ANNA);
         assertThat(summary.path("managed").asBoolean()).isFalse();
-        assertThat(summary.path("sharedWith").isNull()).as("who else has access is for the owner").isTrue();
+        assertThat(summary.path("role").asString()).isEqualTo("RUNNER");
+        assertThat(summary.path("sharing").isNull()).as("who else has access is for the owner").isTrue();
         assertThat(summary.at("/target/status").asString()).isEqualTo("APPROVED");
         JsonNode owners = get(ANNA, "/api/applications").json().get(0);
         assertThat(owners.path("managed").asBoolean()).isTrue();
-        assertThat(owners.at("/sharedWith/0/email").asString()).isEqualTo(BEN);
+        assertThat(owners.at("/sharing/grants/0/email").asString()).isEqualTo(BEN);
+        assertThat(owners.at("/sharing/grants/0/role").asString()).isEqualTo("RUNNER");
+        assertThat(owners.at("/sharing/grants/0/grantedBy").asString()).isEqualTo(ANNA);
+        assertThat(owners.path("role").asString()).isEqualTo("OWNER");
         assertThat(get(CARL, "/api/applications").json()).isEmpty();
         assertThat(get(CARL, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
     }
 
     @Test
-    @DisplayName("who may run a shared application runs it, and cannot change it, its key, its access or its reports")
+    @DisplayName("a runner runs the application and reads all its runs, and cannot change it, its key, its access or reports")
     void sharedRights() throws IOException {
         withCarl();
         ready(ANNA, "parking-anna", TARGET);
@@ -704,6 +723,8 @@ class SharedPortalTest {
         assertThat(run.path("owner").asString()).as("the run belongs to the application's owner").isEqualTo(ANNA);
         assertThat(run.path("startedBy").asString()).isEqualTo(BEN);
         assertThat(run.path("managed").asBoolean()).isTrue();
+        assertThat(run.path("mayControl").asBoolean()).isTrue();
+        assertThat(run.path("report").asBoolean()).isTrue();
         assertThat(run.path("mayShare").asBoolean()).isFalse();
         assertThat(post(BEN, "/api/runs/" + runId + "/cancel").outcome()).isEqualTo("202");
         finish(runId);
@@ -731,9 +752,14 @@ class SharedPortalTest {
         assertThat(share(BEN, runId, "SHARED").outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(delete(BEN, "/api/runs/" + runId).outcome()).isEqualTo("403 FORBIDDEN");
 
-        assertThat(get(BEN, "/api/runs/" + private0).outcome()).as("the owner's own runs stay private")
-                .isEqualTo("404 NOT_FOUND");
-        assertThat(get(BEN, "/api/runs").json().toString()).contains(runId).doesNotContain(private0);
+        assertThat(get(BEN, "/api/runs/" + private0).outcome()).as("a role covers the runs from before the grant")
+                .isEqualTo("200");
+        assertThat(get(BEN, "/api/runs/" + private0 + "/result").text()).contains("PRIVATE-batch");
+        assertThat(get(BEN, "/api/runs/" + private0 + "/cases").outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/runs/" + private0).json().at("/run/mayControl").asBoolean())
+                .as("a runner controls only the runs this person started").isFalse();
+        assertThat(get(BEN, "/api/runs/" + private0 + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(BEN, "/api/runs").json().toString()).contains(runId).contains(private0);
         assertThat(get(ANNA, "/api/runs/" + runId).json().at("/run/startedBy").asString()).isEqualTo(BEN);
         assertThat(get(ANNA, "/api/runs/" + runId).json().at("/run/mayShare").asBoolean()).isTrue();
         assertThat(share(ANNA, runId, "SHARED").outcome()).isEqualTo("200");
@@ -744,13 +770,13 @@ class SharedPortalTest {
     }
 
     @Test
-    @DisplayName("revoking stops new runs, and the person keeps following, cleaning up and reading the runs started before")
+    @DisplayName("revoking stops runs and reports; the person keeps following and cleaning up the unfinished runs started before")
     void revokeAccess() throws IOException {
         ready(ANNA, "parking-anna", TARGET);
         grant(ANNA, "parking-anna", BEN);
         String runId = queuedRun(BEN, "parking-anna");
 
-        assertThat(revoke(ANNA, "parking-anna", BEN).json().path("sharedWith")).isEmpty();
+        assertThat(revoke(ANNA, "parking-anna", BEN).json().path("grants")).isEmpty();
         assertThat(get(BEN, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
         status(runId, RunStatus.State.RUNNING);
         assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
@@ -760,11 +786,20 @@ class SharedPortalTest {
 
         finish(runId);
         keepTestData(runId, "parking-anna", TARGET);
-        assertThat(get(BEN, "/api/runs/" + runId + "/result").outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/runs/" + runId).json().at("/run/report").asBoolean()).isFalse();
+        assertThat(get(BEN, "/api/runs/" + runId + "/result").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(BEN, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(BEN, "/api/runs/" + runId + "/cases").outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(get(BEN, "/api/worker").json().path("pendingCleanups").toString()).contains(runId);
         assertThat(get(ANNA, "/api/runs/in-the-way?applicationId=parking-anna").json().toString()).contains(runId);
         assertThat(post(BEN, "/api/runs/" + runId + "/cleanup").outcome()).isEqualTo("202");
         assertThat(revoke(ANNA, "parking-anna", BEN).outcome()).as("revoking twice changes nothing").isEqualTo("200");
+
+        Files.deleteIfExists(data.cleanupRequest(runId));
+        Files.delete(data.openBatches().resolve(runId + ".json"));
+        assertThat(get(BEN, "/api/runs/" + runId).outcome()).as("a finished and clean run is gone for the person")
+                .isEqualTo("404 NOT_FOUND");
+        assertThat(get(BEN, "/api/runs").json().toString()).doesNotContain(runId);
     }
 
     @Test
@@ -812,7 +847,7 @@ class SharedPortalTest {
         Answer refused = startRun(BEN, "parking-anna");
         assertThat(refused.outcome()).isEqualTo("409 KEPT_BY_SOMEBODY_ELSE");
         assertThat(refused.text()).contains("owner of the application").doesNotContain(ownersRun);
-        assertThat(post(BEN, "/api/runs/" + ownersRun + "/cleanup").outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(post(BEN, "/api/runs/" + ownersRun + "/cleanup").outcome()).isEqualTo("403 FORBIDDEN");
     }
 
     @Test
@@ -994,7 +1029,7 @@ class SharedPortalTest {
     }
 
     @Test
-    @DisplayName("everybody who may read the report sees the measurements, but only owner and administrator see names")
+    @DisplayName("everybody who may read the report sees the measurements; only who has a role sees names")
     void namesArePrivate() throws IOException {
         withCarl();
         monitored();
@@ -1008,10 +1043,11 @@ class SharedPortalTest {
         assertThat(get(CARL, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("404 NOT_FOUND");
         assertThat(share(ANNA, runId, "SHARED").outcome()).isEqualTo("200");
 
-        for (String person : List.of(ANNA, ADMIN)) {
+        for (String person : List.of(ANNA, ADMIN, BEN)) {
             assertThat(infrastructure(person, runId).at("/resources/0/names/name").asString()).isEqualTo("private-service");
         }
-        for (String person : List.of(BEN, CARL)) {
+        assertThat(get(BEN, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        for (String person : List.of(CARL)) {
             Answer answer = get(person, "/api/runs/" + runId + "/infrastructure");
             assertThat(answer.text()).doesNotContain("private", "asia-southeast1", "gserviceaccount");
             JsonNode resource = answer.json().at("/resources/0");
@@ -1023,7 +1059,9 @@ class SharedPortalTest {
             assertThat(answer.json().at("/executions/0/generator/0/second").asInt()).isEqualTo(5);
             assertThat(get(person, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
         }
-        assertThat(infrastructure(BEN, runId).path("collectable").asBoolean()).isTrue();
+        assertThat(infrastructure(ANNA, runId).path("collectable").asBoolean()).isTrue();
+        assertThat(infrastructure(BEN, runId).path("collectable").asBoolean()).isFalse();
+        assertThat(post(BEN, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(infrastructure(CARL, runId).path("collectable").asBoolean()).isFalse();
         assertThat(post(CARL, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("403 FORBIDDEN");
     }
@@ -1110,5 +1148,277 @@ class SharedPortalTest {
         assertThat(infrastructure(ANNA, runId).path("collectable").asBoolean()).isFalse();
         assertThat(infrastructure(ANNA, runId).at("/executions/0/timing").isNull()).isTrue();
         assertThat(post(ANNA, "/api/runs/" + runId + "/infrastructure").outcome()).isEqualTo("409 NO_LOAD_TIMES");
+    }
+
+    // Application roles, sharing with all participants and the authorization of every endpoint (decision 106).
+
+    private static final String DAVE = "dave@example.com";
+    private static final String EVE = "eve@example.com";
+    private static final String FRANK = "frank@example.com";
+
+    private void withEveryone() throws IOException {
+        access("{\"admins\": [\"" + ADMIN + "\"], \"participants\": [\"" + ANNA + "\", \"" + BEN + "\", \"" + CARL
+                + "\", \"" + DAVE + "\", \"" + EVE + "\", \"" + FRANK + "\"]}");
+    }
+
+    private Answer shareWithAll(String person, String id, String role) {
+        return send(person, HttpMethod.PUT, "/api/applications/" + id + "/access-all", Map.of("role", role));
+    }
+
+    private Answer grantSeveral(String person, String id, List<String> emails, String role) {
+        return send(person, HttpMethod.POST, "/api/applications/" + id + "/access",
+                Map.of("emails", emails, "role", role));
+    }
+
+    private String roleOf(String person, String id) {
+        Answer answer = get(person, "/api/applications/" + id);
+        return answer.status() == 200 ? answer.json().at("/summary/role").asString() : answer.outcome();
+    }
+
+    @Test
+    @DisplayName("a viewer reads the application and every run with names, and cannot start, stop, clean up or change")
+    void viewer() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        String before = finishedRun(ANNA, "parking-anna");
+        assertThat(grant(ANNA, "parking-anna", CARL, "VIEWER").outcome()).isEqualTo("200");
+
+        JsonNode opened = get(CARL, "/api/applications/parking-anna").json();
+        assertThat(opened.at("/summary/role").asString()).isEqualTo("VIEWER");
+        assertThat(opened.path("configuration").isNull()).isTrue();
+        assertThat(get(CARL, "/api/runs/" + before + "/result").text()).contains("PRIVATE-batch");
+        assertThat(get(CARL, "/api/runs/" + before).json().at("/run/baseUrl").asString()).isEqualTo(TARGET);
+        assertThat(startRun(CARL, "parking-anna").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(post(CARL, "/api/runs/" + before + "/cancel").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(get(CARL, "/api/runs/" + before + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(share(CARL, before, "SHARED").outcome()).isEqualTo("403 FORBIDDEN");
+
+        String after = finishedRun(ANNA, "parking-anna");
+        keepTestData(after, "parking-anna", TARGET);
+        assertThat(get(CARL, "/api/runs").json().toString()).as("past and future runs").contains(before).contains(after);
+        assertThat(post(CARL, "/api/runs/" + after + "/cleanup").outcome()).isEqualTo("403 FORBIDDEN");
+        JsonNode progress = get(CARL, "/api/runs/" + after).json();
+        assertThat(progress.path("pendingCleanup").isNull()).as("no cleanup offered to who may not do it").isTrue();
+        assertThat(progress.at("/run/cleanup").asString()).isEqualTo("KEPT");
+        assertThat(get(ANNA, "/api/runs/" + after).json().at("/pendingCleanup/runId").asString()).isEqualTo(after);
+        assertThat(grant(ANNA, "parking-anna", CARL, "RUNNER").json().at("/grants/0/role").asString())
+                .as("changing the role replaces it").isEqualTo("RUNNER");
+        assertThat(roleOf(CARL, "parking-anna")).isEqualTo("RUNNER");
+    }
+
+    @Test
+    @DisplayName("shared with all, every participant has the role, also one registered later, unless excluded")
+    void everyone() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        String runId = finishedRun(ANNA, "parking-anna");
+        assertThat(shareWithAll(ANNA, "parking-anna", "OWNER").outcome()).isEqualTo("422 INVALID_ROLE");
+        assertThat(shareWithAll(BEN, "parking-anna", "VIEWER").outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(shareWithAll(ANNA, "parking-anna", "VIEWER").json().at("/everyone/role").asString())
+                .isEqualTo("VIEWER");
+        assertThat(roleOf(BEN, "parking-anna")).isEqualTo("VIEWER");
+        assertThat(get(CARL, "/api/runs/" + runId + "/result").outcome()).isEqualTo("200");
+
+        withEveryone();
+        assertThat(roleOf(DAVE, "parking-anna")).as("registered after the sharing").isEqualTo("VIEWER");
+        assertThat(grant(ANNA, "parking-anna", BEN, "RUNNER").outcome()).isEqualTo("200");
+        assertThat(roleOf(BEN, "parking-anna")).as("the higher of the two roles").isEqualTo("RUNNER");
+
+        JsonNode revoked = revoke(ANNA, "parking-anna", CARL).json();
+        assertThat(revoked.at("/excluded/0/email").asString()).isEqualTo(CARL);
+        assertThat(revoked.at("/excluded/0/excludedBy").asString()).isEqualTo(ANNA);
+        assertThat(roleOf(CARL, "parking-anna")).isEqualTo("404 NOT_FOUND");
+        assertThat(get(CARL, "/api/runs/" + runId).outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(get(CARL, "/api/runs").json().toString()).doesNotContain(runId);
+        revoke(ANNA, "parking-anna", BEN);
+        assertThat(roleOf(BEN, "parking-anna")).as("the direct grant and the sharing with all end together")
+                .isEqualTo("404 NOT_FOUND");
+
+        assertThat(send(ANNA, HttpMethod.DELETE, "/api/applications/parking-anna/access-all", null).json()
+                .path("everyone").isNull()).isTrue();
+        assertThat(roleOf(DAVE, "parking-anna")).isEqualTo("404 NOT_FOUND");
+        shareWithAll(ANNA, "parking-anna", "RUNNER");
+        assertThat(roleOf(DAVE, "parking-anna")).isEqualTo("RUNNER");
+        assertThat(roleOf(CARL, "parking-anna")).as("exclusions survive turning the sharing off and on")
+                .isEqualTo("404 NOT_FOUND");
+        assertThat(grant(ANNA, "parking-anna", CARL, "VIEWER").json().path("excluded").toString())
+                .as("a direct grant ends the exclusion").doesNotContain(CARL);
+        assertThat(roleOf(CARL, "parking-anna")).as("and the sharing with all counts again").isEqualTo("RUNNER");
+    }
+
+    @Test
+    @DisplayName("several participants get a role at once, and nobody does when one of them cannot")
+    void several() throws IOException {
+        withEveryone();
+        ready(ANNA, "parking-anna", TARGET);
+        assertThat(grantSeveral(ANNA, "parking-anna", List.of(BEN, "outsider@example.com", CARL), "VIEWER").outcome())
+                .isEqualTo("422 NOT_A_PARTICIPANT");
+        assertThat(get(ANNA, "/api/applications/parking-anna/access").json().path("grants")).isEmpty();
+        assertThat(grantSeveral(ANNA, "parking-anna", List.of(ANNA, BEN), "VIEWER").outcome())
+                .isEqualTo("422 NOT_A_PARTICIPANT");
+
+        JsonNode access = grantSeveral(ANNA, "parking-anna", List.of("Ben@Example.com", CARL, DAVE), "VIEWER").json();
+        assertThat(access.path("grants")).hasSize(3);
+        assertThat(access.path("candidates").toString()).contains(EVE).contains(FRANK).doesNotContain(BEN);
+        assertThat(send(ANNA, HttpMethod.POST, "/api/applications/parking-anna/access",
+                Map.of("emails", List.of(), "role", "VIEWER")).status()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("every change of sharing, approval and visibility is audited with the verified actor")
+    void audited() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        String runId = finishedRun(ANNA, "parking-anna");
+        grant(ANNA, "parking-anna", BEN, "VIEWER");
+        shareWithAll(ANNA, "parking-anna", "VIEWER");
+        revoke(ANNA, "parking-anna", CARL);
+        share(ANNA, runId, "SHARED");
+
+        String audit;
+        try (Stream<Path> files = Files.list(directory.resolve("data/audit"))) {
+            audit = Files.readString(files.findFirst().orElseThrow());
+        }
+        assertThat(audit.lines()).anySatisfy(line -> assertThat(line).contains("\"actor\":\"" + ADMIN + "\"")
+                .contains("TARGET_APPROVED"));
+        assertThat(audit).contains("\"action\":\"ACCESS_GRANTED\"", "\"subject\":\"" + BEN + "\"",
+                "\"detail\":\"VIEWER\"", "SHARED_WITH_ALL", "ACCESS_REVOKED", "REPORT_SHARED")
+                .doesNotContain("key-of-");
+    }
+
+    @Test
+    @DisplayName("a sharing file of the older format counts each person as a runner, and is never written back")
+    void olderSharingFile() throws IOException {
+        withCarl();
+        ready(ANNA, "parking-anna", TARGET);
+        Files.writeString(data.applicationOwner("parking-anna"), "{\"owner\":\"" + ANNA
+                + "\",\"createdAt\":\"2026-12-20T10:00:00Z\",\"sharedWith\":[{\"email\":\"" + BEN
+                + "\",\"grantedAt\":\"2026-12-20T11:00:00Z\"}]}");
+
+        assertThat(roleOf(BEN, "parking-anna")).isEqualTo("RUNNER");
+        assertThat(roleOf(CARL, "parking-anna")).isEqualTo("404 NOT_FOUND");
+        grant(ANNA, "parking-anna", CARL, "VIEWER");
+        String written = Files.readString(data.applicationOwner("parking-anna"));
+        assertThat(written).doesNotContain("sharedWith").contains("\"grants\"").contains(BEN).contains(CARL);
+    }
+
+    // The authorization matrix. "ok" passes the check of rights: any answer below 500 but 401, 403 and 404.
+
+    private static final List<String> PERSONS = List.of(ADMIN, ANNA, BEN, CARL, DAVE, EVE, FRANK);
+
+    /**
+     * What each person gets, in the order of {@link #PERSONS}: an administrator, the owner, a runner, a direct viewer, a
+     * viewer through the sharing with all, an excluded participant, and the runner who started the run and was revoked.
+     * The run belongs to Anna's application, was started by Frank, is finished and keeps test data.
+     */
+    private static final Map<String, List<String>> MATRIX = Map.ofEntries(
+            Map.entry("GET /api/applications", all("ok")),
+            Map.entry("GET /api/applications/{id}", row("ok ok ok ok ok 404 404")),
+            Map.entry("PUT /api/applications/{id}", row("ok ok 403 403 403 409 409")),
+            Map.entry("DELETE /api/applications/{id}", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/management-key", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/target-approval", row("ok 403 403 403 403 404 404")),
+            Map.entry("DELETE /api/applications/{id}/target-approval", row("ok 403 403 403 403 404 404")),
+            Map.entry("GET /api/applications/{id}/access", row("ok ok 403 403 403 404 404")),
+            Map.entry("POST /api/applications/{id}/access", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/access/{email}", row("ok ok 403 403 403 404 404")),
+            Map.entry("DELETE /api/applications/{id}/access/{email}", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/access-all", row("ok ok 403 403 403 404 404")),
+            Map.entry("DELETE /api/applications/{id}/access-all", row("ok ok 403 403 403 404 404")),
+            Map.entry("GET /api/applications/{id}/monitoring", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/monitoring", row("ok ok 403 403 403 404 404")),
+            Map.entry("DELETE /api/applications/{id}/monitoring", row("ok ok 403 403 403 404 404")),
+            Map.entry("PUT /api/applications/{id}/monitoring/approval", row("ok 403 403 403 403 404 404")),
+            Map.entry("DELETE /api/applications/{id}/monitoring/approval", row("ok 403 403 403 403 404 404")),
+            Map.entry("POST /api/applications/{id}/monitoring/check", row("ok ok 403 403 403 404 404")),
+            Map.entry("GET /api/worker", all("ok")),
+            Map.entry("GET /api/runs", all("ok")),
+            Map.entry("POST /api/runs", row("ok ok ok 403 403 404 404")),
+            Map.entry("GET /api/runs/in-the-way", row("ok ok ok ok ok 404 404")),
+            Map.entry("GET /api/runs/{runId}", row("ok ok ok ok ok 404 ok")),
+            Map.entry("GET /api/runs/{runId}/cases", row("ok ok ok ok ok 404 403")),
+            Map.entry("GET /api/runs/{runId}/result", row("ok ok ok ok ok 404 403")),
+            Map.entry("GET /api/runs/{runId}/infrastructure", row("ok ok ok ok ok 404 403")),
+            Map.entry("POST /api/runs/{runId}/infrastructure", row("ok ok 403 403 403 404 403")),
+            Map.entry("GET /api/runs/{runId}/evidence", row("ok ok 403 403 403 404 403")),
+            Map.entry("POST /api/runs/{runId}/cleanup", row("ok ok 403 403 403 404 ok")),
+            Map.entry("POST /api/runs/{runId}/cancel", row("ok ok 403 403 403 404 ok")),
+            Map.entry("PUT /api/runs/{runId}/visibility", row("ok ok 403 403 403 404 403")),
+            Map.entry("DELETE /api/runs/{runId}", row("ok 403 403 403 403 404 403")));
+
+    /** Endpoints that concern no application and no run, so the same for everybody who is signed in. */
+    private static final List<String> NOT_SCOPED = List.of("GET /api/me", "GET /api/examples",
+            "GET /api/integration-examples", "GET /api/contract", "POST /api/previews", "GET /api/workloads",
+            "POST /api/workloads/preview", "GET /api/demo", "POST /api/demo");
+
+    private static List<String> row(String outcomes) {
+        return List.of(outcomes.split(" "));
+    }
+
+    private static List<String> all(String outcome) {
+        return Collections.nCopies(PERSONS.size(), outcome);
+    }
+
+    @Test
+    @DisplayName("every endpoint of the portal is in the authorization matrix or named as concerning no application")
+    void matrixCoversEveryEndpoint(
+            @Autowired @Qualifier("requestMappingHandlerMapping") RequestMappingHandlerMapping mappings) {
+        Set<String> endpoints = new TreeSet<>();
+        mappings.getHandlerMethods().keySet().forEach(info -> info.getMethodsCondition().getMethods()
+                .forEach(method -> info.getPatternValues().forEach(pattern -> endpoints.add(method + " " + pattern))));
+        Set<String> known = new TreeSet<>(MATRIX.keySet());
+        known.addAll(NOT_SCOPED);
+
+        assertThat(endpoints).as("a new endpoint needs a row in the matrix").isSubsetOf(known);
+        assertThat(MATRIX.keySet()).as("every row names an endpoint").isSubsetOf(endpoints);
+        assertThat(MATRIX.values()).allSatisfy(outcomes -> assertThat(outcomes).hasSameSizeAs(PERSONS));
+    }
+
+    static Stream<Arguments> matrix() {
+        return MATRIX.entrySet().stream().sorted(Map.Entry.comparingByKey()).flatMap(entry ->
+                IntStream.range(0, PERSONS.size()).mapToObj(index ->
+                        Arguments.of(entry.getKey(), PERSONS.get(index),
+                                entry.getValue().get(index))));
+    }
+
+    @ParameterizedTest(name = "{0} as {1}: {2}")
+    @MethodSource("matrix")
+    @DisplayName("the authorization matrix")
+    void authorization(String endpoint, String person, String expected) throws IOException {
+        withEveryone();
+        monitored();
+        grant(ANNA, "parking-anna", BEN, "RUNNER");
+        grant(ANNA, "parking-anna", CARL, "VIEWER");
+        grant(ANNA, "parking-anna", FRANK, "RUNNER");
+        shareWithAll(ANNA, "parking-anna", "VIEWER");
+        revoke(ANNA, "parking-anna", EVE);
+        String runId = queuedRun(FRANK, "parking-anna");
+        finish(runId);
+        keepTestData(runId, "parking-anna", TARGET);
+        revoke(ANNA, "parking-anna", FRANK);
+
+        String[] parts = endpoint.split(" ", 2);
+        String path = parts[1].replace("{id}", "parking-anna").replace("{runId}", runId)
+                .replace("{email}", DAVE).replace("in-the-way", "in-the-way?applicationId=parking-anna");
+        Object body = switch (endpoint) {
+            case "PUT /api/applications/{id}" -> Map.of("configuration", configuration("parking-anna", TARGET));
+            case "PUT /api/applications/{id}/management-key" -> Map.of("key", "another-key");
+            case "PUT /api/applications/{id}/target-approval" -> Map.of("origin", TARGET);
+            case "POST /api/applications/{id}/access" -> Map.of("emails", List.of(DAVE), "role", "RUNNER");
+            case "PUT /api/applications/{id}/access/{email}", "PUT /api/applications/{id}/access-all" ->
+                    Map.of("role", "RUNNER");
+            case "PUT /api/applications/{id}/monitoring" -> settings(PROJECT, "private-service");
+            case "PUT /api/applications/{id}/monitoring/approval" -> Map.of("projectId", PROJECT);
+            case "POST /api/runs" -> Map.of("applicationId", "parking-anna", "preset", "trial");
+            case "PUT /api/runs/{runId}/visibility" -> Map.of("visibility", "SHARED");
+            default -> null;
+        };
+        Answer answer = send(person, HttpMethod.valueOf(parts[0]), path, body,
+                endpoint.equals("PUT /api/applications/{id}") ? new String[] {"If-None-Match", "*"} : new String[0]);
+
+        int status = answer.status();
+        String actual = status == 401 || status == 403 || status == 404 || status >= 500 ? String.valueOf(status)
+                : status == 409 && expected.equals("409") ? "409" : "ok";
+        assertThat(actual).as(answer.text()).isEqualTo(expected);
     }
 }

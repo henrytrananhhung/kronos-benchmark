@@ -31,6 +31,8 @@ import {
   DemoMode,
   keyReady,
   sharedWithMe,
+  sharingSummary,
+  viewOnly,
 } from '../../../shared/models/application.model';
 import { RunProgress, WorkerStatus } from '../../../shared/models/run.model';
 import {
@@ -129,15 +131,13 @@ export class StartPageComponent {
       ).length;
       const trial = trialStatement(application.lastRuns);
       const open = firstOpenStep(application.issues, keyReady(application));
-      const sharedWith = application.sharedWith?.length ?? 0;
       return {
         application,
         /** The owner only lets this person run it. */
         runOnly: sharedWithMe(application),
-        sharing:
-          sharedWith === 0
-            ? null
-            : `Shared with ${sharedWith} ${sharedWith === 1 ? 'person' : 'people'}`,
+        /** The owner lets this person only read it and its reports. */
+        readOnly: viewOnly(application),
+        sharing: sharingSummary(application.sharing),
         open,
         setup:
           open === null

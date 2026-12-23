@@ -169,12 +169,12 @@ describe('StartPageComponent', () => {
   });
 
   it('shows an application shared with this person to run it, without setup, export or menu', () => {
-    show([summaryOf({ owner: 'anna@x', managed: false, sharedWith: null })]);
+    show([summaryOf({ owner: 'anna@x', managed: false, role: 'RUNNER', sharing: null })]);
     signIn(false);
 
     expect(element.querySelector('h2#saved')!.textContent).toContain('those shared with you');
-    expect(element.textContent).toContain(
-      'Shared with you by anna@x: you can run it, not change it',
+    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Shared with you by anna@x as a runner: you can run it and read all its reports, not change it',
     );
     const run = element.querySelector<HTMLAnchorElement>(
       'a[aria-label="Run a trial or a benchmark with Team X"]',
@@ -183,6 +183,21 @@ describe('StartPageComponent', () => {
     expect(element.querySelector('[aria-label="More for Team X"]')).toBeNull();
     expect(element.querySelector('[aria-label="Open Team X"]')).toBeNull();
     expect(element.querySelector('[aria-label="Continue with Team X"]')).toBeNull();
+  });
+
+  it('lets a viewer open an application shared with them, without running it', () => {
+    show([summaryOf({ owner: 'anna@x', managed: false, role: 'VIEWER', sharing: null })]);
+    signIn(false);
+
+    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Shared with you by anna@x as a viewer: you can read it and all its reports, not run or change it',
+    );
+    const open = element.querySelector<HTMLAnchorElement>('a[aria-label="Open Team X"]');
+    expect(open!.getAttribute('href')).toBe('/run?application=team-x');
+    expect(open!.textContent!.trim()).toBe('Open');
+    expect(
+      element.querySelector('a[aria-label="Run a trial or a benchmark with Team X"]'),
+    ).toBeNull();
   });
 
   it('offers monitoring only where Kronos can read from Google Cloud', () => {
@@ -204,14 +219,18 @@ describe('StartPageComponent', () => {
 
   it('tells the owner with how many people the application is shared, and offers to share it', () => {
     const shared = summaryOf({
-      sharedWith: [
-        { email: 'ben@x', grantedAt: '2026-12-20T10:00:00Z' },
-        { email: 'carl@x', grantedAt: '2026-12-20T10:00:00Z' },
-      ],
+      sharing: {
+        grants: [
+          { email: 'ben@x', role: 'RUNNER', grantedAt: '2026-12-20T10:00:00Z', grantedBy: null },
+          { email: 'carl@x', role: 'VIEWER', grantedAt: '2026-12-20T10:00:00Z', grantedBy: 'x' },
+        ],
+        everyone: { role: 'VIEWER', grantedAt: '2026-12-20T10:00:00Z', grantedBy: 'anna@x' },
+        excluded: [],
+      },
     });
     show([shared]);
     signIn(false);
-    expect(element.textContent).toContain('Shared with 2 people');
+    expect(element.textContent).toContain('Shared with 2 people and all participants');
     click('More for Team X');
     expect(document.body.textContent).toContain('Share …');
   });

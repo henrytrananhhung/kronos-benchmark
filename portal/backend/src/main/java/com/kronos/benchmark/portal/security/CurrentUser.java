@@ -22,14 +22,4 @@ public record CurrentUser(String email, boolean admin) {
     public boolean manages(String owner) {
         return admin || email.equals(owner);
     }
-
-    /**
-     * Whether the person may follow, stop and clean up a run, and read its whole report and evidence: who manages its
-     * application's owner, and who started it. The last stays true after the owner has ended a shared access.
-     *
-     * @param startedBy null for runs of the command line
-     */
-    public boolean managesRun(String owner, String startedBy) {
-        return manages(owner) || email.equals(startedBy);
-    }
 }

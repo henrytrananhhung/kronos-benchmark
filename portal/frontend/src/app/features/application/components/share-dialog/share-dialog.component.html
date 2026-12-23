@@ -1,21 +1,67 @@
-<h2 mat-dialog-title>Who may run “{{ application.name || application.id }}”?</h2>
+<h2 mat-dialog-title>Who may use “{{ application.name || application.id }}”?</h2>
 <mat-dialog-content>
-  <p>
-    They can start integration trials and benchmarks at
-    <code>{{ application.target.origin ?? application.baseUrl }}</code>, follow and clean up their
-    own runs, and read the reports of those runs. They cannot see, change or export the setup, see
-    or change the management key, share it further, or read your reports.
+  <dl class="roles">
+    <dt>Viewer</dt>
+    <dd>
+      Reads the application's summary and every report of it, past and future, with the names of its
+      resources. Starts nothing.
+    </dd>
+    <dt>Runner</dt>
+    <dd>
+      Like a viewer, and starts integration trials and benchmarks at
+      <code>{{ application.target.origin ?? application.baseUrl }}</code>; stops and cleans up only
+      the runs this person started.
+    </dd>
+  </dl>
+  <p class="note">
+    Neither can see, change or export the setup, see or change the management key, download the
+    evidence, share the application further or publish its reports.
   </p>
   @if (error(); as problem) {
     <kronos-message kind="error">{{ problem.message }}</kronos-message>
   }
   @if (access(); as current) {
-    @if (current.sharedWith.length > 0) {
-      <ul class="people" aria-label="People with access">
-        @for (person of current.sharedWith; track person.email) {
+    <h3>All registered participants</h3>
+    <mat-form-field subscriptSizing="dynamic" class="w-80">
+      <mat-label>Shared with all participants</mat-label>
+      <mat-select
+        data-everyone
+        [value]="current.everyone?.role ?? null"
+        [disabled]="busy()"
+        (valueChange)="shareWithEveryone($event)"
+      >
+        <mat-option [value]="null">No</mat-option>
+        @for (choice of roles; track choice.role) {
+          <mat-option [value]="choice.role">Yes, as {{ choice.label | lowercase }}s</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (current.everyone; as everyone) {
+      <p class="note">
+        Since {{ everyone.grantedAt | date: 'd MMM y' }}, also for participants registered later.
+      </p>
+    }
+
+    <h3>People with a role of their own</h3>
+    @if (current.grants.length > 0) {
+      <ul class="people" aria-label="People with a role">
+        @for (person of current.grants; track person.email) {
           <li>
             <span class="mr-auto">{{ person.email }}</span>
             <span class="note">since {{ person.grantedAt | date: 'd MMM y' }}</span>
+            <mat-form-field subscriptSizing="dynamic" class="w-36">
+              <mat-label>Role</mat-label>
+              <mat-select
+                [value]="person.role"
+                [disabled]="busy()"
+                [aria-label]="'Role of ' + person.email"
+                (valueChange)="changeRole(person.email, $event)"
+              >
+                @for (choice of roles; track choice.role) {
+                  <mat-option [value]="choice.role">{{ choice.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
             <button
               mat-button
               type="button"
@@ -29,28 +75,59 @@
         }
       </ul>
     } @else {
-      <p>Nobody else has access. The application is private.</p>
+      <p>Nobody has a role of their own.</p>
     }
     @if (current.candidates.length > 0) {
       <div class="flex flex-wrap items-center gap-3">
-        <mat-form-field subscriptSizing="dynamic">
-          <mat-label>Add a registered participant</mat-label>
-          <mat-select [value]="chosen()" (valueChange)="chosen.set($event)">
+        <mat-form-field subscriptSizing="dynamic" class="w-80">
+          <mat-label>Registered participants</mat-label>
+          <mat-select multiple [value]="chosen()" (valueChange)="chosen.set($event)">
             @for (email of current.candidates; track email) {
               <mat-option [value]="email">{{ email }}</mat-option>
             }
           </mat-select>
         </mat-form-field>
-        <button mat-flat-button type="button" [disabled]="busy() || !chosen()" (click)="grant()">
-          Give access
+        <mat-form-field subscriptSizing="dynamic" class="w-36">
+          <mat-label>Role</mat-label>
+          <mat-select [value]="role()" (valueChange)="role.set($event)">
+            @for (choice of roles; track choice.role) {
+              <mat-option [value]="choice.role">{{ choice.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="busy() || chosen().length === 0"
+          (click)="grant()"
+        >
+          Give role
         </button>
       </div>
     } @else {
       <p class="note">No other registered participant can be added.</p>
     }
+
+    @if (current.excluded.length > 0) {
+      <h3>Excluded from all participants</h3>
+      <ul class="people" aria-label="Excluded people">
+        @for (person of current.excluded; track person.email) {
+          <li>
+            <span class="mr-auto">{{ person.email }}</span>
+            <span class="note">since {{ person.excludedAt | date: 'd MMM y' }}</span>
+          </li>
+        }
+      </ul>
+      <p class="note">
+        A role of their own lets them in again. Ending the sharing with all participants keeps these
+        exclusions.
+      </p>
+    }
     <p class="note">
-      Removing access stops new runs at once. Runs that are waiting or running go on, and their test
-      data and reports stay with the person who started them.
+      Removing a person ends their access to the application and all its reports at once; while it
+      is shared with all participants, they are excluded from that too. Runs they started that are
+      waiting, running or still have test data go on, and they can follow, stop and clean up those
+      until they are finished.
     </p>
   } @else if (!error()) {
     <p>Loading …</p>

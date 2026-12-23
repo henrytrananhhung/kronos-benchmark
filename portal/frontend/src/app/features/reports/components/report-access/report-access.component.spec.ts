@@ -83,17 +83,27 @@ describe('ReportAccessComponent', () => {
     expect(events).toEqual([next]);
   });
 
-  it.each([
-    [undefined, 'only the owner of the application and the administrators can read this report'],
-    ['anna@x', 'only the owner of the application and the administrators can read this report'],
-    [
-      'ben@x',
-      'only the owner of the application, the person who started this run and the administrators can read this report',
-    ],
-  ])('names everybody who can read a private report started by %s', (startedBy, words) => {
-    const { element } = show(OWNER, { startedBy });
+  it.each([undefined, 'anna@x', 'ben@x'])(
+    'names everybody who can read a private report started by %s',
+    (startedBy) => {
+      const { element } = show(OWNER, { startedBy });
 
-    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(words);
+      expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+        'only the owner of the application, the people with whom it is shared and the administrators can read this report',
+      );
+    },
+  );
+
+  it('tells a runner or viewer who else reads the report and offers no publishing', () => {
+    const { element, buttons } = show(
+      { ...OWNER, email: 'ben@x' },
+      { managed: true, mayShare: false },
+    );
+
+    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+      'Everybody with a role on the application and the administrators can read it',
+    );
+    expect(buttons()).toEqual([]);
   });
 
   it('offers nothing to somebody who only reads', () => {

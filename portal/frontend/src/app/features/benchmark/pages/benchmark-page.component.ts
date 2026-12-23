@@ -44,6 +44,7 @@ import {
   ApplicationSummary,
   keyReady,
   sharedWithMe,
+  viewOnly,
   targetObstacle,
 } from '../../../shared/models/application.model';
 import {
@@ -182,6 +183,9 @@ export class BenchmarkPageComponent {
   protected readonly obstacle = computed(() => {
     const application = this.selected();
     const owner = application && sharedWithMe(application) ? 'Its owner has to ' : null;
+    if (application && viewOnly(application)) {
+      return 'As a viewer you can read the reports of this application, but not start runs.';
+    }
     if (!application?.valid) {
       return owner
         ? `${owner}complete the setup first.`

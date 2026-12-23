@@ -49,15 +49,22 @@ export interface RunSummary {
   /** The owner of the application when the run was started, or null when that is not known. */
   owner: string | null;
   visibility: Visibility;
-  /** Whether this person may change, stop and clean up the run. Otherwise its report was shared for reading. */
+  /** Whether this person sees the run itself. Otherwise only the copy of the report that its owner published. */
   managed: boolean;
-  /** Who started it. Only for those who manage the run; null for readers of a shared report. Older answers lack it. */
+  /** Who started it. Only for the owner, administrators and who started it. Older answers lack it. */
   startedBy?: string | null;
   /**
    * Whether this person may share the report and download all evidence: the application's owner and administrators.
-   * Somebody whom the owner only lets run the application may not. Older answers lack it.
+   * Older answers lack it.
    */
   mayShare?: boolean;
+  /** Whether this person may stop the run and clean up its test data. Older answers lack it. */
+  mayControl?: boolean;
+  /**
+   * Whether this person may read the full report: everybody with a role on the application. False for the published
+   * copy, and for who started the run but whose access has ended. Older answers lack it.
+   */
+  report?: boolean;
 }
 
 export interface RunProgress {

@@ -5,12 +5,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoints C and D (infrastructure monitoring, decision 104) deployed for the administrator on 2026-12-20 and pushed; the platform was left active for the owner's manual checks**, see [below](#deployed-checkpoints-c-and-d-2026-12-20); **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
-| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to `ce5d04d`), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review; Checkpoints C and D (`b12b390` and this status), pushed the same day the same way |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint E (application roles, participant access, required monitoring) under way locally since 2026-12-22: E1 dropped by the owner, E2 (application roles, decision 106) committed locally on 2026-12-23, not pushed, not deployed**, see [below](#checkpoint-e2-application-roles-decision-106-2026-12-23); **Checkpoints C and D (infrastructure monitoring, decision 104) deployed for the administrator on 2026-12-20 and pushed; the platform was left active for the owner's manual checks**, see [below](#deployed-checkpoints-c-and-d-2026-12-20); **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to `ce5d04d`), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review; Checkpoints C and D (`b12b390` and this status), pushed the same day the same way; decision 105 (`a129ae3`) is on `origin/master`: Git records the remote reference as updated by a push on 2026-12-21 15:26 (+07:00), and `git ls-remote` confirmed it on 2026-12-23. Its deployment is not recorded |
 | **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: no participants before the live checks of B pass; no official benchmark yet. Further pushes need the owner's approval |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | Decision 105 is approved and committed locally; push and deployment wait for the owner's approval. Then the owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
-| **Uncommitted work** | None. The [report and evaluation refinement](#report-and-evaluation-refinement-decision-105-2026-12-21) (decision 105) is committed locally, not pushed, not deployed |
+| **Next task** | Checkpoint E, as the owner instructed on 2026-12-23: E3 (participant access through the monitor, Admin UI, simulated IAM, decision 107), then E4 (required monitoring and the official record, decision 108), each verified and committed locally, then the cross-phase checks. E0b (IAM trial) and E5 (deployment) need separate approval; no push, no deployment, no Google Cloud change. Still open afterwards: the owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
+| **Uncommitted work** | None. E2 is committed locally, not pushed |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
@@ -24,6 +24,8 @@ That repository was created private, but GitHub reported it **public** when the 
 [Plugin 0.2.0 published](#plugin-020-published-2026-12-18).
 The two commits of plugin 0.1.2 (`67402c6`, `038dbdc`) were pushed on 2026-12-18 with the owner's approval after the same
 checks (`f3b4b82..038dbdc`, normal fast-forward); this status update came afterwards.
+Decision 105 (`a129ae3`) reached `origin/master` by a push on 2026-12-21; this file said "not pushed" until 2026-12-23,
+when `git rev-parse origin/master`, the reflog of the remote reference and `git ls-remote origin master` all showed `a129ae3`.
 
 ## Claude Code plugin
 
@@ -1561,7 +1563,7 @@ found: the access check works like this, but a trial (step 6) needs the parking 
 ## Report and evaluation refinement (decision 105, 2026-12-21)
 
 The owner's brief of 2026-12-21: finish the agreed improvements of the report and the evaluation, with the real evidence of
-run `20261220-080620-d25358`. Approved by the owner on 2026-12-21; **committed locally, not pushed, not deployed.** The contract, the plugin, the workloads and the
+run `20261220-080620-d25358`. Approved by the owner on 2026-12-21; **committed and pushed on 2026-12-21 (corrected on 2026-12-23 from Git's records); no deployment recorded.** The contract, the plugin, the workloads and the
 participant applications are unchanged; no Google Cloud resource was read or changed, and no benchmark was run.
 
 ### Built
@@ -1617,6 +1619,46 @@ the other open steps were not checked here. The evidence is kept outside Git in 
 - The browser and PDF checks were not repeated after the owner's corrections, which changed one rule, the rounding of the
   delivery share and texts.
 - Windows `gcloud` SSH exit 139 is a separate maintenance task.
+
+## Checkpoint E2: application roles (decision 106, 2026-12-23)
+
+Phase 7 Checkpoint E, plan revision 4, approved by the owner on 2026-12-22 (revision 3 as the direction, D13 to D19). The
+owner dropped E1 during the work: decision 105 and benchmark definition 4 stay as they are (one sustained execution by
+default, more optional; 70/20/10 by default, configurable under the existing rules). Decisions are renumbered: 106 roles
+(E2), 107 participant access (E3), 108 required monitoring and the official record (E4). **E2 is committed locally, not
+pushed, not deployed.** No Google Cloud resource was read or changed.
+
+### Built (E2)
+
+- **Roles** Owner, Runner, Viewer per application; sharing with one person, several at once, or all registered
+  participants; revoking under "all participants" excludes the person (D13). `RunAccess` decides every run and report
+  endpoint from today's role on the run's application; who started an unfinished run keeps its status, stop and cleanup.
+- **Storage and migration:** `owners/applications/<id>.json` holds `grants`, `everyone` and `excluded`; `sharedWith` is
+  read once as runner grants and rewritten. `owners/schema.json` (version 2); the portal refuses newer data.
+- **Audit:** `audit/portal-YYYY-MM.jsonl` for every grant, role change, revocation and change of "all participants".
+- **API:** `GET` and `POST /api/applications/{id}/access`, `PUT` and `DELETE .../access/{email}`, `PUT` and `DELETE
+  .../access-all`. Summaries carry the person's `role` and the sharing; run summaries say whether the person may stop the run.
+- **Portal:** the share dialog (roles explained, several people at once, role change, all participants, exclusions), the
+  runner and viewer notices on My App and Run Benchmark (a viewer opens, does not start), the report access texts, and the
+  guide's note on resource names.
+
+### Verified (E2, 2026-12-23, after the last code change)
+
+| Check | Result |
+|---|---|
+| `./gradlew build` | Exit 0. Tests: core 226 (1 skipped: POSIX file permissions on Windows, as before), worker 375, portal backend 387, mock 36; 0 failures |
+| Authorization matrix (`SharedPortalTest`) | Every endpoint of the portal × admin, owner, runner, viewer, runner and viewer through "all participants", excluded person, revoked starter with an unfinished and a finished run, person without a role. A reflection test fails on an endpoint the matrix does not cover; a 5xx never counts as allowed |
+| `DataSchemaTest` | Older data migrated (`sharedWith` → runner grants) and marked 2; newer or unreadable schema refused |
+| Frontend | `npm test` 511 in 69 files, 0 failures; production build; `prettier --check` pass. New test: each person's role selector has its own accessible name; it fails with the earlier binding |
+| `node --test` | k6 scripts 11 of 11; plugin guard 65 passed, 3 skipped (as before) |
+| Browser (headless Chromium, the built portal in IAP mode on scratch data outside the repository, a local test key and signed tokens for test users) | Anna gave Ben and Carl a role in one request, changed Carl to Viewer and shared with all participants as viewers; her list reads "Shared with 2 people and all participants". Ben sees the runner notice, Carl and Dave (only through all participants) the viewer notice; Dave's start got 403; after Anna removed Dave he is listed as excluded and sees no application. No console errors |
+| Accessibility defect found in the browser and fixed | Material named every role selector "Role" by the shared visible label. Each now has "Role of <email>" (checked in the DOM and by role and name in Chromium); the heading spacing and the cut-off label of "Shared with all participants" were fixed as well |
+
+### Not tested, and open (E2)
+
+- Not deployed, so not seen through the real IAP.
+- The rollback guard in the deployment scripts (`KRONOS_DATA_SCHEMA` and `kronosctl rollback`) follows in E3.
+- Participants still come from `access.json`; reading them from the IAP policy is E3.
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 

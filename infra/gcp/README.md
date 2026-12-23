@@ -67,8 +67,8 @@ infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and re
 
 | | Participant | Administrator |
 |---|---|---|
-| Applications | Own ones. An ID belongs to whoever saves it first, also after it is deleted | All |
-| Reports | Own ones, and shared ones without address, evidence and details of single users | All; only they delete |
+| Applications | Own ones, and those shared with them as runner or viewer (decision 106). An ID belongs to whoever saves it first, also after it is deleted | All |
+| Reports | Every report of their own applications and of those shared with them; published reports of others without address, evidence and details of single users | All; only they delete |
 | Targets | Import, edit and save any address | Approve a destination once for its owner, under My App |
 | Starting | One benchmark at a time for everybody. Others see only that Kronos is busy | The same, without the optional limit |
 
