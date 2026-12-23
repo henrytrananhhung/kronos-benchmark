@@ -67,6 +67,7 @@ public class ApplicationService {
     private final MonitoringRepository monitoring;
     private final RunAccess access;
     private final AuditRepository audit;
+    private final AdminService admin;
     private final Clock clock;
     private final boolean shared;
     private final boolean monitored;
@@ -74,7 +75,8 @@ public class ApplicationService {
 
     ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
             TargetApprovalRepository approvals, MonitoringRepository monitoring, RunAccess access, AuditRepository audit,
-            Clock clock, PortalProperties properties) {
+            AdminService admin, Clock clock, PortalProperties properties) {
+        this.admin = admin;
         this.applications = applications;
         this.keys = keys;
         this.runs = runs;
@@ -171,6 +173,7 @@ public class ApplicationService {
      */
     public synchronized ApplicationResponse approveTarget(String id, String origin, CurrentUser user) {
         Target target = targetForDecision(id, user);
+        admin.requireFreshParticipants();
         if (!origin.equals(target.origin())) {
             throw PortalException.conflict("TARGET_CHANGED",
                     "The address of this application was changed in the meantime. Look at the new destination first");

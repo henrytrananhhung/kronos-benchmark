@@ -5,12 +5,12 @@ The current checkpoint: where the project stands and what comes next. Results of
 
 | | |
 |---|---|
-| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint E (application roles, participant access, required monitoring) under way locally since 2026-12-22: E1 dropped by the owner, E2 (application roles, decision 106) committed locally on 2026-12-23, not pushed, not deployed**, see [below](#checkpoint-e2-application-roles-decision-106-2026-12-23); **Checkpoints C and D (infrastructure monitoring, decision 104) deployed for the administrator on 2026-12-20 and pushed; the platform was left active for the owner's manual checks**, see [below](#deployed-checkpoints-c-and-d-2026-12-20); **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
+| **Current phase** | Phase 7 (Google Cloud prototype), **Checkpoint E (application roles, participant access, required monitoring) under way locally since 2026-12-22: E1 dropped by the owner, E2 (application roles, decision 106) and E3 (participant access, decision 107) committed locally on 2026-12-23, not pushed, not deployed**, see [E2](#checkpoint-e2-application-roles-decision-106-2026-12-23) and [E3](#checkpoint-e3-participant-access-decision-107-2026-12-23); **Checkpoints C and D (infrastructure monitoring, decision 104) deployed for the administrator on 2026-12-20 and pushed; the platform was left active for the owner's manual checks**, see [below](#deployed-checkpoints-c-and-d-2026-12-20); **decision 103 (evaluation, report, application sharing, busy state) deployed on 2026-12-20 for the administrator and pushed**, see [below](#deployed-decision-103-2026-12-20); **Checkpoint B approved by the owner on 2026-12-20 on its local verification and deployed the same day, for the administrator only; participant checks open**, see [below](#phase-7-checkpoint-b-2026-12-20). **Checkpoint A accepted by the owner on 2026-12-19 on its local verification and committed locally; administrator-only prototype deployed and verified the same day** in the new project `kronos-benchmark-2026`, see [deployed](#deployed-2026-12-19). Phase 5 finished and accepted on 2026-12-17 |
 | **Approved and pushed** | Phases 0 to 5 with the corrections after it, on `master`. The owner approved the push on 2026-12-17. The Integration Kit, the plugin P1 to P6 and plugin 0.1.1 (22 commits, `3313135` to `bf31cc1`), pushed on 2026-12-18 after the owner's pre-push review; plugin 0.1.2 (`67402c6`, `038dbdc`), pushed the same day after its checks; plugin 0.1.3 and 0.2.0 with their status (`88069c4`, `8f8f25b`, `ccca02d`, `0189b23`), pushed on 2026-12-18 with the owner's approval after the pre-push checks; plugin 0.3.0 with its status (`a374a1f`, `58fe44e`), pushed on 2026-12-19 with the owner's approval after the pre-push checks; Phase 7 Checkpoints A and B and decision 103 (`0d950f5` to `ce5d04d`), pushed on 2026-12-20 with the owner's approval as a normal fast-forward after the pre-push review; Checkpoints C and D (`b12b390` and this status), pushed the same day the same way; decision 105 (`a129ae3`) is on `origin/master`: Git records the remote reference as updated by a push on 2026-12-21 15:26 (+07:00), and `git ls-remote` confirmed it on 2026-12-23. Its deployment is not recorded |
 | **Not approved** | Phase 6 (full qualification): a plan comes first. Phase 7: no participants before the live checks of B pass; no official benchmark yet. Further pushes need the owner's approval |
 | **Current task** | Claude Code plugin that replaces the kit ZIP (decision 89). Plan approved by the owner on 2026-12-18. P1 and P2 accepted. P3 and P4 accepted, including the portal's preview change (decision 91). P5 (Windows acceptance) accepted on 2026-12-18; the no-login classification reconciled with the contract (decision 92). P6 accepted on 2026-12-18: **plugin 0.1.0 published** in the private repository `kronos-claude-plugin` and installed from it on Windows, see [below](#p6-published-release-2026-12-18). **Plugin 0.1.1 prepared** on 2026-12-18 after a cross-platform review (fixes 1 to 4, decision 93), then with the macOS path-identity fix (decision 94) and, as a separate Kronos change, `host.docker.internal` on Linux (decision 95); built and checked from a clean checkout on Windows and Linux, see [below](#plugin-011-prepared-2026-12-18). **Plugin 0.1.1 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.0 through GitHub, see [below](#plugin-011-published-2026-12-18). **Plugin 0.1.2 prepared** on 2026-12-18: guidance for `http://` and `https://` addresses in the portal and the plugin (decision 96), verified with an integration trial over HTTPS, see [below](#plugin-012-prepared-2026-12-18). **Plugin 0.1.2 published** on 2026-12-18 with the owner's approval and upgraded from 0.1.1 through GitHub, see [below](#plugin-012-published-2026-12-18). **Plugin 0.1.3 published** on 2026-12-18 with the owner's approval: a command typed in the VS Code panel starts protection (decision 97); its Kronos commit `88069c4` was pushed with 0.2.0, see [below](#plugin-013-typed-in-vs-code-2026-12-18). **Plugin 0.2.0 implemented** on 2026-12-18 with the owner's approval: `/kronos:implement` (decision 98), verified with three complete workflows and integration trials, see [below](#plugin-020-kronosimplement-2026-12-18). **Plugin 0.2.0 published** on 2026-12-18 for controlled testing, upgraded from 0.1.3 through GitHub, and the four Kronos commits pushed, see [below](#plugin-020-published-2026-12-18). **The distribution repository is public**, not private as planned: the owner decides. **Plugin 0.3.0 prepared** on 2026-12-19 with the owner's approval (decision 99): plan approval, Claude Code's permission modes, refused changes, `/kronos:exit`; verified with unit tests on three platforms and one live lifecycle acceptance, see [below](#plugin-030-plan-modes-refusals-and-exit-2026-12-19). **Plugin 0.3.0 published** on 2026-12-19 for controlled use, with `dontAsk` kept conservative, upgraded from 0.2.0 through GitHub in an isolated profile, and its two Kronos commits pushed, see [below](#plugin-030-published-2026-12-19). P7 is not approved. **Execution and cleanup (decision 100)** implemented on 2026-12-19 with the owner's approval and pushed after the pre-push checks, which the owner accepted on 2026-12-19 in place of a further independent review, see [below](#execution-and-cleanup-decision-100-2026-12-19) |
-| **Next task** | Checkpoint E, as the owner instructed on 2026-12-23: E3 (participant access through the monitor, Admin UI, simulated IAM, decision 107), then E4 (required monitoring and the official record, decision 108), each verified and committed locally, then the cross-phase checks. E0b (IAM trial) and E5 (deployment) need separate approval; no push, no deployment, no Google Cloud change. Still open afterwards: the owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
-| **Uncommitted work** | None. E2 is committed locally, not pushed |
+| **Next task** | Checkpoint E, as the owner instructed on 2026-12-23: E4 (required monitoring and the official record, decision 108), verified and committed locally, then the cross-phase checks. E0b (IAM trial) and E5 (deployment) need separate approval; no push, no deployment, no Google Cloud change. Still open afterwards: the owner's manual checks: steps 3 to 10 of the [live verification of C and D](#live-verification-of-c-and-d), together with that [of Checkpoint B](#remaining-live-verification). Then `platform.sh deactivate` |
+| **Uncommitted work** | None. E2 and E3 are committed locally, not pushed |
 
 Whether everything is pushed: `git fetch`, then `git log --oneline origin/master..HEAD` shows nothing. The commits of the
 Integration Kit, P1 to P6 and plugin 0.1.1 were pushed to the public `kronos-benchmark` repository on 2026-12-18 with the
@@ -1657,8 +1657,65 @@ pushed, not deployed.** No Google Cloud resource was read or changed.
 ### Not tested, and open (E2)
 
 - Not deployed, so not seen through the real IAP.
-- The rollback guard in the deployment scripts (`KRONOS_DATA_SCHEMA` and `kronosctl rollback`) follows in E3.
-- Participants still come from `access.json`; reading them from the IAP policy is E3.
+- The rollback guard in the deployment scripts (`KRONOS_DATA_SCHEMA` and `kronosctl rollback`): done in E3.
+- Participants from the IAP policy: done in E3.
+
+## Checkpoint E3: participant access (decision 107, 2026-12-23)
+
+The owner's instruction of 2026-12-23 added the safeguards for the move in E5: the monitor must prove read access to the
+IAP policy and hold a current reading before the portal changes how it admits participants; existing participants keep
+their access throughout; `KRONOS_PARTICIPANTS` is removed last; rollback stays safe. **E3 is committed locally, not pushed,
+not deployed.** No Google Cloud resource was read or changed. E0b (IAM trial) and E5 (deployment) are not done.
+
+### Built (E3)
+
+- **Who enters:** IAP entry and a Kronos role. Administrators stay `KRONOS_ADMINS` in the deployment configuration (D17).
+  Participants are the `user:` members of the unconditional `roles/iap.httpsResourceAccessor` binding of the portal's
+  backend service, minus administrators and accounts outside `KRONOS_PARTICIPANT_DOMAINS` (D19).
+- **The monitor applies changes** (D18) on a thread of its own with its own heartbeat (`data/access/state/heartbeat.json`):
+  requests in `data/access/requests/` (portal → monitor), results, snapshot and audit in `data/access/state/` (monitor →
+  portal). It revalidates the administrator, refuses requests older than 10 minutes, refuses administrators and other
+  domains per address, edits only `user:` members of the unconditional entry binding, writes with the etag (5 tries on
+  409), applies addresses one by one when Google refuses the whole change, rereads the policy every 60 s, and records any
+  change it did not make as `CHANGED_OUTSIDE_KRONOS`. `KRONOS_ACCESS_CHANGES=disabled` (the default) only lists. Its health
+  check stays on the monitoring heartbeat.
+- **Snapshot ages (D16):** up to 5 minutes everything; 5 to 15 minutes no access changes and no approvals (503
+  `ACCESS_STATE_STALE`); older or missing: participants refused, administrators enter.
+- **The switch:** while `access.json` still lists `participants`, the portal admits exactly them, needs no reading of the
+  policy, and both portal and monitor refuse changes (`PARTICIPANTS_IN_ACCESS_FILE`). `kronosctl participants-from-iam`
+  (`access.sh switch`) removes the list only when the monitor's reading is at most 5 minutes old, has an etag, names
+  exactly the same participants, and the deployed release has `KRONOS_ACCESS_VERSION=2`.
+- **Admin UI:** Access page (administrators read-only; participants listed with status; add up to 100 at once; remove
+  several; per-address outcomes; IAP's delay; outside-change banner; why changes are not possible; "before the switch"
+  banner) and Audit page (period, who, action). The Admin tab appears only for administrators; `/api/admin/**` refuses
+  everybody else.
+- **Deployment scripts:** `kronosctl admins` (the renamed `access`, which now refuses participants), `access-state`,
+  `participants-from-iam`; `kronosctl rollback` refuses a release older than the data's schema (`KRONOS_DATA_SCHEMA`,
+  decision 106) and, across the switch, writes the monitor's last reading (at most 15 minutes old) back into `access.json`;
+  it never writes IAM. `kronosctl check` now covers every container: no Docker socket, no Google stand-in, no metadata token
+  except for the monitor. `deploy.sh` writes the new runtime settings; `access.sh apply` never revokes; `common.sh` ignores
+  `KRONOS_PARTICIPANTS` with a warning. Compose gives the monitor its access folders and a read-only `access.json`.
+- **Migration M1 to M9** in [the Google Cloud README](../infra/gcp/README.md#migrating-to-participant-access-e5-not-done),
+  with a rollback for each step. Remaining dependency: after M7, the monitor's read permission is required; without it
+  participants are refused 15 minutes later (fail closed), so the deployment is rolled back first.
+
+### Verified (E3, 2026-12-23, after the last code change)
+
+| Check | Result |
+|---|---|
+| `./gradlew build` | Exit 0. Tests: core 226 (1 skipped, as before), worker 391, portal backend 426, mock 36; 0 failures |
+| Policy editor (`IapPolicyTest`, `ParticipantAccessTest`) | Other bindings, conditions and `auditConfigs` kept byte-equal; administrators never removed; repeated changes change nothing; 409 retried, five 409s fail; one bad address isolated; actor revalidated; age limit; domains; refusal while `access.json` lists participants; outside changes detected also between two readings of one change. Disabling that last detection fails exactly one test |
+| Portal (`IdentityFilterTest`, `SharedPortalTest`) | Snapshot ages at exactly 5 and 15 minutes; administrators enter without a reading; before the switch exactly the listed participants enter and the monitor's reading is ignored; `/api/admin/**` refused to participants; audit details |
+| `kronosctl` (`infra/gcp/verify/kronosctl-access.test.sh`, on a copy in a temporary folder) | 16 of 16: `admins` refuses participants and keeps other fields; the switch refused without a reading, with an old one, when somebody would lose or gain access, and on an older release; rollback refused before application roles; rollback across the switch writes the participants back (without administrators) or refuses without a usable reading. Disabling the rollback guard fails 3 checks |
+| Frontend | `npm ci`, production build, `npm test` 531 in 72 files with 0 failures, `prettier --check` pass |
+| `node --test` | k6 scripts 11 of 11; plugin guard 65 passed, 3 skipped (as before) |
+| Simulated IAM, end to end (a fake IAP policy server through `KRONOS_GOOGLE_STAND_IN`, the real monitor, the built portal in IAP mode with a local test key and signed tokens, headless Chromium; scratch data outside the repository) | 28 of 28: before the switch the listed participant enters and others get 403; the switch; a group shown as outside Kronos; two people added at once, the second enters after the change; the policy keeps the group, the administrator and `auditConfigs`; a removed participant is refused at once; a concurrent console edit gives 409 and a retry and is kept, shown as "Changed outside Kronos"; an unknown account refused with Google's reason while another is added; other domain and administrator refused; a participant gets 403 on every admin endpoint and sees no Admin tab; the audit shows monitor and portal lines; no console errors |
+| Defects found and fixed | `/admin` answered 404 on reload (SPA forward missing); an outside edit between the monitor's two readings of one change was absorbed silently; audit details listed empty parts |
+
+### Not tested, and open (E3)
+
+- Not deployed: the real IAP policy, IAP's delay and Google's error texts are untested. `shellcheck` is not available here.
+- D7 (the monitor's IAM binding) is open until trial E0b; `kronosctl rollback` was not tried on Google Cloud.
 
 ## Execution and cleanup (decision 100, 2026-12-19)
 

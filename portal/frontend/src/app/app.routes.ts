@@ -49,5 +49,17 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/reports/pages/report-page.component').then((m) => m.ReportPageComponent),
   },
+  {
+    path: 'admin',
+    title: 'Access · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/admin/pages/access-page.component').then((m) => m.AccessPageComponent),
+  },
+  {
+    path: 'admin/audit',
+    title: 'Audit · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/admin/pages/audit-page.component').then((m) => m.AuditPageComponent),
+  },
   { path: '**', redirectTo: 'my-app' },
 ];

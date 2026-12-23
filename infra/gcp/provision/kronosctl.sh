@@ -78,6 +78,9 @@ monitoring_folders() {
   for folder in results results/runs results/checks; do
     install -d -o 10002 -g 10001 -m 2770 "$DATA/monitoring/$folder"
   done
+  # Participant access (decision 107): the portal asks, the monitor answers and keeps the participant list.
+  install -d -o 10001 -g 10001 -m 0750 "$DATA/access" "$DATA/access/requests"
+  install -d -o 10002 -g 10001 -m 2770 "$DATA/access/state" "$DATA/access/state/changes"
 }
 
 # Runs whose infrastructure measurements are still being collected. They go on after a restart of the VM.
@@ -156,10 +159,31 @@ apply() {
   up
 }
 
+# The value of a KEY=value line of a runtime env file, or the given default.
+env_value() { local value; value=$(sed -n "s/^$2=//p" "$1" | tail -1); printf '%s' "${value:-$3}"; }
+
+# A rollback never weakens application roles and never locks participants out (decisions 106 and 107).
+rollback_guard() {
+  local previous="$DEPLOY/kronos.previous.env" data_schema previous_schema
+  data_schema=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version", 1))' \
+    "$DATA/owners/schema.json" 2>/dev/null || echo 1)
+  previous_schema=$(env_value "$previous" KRONOS_DATA_SCHEMA 1)
+  ((previous_schema >= data_schema)) || die "the previous version knows data version $previous_schema, the data is" \
+    "version $data_schema: an older portal would ignore Viewer, exclusion and revocation rules. Deploy a fix forward" \
+    "instead"
+  # An older portal takes participants only from access.json. After the switch the list is no longer there, so it is
+  # written back from what the monitor last read: the same people IAP admits. Google Cloud is not changed.
+  if [[ "$(env_value "$previous" KRONOS_ACCESS_VERSION 1)" -lt 2 ]] && ! access_file_lists_participants; then
+    access_python restore || die "the previous version needs the participants in access.json, and the monitor's" \
+      "list is missing or older than 15 minutes; nothing was changed"
+  fi
+}
+
 rollback() {
   [[ -f "$DEPLOY/compose.previous.yaml" && -f "$DEPLOY/kronos.previous.env" ]] || die "no previous version"
   [[ -f "$DATA/state/maintenance.json" ]] || die "drain first"
   idle || die "not idle"
+  rollback_guard
   cp -p "$DEPLOY/compose.previous.yaml" "$DEPLOY/compose.yaml"
   cp -p "$DEPLOY/kronos.previous.env" "$RUNTIME_ENV"
   up
@@ -173,47 +197,139 @@ healthy() {
   ((age < 20)) || die "the runner's last sign of life is $age s old"
 }
 
-# access --admins <a@x,b@y> [--participants <c@x>] [--max-runs-per-day <n>]: writes who may use Kronos to access.json and
-# keeps every other entry. What is left out is removed. The portal reads it again by itself. Atomic: the portal never
-# sees half a file.
-access() {
-  python3 - "$ROOT/access/access.json" "$@" <<'PY'
-import argparse, json, os
-parser = argparse.ArgumentParser(prog="kronosctl access")
-parser.add_argument("path")
-parser.add_argument("--admins", required=True)
-parser.add_argument("--participants", default="")
-parser.add_argument("--max-runs-per-day", type=int)
-arguments = parser.parse_args()
-path = arguments.path
-document = {}
-if os.path.exists(path):
-    with open(path) as existing:
-        document = json.load(existing)
-def accounts(text):
-    return sorted({a.strip().lower() for a in text.split(",") if a.strip()})
-document["admins"] = accounts(arguments.admins)
-document["participants"] = accounts(arguments.participants)
-document.pop("maxRunsPerDay", None)
-if arguments.max_runs_per_day is not None:
-    document["maxRunsPerDay"] = arguments.max_runs_per_day
-if not document["admins"]:
-    parser.error("at least one administrator is needed")
-temporary = path + ".tmp"
-with open(temporary, "w") as new:
-    json.dump(document, new, indent=2)
-    new.write("\n")
-os.chmod(temporary, 0o644)
-os.replace(temporary, path)
-print("administrators:", ", ".join(document["admins"]))
-print("participants:", ", ".join(document["participants"]) or "none")
+# Who may enter (decision 107). access.json holds the administrators and the optional limit; the portal and the monitor
+# read it again by themselves. Participants come from the IAP policy, which the monitor reads into
+# data/access/state/participants.json. Until the switch, access.json still lists the participants of older versions,
+# and the portal admits those. Every write is atomic: the portal never sees half a file. Nothing here talks to Google.
+#   admins --admins <a@x,b@y> [--max-runs-per-day <n>]  administrators and limit; a participant list is kept as it is
+#   access-state                                       where participants come from, and whether the switch is safe
+#   participants-from-iam                              the switch: only when the monitor read the same participants
+#                                                      in the last 5 minutes and the deployed portal supports it
+access_python() {
+  python3 - "$ROOT/access/access.json" "$DATA/access/state/participants.json" "$RUNTIME_ENV" "$@" <<'PY'
+import argparse, datetime, json, os, sys
+access_path, snapshot_path, env_path, command, *rest = sys.argv[1:]
+FRESH, USABLE = 5 * 60, 15 * 60
+
+def accounts(values):
+    return sorted({value.strip().lower() for value in values if value and value.strip()})
+
+def read_access():
+    if not os.path.exists(access_path):
+        return {}
+    with open(access_path) as existing:
+        return json.load(existing)
+
+def write_access(document):
+    temporary = access_path + ".tmp"
+    with open(temporary, "w") as new:
+        json.dump(document, new, indent=2)
+        new.write("\n")
+    os.chmod(temporary, 0o644)
+    os.replace(temporary, access_path)
+
+def snapshot():
+    """The monitor's last reading and its age in seconds, or (None, None)."""
+    try:
+        with open(snapshot_path) as file:
+            found = json.load(file)
+        read_at = datetime.datetime.fromisoformat(found["readAt"].replace("Z", "+00:00"))
+        age = (datetime.datetime.now(datetime.timezone.utc) - read_at).total_seconds()
+        return (found, age) if found.get("etag") else (None, None)
+    except (OSError, ValueError, KeyError, TypeError):
+        return None, None
+
+def access_version():
+    try:
+        with open(env_path) as file:
+            for line in file:
+                if line.startswith("KRONOS_ACCESS_VERSION="):
+                    return int(line.split("=", 1)[1].strip() or 1)
+    except (OSError, ValueError):
+        pass
+    return 1
+
+def state(document):
+    """Prints the state and returns the reason why the switch is not safe now, or None."""
+    admins = accounts(document.get("admins", []))
+    found, age = snapshot()
+    read = accounts(found.get("participants", [])) if found else None
+    print("administrators:", ", ".join(admins) or "none")
+    if found:
+        print("monitor's reading of the IAP policy: %d s old, participants: %s" % (age, ", ".join(read) or "none"))
+    else:
+        print("monitor's reading of the IAP policy: none (no read permission yet, or the monitor does not run)")
+    if "participants" not in document:
+        print("participants come from: the IAP policy (switched)")
+        return "already switched"
+    listed = [email for email in accounts(document["participants"]) if email not in admins]
+    print("participants come from: access.json, until the switch:", ", ".join(listed) or "none")
+    if access_version() < 2:
+        return "the deployed portal is older than decision 107; deploy first"
+    if found is None:
+        return "the monitor has not read the IAP policy"
+    if age > FRESH:
+        return "the monitor's reading is older than 5 minutes"
+    missing = [email for email in listed if email not in read]
+    extra = [email for email in read if email not in listed]
+    if missing or extra:
+        return "the lists differ; would lose access: %s; would gain access: %s" % (
+            ", ".join(missing) or "nobody", ", ".join(extra) or "nobody")
+    print("the switch keeps everybody's access")
+    return None
+
+document = read_access()
+if command == "admins":
+    parser = argparse.ArgumentParser(prog="kronosctl admins")
+    parser.add_argument("--admins", required=True)
+    parser.add_argument("--max-runs-per-day", type=int)
+    parser.add_argument("--participants", help=argparse.SUPPRESS)
+    arguments = parser.parse_args(rest)
+    if arguments.participants is not None:
+        parser.error("participants are managed in Admin -> Access since decision 107, not here")
+    document["admins"] = accounts(arguments.admins.split(","))
+    if not document["admins"]:
+        parser.error("at least one administrator is needed")
+    document.pop("maxRunsPerDay", None)
+    if arguments.max_runs_per_day is not None:
+        document["maxRunsPerDay"] = arguments.max_runs_per_day
+    write_access(document)
+    print("administrators:", ", ".join(document["admins"]))
+    if "participants" in document:
+        print("participants: still from access.json until kronosctl participants-from-iam")
+elif command == "access-state":
+    reason = state(document)
+    if reason and reason != "already switched":
+        print("the switch is not possible now:", reason)
+elif command == "participants-from-iam":
+    reason = state(document)
+    if reason:
+        sys.exit("kronosctl: no switch: " + reason)
+    del document["participants"]
+    write_access(document)
+    print("switched: participants now come from the IAP policy, as the monitor reads it")
+elif command == "restore":
+    found, age = snapshot()
+    if found is None or age > USABLE:
+        sys.exit(1)
+    admins = accounts(document.get("admins", []))
+    document["participants"] = [email for email in accounts(found.get("participants", [])) if email not in admins]
+    write_access(document)
+    print("access.json lists the participants again for the previous version:", ", ".join(document["participants"]) or "none")
+else:
+    sys.exit("kronosctl: unknown access command " + command)
 PY
+}
+
+access_file_lists_participants() {
+  python3 -c 'import json,sys; sys.exit(0 if "participants" in json.load(open(sys.argv[1])) else 1)' \
+    "$ROOT/access/access.json" 2>/dev/null
 }
 
 # Checks on the VM that only the inside can see. Prints PASS or FAIL per check and fails when one fails.
 check() {
   set +e
-  local failed=0 vm_ip runner portal
+  local failed=0 vm_ip runner portal monitor
   result() { if [[ "$1" == 0 ]]; then echo "PASS $2"; else echo "FAIL $2"; failed=1; fi; }
   expect_blocked() { ! docker exec "$1" curl -sS -o /dev/null -m 4 "${@:3}" >/dev/null 2>&1; result $? "$2"; }
   mountpoint -q "$ROOT" && [[ -f "$MARKER" ]]; result $? "data disk mounted with marker"
@@ -221,12 +337,22 @@ check() {
     http://169.254.169.254/computeMetadata/v1/instance/network-interfaces/0/ip)
   runner=$("${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps -q runner)
   portal=$("${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps -q portal)
+  monitor=$("${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps -q monitor)
   [[ -n "$runner" && -n "$portal" ]]; result $? "portal and runner are running"
   (healthy) >/dev/null 2>&1; result $? "portal healthy, runner's sign of life fresh"
-  for container in "$runner" "$portal"; do
+  # Every container of the project, not only the known ones: only the monitor may get a token (section 6 of the plan).
+  for container in $("${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps -q); do
     local name; name=$(docker inspect -f '{{.Name}}' "$container")
+    ! docker inspect -f '{{range .Mounts}}{{.Source}} {{end}}' "$container" | grep -q 'docker.sock'
+    result $? "$name: no Docker socket mounted"
+    ! docker inspect -f '{{json .Config.Env}}' "$container" | grep -q KRONOS_GOOGLE_STAND_IN
+    result $? "$name: no Google stand-in"
+    [[ "$container" == "$monitor" ]] && continue
     expect_blocked "$container" "$name: no service account token from the metadata server" \
       -H "Metadata-Flavor: Google" http://169.254.169.254/computeMetadata/v1/instance/service-accounts/default/token
+  done
+  for container in "$runner" "$portal"; do
+    local name; name=$(docker inspect -f '{{.Name}}' "$container")
     expect_blocked "$container" "$name: VM not reachable (portal port)" "http://$vm_ip:8090/actuator/health"
     expect_blocked "$container" "$name: private network not reachable" http://10.0.0.1/
     docker exec "$container" curl -fsS -o /dev/null -m 10 https://www.gstatic.com/iap/verify/public_key-jwk
@@ -264,11 +390,12 @@ monitor_checks() {
   expect_blocked "$monitor" "monitor: VM not reachable (portal port)" "http://$vm_ip:8090/actuator/health"
   expect_blocked "$monitor" "monitor: private network not reachable" http://10.0.0.1/
   seen=$(docker inspect -f '{{range .Mounts}}{{.Destination}}:{{.RW}} {{end}}' "$monitor" | tr ' ' '\n' | sort | xargs)
-  [[ "$seen" == "/data/monitoring/requests:false /data/monitoring/results:true" ]]
-  result $? "monitor: sees only requests (read-only) and its results"
-  [[ "$(docker inspect -f '{{.Config.User}}' "$monitor")" == 10002:10001 ]] \
-    && ! docker inspect -f '{{json .Config.Env}}' "$monitor" | grep -q KRONOS_GOOGLE_STAND_IN
-  result $? "monitor: own user, and asks Google itself"
+  [[ "$seen" == "/config:false /data/access/requests:false /data/access/state:true /data/monitoring/requests:false /data/monitoring/results:true" ]]
+  result $? "monitor: sees only requests and access.json (read-only) and its results"
+  [[ "$(docker exec "$monitor" ls /config)" == access.json ]]
+  result $? "monitor: sees access.json and nothing else of the configuration"
+  [[ "$(docker inspect -f '{{.Config.User}}' "$monitor")" == 10002:10001 ]]
+  result $? "monitor: own user"
 }
 
 drained() { [[ -f "$DATA/state/maintenance.json" ]]; }
@@ -309,10 +436,14 @@ case "$command" in
   apply) apply "$@" ;;
   rollback) rollback ;;
   healthy) healthy ;;
-  access) access "$@" ;;
+  admins) access_python admins "$@" ;;
+  access-state) access_python access-state ;;
+  participants-from-iam) access_python participants-from-iam ;;
+  access) die "access was renamed to admins in decision 107: participants are managed in Admin → Access. Use the" \
+    "infra/gcp scripts of the same checkout as this kronosctl" ;;
   check) check ;;
   status) status ;;
   open-collections) open_collections ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|access --admins <list> [...]|check|status|open-collections|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|logs [lines] [service]" ;;
 esac

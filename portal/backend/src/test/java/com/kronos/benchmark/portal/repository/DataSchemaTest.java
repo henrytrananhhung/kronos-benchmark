@@ -84,4 +84,11 @@ class DataSchemaTest {
 
         assertThat(Files.readString(data.applicationOwner("parking-anna"))).isEqualTo(legacy);
     }
+
+    @Test
+    @DisplayName("deploy.sh records the same data version, which kronosctl rollback compares with the data")
+    void deploymentKnowsTheVersion() throws IOException {
+        assertThat(Files.readString(Path.of("../../infra/gcp/deploy/deploy.sh")))
+                .contains("\nDATA_SCHEMA=" + DataSchema.VERSION + "\n", "KRONOS_DATA_SCHEMA=$DATA_SCHEMA");
+    }
 }

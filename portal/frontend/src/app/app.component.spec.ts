@@ -1,5 +1,5 @@
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -26,9 +26,26 @@ describe('AppComponent', () => {
   });
 
   it.each([
+    [true, ['My App', 'Run Benchmark', 'Reports', 'Admin']],
+    [false, ['My App', 'Run Benchmark', 'Reports']],
+  ])('shows Admin only to administrators (admin: %s)', (admin, expected) => {
+    const fixture = TestBed.createComponent(AppComponent);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .match('/api/me')
+      .forEach((request) => request.flush({ email: 'x@example.com', admin, mode: 'IAP' }));
+    fixture.detectChanges();
+
+    const links = [...(fixture.nativeElement as HTMLElement).querySelectorAll('nav a')];
+    expect(links.map((link) => link.textContent?.trim())).toEqual(expected);
+  });
+
+  it.each([
     ['/my-app', 'My App'],
     ['/run', 'Run Benchmark'],
     ['/reports', 'Reports'],
+    ['/admin', 'Access'],
+    ['/admin/audit', 'Audit'],
   ])('opens %s', async (url, heading) => {
     const harness = await RouterTestingHarness.create(url);
 

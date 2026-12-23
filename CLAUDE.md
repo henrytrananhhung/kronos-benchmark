@@ -54,7 +54,8 @@ Changing any of these needs the owner's approval:
 1. **Java decides, k6 sends.** Java prepares every request before the load and verifies afterwards. k6 only sends,
    classifies and records. There are no Java-to-k6 calls during measured load.
 2. **Portal and worker share only files.** The portal never calls a participant application and never mounts the Docker
-   socket. The worker is complete without the portal. Only the monitor gets a Google token; its evidence never changes a verdict (decision 104).
+   socket. The worker is complete without the portal. Only the monitor gets a Google token; its evidence never changes a
+   verdict (decision 104). The monitor also applies participant access changes that an administrator asked for (decision 107).
 3. **Only a released file lock proves that a worker has stopped.** No force option and no timestamp overrides a held lock.
    k6 holds its own lock, so an orphaned k6 blocks every new run.
 4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine.
@@ -83,8 +84,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
   without a documented reason. Lock files are committed.
-- npm manages frontend packages, with `npm ci` and a committed `package-lock.json`. TypeScript must stay in the range
-  Angular supports.
+- npm manages frontend packages, with `npm ci` and a committed `package-lock.json`. TypeScript stays in Angular's range.
 - No dynamic versions and no `latest` image tags. Add a dependency only when the JDK or an existing library cannot do it.
 
 ## Code structure and conventions

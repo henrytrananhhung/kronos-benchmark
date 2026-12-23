@@ -1,0 +1,43 @@
+@if (pending().length > 0) {
+  <h3>Waiting for the monitor</h3>
+  <ul class="changes" aria-label="Changes waiting for the monitor">
+    @for (change of pending(); track change.id) {
+      <li>
+        <span class="note"
+          >{{ change.requestedAt | date: 'd MMM y, HH:mm:ss' }}, {{ change.actor }}:</span
+        >
+        @if (change.add.length > 0) {
+          add {{ change.add.join(', ') }}
+        }
+        @if (change.remove.length > 0) {
+          remove {{ change.remove.join(', ') }}
+        }
+      </li>
+    }
+  </ul>
+  <p class="note">The monitor looks for changes every few seconds. This page updates itself.</p>
+}
+@if (recent().length > 0) {
+  <h3>Last changes</h3>
+  @for (result of recent(); track result.id) {
+    <section class="result" [attr.aria-label]="'Change ' + result.id">
+      <p class="note">Finished {{ result.finishedAt | date: 'd MMM y, HH:mm:ss' }}</p>
+      @if (result.refusal; as why) {
+        <p class="failed">✕ {{ refusalText(why) }}</p>
+      } @else {
+        <ul>
+          @for (item of result.outcomes; track item.email) {
+            <li [class.failed]="failed(item.kind)">
+              {{ failed(item.kind) ? '✕' : '✓' }}&ngsp;<span class="email">{{ item.email }}</span
+              >:
+              {{ outcome(item.kind) }}
+              @if (item.reason) {
+                <span class="reason">({{ item.reason }})</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+}

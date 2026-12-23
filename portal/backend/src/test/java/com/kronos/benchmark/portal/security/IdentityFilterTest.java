@@ -4,7 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.portal.config.PortalProperties;
 import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
+import com.kronos.benchmark.core.storage.DataLayout;
+import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.repository.AccessRepository;
+import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -25,6 +29,7 @@ import java.nio.file.attribute.FileTime;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Date;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,8 +54,12 @@ class IdentityFilterTest {
         key = new ECKeyGenerator(Curve.P_256).keyID("k").generate();
         accessFile = directory.resolve("access.json");
         Files.writeString(accessFile, "{\"admins\": [\"Admin@Example.com\"], \"later\": true}");
+        // Participants come from the monitor's snapshot (decision 107); a fresh one without the people of these tests.
+        JsonFiles.write(new DataLayout(directory.resolve("data")).participants(), new ParticipantSnapshot(Instant.now(),
+                "BwY1", true, List.of("example.com"), List.of("anna@example.com"), List.of(), List.of(), null));
         filter = new IdentityFilter(AuthMode.IAP, new IapTokenVerifier(
-                new ImmutableJWKSet<>(new JWKSet(key.toPublicJWK())), AUDIENCE, Clock.systemUTC()), access());
+                new ImmutableJWKSet<>(new JWKSet(key.toPublicJWK())), AUDIENCE, Clock.systemUTC()), access(),
+                new ParticipantDirectory(new DataLayout(directory.resolve("data"))), Clock.systemUTC());
     }
 
     private AccessRepository access() {
@@ -90,7 +99,7 @@ class IdentityFilterTest {
 
     @Test
     void locallyEveryoneIsTheLocalAdministrator() throws Exception {
-        Outcome outcome = call(new IdentityFilter(AuthMode.LOCAL, null, access()), "GET", "/api/runs", null);
+        Outcome outcome = call(new IdentityFilter(AuthMode.LOCAL, null, access(), null, Clock.systemUTC()), "GET", "/api/runs", null);
 
         assertThat(outcome.passed()).isTrue();
         assertThat(outcome.user()).isEqualTo(CurrentUser.LOCAL);
@@ -154,6 +163,34 @@ class IdentityFilterTest {
 
         Files.delete(accessFile);
         assertThat(call(filter, "GET", "/api/me", token("admin@example.com")).response().getStatus()).isEqualTo(403);
+    }
+
+    @Test
+    void untilTheSwitchAdmitsExactlyTheParticipantsOfTheAccessFileWithoutAnyReadingOfThePolicy() throws Exception {
+        Files.delete(new DataLayout(directory.resolve("data")).participants());
+        Files.writeString(accessFile,
+                "{\"admins\": [\"admin@example.com\"], \"participants\": [\"Ben@example.com\", \"admin@example.com\"]}");
+        Files.setLastModifiedTime(accessFile, FileTime.from(Instant.now().plusSeconds(5)));
+
+        Outcome ben = call(filter, "GET", "/api/me", token("ben@example.com"));
+        assertThat(ben.passed()).isTrue();
+        assertThat(ben.user()).isEqualTo(new CurrentUser("ben@example.com", false));
+        assertThat(call(filter, "GET", "/api/me", token("admin@example.com")).user())
+                .isEqualTo(new CurrentUser("admin@example.com", true));
+        assertThat(call(filter, "GET", "/api/me", token("carl@example.com")).response().getStatus()).isEqualTo(403);
+
+        // The switch removes the list: from then on only the monitor's reading counts, and there is none.
+        Files.writeString(accessFile, "{\"admins\": [\"admin@example.com\"]}");
+        Files.setLastModifiedTime(accessFile, FileTime.from(Instant.now().plusSeconds(10)));
+        assertThat(call(filter, "GET", "/api/me", token("ben@example.com")).response().getStatus()).isEqualTo(503);
+    }
+
+    @Test
+    void untilTheSwitchIgnoresTheMonitorsReading() throws Exception {
+        Files.writeString(accessFile, "{\"admins\": [\"admin@example.com\"], \"participants\": []}");
+        Files.setLastModifiedTime(accessFile, FileTime.from(Instant.now().plusSeconds(5)));
+
+        assertThat(call(filter, "GET", "/api/me", token("anna@example.com")).response().getStatus()).isEqualTo(403);
     }
 
     @Test

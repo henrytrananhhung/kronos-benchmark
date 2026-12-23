@@ -1,0 +1,135 @@
+<section class="mx-auto max-w-7xl px-2 py-4">
+  <div class="flex items-baseline justify-between gap-4">
+    <h1>Access</h1>
+    <a routerLink="/admin/audit">Audit</a>
+  </div>
+  <p>
+    Who may open Kronos. Participants have the entry role on the portal in Google Cloud, which this
+    page changes through the monitor; Kronos admits them only while it has read that list in the
+    last 15 minutes.
+  </p>
+  @if (error(); as problem) {
+    <kronos-message kind="error">{{ problem.message }}</kronos-message>
+  }
+  @if (access(); as page) {
+    @if (page.mode === 'LOCAL') {
+      <kronos-message kind="info">{{ page.whyNot }}</kronos-message>
+    } @else {
+      @if (page.policy; as policy) {
+        <p class="flex flex-wrap items-center gap-3">
+          <span>
+            Policy read at {{ policy.readAt | date: 'd MMM y, HH:mm:ss' }}:
+            {{ freshness(policy.freshness) }}.
+          </span>
+          <button mat-button type="button" (click)="load()">Refresh</button>
+        </p>
+        @if (policy.changedOutsideAt) {
+          <kronos-message kind="warning" heading="Changed outside Kronos">
+            The IAP policy of the portal changed without a request of Kronos at
+            {{ policy.changedOutsideAt | date: 'd MMM y, HH:mm:ss' }}. The
+            <a routerLink="/admin/audit">audit</a> says what changed.
+          </kronos-message>
+        }
+        @if (policy.otherRoles.length > 0) {
+          <kronos-message kind="warning" heading="Other roles on the policy">
+            Somebody gave these roles on the portal outside Kronos:
+            {{ policy.otherRoles.join(', ') }}. Kronos never changes them.
+          </kronos-message>
+        }
+      }
+      @if (page.source === 'ACCESS_FILE') {
+        <kronos-message kind="warning" heading="Before the switch to the IAP policy">
+          {{ page.whyNot }}
+        </kronos-message>
+      } @else if (!page.mayChange && page.whyNot) {
+        <kronos-message kind="warning">{{ page.whyNot }}</kronos-message>
+      }
+
+      <h2>Administrators</h2>
+      <p class="note">
+        Set in the deployment configuration (<code>KRONOS_ADMINS</code>), never on this page.
+      </p>
+      <ul class="people" aria-label="Administrators">
+        @for (email of page.admins; track email) {
+          <li>{{ email }}</li>
+        }
+      </ul>
+
+      <h2>Participants</h2>
+      @if (page.policy; as policy) {
+        <p class="note">Accounts of {{ policy.domains.join(', ') }} can be participants.</p>
+      }
+      <div class="flex flex-wrap items-center gap-3">
+        <mat-form-field subscriptSizing="dynamic" class="w-80">
+          <mat-label>Search</mat-label>
+          <input matInput [value]="search()" (input)="search.set($any($event.target).value)" />
+        </mat-form-field>
+        <button
+          mat-stroked-button
+          type="button"
+          [disabled]="busy() || !page.mayChange || selected().size === 0"
+          (click)="removeSelected()"
+        >
+          Remove selected ({{ selected().size }})
+        </button>
+      </div>
+      @if (shown().length > 0) {
+        <ul class="people" aria-label="Participants">
+          @for (person of shown(); track person.email) {
+            <li>
+              <mat-checkbox
+                [checked]="selected().has(person.email)"
+                [disabled]="person.status !== 'GRANTED' || !page.mayChange"
+                [aria-label]="'Select ' + person.email"
+                (change)="toggle(person.email, $event.checked)"
+                >{{ person.email }}</mat-checkbox
+              >
+              <span class="note">{{ status(person) }}</span>
+            </li>
+          }
+        </ul>
+      } @else {
+        <p>{{ search() ? 'Nobody matches the search.' : 'No participants yet.' }}</p>
+      }
+
+      <h3>Add participants</h3>
+      <mat-form-field class="w-full max-w-2xl" subscriptSizing="dynamic">
+        <mat-label>Google accounts</mat-label>
+        <textarea
+          matInput
+          rows="3"
+          [value]="toAdd()"
+          (input)="toAdd.set($any($event.target).value)"
+        ></textarea>
+        <mat-hint>Separated by commas or new lines; up to 100 at once.</mat-hint>
+      </mat-form-field>
+      <p>
+        <button
+          mat-flat-button
+          type="button"
+          [disabled]="busy() || !page.mayChange || addresses().length === 0"
+          (click)="add()"
+        >
+          Add {{ addresses().length || '' }}
+        </button>
+      </p>
+
+      @if (page.policy && page.policy.outside.length > 0) {
+        <h3>Granted outside Kronos</h3>
+        <p class="note">
+          These also hold the entry role, through a group, a condition, another domain or a service
+          account. Kronos neither changes nor admits them; change them in Google Cloud.
+        </p>
+        <ul class="people" aria-label="Granted outside Kronos">
+          @for (member of page.policy.outside; track member) {
+            <li>{{ member }}</li>
+          }
+        </ul>
+      }
+
+      <kronos-change-outcomes [pending]="page.pending" [recent]="page.recent" />
+    }
+  } @else if (!error()) {
+    <p>Loading …</p>
+  }
+</section>

@@ -88,6 +88,20 @@ class PortalApiTest {
         assertThat(me.path("mode").asString()).isEqualTo("LOCAL");
     }
 
+    @Test
+    @DisplayName("locally there are no participants to manage; the audit page works")
+    void localAdministration() {
+        JsonNode access = get("/api/admin/access").json();
+        assertThat(access.path("mode").asString()).isEqualTo("LOCAL");
+        assertThat(access.path("mayChange").asBoolean()).isFalse();
+        assertThat(access.path("whyNot").asString()).contains("Without Google sign-in");
+
+        Answer change = send(HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of("a@example.com")));
+        assertThat(change.status()).isEqualTo(409);
+        assertThat(change.json().path("code").asString()).isEqualTo("NOT_AVAILABLE_LOCALLY");
+        assertThat(get("/api/admin/audit").status()).isEqualTo(200);
+    }
+
     private record Answer(int status, String text) {
 
         JsonNode json() {
@@ -906,7 +920,7 @@ class PortalApiTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"/my-app", "/my-app/guide/seed", "/my-app/new", "/my-app/setup/test-data?app=team-x&part=request", "/run", "/reports/r1"})
+    @ValueSource(strings = {"/my-app", "/my-app/guide/seed", "/my-app/new", "/my-app/setup/test-data?app=team-x&part=request", "/run", "/reports/r1", "/admin", "/admin/audit"})
     @DisplayName("every page of the portal can be opened by its address, for example after a reload")
     void pages(String address) {
         assertThat(portal.get().uri(address).exchange()).hasStatusOk().hasForwardedUrl("/index.html");

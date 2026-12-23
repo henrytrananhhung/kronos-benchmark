@@ -159,6 +159,41 @@ public record DataLayout(Path root) {
         return root.resolve("monitoring").resolve("results").resolve("heartbeat.json");
     }
 
+    /** Changes of participant access, written only by the portal and read by the monitor (decision 107). */
+    public Path accessRequests() {
+        return root.resolve("access").resolve("requests");
+    }
+
+    public Path accessRequest(String id) {
+        return accessRequests().resolve(id + ".json");
+    }
+
+    /** Written only by the monitor: the participants it read, its results, its audit and its sign of life. */
+    public Path accessState() {
+        return root.resolve("access").resolve("state");
+    }
+
+    public Path participants() {
+        return accessState().resolve("participants.json");
+    }
+
+    public Path accessChanges() {
+        return accessState().resolve("changes");
+    }
+
+    public Path accessChange(String id) {
+        return accessChanges().resolve(id + ".json");
+    }
+
+    public Path accessAudit(YearMonth month) {
+        return accessState().resolve("audit-" + month + ".jsonl");
+    }
+
+    /** Apart from {@link #monitorHeartbeat()}: a failing access task never makes the monitor look unhealthy. */
+    public Path accessHeartbeat() {
+        return accessState().resolve("heartbeat.json");
+    }
+
     public Path runs() {
         return root.resolve("runs");
     }

@@ -104,3 +104,18 @@ Built (decision 104), not yet deployed or tried with a real project. Optional fo
 | Taking the access back | The participant removes the roles; an administrator withdraws the approval; the owner turns it off. Values already collected stay in the reports |
 
 The three viewer roles allow reading the measurements of the **whole project**, not only of the named resources.
+
+## 9. Who may enter the shared portal
+
+Built (decision 107), simulated locally, not deployed. The monitor's permission on the IAP policy (D7) waits for the IAM trial.
+
+| Requirement | State |
+|---|---|
+| One source of truth for participants | Done: the entry role in the portal's IAP policy. Administrators stay in the deployment configuration until the Landing Zone decides otherwise |
+| The browser and the portal never hold a Google credential | Done: the portal writes a request; only the monitor talks to Google |
+| Nothing else in the policy changes | Done: only `user:` members of the unconditional entry binding; other bindings, conditions and settings stay as they are; writes use the etag |
+| No escalation through the monitor | Planned (D7): a custom role with only the two IAP policy permissions; on the project only with the condition that it grants nothing but the entry role. Never `roles/iap.admin`. Metadata isolation is checked before any write permission |
+| Removal takes effect at once in Kronos | Done: a pending removal is refused at the next request; IAP follows within minutes |
+| A stale list never admits anybody | Done: older than 15 minutes, only administrators enter; older than 5, changes and approvals wait |
+| Changes outside Kronos are visible | Done: every reading compares the etag; the access page and the audit say what changed |
+| The migration and a rollback lock nobody out | Done: participants of `access.json` stay admitted until the monitor read the same people; a rollback across the switch writes them back from the last reading. Tested locally, not on Google Cloud |

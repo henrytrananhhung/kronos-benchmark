@@ -18,9 +18,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Who may use a shared deployment: {@code access.json}, which an administrator writes with {@code iam/access.sh}. It is
- * read again when it changes, so no restart is needed, and somebody who was removed is refused at the next request. A
- * missing or unreadable file lets nobody in.
+ * The administrators of a shared deployment and the optional limit of runs: {@code access.json}, which the deployment
+ * writes from its configuration with {@code kronosctl admins}. Participants come from the IAP policy through the monitor
+ * ({@link ParticipantDirectory}, decision 107), except while the file still lists the participants of older versions:
+ * then those are admitted, until {@code kronosctl participants-from-iam} removes the list once the monitor has read the
+ * same people from Google Cloud. It is read again when it changes, so no restart is needed, and somebody who was removed
+ * is refused at the next request. A missing or unreadable file lets nobody in.
  */
 @Repository
 public class AccessRepository {
@@ -55,8 +58,8 @@ public class AccessRepository {
         Access access;
         try {
             access = Access.of(JSON.readValue(file.toFile(), Document.class));
-            LOG.info("Access file read: {} administrator(s), {} participant(s)", access.admins().size(),
-                    access.participants().size());
+            LOG.info("Access file read: {} administrator(s){}", access.admins().size(), access.listsParticipants()
+                    ? ", " + access.participants().size() + " participant(s) until the switch to the IAP policy" : "");
         } catch (JacksonException e) {
             LOG.warn("The access file {} is not valid JSON, so nobody can sign in", file);
             access = Access.NOBODY;
@@ -65,22 +68,31 @@ public class AccessRepository {
         return access;
     }
 
-    /** The file as it is written. Further fields are allowed, for later checkpoints. */
+    /** The file as it is written. Further fields are allowed. */
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Document(List<String> admins, List<String> participants, Integer maxRunsPerDay) {
     }
 
     /**
      * @param admins        Google accounts in lower case
-     * @param participants  Google accounts in lower case
+     * @param participants  the list of older versions, without administrators, while the file still has it; null once
+     *                      participants come from the IAP policy
      * @param maxRunsPerDay how many benchmarks a participant may start within 24 hours. Null, the default: no limit
      */
     public record Access(Set<String> admins, Set<String> participants, Integer maxRunsPerDay) {
 
-        static final Access NOBODY = new Access(Set.of(), Set.of(), null);
+        static final Access NOBODY = new Access(Set.of(), null, null);
 
         static Access of(Document document) {
-            return new Access(emails(document.admins()), emails(document.participants()), document.maxRunsPerDay());
+            Set<String> admins = emails(document.admins());
+            Set<String> participants = document.participants() == null ? null : emails(document.participants())
+                    .stream().filter(email -> !admins.contains(email)).collect(Collectors.toUnmodifiableSet());
+            return new Access(admins, participants, document.maxRunsPerDay());
+        }
+
+        /** True until the switch: participants come from this file, and nobody changes the IAP policy through Kronos. */
+        public boolean listsParticipants() {
+            return participants != null;
         }
 
         private static Set<String> emails(List<String> list) {
@@ -88,10 +100,6 @@ public class AccessRepository {
                     .filter(email -> email != null && !email.isBlank())
                     .map(email -> email.trim().toLowerCase(Locale.ROOT))
                     .collect(Collectors.toUnmodifiableSet());
-        }
-
-        public boolean isParticipant(String email) {
-            return participants.contains(email);
         }
 
         public boolean isAdmin(String email) {

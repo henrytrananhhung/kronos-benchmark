@@ -167,20 +167,27 @@ accounts() {
   ((${#list[@]} == 0)) || printf '%s\n' "${list[@]}" | sort -u | paste -sd, -
 }
 
-# Who may use Kronos: ADMINS, PARTICIPANTS and, for kronosctl access, ACCESS_ARGS. An administrator is no participant.
+# Who administers Kronos: ADMINS, and for kronosctl admins ACCESS_ARGS. Participants are no longer configured here: they
+# hold the entry role in the IAP policy and are managed in the Admin UI (decision 107). Also PARTICIPANT_DOMAINS and
+# ACCESS_CHANGES for the monitor.
 load_access() {
-  local email others=()
   ADMINS="$(accounts "${KRONOS_ADMINS:-}")"
-  PARTICIPANTS="$(accounts "${KRONOS_PARTICIPANTS:-}")"
   [[ -n "$ADMINS" ]] || die "Set KRONOS_ADMINS in $CONFIG_FILE"
-  for email in $(tr ',' ' ' <<<"$PARTICIPANTS"); do
-    [[ ",$ADMINS," == *",$email,"* ]] || others+=("$email")
-  done
-  PARTICIPANTS="$(IFS=,; printf '%s' "${others[*]}")"
+  # Ignored, never refused: until the switch (kronosctl participants-from-iam) the VM's access.json keeps the list it
+  # had, and an older checkout of these scripts must still find it here instead of revoking everybody.
+  [[ -z "${KRONOS_PARTICIPANTS:-}" ]] || warn "KRONOS_PARTICIPANTS in $CONFIG_FILE is ignored since decision 107:" \
+    "participants are managed in Admin → Access. Remove it once kronosctl access-state says participants come from" \
+    "the IAP policy (infra/gcp/README.md)"
+  PARTICIPANT_DOMAINS="$(tr ', ' '\n\n' <<<"${KRONOS_PARTICIPANT_DOMAINS:-}" | tr '[:upper:]' '[:lower:]' | sed '/^$/d' \
+    | sort -u | paste -sd, -)"
+  [[ "$PARTICIPANT_DOMAINS" =~ ^[a-z0-9-]+(\.[a-z0-9-]+)+(,[a-z0-9-]+(\.[a-z0-9-]+)+)*$ ]] \
+    || die "Set KRONOS_PARTICIPANT_DOMAINS in $CONFIG_FILE: the domains whose accounts may be participants, for example example.com"
+  ACCESS_CHANGES="${KRONOS_ACCESS_CHANGES:-disabled}"
+  [[ "$ACCESS_CHANGES" == enabled || "$ACCESS_CHANGES" == disabled ]] \
+    || die "KRONOS_ACCESS_CHANGES in $CONFIG_FILE must be enabled or disabled"
   [[ "${KRONOS_MAX_RUNS_PER_DAY:-1}" =~ ^[1-9][0-9]*$ ]] \
     || die "KRONOS_MAX_RUNS_PER_DAY in $CONFIG_FILE must be empty or a number of at least 1"
   ACCESS_ARGS=(--admins "$ADMINS")
-  [[ -z "$PARTICIPANTS" ]] || ACCESS_ARGS+=(--participants "$PARTICIPANTS")
   [[ -z "${KRONOS_MAX_RUNS_PER_DAY:-}" ]] || ACCESS_ARGS+=(--max-runs-per-day "$KRONOS_MAX_RUNS_PER_DAY")
 }
 

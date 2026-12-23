@@ -63,6 +63,7 @@ public class MonitoringService {
     /** The monitor gives a sign of life with every step, and one step can wait for slow answers. */
     private static final Duration SILENT = Duration.ofMinutes(5);
 
+    private final AdminService admin;
     private final MonitoringRepository monitoring;
     private final ApplicationService applications;
     private final RunRepository runs;
@@ -70,7 +71,8 @@ public class MonitoringService {
     private final PortalProperties.Monitoring settings;
 
     MonitoringService(MonitoringRepository monitoring, ApplicationService applications, RunRepository runs, Clock clock,
-            PortalProperties properties) {
+            PortalProperties properties, AdminService admin) {
+        this.admin = admin;
         this.monitoring = monitoring;
         this.applications = applications;
         this.runs = runs;
@@ -137,6 +139,7 @@ public class MonitoringService {
     public synchronized MonitoringResponse approve(String id, String projectId, CurrentUser user) {
         String owner = managedOwner(id, user);
         requireAdmin(user);
+        admin.requireFreshParticipants();
         if (monitoring.settings(id).filter(target -> target.projectId().equals(projectId)).isEmpty()) {
             throw PortalException.conflict("PROJECT_CHANGED",
                     "The project of this application was changed in the meantime. Look at the new project first");

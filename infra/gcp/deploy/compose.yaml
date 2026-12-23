@@ -68,8 +68,9 @@ services:
       start_period: 20s
       retries: 3
 
-  # Reads measurements from Google Cloud after a run. The only container that can get a token of the VM's service account,
-  # so it sees nothing else: no reports, no applications, no keys. Kronos works without it.
+  # Reads measurements from Google Cloud after a run, and the participants from the portal's IAP policy, which it changes
+  # when an administrator asks in Admin → Access (decision 107). The only container that can get a token of the VM's
+  # service account, so it sees nothing else: no reports, no applications, no keys. Benchmarks work without it.
   monitor:
     <<: *hardening
     image: ${KRONOS_WORKER_IMAGE:?set by deploy.sh}
@@ -81,9 +82,20 @@ services:
     mem_limit: 512m
     read_only: true
     tmpfs: [/tmp]
+    environment:
+      # projects/<number>/iap_web/compute/services/<backend service id>: the only policy it reads and changes.
+      KRONOS_IAP_RESOURCE: ${KRONOS_IAP_RESOURCE:?set by deploy.sh}
+      KRONOS_PARTICIPANT_DOMAINS: ${KRONOS_PARTICIPANT_DOMAINS:?set by deploy.sh}
+      KRONOS_ACCESS_CHANGES: ${KRONOS_ACCESS_CHANGES:-disabled}
+      # For the administrators only: a request of anybody else is refused.
+      KRONOS_ACCESS_FILE: /config/access.json
     volumes:
       - { type: bind, source: /srv/kronos/data/monitoring/requests, target: /data/monitoring/requests, read_only: true, bind: { create_host_path: false } }
       - { type: bind, source: /srv/kronos/data/monitoring/results, target: /data/monitoring/results, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/data/access/requests, target: /data/access/requests, read_only: true, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/data/access/state, target: /data/access/state, bind: { create_host_path: false } }
+      - { type: bind, source: /srv/kronos/access, target: /config, read_only: true, bind: { create_host_path: false } }
+    # Only the monitoring heartbeat: a failing participant task never restarts the monitor or stops collections.
     healthcheck:
       test: ["CMD-SHELL", "[ $$(( $$(date +%s) - $$(stat -c %Y /data/monitoring/results/heartbeat.json) )) -lt 120 ]"]
       interval: 30s

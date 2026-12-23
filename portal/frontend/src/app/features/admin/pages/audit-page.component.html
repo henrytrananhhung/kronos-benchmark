@@ -1,0 +1,73 @@
+<section class="mx-auto max-w-7xl px-2 py-4">
+  <div class="flex items-baseline justify-between gap-4">
+    <h1>Audit</h1>
+    <a routerLink="/admin">Access</a>
+  </div>
+  <p>
+    Roles, sharing, approvals and access changes asked for in the portal, and what the monitor did
+    to the IAP policy or saw changed outside Kronos. Newest first; at most 1,000 lines.
+  </p>
+  <form class="flex flex-wrap items-center gap-3" (submit)="$event.preventDefault(); load()">
+    <mat-form-field subscriptSizing="dynamic">
+      <mat-label>Period</mat-label>
+      <mat-select [value]="days()" (selectionChange)="days.set($event.value)" aria-label="Period">
+        @for (period of periods; track period) {
+          <mat-option [value]="period"
+            >Last {{ period === 1 ? 'day' : period + ' days' }}</mat-option
+          >
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic" class="w-72">
+      <mat-label>Who</mat-label>
+      <input matInput [value]="actor()" (input)="actor.set($any($event.target).value)" />
+    </mat-form-field>
+    <mat-form-field subscriptSizing="dynamic" class="w-72">
+      <mat-label>Action</mat-label>
+      <input matInput [value]="action()" (input)="action.set($any($event.target).value)" />
+    </mat-form-field>
+    <button mat-flat-button type="submit">Show</button>
+  </form>
+  @if (error(); as problem) {
+    <kronos-message kind="error">{{ problem.message }}</kronos-message>
+  }
+  @if (lines(); as found) {
+    @if (found.length > 0) {
+      <table class="data-table">
+        <caption class="cdk-visually-hidden">
+          Audit
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Time</th>
+            <th scope="col">Source</th>
+            <th scope="col">Who</th>
+            <th scope="col">Action</th>
+            <th scope="col">Application</th>
+            <th scope="col">Subject</th>
+            <th scope="col">Detail</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of found; track $index) {
+            <tr>
+              <td class="time">{{ line.at | date: 'd MMM y, HH:mm:ss' }}</td>
+              <td>{{ line.source === 'MONITOR' ? 'Monitor' : 'Portal' }}</td>
+              <td>{{ line.actor ?? '' }}</td>
+              <td>
+                <code>{{ line.action }}</code>
+              </td>
+              <td>{{ line.applicationId ?? '' }}</td>
+              <td>{{ line.subject ?? '' }}</td>
+              <td>{{ line.detail ?? '' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    } @else {
+      <p>Nothing in this period.</p>
+    }
+  } @else if (!error()) {
+    <p>Loading …</p>
+  }
+</section>

@@ -8,6 +8,9 @@ source "$(dirname "$0")/../config/common.sh"
 load_config
 require_tools gcloud git
 
+# DataSchema.VERSION of the portal; DataSchemaTest compares the two.
+DATA_SCHEMA=2
+
 image_ref() { printf '%s/%s:%s' "$REGISTRY" "$1" "$COMMIT"; }
 
 # What the two Dockerfiles copy. The images are tagged with the last commit that changed any of it, so a change of
@@ -70,15 +73,17 @@ switch() {
 
 up() {
   build
-  local portal worker vm_ip audience domain_name folder
+  local portal worker vm_ip number backend_id audience domain_name folder
   portal="$(digest_ref portal)"
   worker="$(digest_ref worker)"
   vm_ip="$("${GC[@]}" compute instances describe "$VM" --zone "$KRONOS_ZONE" --format='value(networkInterfaces[0].networkIP)')"
-  audience="/projects/$(project_number)/global/backendServices/$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
+  number="$(project_number)"
+  backend_id="$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
+  audience="/projects/$number/global/backendServices/$backend_id"
   domain_name="$(domain)"
   load_access
-  # The folders and firewall rules of the monitor come from the kronosctl on the VM, not from the images.
-  kronosctl open-collections >/dev/null \
+  # The folders, firewall rules and access commands come from the kronosctl on the VM, not from the images.
+  kronosctl access-state >/dev/null \
     || die "The VM has an older kronosctl. Run provision/vm.sh, then operations/platform.sh refresh, then this again"
 
   local snapshot
@@ -101,9 +106,16 @@ KRONOS_VM_IP=$vm_ip
 KRONOS_DOMAIN=$domain_name
 KRONOS_IAP_AUDIENCE=$audience
 KRONOS_MONITORING_ACCOUNT=$SA_EMAIL
+# Version of the data (application roles, decision 106): kronosctl rollback refuses a version that knows an older one.
+KRONOS_DATA_SCHEMA=$DATA_SCHEMA
+# 2: participants come from the IAP policy once kronosctl participants-from-iam has switched (decision 107).
+KRONOS_ACCESS_VERSION=2
+KRONOS_IAP_RESOURCE=projects/$number/iap_web/compute/services/$backend_id
+KRONOS_PARTICIPANT_DOMAINS=$PARTICIPANT_DOMAINS
+KRONOS_ACCESS_CHANGES=$ACCESS_CHANGES
 EOF
-  log "Administrators and participants in access.json"
-  kronosctl access "${ACCESS_ARGS[@]}"
+  log "Administrators in access.json"
+  kronosctl admins "${ACCESS_ARGS[@]}"
   folder="$(to_vm "$work/compose.yaml" "$work/kronos.env")"
   log "Switching to $COMMIT"
   switch "apply $folder/compose.yaml $folder/kronos.env"

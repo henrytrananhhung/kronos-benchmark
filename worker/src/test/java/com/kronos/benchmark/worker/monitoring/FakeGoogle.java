@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.monitoring;
 
+import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
@@ -14,11 +15,15 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /** Stands in for the metadata server and the APIs of Google. Answers only with the right token. */
 final class FakeGoogle implements AutoCloseable {
@@ -35,6 +40,14 @@ final class FakeGoogle implements AutoCloseable {
     final Map<String, String> configurations = new HashMap<>();
     /** Answers that come first, for addresses that contain the key. */
     final Map<String, Deque<Answer>> before = new HashMap<>();
+    /** The IAP policy of the portal, as Google keeps it. Its etag changes with every change. */
+    volatile ObjectNode policy = (ObjectNode) JsonMappers.standard().readTree(
+            "{\"version\":1,\"etag\":\"BwY1\",\"bindings\":[]}");
+    /** Accounts that Google does not know: a change that adds one is refused as a whole. */
+    final Set<String> unknownAccounts = new HashSet<>();
+    /** Bodies of the accepted setIamPolicy calls. */
+    final List<JsonNode> written = Collections.synchronizedList(new ArrayList<>());
+    private int etags = 1;
     /** Called with every question, for changes in the middle of a collection. */
     volatile Runnable whenAsked = () -> { };
 
@@ -67,7 +80,7 @@ final class FakeGoogle implements AutoCloseable {
         Answer answer = metadata
                 ? "Google".equals(exchange.getRequestHeaders().getFirst("Metadata-Flavor")) ? metadata(address)
                         : new Answer(403, "")
-                : ("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization")) ? api(address)
+                : ("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization")) ? api(address, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8))
                         : new Answer(401, "{}");
         byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(answer.status(), body.length == 0 ? -1 : body.length);
@@ -82,13 +95,47 @@ final class FakeGoogle implements AutoCloseable {
                 : new Answer(200, "kronos-own-project");
     }
 
-    private Answer api(String address) {
+    /** Changes the policy as somebody in the console would: the etag changes. */
+    synchronized void changePolicy(java.util.function.Consumer<ObjectNode> change) {
+        ObjectNode next = policy.deepCopy();
+        change.accept(next);
+        next.put("etag", "BwY" + ++etags);
+        policy = next;
+    }
+
+    private synchronized Answer iam(String address, String body) {
+        if (address.endsWith(":getIamPolicy")) {
+            return new Answer(200, policy.toString());
+        }
+        JsonNode sent = JsonMappers.standard().readTree(body).path("policy");
+        if (!sent.path("etag").asString("").equals(policy.path("etag").asString(""))) {
+            return new Answer(409, "{\"error\":{\"code\":409,\"message\":\"There were concurrent policy changes.\",\"status\":\"ABORTED\"}}");
+        }
+        for (JsonNode binding : sent.path("bindings")) {
+            for (JsonNode member : binding.path("members")) {
+                if (unknownAccounts.contains(member.asString(""))) {
+                    return new Answer(400, "{\"error\":{\"code\":400,\"message\":\"User " + member.asString("")
+                            .substring(5) + " does not exist.\",\"status\":\"INVALID_ARGUMENT\"}}");
+                }
+            }
+        }
+        written.add(sent);
+        ObjectNode next = (ObjectNode) sent.deepCopy();
+        next.put("etag", "BwY" + ++etags);
+        policy = next;
+        return new Answer(200, policy.toString());
+    }
+
+    private Answer api(String address, String body) {
         asked.add(address);
         whenAsked.run();
         for (Map.Entry<String, Deque<Answer>> entry : before.entrySet()) {
             if (address.contains(entry.getKey()) && !entry.getValue().isEmpty()) {
                 return entry.getValue().poll();
             }
+        }
+        if (address.contains("IamPolicy")) {
+            return iam(address, body);
         }
         if (address.contains("/timeSeries")) {
             Matcher matcher = METRIC.matcher(address);

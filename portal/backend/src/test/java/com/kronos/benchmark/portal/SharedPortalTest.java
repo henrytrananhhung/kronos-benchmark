@@ -3,6 +3,9 @@ package com.kronos.benchmark.portal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.model.access.AccessChangeRequest;
+import com.kronos.benchmark.core.model.access.AccessChangeResult;
+import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
@@ -45,7 +48,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.YearMonth;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -74,6 +80,7 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * The portal as it is deployed for several people: every request carries a token as Identity-Aware Proxy sends it, signed
@@ -149,11 +156,33 @@ class SharedPortalTest {
                 context.getBean("identityFilter", Filter.class)).build());
     }
 
+    /**
+     * Administrators go to access.json; participants, written in the same text for brevity, go where the portal reads
+     * them since decision 107: the snapshot that the monitor writes from the IAP policy, fresh and with changes enabled.
+     */
     private static void access(String text) throws IOException {
+        ObjectNode document = (ObjectNode) JsonMappers.standard().readTree(text);
+        List<String> participants = document.path("participants").valueStream().map(JsonNode::asString).toList();
+        document.remove("participants");
+        accessFile(document.toString());
+        snapshot(participants, Instant.now(), true);
+    }
+
+    /** access.json exactly as given; with {@code participants} it is the state before the switch (decision 107). */
+    private static void accessFile(String text) throws IOException {
         Path file = directory.resolve("access.json");
         FileTime before = Files.exists(file) ? Files.getLastModifiedTime(file) : FileTime.from(Instant.now());
         Files.writeString(file, text);
         Files.setLastModifiedTime(file, FileTime.from(before.toInstant().plusSeconds(1)));
+    }
+
+    private static void snapshot(List<String> participants, Instant readAt, boolean changes) throws IOException {
+        DataLayout layout = new DataLayout(directory.resolve("data"));
+        FileTime before = Files.exists(layout.participants()) ? Files.getLastModifiedTime(layout.participants())
+                : FileTime.from(Instant.now());
+        JsonFiles.write(layout.participants(), new ParticipantSnapshot(readAt, "BwY1", changes,
+                List.of("example.com"), participants, List.of(), List.of(), null));
+        Files.setLastModifiedTime(layout.participants(), FileTime.from(before.toInstant().plusSeconds(1)));
     }
 
     private record Answer(int status, String text) {
@@ -1302,6 +1331,124 @@ class SharedPortalTest {
         assertThat(written).doesNotContain("sharedWith").contains("\"grants\"").contains(BEN).contains(CARL);
     }
 
+    // Participant access through the monitor (decision 107).
+
+    @Test
+    @DisplayName("participants come from the monitor's snapshot; when it is old or missing only administrators enter")
+    void participantsFromTheSnapshot() throws IOException {
+        snapshot(List.of(ANNA), Instant.now().minus(Duration.ofMinutes(10)), true);
+        assertThat(get(ANNA, "/api/me").outcome()).as("5 to 15 minutes: participants still enter").isEqualTo("200");
+        assertThat(get(BEN, "/api/me").outcome()).isEqualTo("403 NOT_REGISTERED");
+
+        snapshot(List.of(ANNA), Instant.now().minus(Duration.ofMinutes(16)), true);
+        assertThat(get(ANNA, "/api/me").outcome()).isEqualTo("503 ACCESS_STATE_STALE");
+        assertThat(get(ADMIN, "/api/me").outcome()).isEqualTo("200");
+
+        Files.delete(data.participants());
+        assertThat(get(ANNA, "/api/me").outcome()).isEqualTo("503 ACCESS_STATE_STALE");
+        assertThat(get(ADMIN, "/api/admin/access").json().path("mayChange").asBoolean()).isFalse();
+    }
+
+    @Test
+    @DisplayName("an administrator asks the monitor for a change; a removal refuses the person at once")
+    void participantChange() {
+        Answer asked = send(ADMIN, HttpMethod.POST, "/api/admin/access/changes",
+                Map.of("add", List.of(" Carl@Example.com "), "remove", List.of(BEN)));
+        assertThat(asked.outcome()).isEqualTo("202");
+        String id = asked.json().path("id").asString();
+        AccessChangeRequest written = JsonFiles.read(data.accessRequest(id), AccessChangeRequest.class);
+        assertThat(written.actor()).isEqualTo(ADMIN);
+        assertThat(written.add()).containsExactly(CARL);
+        assertThat(written.remove()).containsExactly(BEN);
+        assertThat(get(ADMIN, "/api/admin/audit?action=PARTICIPANT_CHANGE").json().get(0).path("detail").asString())
+                .isEqualTo("add: " + CARL + "; remove: " + BEN);
+
+        assertThat(get(BEN, "/api/applications").outcome()).as("removal pending").isEqualTo("403 NOT_REGISTERED");
+        assertThat(get(ANNA, "/api/applications").outcome()).isEqualTo("200");
+        JsonNode page = get(ADMIN, "/api/admin/access").json();
+        assertThat(page.path("participants").toString()).contains("{\"email\":\"" + BEN + "\",\"status\":\"REMOVING\"}",
+                "{\"email\":\"" + CARL + "\",\"status\":\"ADDING\"}");
+        assertThat(page.at("/policy/freshness").asString()).isEqualTo("FRESH");
+        assertThat(page.path("pending")).hasSize(1);
+
+        JsonFiles.write(data.accessChange(id), new AccessChangeResult(id, Instant.now(), null, List.of(
+                new AccessChangeResult.Outcome(CARL, AccessChangeResult.Kind.ADDED, null),
+                new AccessChangeResult.Outcome(BEN, AccessChangeResult.Kind.REMOVED, null))));
+        assertThat(get(ADMIN, "/api/admin/access/changes/" + id).json().at("/result/outcomes/0/kind").asString())
+                .isEqualTo("ADDED");
+        assertThat(get(ADMIN, "/api/admin/access").json().path("pending")).isEmpty();
+        assertThat(Files.exists(data.accessRequest(id))).as("answered requests are removed").isFalse();
+        assertThat(get(ADMIN, "/api/admin/access/changes/..%2Fparticipants").outcome()).startsWith("404");
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("remove", List.of(ANNA))).outcome())
+                .isEqualTo("202");
+        assertThat(get(ADMIN, "/api/admin/audit?action=PARTICIPANT_CHANGE").json().get(0).path("detail").asString())
+                .isEqualTo("remove: " + ANNA);
+    }
+
+    @Test
+    @DisplayName("changes and approvals wait for a fresh list, and a deployment that only lists refuses changes")
+    void staleOrReadOnly() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        snapshot(List.of(ANNA, BEN), Instant.now().minus(Duration.ofMinutes(6)), true);
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of(CARL))).outcome())
+                .isEqualTo("503 ACCESS_STATE_STALE");
+        assertThat(send(ADMIN, HttpMethod.PUT, "/api/applications/parking-anna/target-approval",
+                Map.of("origin", TARGET)).outcome()).isEqualTo("503 ACCESS_STATE_STALE");
+
+        snapshot(List.of(ANNA, BEN), Instant.now(), false);
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of(CARL))).outcome())
+                .isEqualTo("409 ACCESS_CHANGES_DISABLED");
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of())).outcome())
+                .isEqualTo("422 INVALID_CHANGE");
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of("no address")))
+                .outcome()).isEqualTo("422 INVALID_ADDRESS");
+    }
+
+    @Test
+    @DisplayName("until the switch, the participants of access.json enter, nothing is changed, and the page compares")
+    void beforeTheSwitch() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        Files.delete(data.participants());
+        accessFile("{\"admins\": [\"" + ADMIN + "\"], \"participants\": [\"" + ANNA + "\", \"" + BEN + "\"]}");
+
+        assertThat(get(ANNA, "/api/me").outcome()).as("no reading of the policy needed").isEqualTo("200");
+        assertThat(get(CARL, "/api/me").outcome()).isEqualTo("403 NOT_REGISTERED");
+        JsonNode page = get(ADMIN, "/api/admin/access").json();
+        assertThat(page.path("source").asString()).isEqualTo("ACCESS_FILE");
+        assertThat(page.path("mayChange").asBoolean()).isFalse();
+        assertThat(page.path("participants").toString()).contains(ANNA, BEN);
+        assertThat(page.path("whyNot").asString()).contains("kronosctl participants-from-iam", "not read the IAP policy");
+        assertThat(send(ADMIN, HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of(CARL))).outcome())
+                .isEqualTo("409 PARTICIPANTS_IN_ACCESS_FILE");
+        assertThat(Files.exists(data.accessRequests()) ? Files.list(data.accessRequests()).count() : 0).isZero();
+        assertThat(send(ADMIN, HttpMethod.PUT, "/api/applications/parking-anna/target-approval",
+                Map.of("origin", TARGET)).outcome()).as("approvals need no reading either").isEqualTo("200");
+
+        snapshot(List.of(ANNA), Instant.now(), true);
+        assertThat(get(ADMIN, "/api/admin/access").json().path("whyNot").asString())
+                .contains("switch is not possible", "not in the IAP policy: " + BEN);
+        snapshot(List.of(ANNA, BEN), Instant.now(), true);
+        assertThat(get(ADMIN, "/api/admin/access").json().path("whyNot").asString())
+                .contains("read the same participants");
+    }
+
+    @Test
+    @DisplayName("the audit shows the portal's and the monitor's lines together, newest first, and filters")
+    void auditPage() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        Path monitorAudit = data.accessAudit(YearMonth.now(ZoneOffset.UTC));
+        Files.createDirectories(monitorAudit.getParent());
+        Files.writeString(monitorAudit, "{\"at\":\"" + Instant.now().plusSeconds(5) + "\",\"action\":"
+                + "\"CHANGED_OUTSIDE_KRONOS\",\"detail\":\"added: user:x@example.com\"}\nnot json\n");
+
+        JsonNode all = get(ADMIN, "/api/admin/audit").json();
+        assertThat(all.get(0).path("source").asString()).isEqualTo("MONITOR");
+        assertThat(all.toString()).contains("ACCESS_GRANTED", "TARGET_APPROVED");
+        assertThat(get(ADMIN, "/api/admin/audit?actor=" + ANNA + "&action=granted").json())
+                .allSatisfy(line -> assertThat(line.path("action").asString()).isEqualTo("ACCESS_GRANTED"));
+    }
+
     // The authorization matrix. "ok" passes the check of rights: any answer below 500 but 401, 403 and 404.
 
     private static final List<String> PERSONS = List.of(ADMIN, ANNA, BEN, CARL, DAVE, EVE, FRANK);
@@ -1344,7 +1491,11 @@ class SharedPortalTest {
             Map.entry("POST /api/runs/{runId}/cleanup", row("ok ok 403 403 403 404 ok")),
             Map.entry("POST /api/runs/{runId}/cancel", row("ok ok 403 403 403 404 ok")),
             Map.entry("PUT /api/runs/{runId}/visibility", row("ok ok 403 403 403 404 403")),
-            Map.entry("DELETE /api/runs/{runId}", row("ok 403 403 403 403 404 403")));
+            Map.entry("DELETE /api/runs/{runId}", row("ok 403 403 403 403 404 403")),
+            Map.entry("GET /api/admin/access", row("ok 403 403 403 403 403 403")),
+            Map.entry("POST /api/admin/access/changes", row("ok 403 403 403 403 403 403")),
+            Map.entry("GET /api/admin/access/changes/{changeId}", row("ok 403 403 403 403 403 403")),
+            Map.entry("GET /api/admin/audit", row("ok 403 403 403 403 403 403")));
 
     /** Endpoints that concern no application and no run, so the same for everybody who is signed in. */
     private static final List<String> NOT_SCOPED = List.of("GET /api/me", "GET /api/examples",
@@ -1397,8 +1548,10 @@ class SharedPortalTest {
         keepTestData(runId, "parking-anna", TARGET);
         revoke(ANNA, "parking-anna", FRANK);
 
+        String changeId = endpoint.contains("{changeId}") ? send(ADMIN, HttpMethod.POST, "/api/admin/access/changes",
+                Map.of("add", List.of("new@example.com"))).json().path("id").asString() : "";
         String[] parts = endpoint.split(" ", 2);
-        String path = parts[1].replace("{id}", "parking-anna").replace("{runId}", runId)
+        String path = parts[1].replace("{id}", "parking-anna").replace("{runId}", runId).replace("{changeId}", changeId)
                 .replace("{email}", DAVE).replace("in-the-way", "in-the-way?applicationId=parking-anna");
         Object body = switch (endpoint) {
             case "PUT /api/applications/{id}" -> Map.of("configuration", configuration("parking-anna", TARGET));
@@ -1411,6 +1564,7 @@ class SharedPortalTest {
             case "PUT /api/applications/{id}/monitoring/approval" -> Map.of("projectId", PROJECT);
             case "POST /api/runs" -> Map.of("applicationId", "parking-anna", "preset", "trial");
             case "PUT /api/runs/{runId}/visibility" -> Map.of("visibility", "SHARED");
+            case "POST /api/admin/access/changes" -> Map.of("add", List.of("new@example.com"));
             default -> null;
         };
         Answer answer = send(person, HttpMethod.valueOf(parts[0]), path, body,

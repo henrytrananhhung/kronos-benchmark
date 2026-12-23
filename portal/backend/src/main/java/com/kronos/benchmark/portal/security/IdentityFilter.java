@@ -5,11 +5,13 @@ import com.kronos.benchmark.portal.config.PortalProperties;
 import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.dto.response.ErrorResponse;
 import com.kronos.benchmark.portal.repository.AccessRepository;
+import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.time.Clock;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -35,18 +37,23 @@ public class IdentityFilter extends OncePerRequestFilter {
     private final AuthMode mode;
     private final IapTokenVerifier verifier;
     private final AccessRepository access;
+    private final ParticipantDirectory participants;
+    private final Clock clock;
 
     @Autowired
-    IdentityFilter(PortalProperties properties, AccessRepository access) {
+    IdentityFilter(PortalProperties properties, AccessRepository access, ParticipantDirectory participants) {
         this(properties.auth().mode(), properties.auth().mode() == AuthMode.IAP
                 ? IapTokenVerifier.forGoogle(properties.auth().iapKeys(), properties.auth().iapAudience())
-                : null, access);
+                : null, access, participants, Clock.systemUTC());
     }
 
-    IdentityFilter(AuthMode mode, IapTokenVerifier verifier, AccessRepository access) {
+    IdentityFilter(AuthMode mode, IapTokenVerifier verifier, AccessRepository access, ParticipantDirectory participants,
+            Clock clock) {
         this.mode = mode;
         this.verifier = verifier;
         this.access = access;
+        this.participants = participants;
+        this.clock = clock;
     }
 
     @Override
@@ -76,9 +83,19 @@ public class IdentityFilter extends OncePerRequestFilter {
                     "Your sign-in could not be confirmed. Reload the page to sign in with Google again");
             return;
         }
-        AccessRepository.Access registered = access.load();
-        boolean admin = registered.isAdmin(identity.email());
-        if (!admin && !registered.isParticipant(identity.email())) {
+        AccessRepository.Access current = access.load();
+        boolean admin = current.isAdmin(identity.email());
+        // Participants come from the IAP policy, as the monitor read it (decision 107); administrators from access.json.
+        // Until the switch, access.json still lists the participants, and they enter as before.
+        if (!admin && !current.listsParticipants() && !participants.freshness(clock.instant()).admitsParticipants()) {
+            LOG.warn("Refused {}: the list of participants is missing or older than {}", identity.email(),
+                    ParticipantDirectory.USABLE);
+            refuse(response, HttpServletResponse.SC_SERVICE_UNAVAILABLE, "ACCESS_STATE_STALE",
+                    "Kronos cannot confirm right now who may use it. Try again in a few minutes; if this lasts, tell a"
+                            + " Kronos administrator");
+            return;
+        }
+        if (!admin && !isParticipant(current, identity.email())) {
             LOG.info("Refused {}: not registered", identity.email());
             refuse(response, HttpServletResponse.SC_FORBIDDEN, "NOT_REGISTERED", identity.email()
                     + " is not registered for Kronos. Ask a Kronos administrator for access");
@@ -86,6 +103,14 @@ public class IdentityFilter extends OncePerRequestFilter {
         }
         request.setAttribute(CurrentUser.ATTRIBUTE, new CurrentUser(identity.email(), admin));
         chain.doFilter(request, response);
+    }
+
+    private boolean isParticipant(AccessRepository.Access current, String email) {
+        if (current.listsParticipants()) {
+            return current.participants().contains(email);
+        }
+        return !participants.removalPending(email)
+                && participants.snapshot().map(snapshot -> snapshot.participants().contains(email)).orElse(false);
     }
 
     private static void refuse(HttpServletResponse response, int status, String code, String message)

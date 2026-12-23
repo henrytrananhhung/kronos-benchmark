@@ -13,7 +13,8 @@
 ```
 
 In the shared deployment a third container, the **monitor** (the worker's image, command `monitor`), reads measurements from
-Google Cloud after a run, see [Infrastructure monitoring](#infrastructure-monitoring). The local version has none.
+Google Cloud after a run, see [Infrastructure monitoring](#infrastructure-monitoring), and the participants from the portal's
+IAP policy, see [Participant access](#participant-access). The local version has none.
 
 - **Java makes every decision.** It prepares all requests before the load and verifies afterwards.
 - **k6 only sends, classifies and records.** It never talks to Java during the load.
@@ -101,8 +102,9 @@ parking runs do today.
   its requests from the code that the worker uses, its numbers from `GET /api/workloads`. `GET /api/contract` returns the
   contract files as a ZIP. An open configuration with unsaved changes stays open while somebody reads.
 - **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
-  (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself and then `access.json`; `GET /api/me`
-  tells the page. Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md).
+  (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself, then whether the person is an
+  administrator (`access.json`) or a participant ([Participant access](#participant-access)); `GET /api/me` tells the page.
+  Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md).
 - **Who owns what** (decision 102) is in `owners/`, written only by the portal: `applications/<id>.json` (stays after the
   application is deleted, so the ID stays reserved), `runs/<run>.json` (owner, who started it, `PRIVATE` or `SHARED`, and
   when an administrator deleted the report) and `targets.json` (approved destinations). Data without an owner belongs to the
@@ -128,6 +130,41 @@ parking runs do today.
 - **Reports show `result.json`.** Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.
+
+## Participant access
+
+Decision 107. Entry needs both: IAP lets the person through, and Kronos knows them as administrator or participant.
+
+```
+PORTAL ─► data/access/requests ─► MONITOR ─► metadata server, then the IAP policy of the portal (get, set with etag)
+   ▲                                  │
+   └────── data/access/state ◄────────┘   participants.json, changes/<id>.json, audit-YYYY-MM.jsonl, heartbeat.json
+```
+
+- **Administrators** come from `KRONOS_ADMINS` in the deployment configuration, which `kronosctl admins` writes to
+  `access.json`. Nothing in the portal changes them.
+- **Participants** are the `user:` members of the unconditional `roles/iap.httpsResourceAccessor` binding on the portal's
+  IAP policy, minus administrators, in the domains of `KRONOS_PARTICIPANT_DOMAINS`. Groups, conditional grants, service
+  accounts and other domains are listed as *granted outside Kronos* and never admitted or changed.
+- **The monitor reads, and changes only when asked.** Every 60 s, and after each change, it writes `participants.json`.
+  Admin → Access writes a request (actor from the verified token); the monitor refuses it when it is older than 10 minutes,
+  when the actor is no longer an administrator, when `KRONOS_ACCESS_CHANGES` is not `enabled`, or before the switch (below).
+  It edits only `user:` members of that binding, keeps every other binding, condition and setting, writes with the etag,
+  reads again after a conflict (at most 5 tries), and on a refusal of the whole change applies the addresses one by one.
+  Every reading compares the etag with the last one Kronos read or wrote; a difference is recorded as
+  `CHANGED_OUTSIDE_KRONOS`, also when it happened while a change of Kronos waited.
+- **Its own thread** with its own heartbeat: a failing or slow IAP call never delays measurements, and the container's
+  health check stays on the measurement heartbeat.
+- **Age of the list:** up to 5 minutes, everything works; 5 to 15 minutes, participants still enter but changes and
+  approvals wait (503 `ACCESS_STATE_STALE`); older or missing, only administrators enter. A pending removal refuses the
+  person at once; IAP follows within minutes.
+- **The switch.** Older versions listed participants in `access.json`. As long as that list is there, the portal admits
+  exactly those people and nobody changes the policy through Kronos (409 `PARTICIPANTS_IN_ACCESS_FILE`).
+  `kronosctl participants-from-iam` removes the list only when the monitor read the same participants in the last 5
+  minutes and the deployed release supports it, so the monitor's read access is proven and nobody loses access. A rollback
+  to a release from before the switch writes the participants it last read back into `access.json`; it never writes IAM.
+- **Locally** there are no participants; the access page says so. The audit page shows the portal's and the monitor's
+  audit together.
 
 ## Infrastructure monitoring
 

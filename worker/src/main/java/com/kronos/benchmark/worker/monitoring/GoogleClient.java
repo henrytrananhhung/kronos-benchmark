@@ -53,6 +53,45 @@ final class GoogleClient {
                 "Authorization", "Bearer " + token()));
     }
 
+    /**
+     * The answer to a call whose refusals the caller handles itself, such as a change of a policy.
+     *
+     * @param body Google's answer, also for a refusal; an empty object when it was no JSON
+     */
+    record Answer(int status, JsonNode body) {
+
+        boolean ok() {
+            return status == 200;
+        }
+
+        /** Google's own words for a refusal, shortened, for administrators only: they may name accounts. */
+        String message() {
+            String text = body.path("error").path("message").asString("");
+            String shown = text.isBlank() ? "HTTP " + status : text;
+            return shown.length() > 300 ? shown.substring(0, 300) + " …" : shown;
+        }
+    }
+
+    /**
+     * Posts JSON. Overload and errors of Google are tried again like a GET; any other answer goes back to the caller.
+     *
+     * @param path beginning with a slash, made of checked names only
+     */
+    Answer post(String host, String path, JsonNode body) {
+        HttpRequest request = HttpRequest.newBuilder(URI.create(host + path)).timeout(ANSWER_TIMEOUT)
+                .header("Authorization", "Bearer " + token()).header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JsonMappers.standard().writeValueAsString(body))).build();
+        HttpResponse<String> answer = exchange(request, false);
+        JsonNode parsed;
+        try {
+            parsed = JsonMappers.standard().readTree(answer.body());
+        } catch (JacksonException e) {
+            parsed = JsonMappers.standard().createObjectNode();
+        }
+        return new Answer(answer.statusCode(), parsed == null ? JsonMappers.standard().createObjectNode() : parsed);
+    }
+
     /** What this computer knows about itself, for example {@code instance/id}. */
     String metadata(String path) {
         return send(addresses.metadata() + "/computeMetadata/v1/" + path, "Metadata-Flavor", "Google").trim();
@@ -70,15 +109,23 @@ final class GoogleClient {
     private String send(String address, String header, String value) {
         HttpRequest request = HttpRequest.newBuilder(URI.create(address)).timeout(ANSWER_TIMEOUT)
                 .header(header, value).header("Accept", "application/json").build();
+        return exchange(request, true).body();
+    }
+
+    /** @param strict whether anything but 200 is an exception; otherwise only failures to get any answer are */
+    private HttpResponse<String> exchange(HttpRequest request, boolean strict) {
         Duration pause = backoff;
         for (int tried = 1; ; tried++) {
             try {
                 HttpResponse<String> answer = http.send(request, HttpResponse.BodyHandlers.ofString());
                 int status = answer.statusCode();
                 if (status == 200) {
-                    return answer.body();
+                    return answer;
                 }
                 if (status != 429 && status < 500 || tried == TRIES) {
+                    if (!strict) {
+                        return answer;
+                    }
                     throw new GoogleException(reason(status, answer.body()));
                 }
                 Thread.sleep(pause);

@@ -28,6 +28,7 @@ import com.kronos.benchmark.portal.model.RunOwnership;
 import com.kronos.benchmark.portal.model.RunRecord;
 import com.kronos.benchmark.portal.model.Visibility;
 import com.kronos.benchmark.portal.repository.AccessRepository;
+import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.RunAccess.RunRights;
@@ -68,15 +69,17 @@ public class RunService {
     private final AccessRepository access;
     private final MonitoringService monitoring;
     private final RunAccess rules;
+    private final ParticipantDirectory participantDirectory;
     private final Clock clock;
 
     RunService(RunRepository runs, ApplicationService applications, AccessRepository access,
-            MonitoringService monitoring, RunAccess rules, Clock clock) {
+            MonitoringService monitoring, RunAccess rules, ParticipantDirectory participantDirectory, Clock clock) {
         this.runs = runs;
         this.applications = applications;
         this.access = access;
         this.monitoring = monitoring;
         this.rules = rules;
+        this.participantDirectory = participantDirectory;
         this.clock = clock;
     }
 
@@ -370,8 +373,16 @@ public class RunService {
         return applications.unshareWithEveryone(id, participants(), user);
     }
 
+    /**
+     * Who may get a role: the participants as the monitor last read them, without anybody else; until the switch to the
+     * IAP policy, those that {@code access.json} lists (decision 107).
+     */
     private Set<String> participants() {
-        return access.load().participants();
+        AccessRepository.Access current = access.load();
+        if (current.listsParticipants()) {
+            return current.participants();
+        }
+        return participantDirectory.snapshot().map(snapshot -> Set.copyOf(snapshot.participants())).orElse(Set.of());
     }
 
     private static String normalized(String email) {

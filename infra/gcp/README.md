@@ -19,11 +19,11 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 |---|---|
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
 | `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
-| `iam/` | `access.sh` (who may use Kronos) |
+| `iam/` | `access.sh` (administrators; lists participants; the one-time switch) |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
-| `verify/` | `smoke.sh` (outside and inside checks) |
+| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud) |
 | `teardown/` | `teardown.sh` |
 
 ## Prerequisites
@@ -58,12 +58,22 @@ certificate to the HTTPS proxy.
 
 ## Participants
 
-`KRONOS_ADMINS` and `KRONOS_PARTICIPANTS` in `config/kronos.env` say who may use Kronos. With the platform running:
+Decision 107, [architecture](../../docs/architecture.md#participant-access). **Administrators** are `KRONOS_ADMINS` in
+`config/kronos.env`. **Participants** hold the entry role (`roles/iap.httpsResourceAccessor`) on the portal in the IAP policy,
+in the domains of `KRONOS_PARTICIPANT_DOMAINS`; administrators add and remove them in the portal under Admin → Access, and the
+monitor changes the policy when `KRONOS_ACCESS_CHANGES=enabled`. With the platform running:
 
 ```bash
-infra/gcp/iam/access.sh list    # what is configured, and where Google Cloud differs. Changes nothing
-infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and revokes the IAP role and writes access.json
+infra/gcp/iam/access.sh list    # administrators, the entry role in Google Cloud, where the portal takes participants from
+infra/gcp/iam/access.sh apply   # asks, then writes the administrators to access.json and gives them the entry role
+infra/gcp/iam/access.sh switch  # once, during the migration below; never revokes anybody
 ```
+
+The monitor needs a permission on the portal's IAP policy that it does not have yet: one custom role with only
+`iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`, bound either on the project with the condition that it
+may grant nothing but the entry role, or on the portal's backend service alone. Which one (D7) is decided after the IAM trial
+E0b; Kronos never falls back to `roles/iap.admin`. Without the permission the monitor reads nothing, and before the switch
+nothing depends on it.
 
 | | Participant | Administrator |
 |---|---|---|
@@ -74,8 +84,11 @@ infra/gcp/iam/access.sh apply   # shows the difference, asks, then grants and re
 
 - **Approving a target:** Kronos proves nothing. Approve it only when you know that this person may send load there. A new
   scheme, host or port needs a new approval. "Revoke the target approval" refuses new benchmarks, not a running one.
-- **Removing somebody:** take them out of the list and run `access.sh apply`. The portal refuses them at their next request.
-  Their applications and reports stay, and administrators can clean up kept test data.
+- **Removing somebody:** Admin → Access, select, "Remove selected". The portal refuses them at once, IAP within minutes.
+  Their applications and reports stay, and administrators can clean up kept test data. An administrator is removed from
+  `KRONOS_ADMINS`, then `access.sh apply`, and their entry role in the Google Cloud console.
+- **Changed outside Kronos:** the access page and the audit say when somebody changed the policy without Kronos, and list
+  groups, conditional grants and other domains as *granted outside Kronos*. Kronos never admits or changes those.
 - **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
 
 ### Infrastructure measurements of a participant (optional)
@@ -100,7 +113,31 @@ Benchmarks work the same without them. What is read and what it means is in
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
 service; Kronos neither stores nor logs them.
 
+## Migrating to participant access (E5, not done)
+
+Needs the owner's approval of E5 and the decision D7 from trial E0b; each change in Google Cloud is approved on its own. The
+order keeps everybody's access: the portal goes on reading the participants of `access.json` until the monitor has proven
+that it reads the same people from the IAP policy.
+
+| Step | What | Rollback |
+|---|---|---|
+| M1 | Save the IAP policy and the project policy (`gcloud iap web get-iam-policy …`, `gcloud projects get-iam-policy …`) | Nothing changed |
+| M2 | In `config/kronos.env` add `KRONOS_PARTICIPANT_DOMAINS` and `KRONOS_ACCESS_CHANGES=disabled`. **Keep `KRONOS_PARTICIPANTS`**: these scripts ignore it with a warning, and an older checkout's `access.sh apply` would revoke everybody without it. From now on use only the scripts of this checkout | Undo the edit |
+| M3 | `provision/vm.sh`, then `operations/platform.sh refresh`: the new `kronosctl` | The older script returns with the next `vm.sh` of an older checkout |
+| M4 | `deploy/deploy.sh up`, then `verify/smoke.sh` (it runs `kronosctl check` on the VM): every container but the monitor gets no token, none has the Docker socket or a Google stand-in. `access.sh list` says *participants come from: access.json*; they enter as before | `deploy.sh rollback`; `access.json` still lists them |
+| M5 | Only after M4's check: the D7 binding for the VM's service account | Remove the binding |
+| M6 | Within a minute, `access.sh list` shows the monitor's reading and *the switch keeps everybody's access*; Admin → Access says the same | — |
+| M7 | `access.sh switch`. Refused unless the reading is under 5 minutes old and has exactly the participants of `access.json`, and the deployed release supports it | `deploy.sh rollback` writes the participants that the monitor last read back into `access.json` (refused when that reading is older than 15 minutes); it never changes IAM |
+| M8 | `KRONOS_ACCESS_CHANGES=enabled`, `deploy.sh up`; live checks with a test account: add, enter after IAP's delay, remove, refused at once | `disabled` and `deploy.sh up` again |
+| M9 | Remove `KRONOS_PARTICIPANTS` from `config/kronos.env` | — |
+
+After M7, removing the monitor's permission locks participants out 15 minutes later (fail closed); roll the deployment back
+first. `kronosctl rollback` also refuses a version that predates application roles (`KRONOS_DATA_SCHEMA`, decision 106).
+
 ## Deploying Checkpoint B
+
+Historical: since decision 107, `kronosctl access` is `kronosctl admins`, and participants are no longer set in
+`config/kronos.env` (see above).
 
 Steps 1, 2 and 5 were done on 2026-12-20 ([result](../../docs/status.md#deployed-2026-12-20)). **Open: steps 3 and 4**, after
 `platform.sh reactivate`. Later versions need only `deploy.sh up`, and `vm.sh` with `refresh` before it when `kronosctl.sh` or
@@ -170,8 +207,8 @@ tried on Google Cloud.
 
 - **Sign-in:** IAP lets in only accounts with `roles/iap.httpsResourceAccessor` on the backend service. The portal checks
   IAP's signed token itself (ES256, Google's keys, issuer, exactly this backend's audience, expiry; Nimbus JOSE+JWT), then
-  `/srv/kronos/access/access.json`; whoever is not in it gets 403 `NOT_REGISTERED`. `deploy.sh` and `access.sh` write it from
-  `config/kronos.env`.
+  whether the person is an administrator (`/srv/kronos/access/access.json`, written by `deploy.sh` and `access.sh` from
+  `config/kronos.env`) or a participant in the monitor's reading of the IAP policy; everybody else gets 403 `NOT_REGISTERED`.
 - **Targets:** only approved destinations, only HTTPS on port 443 with a valid certificate, no redirects. Java checks the
   addresses at every lookup of the name and k6 at every connection, so a name that changes cannot lead to an internal address.
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
@@ -180,9 +217,11 @@ tried on Google Cloud.
   Docker starts). The VM's service account has no keys. It may read images and the measurements of the Kronos project, and
   what participants give it in theirs.
 - **Monitor:** the only container with a Google token. It is alone on `kr-mon`, which reaches the metadata server and the
-  internet, but no private range and not the VM. It has its own user, a read-only file system and two folders: requests
-  (read-only) and its results. It sees no keys, runs, configurations or owners, and asks only Google's fixed addresses. The
-  portal may not write its results, only delete them, and both check every name.
+  internet, but no private range and not the VM. It has its own user, a read-only file system, the request folders of
+  measurements and participant access (read-only), `access.json` (read-only, for the administrators), and its own result
+  folders. It sees no keys, runs, configurations or owners, and asks only Google's fixed addresses; of the IAP policy only the
+  portal's, named in `KRONOS_IAP_RESOURCE`. It changes the policy only for a request of a current administrator, only
+  `user:` members of the entry role. The portal may not write its results, only delete them, and both check every name.
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
   `access.json` are never in Git.
