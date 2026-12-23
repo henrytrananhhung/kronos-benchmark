@@ -48,12 +48,6 @@ const AUDIT_CHECK = 'reconciliation.audit-complete';
 /** The opening of a constant load: the first block of 10 seconds, as in the delivery check. */
 const BLOCK_SECONDS = 10;
 
-export interface Limitation {
-  text: string;
-  /** Needs a look: errors, missing answers, missing evidence, or load that Kronos did not deliver. */
-  serious: boolean;
-}
-
 /** One block of the measured load, from the numbers of each second. Nothing is judged here. */
 export interface Block {
   from: number;

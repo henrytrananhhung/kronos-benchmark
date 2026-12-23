@@ -27,6 +27,10 @@ paths:
   `com.fasterxml.jackson.annotation`.
 - Spring modules: controller -> service -> repository. Thin controllers, one `@RestControllerAdvice`,
   `@ConfigurationProperties` records instead of scattered `@Value`.
+- After changing a dependency, write locks and checksums with the command in `CLAUDE.md` and review both differences: every new file
+  needs a reason. Gradle keeps the checksums of old versions, so remove them. Without `--refresh-dependencies` it leaves out files that it
+  has read before, and then the images cannot be built.
 - Add an interface only when there are two implementations or a real boundary, such as storage or process launching.
 - One verification class per rule group. Every check states expected, actual, offenders and evidence source.
-- Tests use JUnit and AssertJ, and Awaitility to wait for a condition, named after behaviour. A rule that can fail needs a test in which it does fail.
+- Tests use JUnit and AssertJ, and Awaitility to wait for a condition instead of a sleep. They are named after behaviour. A rule that
+  can fail needs a test in which it does fail.

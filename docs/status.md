@@ -9,6 +9,7 @@ is in [decisions](decisions.md) and the Git history.
 | **Deployed** | Project `kronos-benchmark-2026`, release `1fcffe24d4ed`, since 2026-12-23. One administrator and two participants. Participants come from the IAP policy, and Admin → Access may change it (`KRONOS_ACCESS_CHANGES=enabled`). Last recorded state: active. When nobody tests, run `platform.sh deactivate` |
 | **Pushed** | Everything up to the repository cleanup (decision 109), on 2026-12-23. `git log --oneline origin/master..HEAD` lists what is newer and only local. The repository is public |
 | **Claude Code plugin** | 0.3.0 is published in the separate repository `kronos-claude-plugin` |
+| **Waiting for the owner** | The review of the dependency modernization (decision 110): local commits on `master`, not pushed. The deployed release is older and still has Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the new version) |
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of Checkpoint E. They need people in a browser and a reachable participant application |
 | **Not approved** | Pushing anything newer. Phase 6 (full qualification), which needs a plan first. Plugin phase P7. Changes in the parking project. Any wider permission for the monitor than the one granted. More participants before the live checks have passed |
 
@@ -76,7 +77,7 @@ virtual users; that is Phase 6.
 ## Not tested
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, Cloud NAT under load, any official benchmark.
+  link, Cloud NAT under load, any official benchmark, and any version with the libraries of decision 110.
 - **The official `sustained` load at its full target.** The one official Full run so far, against the mock on a laptop,
   sent 98.63% of it.
 - Slow answers at 1,500 operations per second, which need many open requests at once, and Java's memory during the
@@ -99,7 +100,6 @@ virtual users; that is Phase 6.
 - **Deferred: one page for everything that waits for an administrator.** Today My App shows a badge for a waiting target and a
   waiting project. An application *outside Google Cloud* has **no badge**: the administrator sees it only in the
   *Infrastructure monitoring* dialog, so its owner has to tell them. Project approvals are not in the audit log.
-- **Gradle checksum verification** is missing.
 - `gcloud` SSH on Windows sometimes ends with exit code 139. Not examined yet.
 
 ## Claude Code plugin
@@ -192,7 +192,7 @@ Local setup:
 ## Left on the owner's computer
 
 Only the owner removes these; the assistant may not remove volumes. No longer needed: the volumes `kronos-cpb_data`,
-`kronos-cpb_secrets`, `kronos-cdtest_root`, `kronos-https_kronos-data` and `kronos-https_kronos-secrets` (test data and throwaway
-keys), and the images tagged `v012`. Kept so far at the owner's wish: the images tagged `before-*` and all earlier runs. Also
-still there from tests of the plugin: the image `kit-test-parking:ef839c2`, and the applications `kit-*`, `p5-*` and
-`p8-impl-*` in the local portal. **Never delete** `kronos_kronos-data` and `kronos_kronos-secrets`.
+`kronos-cpb_secrets`, `kronos-cdtest_root`, `kronos-https_kronos-data`, `kronos-https_kronos-secrets`, `kronos-dm_kronos-data` and
+`kronos-dm_kronos-secrets` (test data and throwaway keys), and the images tagged `v012`. Kept so far at the owner's wish: the
+images tagged `before-*` and all earlier runs. Also still there from tests of the plugin: the image `kit-test-parking:ef839c2`,
+and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal. **Never delete** `kronos_kronos-data` and `kronos_kronos-secrets`.

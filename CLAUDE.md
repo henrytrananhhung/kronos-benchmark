@@ -80,10 +80,10 @@ as `{{user.data.vehicleId}}`, JSON Pointers and response rules. It allows no scr
 ## Technologies and dependencies
 
 Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, Lombok, MapStruct, Log4j 2 behind SLF4J, networknt JSON
-Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned.
+Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMirror, ESLint, Docker Compose. Playwright is planned.
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
-  without a documented reason. Lock files are committed.
+  without a documented reason. Lock files and checksums (`gradle/verification-metadata.xml`) are committed; an unknown file stops the build.
 - npm manages frontend packages, with `npm ci` and a committed `package-lock.json`. TypeScript stays in Angular's range.
 - No dynamic versions and no `latest` image tags. Add a dependency only when the JDK or an existing library cannot do it.
 
@@ -131,7 +131,7 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
 ```bash
 ./gradlew build                                   # Java build and tests (Windows: gradlew.bat)
 ./gradlew kronosPlugin                            # participant plugin: build/kronos-marketplace/ (distribution repository)
-./gradlew resolveAndLockAll --write-locks         # after changing a Java dependency
+./gradlew resolveAndLockAll --write-locks -M sha256 --refresh-dependencies   # after changing a Java dependency: locks and checksums
 cd portal/frontend && npm ci && npm run build && npm test && npm run lint && npm run format:check
 cp .env.example .env                              # then set your own key
 docker compose build

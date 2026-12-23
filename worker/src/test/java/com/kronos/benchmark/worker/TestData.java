@@ -1,7 +1,6 @@
 package com.kronos.benchmark.worker;
 
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
-import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;

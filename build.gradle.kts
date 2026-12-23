@@ -1,3 +1,12 @@
+buildscript {
+    dependencies {
+        constraints {
+            // Spring Boot's Gradle plugin brings 3.16.0 (CVE-2025-48924). Only for the build; remove it when the plugin brings 3.18.0.
+            classpath(libs.commons.lang3)
+        }
+    }
+}
+
 plugins {
     base
     alias(libs.plugins.spring.boot) apply false

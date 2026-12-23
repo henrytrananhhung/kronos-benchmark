@@ -44,9 +44,4 @@ public enum Preset {
     public boolean isOfficial() {
         return category() == Category.OFFICIAL;
     }
-
-    /** Whether the preset contains official sustained executions. */
-    public boolean hasOfficialSustained() {
-        return this == SUSTAINED || this == FULL;
-    }
 }
