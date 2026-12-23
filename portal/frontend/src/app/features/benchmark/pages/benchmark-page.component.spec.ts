@@ -293,6 +293,31 @@ describe('BenchmarkPageComponent', () => {
     });
   });
 
+  it('shows why an official benchmark was not started when its monitoring is not ready', () => {
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, pendingCleanups: [] });
+    (fixture.componentInstance as unknown as { start(run: object): void }).start({
+      applicationId: 'team-x',
+      preset: 'sustained',
+    });
+    http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
+    http.expectOne({ method: 'POST', url: '/api/runs' }).flush(
+      {
+        code: 'MONITORING_NOT_READY',
+        message:
+          'An official benchmark needs ready infrastructure monitoring of the application, so it was not started: Check the access. Trial and custom benchmarks are possible without it',
+      },
+      { status: 409, statusText: 'Conflict' },
+    );
+    fixture.detectChanges();
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain('so it was not started: Check the access');
+    expect(text).toContain('Trial and custom benchmarks are possible without it');
+  });
+
   it('keeps following a finished run while its test data is being removed', () => {
     fixture.componentRef.setInput('run', 'r1');
     pass(0);

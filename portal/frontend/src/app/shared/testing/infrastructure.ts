@@ -41,6 +41,7 @@ export function resourceOf(changes: Partial<InfrastructureResource> = {}): Infra
           { id: 'cpu', label: 'CPU per instance', value: '2', unit: 'vCPU' },
           { id: 'cpuAllocation', label: 'CPU allocation', value: 'only-during-requests' },
         ],
+        readAgainAt: [],
       },
     ],
     configurationChanged: null,
@@ -59,6 +60,7 @@ export function infrastructureOf(changes: Partial<Infrastructure> = {}): Infrast
     collectable: false,
     resources: [resourceOf()],
     kronos: null,
+    official: null,
     executions: [
       {
         id: 'sustained-1',

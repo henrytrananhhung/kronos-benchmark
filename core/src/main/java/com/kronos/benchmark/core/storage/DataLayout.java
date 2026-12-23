@@ -154,6 +154,20 @@ public record DataLayout(Path root) {
         return accessCheckResults().resolve(applicationId + ".json");
     }
 
+    /** Written by the monitor while an official run on Google Cloud waits; read by the worker (decision 108). */
+    public Path monitoringReadiness() {
+        return root.resolve("monitoring").resolve("results").resolve("readiness");
+    }
+
+    public Path monitoringReadiness(String runId) {
+        return monitoringReadiness().resolve(runId + ".json");
+    }
+
+    /** Per application: where it runs, what is not part of it, and who confirmed it. Only for the portal (decision 108). */
+    public Path hosting(String applicationId) {
+        return owners().resolve("hosting").resolve(applicationId + ".json");
+    }
+
     /** Sign of life of the monitor, next to its results because it can write nowhere else. */
     public Path monitorHeartbeat() {
         return root.resolve("monitoring").resolve("results").resolve("heartbeat.json");

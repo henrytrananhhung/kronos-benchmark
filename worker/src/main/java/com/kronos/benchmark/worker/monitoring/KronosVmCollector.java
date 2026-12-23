@@ -50,6 +50,12 @@ final class KronosVmCollector extends ResourceCollector {
                 + "\"";
     }
 
+    /** Its measurements are in the project of Kronos, which it knows itself. */
+    @Override
+    void requireReadable(String projectId, MonitoredResource resource, Instant now) {
+        super.requireReadable(client().metadata("project/project-id"), resource, now);
+    }
+
     @Override
     Snapshot configuration(String projectId, MonitoredResource resource, Instant now) {
         String type = client().metadata("instance/machine-type");

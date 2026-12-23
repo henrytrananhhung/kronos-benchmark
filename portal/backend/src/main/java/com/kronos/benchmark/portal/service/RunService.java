@@ -24,6 +24,7 @@ import com.kronos.benchmark.portal.dto.response.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.ApplicationRole;
 import com.kronos.benchmark.portal.model.BatchMarker;
+import com.kronos.benchmark.portal.model.EvidenceDecision;
 import com.kronos.benchmark.portal.model.RunOwnership;
 import com.kronos.benchmark.portal.model.RunRecord;
 import com.kronos.benchmark.portal.model.Visibility;
@@ -257,13 +258,16 @@ public class RunService {
             throw PortalException.conflict("PENDING_CLEANUP", "Test data of an earlier run is kept at this target ("
                     + String.join(", ", withoutConsent) + "). Clean it up first, or agree to its cleanup before the start");
         }
+        // Last before anything is created: an official run without ready monitoring never exists (decision 108).
+        EvidenceDecision evidence = monitoring.evidence(request.applicationId(), ready.owner(), request.preset());
         Instant now = clock.instant();
         String runId = RunIds.create(now);
         // First, so that the run has its owner from its first moment on.
-        runs.saveOwnership(runId, RunOwnership.of(ready.owner(), user.email(), now));
+        runs.saveOwnership(runId, RunOwnership.of(ready.owner(), user.email(), now, evidence));
+        // Only when it is needed, so that runs without it stay readable for the worker of the release before.
         runs.request(new RunRequest("1", runId, now, request.preset(), options, application.document(),
-                request.cleanUpFirst()));
-        monitoring.runStarted(runId, request.applicationId(), ready.owner());
+                request.cleanUpFirst(), evidence.required() ? new RunRequest.Evidence(true) : null));
+        monitoring.runStarted(runId, request.applicationId(), ready.owner(), evidence);
         return find(runId, user);
     }
 

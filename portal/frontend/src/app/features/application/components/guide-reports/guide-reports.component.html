@@ -131,11 +131,27 @@
 
 <h3>Infrastructure</h3>
 <p>
-  This part helps to find a cause. <strong>It never changes the result</strong>, and it is optional.
-  In a shared Kronos, the owner of an application can name its Cloud Run services and Cloud SQL
-  instances under My App → More → Infrastructure monitoring. An administrator approves the project
-  once, and the owner gives Kronos read access. The report then shows:
+  This part helps to find a cause. <strong>It never changes the result.</strong> In a shared Kronos,
+  the owner of an application says where it runs and names its Cloud Run services, Cloud SQL
+  instances and Memorystore for Redis instances under My App → More → Infrastructure monitoring. An
+  administrator approves the project once, the owner gives Kronos read access, checks it, and
+  confirms that nothing else serves the application. Where Google says that the API of a kind is
+  disabled, Kronos could not look, so the owner also confirms that the application uses none. With
+  several executions, Kronos reads the configuration before and after each one. Trials and custom
+  benchmarks work without it.
 </p>
+<p>
+  <strong>Official benchmarks need it</strong> on a Kronos with monitoring: an official run whose
+  monitoring is not ready is not started. The report header shows, apart from the verdict, whether
+  the run is a complete official benchmark and whether its infrastructure evidence is complete,
+  pending or incomplete, and why. Kronos asks Google again for missing measurements every 6 hours,
+  for 7 days after the load. A run that ended before all its executions ran is never a complete
+  official benchmark, whatever its evidence. An application outside Google Cloud needs an
+  administrator's confirmation, and its official runs say that no evidence was possible. Runs from
+  before this rule, and runs started from the command line, show that their official record was not
+  assessed.
+</p>
+<p>The report then shows:</p>
 <dl class="terms">
   <dt>Your Google Cloud resources</dt>
   <dd>

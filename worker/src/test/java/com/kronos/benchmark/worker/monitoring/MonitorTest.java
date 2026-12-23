@@ -19,8 +19,10 @@ import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.core.model.monitoring.Readiness;
 import com.kronos.benchmark.core.model.monitoring.ResourceResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
+import com.kronos.benchmark.core.model.monitoring.Snapshot;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import java.io.IOException;
@@ -350,5 +352,120 @@ class MonitorTest {
             assertThat(files.filter(Files::isRegularFile).toList()).hasSize(5).allSatisfy(file ->
                     assertThat(Files.readString(file)).doesNotContain("secret-token", "ya29"));
         }
+    }
+
+    @Test
+    @DisplayName("the access check lists what else the project holds, the linked Cloud SQL instances, and what it could not list")
+    void discovery() {
+        google.configurations.put("/services/parking-api", """
+                {"template":{"volumes":[{"cloudSqlInstance":{"instances":["parking-project-1:asia-southeast1:parking-db",
+                 "parking-project-1:asia-southeast1:audit-db"]}}]}}""");
+        google.configurations.put("/v2/projects/" + PROJECT + "/locations/-/services", """
+                {"services":[{"name":"projects/x/locations/asia-southeast1/services/parking-api"},
+                 {"name":"projects/x/locations/asia-southeast1/services/parking-worker"}]}""");
+        google.configurations.put("/v1/projects/" + PROJECT + "/instances",
+                "{\"items\":[{\"name\":\"parking-db\"},{\"name\":\"audit-db\"}]}");
+        google.answerFirst("/locations/-/instances", 403, "{\"error\":{\"message\":\"no redis.instances.list\"}}", 3);
+        JsonFiles.write(data.accessCheckRequest("citypark"), new AccessCheckRequest("c", TARGET));
+        monitor.step();
+
+        AccessCheckResult.Discovery discovery =
+                JsonFiles.read(data.accessCheckResult("citypark"), AccessCheckResult.class).discovery();
+        assertThat(discovery.found()).extracting(MonitoredResource::type, MonitoredResource::name).containsExactly(
+                tuple(ResourceType.CLOUD_RUN, "parking-api"), tuple(ResourceType.CLOUD_RUN, "parking-worker"),
+                tuple(ResourceType.CLOUD_SQL, "parking-db"), tuple(ResourceType.CLOUD_SQL, "audit-db"));
+        assertThat(discovery.linked()).extracting(AccessCheckResult.Link::instance).containsExactly("parking-db", "audit-db");
+        assertThat(discovery.unlisted()).containsExactly(java.util.Map.entry(ResourceType.REDIS, MissingReason.NO_PERMISSION));
+    }
+
+    private MonitoringRequest official(String token, TargetState state) {
+        MonitoringRequest request = new MonitoringRequest("1", RUN, token, state, TARGET, null, true);
+        JsonFiles.write(data.monitoringRequest(RUN), request);
+        return request;
+    }
+
+    private Readiness readiness() {
+        return JsonFiles.read(data.monitoringReadiness(RUN), Readiness.class);
+    }
+
+    @Test
+    @DisplayName("while an official run waits, the monitor confirms every minute that it can read everything, Kronos included")
+    void readinessOfAnOfficialRun() {
+        everythingIsVisible();
+        google.series.put("database/cpu/utilization", List.of(decimal("", at("09:57:00"), 0.5)));
+        official("a", TargetState.INCLUDED);
+        stepAt("09:59:00");
+
+        Readiness answer = readiness();
+        assertThat(answer.ready()).isTrue();
+        assertThat(answer.token()).isEqualTo("a");
+        assertThat(answer.resources()).extracting(entry -> entry.resource().type())
+                .containsExactly(ResourceType.CLOUD_RUN, ResourceType.CLOUD_SQL, ResourceType.KRONOS_VM);
+
+        google.answerFirst("/instances/parking-db", 403, "{}", 10);
+        stepAt("09:59:30");
+        assertThat(readiness().ready()).as("an answer is kept for a minute").isTrue();
+        stepAt("10:00:01");
+        assertThat(readiness().ready()).isFalse();
+        assertThat(readiness().resources().get(1).configuration()).isEqualTo(MissingReason.NO_PERMISSION);
+    }
+
+    @Test
+    @DisplayName("while an official run runs, every reading is kept: the same configuration as a moment, a change as a new "
+            + "snapshot, so that each execution has one before and after it")
+    void readingsWhileTheRunRuns() {
+        everythingIsVisible();
+        official("a", TargetState.INCLUDED);
+        MonitoringResult begun = stepAt("09:59:00");
+        assertThat(resource(begun, "cloud-run-1").snapshots()).hasSize(1);
+
+        stepAt("10:00:01");
+        google.configurations.put("/services/parking-api", service(4));
+        MonitoringResult result = stepAt("10:01:02");
+
+        List<Snapshot> service = resource(result, "cloud-run-1").snapshots();
+        assertThat(service).hasSize(2);
+        assertThat(service.getFirst().readAgainAt()).containsExactly(at("10:00:01"));
+        assertThat(service.getLast().capturedAt()).isEqualTo(at("10:01:02"));
+        assertThat(service.getLast().settings()).isNotEqualTo(service.getFirst().settings());
+        assertThat(resource(result, "cloud-sql-1").snapshots()).singleElement()
+                .satisfies(snapshot -> assertThat(snapshot.readAgainAt()).containsExactly(at("10:00:01"), at("10:01:02")));
+        assertThat(resource(result, "kronos-vm").snapshots()).singleElement()
+                .satisfies(snapshot -> assertThat(snapshot.readings()).hasSize(3));
+
+        stepAt("10:01:30");
+        assertThat(resource(result(), "cloud-sql-1").snapshots().getFirst().readAgainAt())
+                .as("an answer is kept for a minute, and so is the reading").hasSize(2);
+    }
+
+    @Test
+    @DisplayName("a withdrawn approval is never ready, and a new token is answered at once")
+    void readinessFollowsTheToken() {
+        everythingIsVisible();
+        official("a", TargetState.INCLUDED);
+        stepAt("09:59:00");
+        official("b", TargetState.WITHDRAWN);
+        stepAt("09:59:05");
+
+        assertThat(readiness().token()).isEqualTo("b");
+        assertThat(readiness().ready()).isFalse();
+        assertThat(readiness().problem()).contains("not approved");
+    }
+
+    @Test
+    @DisplayName("no readiness for runs that need no evidence, nor after the end; it goes with the request")
+    void readinessOnlyWhileWaiting() throws IOException {
+        everythingIsVisible();
+        request("a", TargetState.INCLUDED, null);
+        stepAt("09:59:00");
+        assertThat(data.monitoringReadiness(RUN)).doesNotExist();
+
+        official("b", TargetState.INCLUDED);
+        stepAt("09:59:05");
+        assertThat(data.monitoringReadiness(RUN)).exists();
+        Files.delete(data.monitoringRequest(RUN));
+        clock.now = at("09:59:10");
+        monitor.step();
+        assertThat(data.monitoringReadiness(RUN)).doesNotExist();
     }
 }

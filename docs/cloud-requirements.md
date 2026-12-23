@@ -92,18 +92,21 @@ requires the login (Phase 5).
 
 ## 8. Reading a participant's infrastructure measurements
 
-Built (decision 104), not yet deployed or tried with a real project. Optional for each application.
+Built (decision 104), required for official runs since decision 108; not yet deployed or tried with a real project.
 
 | Requirement | State |
 |---|---|
-| No service account keys, and no broad roles | Done: the participant gives the existing Kronos account `roles/monitoring.viewer`, `roles/run.viewer` and `roles/cloudsql.viewer`, or a custom role with `monitoring.timeSeries.list`, `run.services.get` and `cloudsql.instances.get` |
+| No service account keys, and no broad roles | Done: the participant gives the existing Kronos account `roles/monitoring.viewer`, `roles/run.viewer`, `roles/cloudsql.viewer` and `roles/redis.viewer`, or a custom role with `monitoring.timeSeries.list` and `list` and `get` of Cloud Run services, Cloud SQL and Redis instances. All kinds, because the access check lists what the project holds. No API has to be enabled for a kind the application does not use: when Google says that it is disabled, the owner confirms that the application uses none, and a named or connected resource of that kind blocks |
+| Nothing that serves the application is left out | Done for what Google lists: every Cloud Run service, Cloud SQL and Redis instance of the project is named or marked as not part, and linked Cloud SQL instances are named; the owner confirms the rest. Not detectable: a database reached by address instead of the Cloud SQL connection, or a resource in another project |
+| An official run never counts without its evidence | Done: refused before it exists when not ready; the worker waits for the monitor's confirmation before Seed; the official record says what is missing. It never changes a verdict |
 | Nobody reads another participant's project through the shared account | Done: an administrator approves each project once per owner. Kronos cannot prove who owns a project |
 | Only the container that needs it gets a Google token | Done: only the monitor reaches the metadata server; portal and runner stay blocked |
 | No secrets from a service's configuration | Done: Google returns the plain environment values of a Cloud Run service with its configuration. Kronos keeps only the named sizes and limits, and neither stores nor logs the rest. Secrets belong in Secret Manager anyway |
 | No names for readers of a published report | Done: numbers only, also in error texts and charts. People with a role on the application see the names (decision 106) |
 | Taking the access back | The participant removes the roles; an administrator withdraws the approval; the owner turns it off. Values already collected stay in the reports |
 
-The three viewer roles allow reading the measurements of the **whole project**, not only of the named resources.
+The viewer roles allow reading the measurements of the **whole project**, not only of the named resources, and listing
+its Cloud Run services, Cloud SQL and Redis instances. The Kronos project needs the Redis API enabled for the monitor.
 
 ## 9. Who may enter the shared portal
 

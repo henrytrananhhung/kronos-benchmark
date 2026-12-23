@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.monitoring;
 
+import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.Metric;
 import com.kronos.benchmark.core.model.monitoring.Metric.Group;
 import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
@@ -107,6 +108,35 @@ final class CloudRunCollector extends ResourceCollector {
         String revision = service.path("latestReadyRevision").asString("");
         return new Snapshot(now, revision.isEmpty() ? null : revision.substring(revision.lastIndexOf('/') + 1),
                 settings.list());
+    }
+
+    @Override
+    List<MonitoredResource> list(String projectId) {
+        List<MonitoredResource> found = new ArrayList<>();
+        pages(client().addresses().run(), "/v2/projects/" + projectId + "/locations/-/services", "services",
+                service -> located(service.path("name").asString(""), "services")
+                        .ifPresent(named -> found.add(new MonitoredResource(type(), named.name(), named.region()))));
+        return found;
+    }
+
+    /**
+     * The Cloud SQL instances that a service connects to through Google's connector, as {@code project:region:instance}.
+     * A connection by address is not visible here; the owner's confirmation covers it (decision 108).
+     */
+    List<AccessCheckResult.Link> links(String projectId, MonitoredResource resource) {
+        JsonNode service = client().get(client().addresses().run(), "/v2/projects/" + projectId + "/locations/"
+                + resource.region() + "/services/" + resource.name(), Map.of());
+        List<AccessCheckResult.Link> links = new ArrayList<>();
+        for (JsonNode volume : service.path("template").path("volumes")) {
+            for (JsonNode instance : volume.path("cloudSqlInstance").path("instances")) {
+                String[] parts = instance.asString("").split(":");
+                if (parts.length == 3 && parts[0].matches("[a-z][a-z0-9-]{4,28}[a-z0-9]")
+                        && parts[2].matches("[a-z][a-z0-9-]{0,95}")) {
+                    links.add(new AccessCheckResult.Link(resource.name(), parts[0], parts[2]));
+                }
+            }
+        }
+        return links;
     }
 
     /** The one with a port takes the requests; the others help it. */

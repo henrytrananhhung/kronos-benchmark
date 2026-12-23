@@ -9,7 +9,13 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import tools.jackson.databind.JsonNode;
 
 /**
  * Reads the configuration and the measurements of one kind of resource. One more kind is one more subclass, named in
@@ -45,6 +51,42 @@ abstract class ResourceCollector {
 
     GoogleClient client() {
         return client;
+    }
+
+    /** A name of Google such as {@code projects/p/locations/r/services/s}, split into region and name. */
+    private static final Pattern LOCATED =
+            Pattern.compile("projects/[^/]+/locations/([a-z0-9-]{1,40})/(\\w+)/([a-z][a-z0-9-]{0,95})");
+    /** Enough for every project that Kronos is meant for; more is not read. */
+    private static final int MOST_PAGES = 20;
+
+    /**
+     * Every resource of this kind in the project, for the check whether an application named all of them (decision 108).
+     * Kinds that nobody names list nothing.
+     */
+    List<MonitoredResource> list(String projectId) {
+        return List.of();
+    }
+
+    record Located(String region, String name) {
+    }
+
+    static Optional<Located> located(String name, String collection) {
+        Matcher matcher = LOCATED.matcher(name);
+        return matcher.matches() && matcher.group(2).equals(collection)
+                ? Optional.of(new Located(matcher.group(1), matcher.group(3))) : Optional.empty();
+    }
+
+    /** Reads every page of a list of Google. */
+    void pages(String host, String path, String field, Consumer<JsonNode> each) {
+        String next = "";
+        for (int page = 0; page < MOST_PAGES; page++) {
+            JsonNode answer = client.get(host, path, next.isEmpty() ? Map.of() : Map.of("pageToken", next));
+            answer.path(field).forEach(each);
+            next = answer.path("nextPageToken").asString("");
+            if (next.isEmpty()) {
+                return;
+            }
+        }
     }
 
     TimeSeries read(String projectId, MonitoredResource resource, String metric, String aligner, Minutes minutes) {

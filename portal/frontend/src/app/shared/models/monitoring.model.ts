@@ -1,5 +1,11 @@
-/** The optional, read-only monitoring of an application's Google Cloud resources. The backend judges all of it. */
-export type ResourceType = 'CLOUD_RUN' | 'CLOUD_SQL' | 'KRONOS_VM';
+/**
+ * The read-only monitoring of an application's Google Cloud resources. Official benchmarks on a Kronos with monitoring
+ * need it (decision 108); trials and custom benchmarks do not. The backend judges all of it.
+ */
+export type ResourceType = 'CLOUD_RUN' | 'CLOUD_SQL' | 'REDIS' | 'KRONOS_VM';
+
+/** Where the application runs. Only GOOGLE_CLOUD can be monitored; OUTSIDE needs an administrator's confirmation. */
+export type Hosting = 'GOOGLE_CLOUD' | 'GOOGLE_CLOUD_UNSUPPORTED' | 'OUTSIDE_GOOGLE_CLOUD';
 
 /** Whether an application takes part. WAITING: an administrator has to approve the project once. */
 export type MonitoringStatus = 'NOT_SET_UP' | 'WAITING' | 'APPROVED';
@@ -7,7 +13,7 @@ export type MonitoringStatus = 'NOT_SET_UP' | 'WAITING' | 'APPROVED';
 export interface MonitoredResource {
   type: ResourceType;
   name: string;
-  /** Only Cloud Run services have one here. */
+  /** Only Cloud Run services and Redis instances have one here. */
   region: string | null;
 }
 
@@ -27,6 +33,29 @@ export interface MonitoringSettings {
   /** Whether an access check still waits for its answer. */
   checking: boolean;
   check: AccessCheck | null;
+  /** Null until whoever manages the application says it. */
+  where: Hosting | null;
+  /** What it runs on, only for GOOGLE_CLOUD_UNSUPPORTED. */
+  platform: string | null;
+  /** Resources of the project that do not serve this application. */
+  notPart: MonitoredResource[];
+  confirmedBy: string | null;
+  confirmedAt: string | null;
+  /** Whether the confirmation is for exactly the settings of now. */
+  confirmed: boolean;
+  /** Kinds that the confirmation says the application does not use, because Kronos could not look for them. */
+  notUsed: ResourceType[];
+  outsideApprovedBy: string | null;
+  outsideApprovedAt: string | null;
+  /**
+   * Kinds that the last check could not look for, because Google says that their API is disabled in the project. That is
+   * not the same as none found, so the confirmation has to name them.
+   */
+  apiDisabled: ResourceType[];
+  /** Resources that Google lists in the project, and that are neither named nor marked as not part of it. */
+  unnamed: MonitoredResource[];
+  /** Why an official run cannot start now, in sentences. Empty when it can. */
+  officialProblems: string[];
 }
 
 export interface AccessCheck {
@@ -64,7 +93,45 @@ export interface Infrastructure {
   /** The computer of Kronos as Google sees it. Null when it was not measured. */
   kronos: InfrastructureResource | null;
   executions: GeneratorExecution[];
+  /** Whether the run counts as a complete official benchmark. Null while it is active. Never changes the verdict. */
+  official: OfficialStatus | null;
 }
+
+export type OfficialRecord =
+  | 'COMPLETE'
+  | 'EVIDENCE_PENDING'
+  | 'EVIDENCE_INCOMPLETE'
+  | 'NOT_EXECUTED'
+  | 'NOT_OFFICIAL'
+  | 'NOT_ASSESSED';
+export type EvidenceStatus =
+  'COMPLETE' | 'PENDING' | 'INCOMPLETE' | 'NOT_REQUIRED' | 'NOT_ASSESSED';
+
+export interface OfficialStatus {
+  record: OfficialRecord;
+  evidence: EvidenceStatus;
+  /** Sentences without names of resources. */
+  reasons: string[];
+  /** When Kronos asks Google again for what is missing. */
+  nextAttemptAt: string | null;
+}
+
+export const OFFICIAL_RECORDS: Record<OfficialRecord, string> = {
+  COMPLETE: 'Complete official benchmark',
+  EVIDENCE_PENDING: 'Official, infrastructure evidence pending',
+  EVIDENCE_INCOMPLETE: 'Official, infrastructure evidence incomplete',
+  NOT_EXECUTED: 'Not a complete official benchmark: not executed',
+  NOT_OFFICIAL: 'Not official',
+  NOT_ASSESSED: 'Official record not assessed',
+};
+
+export const EVIDENCE_STATUSES: Record<EvidenceStatus, string> = {
+  COMPLETE: 'complete',
+  PENDING: 'pending',
+  INCOMPLETE: 'incomplete',
+  NOT_REQUIRED: 'not required',
+  NOT_ASSESSED: 'not assessed',
+};
 
 export type InfrastructureStatus =
   | 'OFF'
@@ -102,6 +169,8 @@ export interface ConfigurationSnapshot {
   /** When it was read. It is what was set at that moment, not a measurement of the load. */
   moment: 'BEFORE_LOAD' | 'DURING_LOAD' | 'AFTER_LOAD';
   settings: ConfiguredValue[];
+  /** Later moments at which exactly the same configuration was read again, such as between two executions. */
+  readAgainAt: string[];
 }
 
 export interface ConfiguredValue {

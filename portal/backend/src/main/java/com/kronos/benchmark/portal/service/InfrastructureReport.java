@@ -19,7 +19,6 @@ import com.kronos.benchmark.portal.dto.response.InfrastructureResponse.Status;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.Optional;
 
 /** Turns the files of the monitor and the worker into what one person may see of them. */
@@ -64,7 +63,9 @@ final class InfrastructureReport {
     private static Resource resource(
             ResourceResult resource, MonitoringRequest request, MonitoringResult result, boolean withNames) {
         List<Snapshot> snapshots = resource.snapshots();
-        Boolean changed = snapshots.size() < 2 ? null : !isSame(snapshots.getFirst(), snapshots.getLast());
+        // Any difference counts, also a change that was undone later.
+        Boolean changed = snapshots.size() < 2 && snapshots.stream().allMatch(found -> found.readAgainAt().isEmpty())
+                ? null : snapshots.stream().anyMatch(found -> !found.isSameAs(snapshots.getFirst()));
         String number = resource.type() == ResourceType.KRONOS_VM ? ""
                 : " " + resource.id().substring(resource.id().lastIndexOf('-') + 1);
         return new Resource(resource.id(), resource.type(), resource.type().label() + number,
@@ -72,12 +73,9 @@ final class InfrastructureReport {
                         snapshots.isEmpty() ? null : snapshots.getFirst().revision()),
                 status(resource, result.finished()),
                 snapshots.stream().map(snapshot -> new Configuration(snapshot.capturedAt(),
-                        moment(snapshot.capturedAt(), request.executions()), snapshot.settings())).toList(),
+                        moment(snapshot.capturedAt(), request.executions()), snapshot.settings(),
+                        snapshot.readAgainAt())).toList(),
                 changed, resource.configurationProblem(), resource.executions());
-    }
-
-    private static boolean isSame(Snapshot one, Snapshot other) {
-        return one.settings().equals(other.settings()) && Objects.equals(one.revision(), other.revision());
     }
 
     private static Moment moment(Instant captured, List<LoadWindow> windows) {

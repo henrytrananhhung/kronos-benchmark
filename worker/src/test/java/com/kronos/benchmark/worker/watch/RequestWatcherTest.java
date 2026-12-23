@@ -89,6 +89,20 @@ class RequestWatcherTest {
     }
 
     @Test
+    @DisplayName("an official run on Google Cloud without the monitor's confirmation is not started, and nothing is sent")
+    void monitoringNotReady() {
+        watcher = new RequestWatcher(new WorkerEnvironment(data, directory.resolve("secrets"), directory, directory,
+                TestData.LOCAL_TARGETS), stop, new ReadinessGate(data, java.time.Clock.systemUTC(), Duration.ZERO,
+                Duration.ofMillis(1)));
+        JsonFiles.write(data.request(runId), new RunRequest("1", runId, Instant.now(), Preset.SUSTAINED,
+                RunOptions.DEFAULTS, configuration(), java.util.List.of(), new RunRequest.Evidence(true)));
+        saveKey("http://127.0.0.1:1");
+
+        assertThat(refused()).startsWith("MONITORING_NOT_READY").contains("Nothing was sent");
+        assertThat(data.runSpec(runId)).doesNotExist();
+    }
+
+    @Test
     @DisplayName("without a key nothing starts")
     void noKey() {
         request(runId, Instant.now(), Preset.TRIAL, RunOptions.DEFAULTS, configuration());

@@ -39,7 +39,7 @@ const STATES: Record<InfrastructureStatus, { symbol: string; label: string; text
   NOT_SET_UP: {
     symbol: 'NOT_APPLICABLE',
     label: 'Not set up',
-    text: 'It is optional. The owner of the application can name the Cloud Run services and Cloud SQL instances under My App → More → Infrastructure monitoring. That counts for the next run.',
+    text: 'The owner of the application can name its Cloud Run services, Cloud SQL instances and Memorystore for Redis instances under My App → More → Infrastructure monitoring. That counts for the next run. Official benchmarks on a Kronos with monitoring need it; trials and custom benchmarks do not.',
   },
   NOT_APPROVED: {
     symbol: 'NOT_APPLICABLE',

@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import tools.jackson.databind.JsonNode;
@@ -44,13 +45,19 @@ public final class RequestWatcher {
     private final Cancellation stop;
     private final RunRequests requests;
     private final Leftovers leftovers;
+    private final ReadinessGate readiness;
 
     public RequestWatcher(WorkerEnvironment environment, Cancellation stop) {
+        this(environment, stop, new ReadinessGate(environment.data()));
+    }
+
+    RequestWatcher(WorkerEnvironment environment, Cancellation stop, ReadinessGate readiness) {
         this.environment = environment;
         this.data = environment.data();
         this.stop = stop;
         this.requests = new RunRequests(data);
         this.leftovers = new Leftovers(environment);
+        this.readiness = readiness;
     }
 
     /** Returns when the worker should stop. Call it from a thread that lives until then, because it starts k6. */
@@ -156,8 +163,20 @@ public final class RequestWatcher {
                 new ConfigurationReader().read(request.configuration().toString()).configuration();
         Cancellation cancellation = new Cancellation();
         pulse.working(request.runId(), cancellation);
+        if (request.evidenceRequired()) {
+            LOG.info("{}: waiting for the monitor to confirm that it can read everything", request.runId());
+            readiness.await(request.runId(), cancellation, () -> requests.isCancelled(request.runId()));
+        }
         LOG.info("Starting {}", request.runId());
-        new BenchmarkRunner(environment, ManagementKey.storedIn(environment.secretsDirectory()), cancellation).run(
+        Consumer<Instant> beforeNextExecution = !request.evidenceRequired() ? loadEnd -> { } : loadEnd -> {
+            LOG.info("{}: waiting for the monitor to read the configuration between two executions", request.runId());
+            if (!readiness.awaitConfiguration(request.runId(), loadEnd, cancellation)) {
+                LOG.warn("{}: the monitor has not read the configuration between two executions. The run goes on; "
+                        + "its official record shows the gap", request.runId());
+            }
+        };
+        new BenchmarkRunner(environment, ManagementKey.storedIn(environment.secretsDirectory()), cancellation,
+                beforeNextExecution).run(
                 RunSpecs.create(request, configuration.money(), new SecureRandom().nextInt(Integer.MAX_VALUE)),
                 configuration, request.cleanUpFirst());
     }

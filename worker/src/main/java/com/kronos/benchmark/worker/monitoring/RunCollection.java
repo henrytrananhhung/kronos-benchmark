@@ -95,11 +95,37 @@ final class RunCollection {
     MonitoringResult prepare(MonitoringResult result, MonitoringRequest request, Instant now) {
         Instant end = lastLoadEnd(request);
         List<ResourceResult> resources = result.resources().stream()
-                .map(resource -> resource.snapshots().stream().anyMatch(known -> !known.capturedAt().isBefore(end))
-                        ? resource : withConfiguration(resource, now)).toList();
+                .map(resource -> resource.snapshots().stream().flatMap(Snapshot::readings)
+                        .anyMatch(moment -> !moment.isBefore(end)) ? resource : withConfiguration(resource, now))
+                .toList();
         Instant first = end.plus(FIRST_ATTEMPT);
         return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(),
                 first.isBefore(now) ? now : first, false, now, resources);
+    }
+
+    /**
+     * Adds configurations read while the run waits or runs: a new snapshot when something changed, otherwise only the
+     * moment of the reading on the last one.
+     *
+     * @param read the configuration of each resource, by its name. The computer of Kronos has neither project nor name
+     */
+    static MonitoringResult withReadings(MonitoringResult result, Map<MonitoredResource, Snapshot> read) {
+        List<ResourceResult> resources = result.resources().stream().map(resource -> {
+            Snapshot snapshot = read.get(named(resource));
+            if (snapshot == null) {
+                return resource;
+            }
+            List<Snapshot> snapshots = new ArrayList<>(resource.snapshots());
+            if (!snapshots.isEmpty() && snapshots.getLast().isSameAs(snapshot)) {
+                snapshots.set(snapshots.size() - 1, snapshots.getLast().readAgain(snapshot.capturedAt()));
+            } else {
+                snapshots.add(snapshot);
+            }
+            return new ResourceResult(resource.id(), resource.type(), resource.projectId(), resource.name(),
+                    resource.region(), snapshots, null, resource.executions());
+        }).toList();
+        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(),
+                result.nextAttemptAt(), result.finished(), result.updatedAt(), resources);
     }
 
     /** Counts the attempt before it begins, so that a crash in the middle cannot repeat it for ever. */

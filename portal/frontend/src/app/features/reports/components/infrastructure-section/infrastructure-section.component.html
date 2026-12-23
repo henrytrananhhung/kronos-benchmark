@@ -348,6 +348,13 @@
                 {{ setting.label }} {{ setting.value }}{{ setting.unit ? ' ' + setting.unit : ''
                 }}{{ last ? '' : ' · ' }}
               }
+              @if (snapshot.readAgainAt.length > 0) {
+                <span class="muted">
+                  (read again unchanged {{ snapshot.readAgainAt.length }}
+                  {{ snapshot.readAgainAt.length === 1 ? 'time' : 'times' }}, last at
+                  {{ snapshot.readAgainAt[snapshot.readAgainAt.length - 1] | date: 'HH:mm:ss' }})
+                </span>
+              }
             </li>
           }
         </ul>

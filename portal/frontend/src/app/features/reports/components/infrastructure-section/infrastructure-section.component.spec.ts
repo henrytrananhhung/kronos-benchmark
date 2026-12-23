@@ -79,7 +79,7 @@ describe('InfrastructureSectionComponent', () => {
   it.each([
     ['OFF', 'does not read measurements from Google Cloud'],
     ['NOT_RECORDED', 'Not recorded'],
-    ['NOT_SET_UP', 'It is optional'],
+    ['NOT_SET_UP', 'trials and custom benchmarks do not'],
     ['NOT_APPROVED', 'no administrator had approved'],
     ['WITHDRAWN', 'approval was withdrawn'],
     ['WAITING', 'Waiting for the end of the run'],
@@ -121,7 +121,12 @@ describe('InfrastructureSectionComponent', () => {
             type: 'CLOUD_SQL',
             label: 'Cloud SQL instance 1',
             configurations: [
-              { capturedAt: '2026-12-20T10:20:00Z', moment: 'AFTER_LOAD', settings: [] },
+              {
+                capturedAt: '2026-12-20T10:20:00Z',
+                moment: 'AFTER_LOAD',
+                settings: [],
+                readAgainAt: [],
+              },
             ],
             executions: [
               {
@@ -186,17 +191,26 @@ describe('InfrastructureSectionComponent', () => {
           capturedAt: '2026-12-20T09:59:00Z',
           moment: 'BEFORE_LOAD',
           settings: [{ id: 'cpu', label: 'CPU per instance', value: '1', unit: 'vCPU' }],
+          readAgainAt: ['2026-12-20T10:00:00Z', '2026-12-20T10:04:30Z'],
+        },
+        {
+          capturedAt: '2026-12-20T10:05:00Z',
+          moment: 'DURING_LOAD',
+          settings: [{ id: 'cpu', label: 'CPU per instance', value: '2', unit: 'vCPU' }],
+          readAgainAt: [],
         },
         {
           capturedAt: '2026-12-20T10:10:00Z',
           moment: 'AFTER_LOAD',
-          settings: [{ id: 'cpu', label: 'CPU per instance', value: '2', unit: 'vCPU' }],
+          settings: [{ id: 'cpu', label: 'CPU per instance', value: '1', unit: 'vCPU' }],
+          readAgainAt: [],
         },
       ],
     });
     const { element, text } = show(infrastructureOf({ resources: [resource] }));
     expect(text).toContain('Cloud Run service 1 · project p-1 · asia · revision r-7');
-    expect(text).toContain('CPU per instance: 1 vCPU → 2 vCPU');
+    expect(text).toContain('CPU per instance: 1 vCPU → 2 vCPU; CPU per instance: 2 vCPU → 1 vCPU');
+    expect(text).toContain('(read again unchanged 2 times, last at');
     expect(element.querySelector('.resource')!.textContent).not.toContain('Latency');
     expect(element.querySelector('details')!.textContent).toContain(
       'Not the answer times of this report',

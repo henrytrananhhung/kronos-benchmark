@@ -3,9 +3,11 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
 import {
   EMPTY,
   catchError,
@@ -23,10 +25,12 @@ import { MessageComponent } from '../../../../shared/components/message/message.
 import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
 import { ApplicationSummary } from '../../../../shared/models/application.model';
 import {
+  Hosting,
   MISSING_REASONS,
   MissingReason,
   MonitoredResource,
   MonitoringSettings,
+  ResourceType,
 } from '../../../../shared/models/monitoring.model';
 
 const CHECK_MILLIS = 3_000;
@@ -39,9 +43,18 @@ export interface MonitoringDialogData {
 
 type ResourceForm = FormGroup<{ name: FormControl<string>; region: FormControl<string> }>;
 
+const KINDS: Record<ResourceType, string> = {
+  CLOUD_RUN: 'Cloud Run service',
+  CLOUD_SQL: 'Cloud SQL instance',
+  REDIS: 'Memorystore for Redis instance',
+  KRONOS_VM: 'Kronos load generator',
+};
+
 /**
- * Which Google Cloud resources Kronos reads after a run, the approval of an administrator, and whether the access works.
- * All of it is optional and apart from the configuration of the application. The backend checks every name.
+ * Where the application runs, which Google Cloud resources Kronos reads after a run, the approval of an administrator,
+ * whether the access works, and the confirmation that nothing is left out. Official benchmarks on a Kronos with
+ * monitoring need all of it (decision 108); trials and custom benchmarks need none. The backend checks every name and
+ * decides whether an official run can start; this dialog only shows its answer.
  */
 @Component({
   selector: 'kronos-monitoring-dialog',
@@ -49,9 +62,11 @@ type ResourceForm = FormGroup<{ name: FormControl<string>; region: FormControl<s
     CopyBlockComponent,
     DatePipe,
     MatButtonModule,
+    MatCheckboxModule,
     MatDialogModule,
     MatFormFieldModule,
     MatInputModule,
+    MatRadioModule,
     MessageComponent,
     ReactiveFormsModule,
     StatusIndicatorComponent,
@@ -75,8 +90,30 @@ export class MonitoringDialogComponent {
     projectId: new FormControl('', { nonNullable: true }),
     cloudRun: new FormArray<ResourceForm>([]),
     cloudSql: new FormArray<ResourceForm>([]),
+    redis: new FormArray<ResourceForm>([]),
   });
+  protected readonly where = new FormControl<Hosting | null>(null);
+  protected readonly platform = new FormControl('', { nonNullable: true });
+  protected readonly kinds = KINDS;
   protected readonly changed = signal(false);
+  /** Kinds that Kronos could not look for and that the person has ticked as not used. */
+  protected readonly unused = signal<ResourceType[]>([]);
+  /** Whether a confirmation is still needed: none for the settings of now, or one that does not name every kind. */
+  protected readonly needsConfirmation = computed(() => {
+    const current = this.settings();
+    return (
+      !!current &&
+      (!current.confirmed || current.apiDisabled.some((type) => !current.notUsed.includes(type)))
+    );
+  });
+  protected readonly canConfirm = computed(() => {
+    const current = this.settings();
+    return (
+      !!current &&
+      this.needsConfirmation() &&
+      current.apiDisabled.every((type) => this.unused().includes(type))
+    );
+  });
 
   protected readonly checked = computed(() =>
     (this.settings()?.check?.resources ?? []).map(({ resource, configuration, metrics }) => ({
@@ -121,6 +158,59 @@ export class MonitoringDialogComponent {
     this.apply(this.monitoring.settings(this.application.id));
   }
 
+  /** Saves the place; what is marked as not part of the application stays. */
+  protected saveHosting(): void {
+    const where = this.where.value;
+    if (where) {
+      this.apply(
+        this.monitoring.hosting(
+          this.application.id,
+          where,
+          where === 'GOOGLE_CLOUD_UNSUPPORTED' ? this.platform.value.trim() : null,
+          this.settings()?.notPart ?? [],
+        ),
+      );
+    }
+  }
+
+  /** Marks a resource that Google lists in the project as not serving this application, or takes the mark back. */
+  protected markNotPart(resource: MonitoredResource, notPart: boolean): void {
+    const current = this.settings();
+    if (!current?.where) {
+      return;
+    }
+    const others = current.notPart.filter((known) => !same(known, resource));
+    this.apply(
+      this.monitoring.hosting(
+        this.application.id,
+        current.where,
+        current.platform,
+        notPart ? [...others, resource] : others,
+      ),
+    );
+  }
+
+  protected confirm(): void {
+    this.apply(this.monitoring.confirm(this.application.id, this.unused()));
+  }
+
+  protected markUnused(type: ResourceType, unused: boolean): void {
+    const others = this.unused().filter((known) => known !== type);
+    this.unused.set(unused ? [...others, type] : others);
+  }
+
+  protected approveOutside(): void {
+    this.apply(this.monitoring.approveOutside(this.application.id));
+  }
+
+  protected withdrawOutside(): void {
+    this.apply(this.monitoring.withdrawOutside(this.application.id));
+  }
+
+  protected describe(resource: MonitoredResource): string {
+    return `${KINDS[resource.type]} ${resource.name}${resource.region ? ` (${resource.region})` : ''}`;
+  }
+
   protected add(list: FormArray<ResourceForm>): void {
     list.push(resourceForm());
     this.touched();
@@ -132,7 +222,7 @@ export class MonitoringDialogComponent {
   }
 
   protected save(): void {
-    const { projectId, cloudRun, cloudSql } = this.form.getRawValue();
+    const { projectId, cloudRun, cloudSql, redis } = this.form.getRawValue();
     const resources: MonitoredResource[] = [
       ...cloudRun.map(({ name, region }) => ({
         type: 'CLOUD_RUN' as const,
@@ -143,6 +233,11 @@ export class MonitoringDialogComponent {
         type: 'CLOUD_SQL' as const,
         name: name.trim(),
         region: null,
+      })),
+      ...redis.map(({ name, region }) => ({
+        type: 'REDIS' as const,
+        name: name.trim(),
+        region: region.trim(),
       })),
     ];
     this.apply(this.monitoring.save(this.application.id, projectId.trim(), resources));
@@ -193,9 +288,13 @@ export class MonitoringDialogComponent {
     const lists = {
       CLOUD_RUN: this.form.controls.cloudRun,
       CLOUD_SQL: this.form.controls.cloudSql,
+      REDIS: this.form.controls.redis,
     };
+    this.unused.set(settings.notUsed.filter((type) => settings.apiDisabled.includes(type)));
+    this.where.setValue(settings.where);
+    this.platform.setValue(settings.platform ?? '');
     this.form.controls.projectId.setValue(settings.projectId ?? '');
-    for (const type of ['CLOUD_RUN', 'CLOUD_SQL'] as const) {
+    for (const type of ['CLOUD_RUN', 'CLOUD_SQL', 'REDIS'] as const) {
       lists[type].clear();
       settings.resources
         .filter((resource) => resource.type === type)
@@ -207,6 +306,10 @@ export class MonitoringDialogComponent {
     this.form.markAsPristine();
     this.changed.set(false);
   }
+}
+
+function same(one: MonitoredResource, other: MonitoredResource): boolean {
+  return one.type === other.type && one.name === other.name && one.region === other.region;
 }
 
 function resourceForm(resource?: MonitoredResource): ResourceForm {

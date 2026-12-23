@@ -124,6 +124,13 @@
           "type": "array",
           "items": { "type": "string", "minLength": 1 },
           "uniqueItems": true
+        },
+        "evidence": {
+          "description": "What the portal decided about infrastructure evidence at the start (decision 108). With required true the worker starts the run only when the monitor has just confirmed that it can read everything. Absent in requests from before.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["required"],
+          "properties": { "required": { "type": "boolean" } }
         }
       }
     },

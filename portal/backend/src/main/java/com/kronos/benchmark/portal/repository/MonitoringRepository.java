@@ -9,6 +9,7 @@ import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
+import com.kronos.benchmark.portal.model.Hosting;
 import com.kronos.benchmark.portal.model.ProjectApproval;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -44,6 +45,18 @@ public class MonitoringRepository {
 
     public void deleteSettings(String applicationId) {
         delete(data.monitoringSettings(applicationId));
+    }
+
+    public Optional<Hosting> hosting(String applicationId) {
+        return read(data.hosting(applicationId), Hosting.class);
+    }
+
+    public void saveHosting(String applicationId, Hosting hosting) {
+        JsonFiles.write(data.hosting(applicationId), hosting);
+    }
+
+    public void deleteHosting(String applicationId) {
+        delete(data.hosting(applicationId));
     }
 
     public synchronized Optional<ProjectApproval> approval(String owner, String projectId) {

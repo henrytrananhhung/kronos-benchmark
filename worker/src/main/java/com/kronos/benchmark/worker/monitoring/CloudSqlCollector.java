@@ -88,6 +88,18 @@ final class CloudSqlCollector extends ResourceCollector {
     }
 
     @Override
+    List<MonitoredResource> list(String projectId) {
+        List<MonitoredResource> found = new ArrayList<>();
+        pages(client().addresses().sqlAdmin(), "/v1/projects/" + projectId + "/instances", "items", instance -> {
+            String name = instance.path("name").asString("");
+            if (name.matches("[a-z][a-z0-9-]{0,95}")) {
+                found.add(new MonitoredResource(type(), name, null));
+            }
+        });
+        return found;
+    }
+
+    @Override
     List<Metric> metrics(String projectId, MonitoredResource resource, Minutes minutes, MissingReason empty) {
         List<Metric> all = new ArrayList<>();
         LOAD.forEach(simple -> add(all, simple, projectId, resource, minutes, empty));

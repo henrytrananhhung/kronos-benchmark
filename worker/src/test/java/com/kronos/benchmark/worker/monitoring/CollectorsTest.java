@@ -8,6 +8,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
+import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.Metric;
 import com.kronos.benchmark.core.model.monitoring.Metric.Point;
@@ -268,5 +269,61 @@ class CollectorsTest {
                 .contains("/v3/projects/kronos-own-project/").contains("instance_id=\"123456789\""));
         assertThat(collector.configuration(null, null, TEN).settings())
                 .containsExactly(new Setting("machineType", "Machine", "n2-standard-8", null));
+    }
+
+    @Test
+    @DisplayName("Redis: sizes and limits from its configuration, its use per minute, and nothing of keys or values")
+    void redis() {
+        MonitoredResource cache = new MonitoredResource(ResourceType.REDIS, "parking-cache", "asia-southeast1");
+        RedisCollector redis = new RedisCollector(client);
+        google.configurations.put("/v1/projects/" + FakeGoogle.PROJECT + "/locations/asia-southeast1/instances/parking-cache", """
+                {"tier":"STANDARD_HA","memorySizeGb":5,"redisVersion":"REDIS_7_2","replicaCount":1,
+                 "authString":"secret-auth","redisConfigs":{"maxmemory-policy":"allkeys-lru"},"host":"10.0.0.3"}""");
+        assertThat(redis.configuration(FakeGoogle.PROJECT, cache, TEN).settings()).extracting(Setting::id, Setting::value)
+                .containsExactly(tuple("tier", "STANDARD_HA"), tuple("memorySize", "5"), tuple("version", "REDIS_7_2"),
+                        tuple("replicas", "1"), tuple("evictionPolicy", "allkeys-lru"));
+
+        google.series.put("stats/memory/usage_ratio", List.of(decimal("", at("10:01:00"), 0.2, 0.4, 0.6, 0.2)));
+        google.series.put("clients/connected", List.of(whole("", at("10:01:00"), 10, 20, 30, 10)));
+        google.series.put("commands/calls", List.of(whole("\"cmd\":\"get\"", at("10:01:00"), 600, 6000, 12000, 600),
+                whole("\"cmd\":\"set\"", at("10:01:00"), 0, 600, 600, 0)));
+        List<Metric> metrics = redis.metrics(FakeGoogle.PROJECT, cache, MINUTES, MissingReason.NO_DATA);
+
+        assertThat(metric(metrics, "memory").overall()).isCloseTo(50.0, within(1e-9));
+        assertThat(metric(metrics, "clients").highestMinute()).isEqualTo(30.0);
+        assertThat(metric(metrics, "commands").overall()).isCloseTo((6600 + 12600) / 2.0 / 60, within(1e-9));
+        assertThat(metric(metrics, "commands").essential()).isTrue();
+        assertThat(metric(metrics, "hitRatio").missing()).as("no line is no data").isEqualTo(MissingReason.NO_DATA);
+        assertThat(google.asked).filteredOn(address -> address.contains("/timeSeries")).allSatisfy(address ->
+                assertThat(address).contains("resource.type=\"redis_instance\"").contains("instance_id=\"projects/"
+                        + FakeGoogle.PROJECT + "/locations/asia-southeast1/instances/parking-cache\""));
+    }
+
+    @Test
+    @DisplayName("listing a project reads every page and keeps only plain names")
+    void listing() {
+        google.configurations.put("/v2/projects/" + FakeGoogle.PROJECT + "/locations/-/services", """
+                {"services":[{"name":"projects/p/locations/asia-southeast1/services/parking-api"},
+                 {"name":"projects/p/locations/us-central1/services/Bad Name"}],"nextPageToken":"two"}""");
+        google.configurations.put("pageToken=two", """
+                {"services":[{"name":"projects/p/locations/europe-west1/services/worker"}]}""");
+        assertThat(cloudRun.list(FakeGoogle.PROJECT)).containsExactly(SERVICE,
+                new MonitoredResource(ResourceType.CLOUD_RUN, "worker", "europe-west1"));
+
+        google.configurations.put("/v1/projects/" + FakeGoogle.PROJECT + "/instances",
+                "{\"items\":[{\"name\":\"parking-db\"},{\"name\":\"replica-1\"}]}");
+        assertThat(cloudSql.list(FakeGoogle.PROJECT)).extracting(MonitoredResource::name)
+                .containsExactly("parking-db", "replica-1");
+    }
+
+    @Test
+    @DisplayName("the Cloud SQL instances that a service connects to are found in its configuration")
+    void links() {
+        google.configurations.put("/services/parking-api", """
+                {"template":{"volumes":[{"name":"cloudsql","cloudSqlInstance":{"instances":
+                 ["parking-project-1:asia-southeast1:parking-db","other-project:asia-southeast1:shared-db","bad"]}}]}}""");
+        assertThat(cloudRun.links(FakeGoogle.PROJECT, SERVICE)).containsExactly(
+                new AccessCheckResult.Link("parking-api", "parking-project-1", "parking-db"),
+                new AccessCheckResult.Link("parking-api", "other-project", "shared-db"));
     }
 }

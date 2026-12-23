@@ -20,10 +20,11 @@ import java.util.List;
  * @param collectable    whether this person may ask for a collection now
  * @param kronos         the computer of Kronos, or null when it was not measured
  * @param executions     the load times and the load generator per second, also without any monitoring
+ * @param official       the official record and the completeness of the evidence; null while the run is active
  */
 public record InfrastructureResponse(
         Status status, boolean pending, Instant expectedAt, boolean monitorRunning, boolean collectable,
-        List<Resource> resources, Resource kronos, List<Execution> executions) {
+        List<Resource> resources, Resource kronos, List<Execution> executions, OfficialStatus official) {
 
     public enum Status {
         /** This Kronos has no monitoring, as on one computer. */
@@ -59,7 +60,8 @@ public record InfrastructureResponse(
     }
 
     /** @param moment when it was read. It is what was set at that moment, not a measurement of the load */
-    public record Configuration(Instant capturedAt, Moment moment, List<Setting> settings) {
+    /** @param readAgainAt later moments at which exactly the same configuration was read again */
+    public record Configuration(Instant capturedAt, Moment moment, List<Setting> settings, List<Instant> readAgainAt) {
     }
 
     public enum Moment { BEFORE_LOAD, DURING_LOAD, AFTER_LOAD }

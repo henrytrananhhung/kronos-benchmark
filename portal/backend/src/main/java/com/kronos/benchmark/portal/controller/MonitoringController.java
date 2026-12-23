@@ -1,12 +1,15 @@
 package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.portal.dto.request.ConfirmationRequest;
+import com.kronos.benchmark.portal.dto.request.HostingRequest;
 import com.kronos.benchmark.portal.dto.request.MonitoringSettingsRequest;
 import com.kronos.benchmark.portal.dto.request.ProjectApprovalRequest;
 import com.kronos.benchmark.portal.dto.response.MonitoringResponse;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.MonitoringService;
 import jakarta.validation.Valid;
+import java.util.List;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -17,7 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The optional monitoring of one application, for its owner and administrators. */
+/** The monitoring of one application, for its owner and administrators. Required for official runs (decision 108). */
 @RestController
 @RequestMapping("/api/applications/{id}/monitoring")
 class MonitoringController {
@@ -59,5 +62,34 @@ class MonitoringController {
     @PostMapping("/check")
     MonitoringResponse check(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.check(id, user);
+    }
+
+    /** Where the application runs, and what in its project does not serve it (decision 108). */
+    @PutMapping("/hosting")
+    MonitoringResponse hosting(@PathVariable String id, @Valid @RequestBody HostingRequest request,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.saveHosting(id, request, user);
+    }
+
+    /** That the named resources serve all of the application's requests, and which kinds it does not use. */
+    @PostMapping("/confirmation")
+    MonitoringResponse confirm(@PathVariable String id,
+            @Valid @RequestBody(required = false) ConfirmationRequest request,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.confirm(id, request == null || request.notUsed() == null ? List.of() : request.notUsed(),
+                user);
+    }
+
+    /** Only for administrators: the application runs outside Google Cloud, so no evidence is possible. */
+    @PutMapping("/outside-approval")
+    MonitoringResponse approveOutside(@PathVariable String id,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.approveOutside(id, user);
+    }
+
+    @DeleteMapping("/outside-approval")
+    MonitoringResponse withdrawOutside(@PathVariable String id,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.withdrawOutside(id, user);
     }
 }

@@ -58,7 +58,8 @@ Changing any of these needs the owner's approval:
    verdict (decision 104). The monitor also applies participant access changes that an administrator asked for (decision 107).
 3. **Only a released file lock proves that a worker has stopped.** No force option and no timestamp overrides a held lock.
    k6 holds its own lock, so an orphaned k6 blocks every new run.
-4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine.
+4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine. The official
+   record (decision 108) is computed from the files in the backend, shown beside the verdict, and never changes it.
 5. Not used: Thymeleaf, FreeMarker, DuckDB, SQL databases, Redis, Kafka, Kubernetes, rules engines, NgRx, Bootstrap.
 
 ## Participant integration boundary
@@ -70,12 +71,11 @@ Changing any of these needs the owner's approval:
   worker change, the contract lacks a *generic* ability: raise it with the owner.
 - The mock is only our reference for developing and verifying Kronos.
 
-Endpoints, always POST: `/api/seed` (mappable request and response), `/api/audit` and `/api/cleanup` (fixed format). The three paths
-are configurable with `managementPaths`; these are the defaults.
-`applicationAuth` `NONE` means business APIs without login. `managementAuth` `NONE` means no key for Seed, Audit and Cleanup:
-none is needed, read or sent. Both are independent. Never switch a configuration to `NONE` on your own.
-One JSON configuration describes the business APIs: typed placeholders such as `{{user.data.vehicleId}}`, JSON Pointers
-and response rules. It allows no scripts or expressions.
+Endpoints, always POST: `/api/seed` (mappable request and response), `/api/audit` and `/api/cleanup` (fixed format). The three
+paths are configurable with `managementPaths`; these are the defaults. `applicationAuth` `NONE` means business APIs without
+login. `managementAuth` `NONE` means no key for Seed, Audit and Cleanup: none is needed, read or sent. Both are independent.
+Never switch a configuration to `NONE` on your own. One JSON configuration describes the business APIs: typed placeholders such
+as `{{user.data.vehicleId}}`, JSON Pointers and response rules. It allows no scripts or expressions.
 
 ## Technologies and dependencies
 

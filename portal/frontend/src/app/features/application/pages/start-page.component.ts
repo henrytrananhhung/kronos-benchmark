@@ -257,7 +257,7 @@ export class StartPageComponent {
       .subscribe(() => this.flow.refresh());
   }
 
-  /** The optional monitoring of the Google Cloud resources. Administrators also approve the project there. */
+  /** The monitoring of the Google Cloud resources, which official benchmarks need. Administrators approve there. */
   protected monitor(application: ApplicationSummary): void {
     const data: MonitoringDialogData = { application, administers: this.administers() };
     this.dialog

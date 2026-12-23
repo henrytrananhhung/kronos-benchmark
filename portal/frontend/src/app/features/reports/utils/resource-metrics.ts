@@ -1,4 +1,5 @@
 import {
+  ConfigurationSnapshot,
   ConfiguredValue,
   InfrastructureMetric,
   InfrastructureResource,
@@ -7,8 +8,8 @@ import {
 import { ChartLine } from '../components/time-chart/time-chart.component';
 
 /**
- * What a reader needs first, in this order: traffic and answers, instances, processor, memory, database connections and
- * disk. Everything else is in the details, and latency has a place of its own.
+ * What a reader needs first, in this order: traffic and answers, instances, processor, memory, database connections, the
+ * commands and clients of a Redis instance, and disk. Everything else is in the details, and latency has a place of its own.
  */
 const MAIN = [
   'requests',
@@ -26,6 +27,8 @@ const MAIN = [
   'memoryP99',
   'connections',
   'activeConnections',
+  'commands',
+  'clients',
   'disk',
   'diskWrites',
   'diskReads',
@@ -180,7 +183,7 @@ export function resourceView(resource: InfrastructureResource, executionId: stri
             ? MISSING_REASONS[resource.configurationProblem]
             : 'not read yet'
         }`,
-    changes: resource.configurationChanged ? changes(settings, last?.settings ?? []) : [],
+    changes: resource.configurationChanged ? changes(resource.configurations) : [],
     main: rows(
       MAIN.map((id) => metrics.find((metric) => metric.id === id)).filter(
         (metric) => metric !== undefined,
@@ -263,9 +266,17 @@ function configured({ id, value, unit }: ConfiguredValue): string {
   return unit ? `${text} ${unit}` : text;
 }
 
-function changes(before: ConfiguredValue[], after: ConfiguredValue[]): string[] {
+/** Every change from one reading to the next, so that a change that was undone later is seen too. */
+function changes(configurations: ConfigurationSnapshot[]): string[] {
+  const found = configurations
+    .slice(1)
+    .flatMap((now, index) => differences(configurations[index].settings, now.settings));
+  return found.length > 0 ? [...new Set(found)] : ['Another revision was set, with the same sizes'];
+}
+
+function differences(before: ConfiguredValue[], after: ConfiguredValue[]): string[] {
   const ids = [...new Set([...before, ...after].map(({ id }) => id))];
-  const found = ids.flatMap((id) => {
+  return ids.flatMap((id) => {
     const old = before.find((setting) => setting.id === id);
     const now = after.find((setting) => setting.id === id);
     return old?.value === now?.value
@@ -274,5 +285,4 @@ function changes(before: ConfiguredValue[], after: ConfiguredValue[]): string[] 
           `${(old ?? now)!.label}: ${old ? configured(old) : 'not set'} → ${now ? configured(now) : 'not set'}`,
         ];
   });
-  return found.length > 0 ? found : ['Another revision was set, with the same sizes'];
 }

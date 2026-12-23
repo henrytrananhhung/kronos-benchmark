@@ -1,0 +1,19 @@
+<div class="official-record" role="group" aria-label="Official record">
+  <p class="m-0 flex flex-wrap items-center gap-3">
+    <kronos-status-indicator [status]="indicator()" [label]="label()" />
+    <span>Infrastructure evidence: {{ evidence() }}</span>
+    <span class="muted">Apart from the verdict, which it never changes.</span>
+  </p>
+  @if (official().reasons.length > 0) {
+    <ul class="mb-0 mt-1 pl-5">
+      @for (reason of official().reasons; track $index) {
+        <li>{{ reason }}</li>
+      }
+    </ul>
+  }
+  @if (official().nextAttemptAt; as next) {
+    <p class="muted mb-0 mt-1">
+      Kronos asks Google again for what is missing at {{ next | date: 'd MMM, HH:mm' }}.
+    </p>
+  }
+</div>

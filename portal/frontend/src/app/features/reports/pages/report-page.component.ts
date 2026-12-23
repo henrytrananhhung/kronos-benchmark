@@ -36,6 +36,7 @@ import { RunProgress, Verdict } from '../../../shared/models/run.model';
 import { MixPipe } from '../../../shared/pipes/mix.pipe';
 import { ChecksTableComponent } from '../components/checks-table/checks-table.component';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
+import { OfficialRecordComponent } from '../components/official-record/official-record.component';
 import { ReportAccessComponent } from '../components/report-access/report-access.component';
 import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
 import { ResultsService } from '../../../core/services/results.service';
@@ -77,6 +78,7 @@ const SECTIONS = [
     DatePipe,
     DecimalPipe,
     ExecutionReportComponent,
+    OfficialRecordComponent,
     GuideLinkComponent,
     MatButtonModule,
     MessageComponent,

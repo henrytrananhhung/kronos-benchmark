@@ -168,10 +168,11 @@ PORTAL ─► data/access/requests ─► MONITOR ─► metadata server, then t
 
 ## Infrastructure monitoring
 
-Optional supporting evidence (decision 104). It never changes a verdict, and no run, report or cleanup waits for it.
+Supporting evidence (decision 104), **required for official runs** on a Kronos with monitoring (decision 108). It never
+changes a verdict, and no report or cleanup waits for it. Trials, custom benchmarks and the local Kronos do not need it.
 
 ```
-PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, then Monitoring, Cloud Run Admin and SQL Admin API
+PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, then Monitoring, Cloud Run Admin, SQL Admin, Redis API
    ▲                                     │
    └────── data/monitoring/results ◄─────┘
 ```
@@ -198,6 +199,43 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   resources with their names (decision 106). The published `SHARED` copy, and who started a run without a role any more,
   get a reduced form with "Cloud Run service 1" instead of names. The evidence ZIP contains `infrastructure.json`.
 - **Adding another service** takes one `ResourceCollector`, one `ResourceType` and its fields in the dialog.
+
+### Required monitoring and the official record (decision 108)
+
+- **Where the application runs** (`owners/hosting/<application>.json`, portal only): `GOOGLE_CLOUD` (Cloud Run, with Cloud
+  SQL and Memorystore for Redis; limits 5, 3 and 2), `GOOGLE_CLOUD_UNSUPPORTED` (official runs refused: "not supported for
+  GKE yet") or `OUTSIDE_GOOGLE_CLOUD` (an administrator confirms it; no evidence is possible). The file also holds what the
+  owner marked as *not part of the application*, and the owner's confirmation, which counts only for the exact settings
+  and marks it saw.
+- **Ready for official runs** (`officialProblems`, the same list in the dialog and at the start): for `GOOGLE_CLOUD` at
+  least one Cloud Run service, the approved project, an access check of the current settings at most 60 minutes old in
+  which everything is readable, every kind could be listed, every Cloud Run service, Cloud SQL and Redis instance that
+  Google lists is named or marked, every Cloud SQL instance that a named service connects to is named and in the same
+  project, the confirmation, and a monitor that gave a sign of life within 5 minutes. A kind whose API Google says is
+  disabled was not looked at, which is not the same as none found: nothing named and no linked Cloud SQL instance may need
+  it, and the confirmation names it as not used (`notUsed`). Any other listing failure blocks until the access is fixed.
+- **Preflight:** `RunService.start` asks `MonitoringService.evidence` last, before anything is written. Not ready: 409
+  `MONITORING_NOT_READY` and no run exists. The decision (`required`, `basis`) goes into the run's ownership file and never
+  changes. Only when evidence is required, `request.json` carries `evidence: {required: true}` and the monitoring request
+  `evidenceRequired`; other requests stay as before, so an older worker reads them.
+- **Readiness gate:** while an evidence-required request has no load times, the monitor writes
+  `results/readiness/<run>.json` every 60 s, ready only when everything named and the computer of Kronos can be read for
+  the request's current token. The worker waits up to 3 minutes for a ready answer at most 2 minutes old before Seed. Else
+  the run is `NOT_STARTED` with `MONITORING_NOT_READY` and nothing is sent. An older worker refuses such a request by its
+  schema; an older monitor never answers. Both fail closed. The configuration it reads for each answer goes into the run's
+  monitoring result while the run runs: a new snapshot when something changed, otherwise only the moment (`readAgainAt`).
+  Before each execution after the first, the worker waits up to 3 minutes for a ready answer taken after the previous
+  load, so that each execution has a reading before and after it; without one it goes on, and the record shows the gap.
+- **Evidence complete** (`OfficialRecords.gaps`): for every resource and the computer of Kronos, a configuration from before
+  each execution's load and one from after it (a reading between two loads serves both); every essential measurement of every execution; for a constant load a value
+  for every full minute of the measured load (zero is a value; the race is context only); generator samples of every
+  execution. Missing evidence is asked for again every 6 hours for 7 days after the load, with a new token; until then it
+  is `PENDING`.
+- **The official record** is computed by the backend from the files at each request, never stored, and never changes
+  `result.json`: `COMPLETE` (official, executed, evidence complete or not required; a valid FAIL counts),
+  `EVIDENCE_PENDING`, `EVIDENCE_INCOMPLETE`, `NOT_EXECUTED` (ended before or during the load without every execution,
+  never complete, also without required evidence), `NOT_OFFICIAL`, `NOT_ASSESSED` (no recorded decision: runs from before
+  decision 108 and command-line runs). The report header shows it below the verdict, with reasons without names.
 
 ## A run
 

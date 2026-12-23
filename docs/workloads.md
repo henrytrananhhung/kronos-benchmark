@@ -66,13 +66,14 @@ be investigated; not a failure of the application, and the cause is not yet know
 ## Evidence about causes
 
 Recorded to find a cause, shown under "Infrastructure" in the report, and **never judged**: no limit for CPU, memory,
-instances or connections exists (decision 104).
+instances or connections exists (decision 104). Whether it is *complete* decides only the official record of a run, never
+its verdict (decision 108, [architecture](architecture.md#infrastructure-monitoring)).
 
 | Evidence | When | What it can say |
 |---|---|---|
 | Load generator (`generator.json`, `generator` in `result.json`) | Every run, also locally | Every second: processor and memory of the computer and of k6, network bytes, TCP segments sent again, failed connections, open connections. Per execution: the most virtual users and the kinds of requests without an answer (DNS, connection, TLS, timeout) |
 | Load times (`timing`) | Every run | Start and end of the load and of its measured part, by the clock of Kronos |
-| Cloud Run and Cloud SQL | Only in the shared deployment, when the owner set it up and the project is approved | Configuration before and after the load; use per minute |
+| Cloud Run, Cloud SQL and Memorystore for Redis | Only in the shared deployment, when the owner set it up and the project is approved; required for official runs there | Configuration before and after each execution's load; use per minute |
 | The computer of Kronos as Google sees it | Every run in the shared deployment | Processor, network and packets dropped by Cloud NAT per minute |
 
 - **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no

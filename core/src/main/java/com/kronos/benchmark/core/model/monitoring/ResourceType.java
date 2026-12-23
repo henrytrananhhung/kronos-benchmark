@@ -5,8 +5,10 @@ package com.kronos.benchmark.core.model.monitoring;
  * collector in the monitor; settings, requests, results and reports stay as they are.
  */
 public enum ResourceType {
-    CLOUD_RUN("Cloud Run service", 3, true, "roles/run.viewer"),
-    CLOUD_SQL("Cloud SQL instance", 2, false, "roles/cloudsql.viewer"),
+    CLOUD_RUN("Cloud Run service", 5, true, "roles/run.viewer"),
+    CLOUD_SQL("Cloud SQL instance", 3, false, "roles/cloudsql.viewer"),
+    /** Memorystore for Redis (decision 108). */
+    REDIS("Memorystore for Redis instance", 2, true, "roles/redis.viewer"),
     /** The computer of Kronos itself. Measured for every run; nobody chooses it. */
     KRONOS_VM("Kronos load generator", 0, false, null);
 

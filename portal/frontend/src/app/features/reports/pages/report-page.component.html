@@ -80,6 +80,9 @@
       }
     </p>
     <p class="meaning">{{ meaning() }}</p>
+    @if (infrastructure()?.official; as official) {
+      <kronos-official-record class="mb-3 block" [official]="official" />
+    }
     @if (shortfalls().length > 0) {
       <p class="shortfall" role="note">
         <strong>Workload target not reached.</strong>

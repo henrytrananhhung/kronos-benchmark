@@ -510,6 +510,57 @@ class PortalApiTest {
         assertThat(directory.resolve("data/monitoring")).doesNotExist();
     }
 
+    @Test
+    @DisplayName("on one computer an official run needs no infrastructure evidence, and its record is complete")
+    void officialRunWithoutMonitoring() throws IOException {
+        ready();
+        Answer answer = send(HttpMethod.POST, "/api/runs", run("race"));
+        assertThat(answer.status()).as(answer.text()).isEqualTo(202);
+        String runId = answer.json().at("/run/runId").asString();
+        assertThat(JsonFiles.read(data.request(runId), JsonNode.class).has("evidence"))
+                .as("the request stays readable for the worker of the release before").isFalse();
+        assertThat(JsonFiles.read(data.runOwnership(runId), JsonNode.class).at("/evidence/basis").asString())
+                .isEqualTo("MONITORING_OFF");
+        assertThat(get("/api/runs/" + runId + "/infrastructure").json().path("official").isNull())
+                .as("nothing is decided while the run waits").isTrue();
+
+        JsonNode request = JsonFiles.read(data.request(runId), JsonNode.class);
+        JsonFiles.write(data.runSpec(runId), Map.of("createdAt", request.path("requestedAt"), "preset", "race",
+                "configuration", request.path("configuration"),
+                "workloads", List.of(Map.of("id", "race", "type", "RACE", "users", 1000))));
+        JsonFiles.writeText(data.result(runId), """
+                { "runId": "%s", "verdict": "FAIL", "executions": [ { "workload": { "id": "race" },
+                  "timing": { "loadStartedAt": "2026-12-20T10:00:00Z", "measuredFrom": "2026-12-20T10:00:00Z",
+                    "measuredTo": "2026-12-20T10:00:04Z", "loadEndedAt": "2026-12-20T10:00:04Z" } } ] }
+                """.formatted(runId));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.FINISHED,
+                RunStatus.Stage.PUBLISH, null, 1, 1, Instant.now(), Verdict.FAIL, null));
+        Files.delete(data.request(runId));
+
+        JsonNode official = get("/api/runs/" + runId + "/infrastructure").json().path("official");
+        assertThat(official.path("record").asString()).isEqualTo("COMPLETE");
+        assertThat(official.path("evidence").asString()).isEqualTo("NOT_REQUIRED");
+        assertThat(get("/api/runs/" + runId).json().at("/run/verdict").asString()).as("the verdict is unchanged")
+                .isEqualTo("FAIL");
+        assertThat(directory.resolve("data/monitoring")).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("a run from before decision 108 keeps its verdict, and its official record is not assessed")
+    void historicalRun() throws IOException {
+        ready();
+        String runId = start();
+        finish(runId);
+        JsonFiles.write(data.runSpec(runId), Map.of("createdAt", "2026-11-01T10:00:00Z", "preset", "sustained",
+                "workloads", List.of()));
+        JsonFiles.writeText(data.runOwnership(runId), "{\"owner\":\"local\",\"startedBy\":\"local\","
+                + "\"startedAt\":\"2026-11-01T10:00:00Z\",\"visibility\":\"PRIVATE\"}");
+
+        JsonNode official = get("/api/runs/" + runId + "/infrastructure").json().path("official");
+        assertThat(official.path("record").asString()).isEqualTo("NOT_ASSESSED");
+        assertThat(get("/api/runs/" + runId).json().at("/run/verdict").asString()).isEqualTo("PASS");
+    }
+
     private Answer delete() {
         return send(HttpMethod.DELETE, "/api/applications/mock-standard", null);
     }

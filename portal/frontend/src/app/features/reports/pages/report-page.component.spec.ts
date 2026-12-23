@@ -370,6 +370,36 @@ describe('ReportPageComponent', () => {
     }
   });
 
+  it('shows the official record beside the verdict, which stays as it is', () => {
+    vi.useFakeTimers();
+    try {
+      const { fixture, request, element } = create();
+      request.flush(RESULT);
+      vi.advanceTimersByTime(0);
+      TestBed.inject(HttpTestingController)
+        .expectOne('/api/runs/r1/infrastructure')
+        .flush(
+          infrastructureOf({
+            official: {
+              record: 'EVIDENCE_INCOMPLETE',
+              evidence: 'INCOMPLETE',
+              reasons: ['Cloud Run service 1: no configuration from after the load'],
+              nextAttemptAt: null,
+            },
+          }),
+        );
+      fixture.detectChanges();
+      const overview = element.querySelector('#overview')!.textContent!;
+      expect(overview).toContain('Official, infrastructure evidence incomplete');
+      expect(overview).toContain('no configuration from after the load');
+      expect(
+        element.querySelector('#overview kronos-status-indicator.large')!.textContent,
+      ).toContain('Incomplete');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('keeps the report when the infrastructure cannot be read', () => {
     vi.useFakeTimers();
     try {

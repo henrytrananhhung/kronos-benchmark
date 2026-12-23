@@ -6,7 +6,12 @@ import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
+import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
+import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.core.model.monitoring.Readiness;
+import com.kronos.benchmark.core.model.monitoring.ResourceType;
+import com.kronos.benchmark.core.model.monitoring.Snapshot;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
@@ -16,6 +21,8 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,10 +41,13 @@ public final class Monitor {
     private static final Duration STEP = Duration.ofSeconds(5);
     private static final Duration BACKOFF = Duration.ofSeconds(2);
     private static final String JSON = ".json";
+    /** How often the readiness of a waiting official run is checked again. The worker accepts an answer of 2 minutes. */
+    static final Duration READINESS_EVERY = Duration.ofSeconds(60);
 
     private final DataLayout data;
     private final Clock clock;
     private final List<ResourceCollector> collectors;
+    private final CloudRunCollector cloudRun;
     private final RunCollection collection;
     /** Tokens of requests that need nothing more, so that their results are not read in every step. */
     private final Map<String, String> finished = new HashMap<>();
@@ -49,7 +59,8 @@ public final class Monitor {
     Monitor(DataLayout data, GoogleClient client, Clock clock) {
         this.data = data;
         this.clock = clock;
-        this.collectors = List.of(new CloudRunCollector(client), new CloudSqlCollector(client),
+        this.cloudRun = new CloudRunCollector(client);
+        this.collectors = List.of(cloudRun, new CloudSqlCollector(client), new RedisCollector(client),
                 new KronosVmCollector(client));
         this.collection = new RunCollection(collectors);
     }
@@ -73,10 +84,12 @@ public final class Monitor {
             safely(id, () -> check(id));
         }
         for (String runId : names(data.monitoringRequests())) {
+            safely(runId, () -> ready(runId));
             safely(runId, () -> collect(runId));
             signOfLife();
         }
         deleteWithoutRequest(data.monitoringResults(), data.monitoringRequests());
+        deleteWithoutRequest(data.monitoringReadiness(), data.monitoringRequests());
         deleteWithoutRequest(data.accessCheckResults(), data.accessCheckRequests());
     }
 
@@ -118,6 +131,46 @@ public final class Monitor {
         }
         if (result.finished()) {
             finished.put(runId, request.token());
+        }
+    }
+
+    /**
+     * While an official run on Google Cloud waits for the worker: whether everything it needs can be read, the computer of
+     * Kronos included. The worker starts the run only with a fresh answer for the current token (decision 108).
+     */
+    private void ready(String runId) {
+        Optional<MonitoringRequest> found = read(data.monitoringRequest(runId), MonitoringRequest.class);
+        if (found.isEmpty() || !found.get().evidenceRequired() || found.get().executions() != null
+                || !found.get().runId().equals(runId)) {
+            return;
+        }
+        MonitoringRequest request = found.get();
+        Instant now = clock.instant();
+        boolean fresh = read(data.monitoringReadiness(runId), Readiness.class)
+                .filter(last -> last.token().equals(request.token()))
+                .filter(last -> last.checkedAt().plus(READINESS_EVERY).isAfter(now)).isPresent();
+        if (fresh) {
+            return;
+        }
+        MonitoringTarget target = request.target();
+        boolean included = request.targetState() == TargetState.INCLUDED && target != null
+                && target.problems().isEmpty();
+        List<Reading> readings = new ArrayList<>();
+        if (included) {
+            target.resources().forEach(resource -> readings.add(read(target.projectId(), resource, now)));
+        }
+        readings.add(read(null, new MonitoredResource(ResourceType.KRONOS_VM, null, null), now));
+        List<AccessCheckResult.Entry> entries = readings.stream().map(Reading::entry).toList();
+        boolean ready = included && entries.stream().allMatch(AccessCheckResult.Entry::readable);
+        if (!isCurrent(request)) {
+            return;
+        }
+        keep(request, readings);
+        JsonFiles.write(data.monitoringReadiness(runId), new Readiness(runId, request.token(), now, ready, entries,
+                included ? null : "The project of the application is not approved for monitoring, or the approval was "
+                        + "withdrawn"));
+        if (!ready) {
+            LOG.info("{}: not ready for an official run", runId);
         }
     }
 
@@ -174,18 +227,82 @@ public final class Monitor {
             return;
         }
         Instant now = clock.instant();
-        String projectId = found.get().target().projectId();
-        List<AccessCheckResult.Entry> entries = found.get().target().resources().stream()
-                .map(resource -> entry(projectId, resource, now)).toList();
-        JsonFiles.write(data.accessCheckResult(id), new AccessCheckResult(found.get().token(), now, entries));
+        MonitoringTarget target = found.get().target();
+        List<AccessCheckResult.Entry> entries = target.resources().stream()
+                .map(resource -> entry(target.projectId(), resource, now)).toList();
+        JsonFiles.write(data.accessCheckResult(id),
+                new AccessCheckResult(found.get().token(), now, entries, discover(target)));
+    }
+
+    /**
+     * What else the project holds, so that the portal can tell whether the application named everything that serves it.
+     * A kind that cannot be listed is reported with its reason; nothing is guessed.
+     */
+    private AccessCheckResult.Discovery discover(MonitoringTarget target) {
+        List<MonitoredResource> found = new ArrayList<>();
+        Map<ResourceType, MissingReason> unlisted = new EnumMap<>(ResourceType.class);
+        for (ResourceCollector collector : collectors) {
+            if (collector.type().limit() == 0) {
+                continue;
+            }
+            try {
+                found.addAll(collector.list(target.projectId()));
+            } catch (GoogleException e) {
+                unlisted.put(collector.type(), e.reason());
+            }
+        }
+        List<AccessCheckResult.Link> linked = new ArrayList<>();
+        target.resources().stream().filter(resource -> resource.type() == ResourceType.CLOUD_RUN).forEach(service -> {
+            try {
+                linked.addAll(cloudRun.links(target.projectId(), service));
+            } catch (GoogleException e) {
+                // The entry of the service says already why it cannot be read.
+            }
+        });
+        return new AccessCheckResult.Discovery(found, linked, unlisted);
     }
 
     private AccessCheckResult.Entry entry(String projectId, MonitoredResource resource, Instant now) {
+        return read(projectId, resource, now).entry();
+    }
+
+    /** What could be read of one resource, and its configuration when that could be read. */
+    private record Reading(AccessCheckResult.Entry entry, Snapshot snapshot) {
+    }
+
+    private Reading read(String projectId, MonitoredResource resource, Instant now) {
         ResourceCollector collector =
                 collectors.stream().filter(one -> one.type() == resource.type()).findFirst().orElseThrow();
-        return new AccessCheckResult.Entry(resource,
-                problem(() -> collector.configuration(projectId, resource, now)),
-                problem(() -> collector.requireReadable(projectId, resource, now)));
+        Snapshot snapshot = null;
+        MissingReason configuration = null;
+        try {
+            snapshot = collector.configuration(projectId, resource, now);
+        } catch (GoogleException e) {
+            configuration = e.reason();
+        }
+        return new Reading(new AccessCheckResult.Entry(resource, configuration,
+                problem(() -> collector.requireReadable(projectId, resource, now))), snapshot);
+    }
+
+    /**
+     * Keeps the configurations that the readiness check has just read in the result of the run, while it runs. With
+     * several executions this is the reading between two of them, before and after each one (decision 108); the worker
+     * waits for one before it starts the next execution. Nothing is kept before the result exists: it begins with a
+     * reading of its own.
+     */
+    private void keep(MonitoringRequest request, List<Reading> readings) {
+        Optional<MonitoringResult> found = read(data.monitoringResult(request.runId()), MonitoringResult.class)
+                .filter(result -> result.token().equals(request.token()) && !result.finished());
+        if (found.isEmpty()) {
+            return;
+        }
+        Map<MonitoredResource, Snapshot> read = new HashMap<>();
+        readings.stream().filter(reading -> reading.snapshot() != null)
+                .forEach(reading -> read.put(reading.entry().resource(), reading.snapshot()));
+        MonitoringResult kept = RunCollection.withReadings(found.get(), read);
+        if (!kept.equals(found.get())) {
+            store(request, kept);
+        }
     }
 
     private static MissingReason problem(Runnable read) {

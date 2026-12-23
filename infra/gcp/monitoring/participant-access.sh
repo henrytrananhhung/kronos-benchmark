@@ -3,7 +3,8 @@
 # back. It changes nothing: the owner of that project runs them. The portal shows the same commands in My App.
 #   participant-access.sh grant  <project> [--custom-role]
 #   participant-access.sh revoke <project> [--custom-role]
-# --custom-role uses one role with exactly the needed permissions instead of Google's three viewer roles.
+# --custom-role uses one role with exactly the needed permissions instead of Google's four viewer roles. Every kind is
+# granted, also one the application does not use, because the access check lists what the project holds (decision 108).
 source "$(dirname "$0")/../config/common.sh"
 
 usage="usage: participant-access.sh grant|revoke <project> [--custom-role]"
@@ -14,7 +15,7 @@ load_config
 
 action="$1" project="$2" custom="${3:-}"
 role_id=kronosInfrastructureViewer
-permissions=monitoring.timeSeries.list,run.services.get,cloudsql.instances.get
+permissions=monitoring.timeSeries.list,run.services.list,run.services.get,cloudsql.instances.list,cloudsql.instances.get,redis.instances.list,redis.instances.get
 
 bind() {
   printf 'gcloud projects %s-iam-policy-binding %s --member=serviceAccount:%s --role=%s --condition=None\n' \
@@ -24,7 +25,7 @@ bind() {
 if [[ -n "$custom" ]]; then
   roles=("projects/$project/roles/$role_id")
 else
-  roles=(roles/monitoring.viewer roles/run.viewer roles/cloudsql.viewer)
+  roles=(roles/monitoring.viewer roles/run.viewer roles/cloudsql.viewer roles/redis.viewer)
 fi
 
 if [[ "$action" == grant ]]; then

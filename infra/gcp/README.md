@@ -91,24 +91,40 @@ nothing depends on it.
   groups, conditional grants and other domains as *granted outside Kronos*. Kronos never admits or changes those.
 - **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
 
-### Infrastructure measurements of a participant (optional)
+### Infrastructure measurements of a participant
 
-Benchmarks work the same without them. What is read and what it means is in
+Official benchmarks on this Kronos need them (decision 108); trials and custom benchmarks work the same without them. An
+official run whose monitoring is not ready is refused before it exists. What is read and what it means is in
 [architecture](../../docs/architecture.md#infrastructure-monitoring) and [workloads](../../docs/workloads.md#evidence-about-causes).
 
-1. The owner of the application names the project and up to 3 Cloud Run services and 2 Cloud SQL instances: My App, "More",
-   "Infrastructure monitoring …".
+1. The owner of the application says where it runs and names the project with up to 5 Cloud Run services, 3 Cloud SQL
+   instances and 2 Memorystore for Redis instances: My App, "More", "Infrastructure monitoring …". Outside Google Cloud,
+   an administrator confirms it there instead, and steps 2 to 5 fall away; on another Google Cloud platform official runs
+   are not possible yet.
 2. An administrator approves the project once for this owner, under "Review monitoring …". Kronos cannot prove who owns a
    project, so approve only what you know. The approval prevents reading somebody else's project through the shared account.
 3. Somebody with `resourcemanager.projects.setIamPolicy` **in the participant's project** runs the commands that the dialog
-   shows. The same commands, or those for one custom role with only the three needed permissions:
+   shows: read-only roles for every kind, also one the application does not use, because the check lists what the project
+   holds. No API has to be enabled for a kind the application does not use. The same commands, or those for one custom
+   role with only the seven needed permissions:
 
    ```bash
    infra/gcp/monitoring/participant-access.sh grant  <project> [--custom-role]
    infra/gcp/monitoring/participant-access.sh revoke <project> [--custom-role]
    ```
 
-4. "Check access" in the dialog says for each resource whether it can be read. A new role can take a few minutes.
+4. "Check access" in the dialog says for each resource whether it can be read, and lists the other Cloud Run services,
+   Cloud SQL instances and Redis instances of the project and the Cloud SQL instances that the services connect to. Each
+   has to be named or marked as not part of the application. A new role can take a few minutes. A check counts for 60
+   minutes and for the settings it saw.
+5. The owner confirms that the named resources serve all of the application's requests. Where Google says that the API of
+   a kind is disabled in the project, Kronos could not look, and the owner also ticks that the application uses none; a
+   named resource of that kind, or a Cloud SQL instance that a service connects to, blocks until the API is enabled. A
+   change of the settings or of the marks needs a new confirmation.
+
+Before each official run, the worker waits up to 3 minutes for the monitor to confirm that it can read everything for this
+run, and starts nothing otherwise (`MONITORING_NOT_READY`). Between two executions it waits up to 3 minutes for a new
+reading of the configuration, and then goes on without it: the official record shows the gap, the verdict never changes.
 
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
 service; Kronos neither stores nor logs them.
@@ -130,6 +146,11 @@ that it reads the same people from the IAP policy.
 | M7 | `access.sh switch`. Refused unless the reading is under 5 minutes old and has exactly the participants of `access.json`, and the deployed release supports it | `deploy.sh rollback` writes the participants that the monitor last read back into `access.json` (refused when that reading is older than 15 minutes); it never changes IAM |
 | M8 | `KRONOS_ACCESS_CHANGES=enabled`, `deploy.sh up`; live checks with a test account: add, enter after IAP's delay, remove, refused at once | `disabled` and `deploy.sh up` again |
 | M9 | Remove `KRONOS_PARTICIPANTS` from `config/kronos.env` | — |
+
+**Required monitoring (decision 108, with E5):** before the first deployment of it, `provision/foundation.sh` enables the
+Redis API in the Kronos project (the monitor's calls count there). Deploy portal, runner and monitor together: an older
+worker refuses an official request that asks for evidence, and an older monitor never confirms readiness, so both fail
+closed. Participants who already gave read access add `roles/redis.viewer` and, for a custom role, the list permissions.
 
 After M7, removing the monitor's permission locks participants out 15 minutes later (fail closed); roll the deployment back
 first. `kronosctl rollback` also refuses a version that predates application roles (`KRONOS_DATA_SCHEMA`, decision 106).
@@ -189,7 +210,7 @@ Done on 2026-12-20 in `kronos-benchmark-2026`, with this result: [status](../../
 For another installation that has an older version. Everything has to be committed, and no benchmark may be running.
 
 ```bash
-infra/gcp/provision/foundation.sh         # new: Monitoring, Cloud Run Admin and SQL Admin API; roles/monitoring.viewer for the
+infra/gcp/provision/foundation.sh         # new: Monitoring, Cloud Run Admin, SQL Admin and Redis API; roles/monitoring.viewer for the
                                           # Kronos account in the Kronos project, for the VM's own measurements
 infra/gcp/operations/platform.sh reactivate
 infra/gcp/provision/vm.sh                 # existing VM: only hands it the new kronosctl. Ignore its "Next:" line

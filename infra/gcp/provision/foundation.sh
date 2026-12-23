@@ -21,7 +21,7 @@ fi
 log "APIs"
 "${GC[@]}" services enable compute.googleapis.com iap.googleapis.com artifactregistry.googleapis.com \
   oslogin.googleapis.com iam.googleapis.com cloudresourcemanager.googleapis.com \
-  monitoring.googleapis.com run.googleapis.com sqladmin.googleapis.com
+  monitoring.googleapis.com run.googleapis.com sqladmin.googleapis.com redis.googleapis.com
 
 ensure_or_reuse "Artifact Registry repository" "${KRONOS_EXISTING_REPOSITORY:-}" \
   gcloud --project "$REPO_PROJECT" artifacts repositories describe "$REPO_NAME" --location "$REPO_LOCATION" -- \

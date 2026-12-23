@@ -82,6 +82,7 @@ describe('resourceView', () => {
             { id: 'minInstances', label: 'Minimum instances', value: '3' },
             { id: 'maxInstances', label: 'Maximum instances', value: '10' },
           ],
+          readAgainAt: [],
         },
       ],
       executions: [
