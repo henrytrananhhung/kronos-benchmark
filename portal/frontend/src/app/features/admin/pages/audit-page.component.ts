@@ -6,8 +6,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { MessageComponent } from '../../../shared/components/message/message.component';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { MessageComponent } from '~/shared/components/message/message.component';
 import { AuditLine } from '../models/admin.model';
 import { AdminService } from '../services/admin.service';
 

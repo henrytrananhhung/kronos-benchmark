@@ -2,7 +2,12 @@ import { ChangeDetectionStrategy, Component, computed, input, output, signal } f
 import { MatAutocompleteModule } from '@angular/material/autocomplete';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { AnswerField, fieldName, pointerFrom, shortText } from '../../utils/answer-fields';
+import {
+  AnswerField,
+  fieldName,
+  pointerFrom,
+  shortText,
+} from '~/features/application/utils/answer-fields';
 
 /** Chooses a field of an answer, from the fields of a sample or by typing its name. */
 @Component({

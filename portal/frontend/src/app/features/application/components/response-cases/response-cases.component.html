@@ -84,17 +84,12 @@
                   </div>
                 }
               } @else {
-                <div class="pasted">
-                  <div class="pasted-head">
-                    <span>Example response body · {{ card.fields.length }} fields</span>
-                    <button mat-button type="button" (click)="editExample(card.meaning, true)">
-                      Edit JSON
-                    </button>
-                  </div>
-                  <pre class="compact-json" tabindex="0" aria-label="Example response body">{{
-                    card.masked
-                  }}</pre>
-                </div>
+                <kronos-json-summary
+                  label="Example response body"
+                  [text]="card.masked"
+                  (edit)="editExample(card.meaning, true)"
+                  >Example response body · {{ card.fields.length }} fields</kronos-json-summary
+                >
               }
             </div>
 

@@ -3,7 +3,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 
 /** What an amount means. Never guessed, because a wrong answer changes every financial result. */
 @Component({

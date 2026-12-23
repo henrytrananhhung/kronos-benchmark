@@ -13,7 +13,7 @@
       the runs this person started.
     </dd>
   </dl>
-  <p class="note">
+  <p class="muted">
     Neither can see, change or export the setup, see or change the management key, download the
     evidence, share the application further or publish its reports.
   </p>
@@ -37,7 +37,7 @@
       </mat-select>
     </mat-form-field>
     @if (current.everyone; as everyone) {
-      <p class="note">
+      <p class="muted">
         Since {{ everyone.grantedAt | date: 'd MMM y' }}, also for participants registered later.
       </p>
     }
@@ -48,7 +48,7 @@
         @for (person of current.grants; track person.email) {
           <li>
             <span class="mr-auto">{{ person.email }}</span>
-            <span class="note">since {{ person.grantedAt | date: 'd MMM y' }}</span>
+            <span class="muted">since {{ person.grantedAt | date: 'd MMM y' }}</span>
             <mat-form-field subscriptSizing="dynamic" class="w-36">
               <mat-label>Role</mat-label>
               <mat-select
@@ -105,7 +105,7 @@
         </button>
       </div>
     } @else {
-      <p class="note">No other registered participant can be added.</p>
+      <p class="muted">No other registered participant can be added.</p>
     }
 
     @if (current.excluded.length > 0) {
@@ -114,16 +114,16 @@
         @for (person of current.excluded; track person.email) {
           <li>
             <span class="mr-auto">{{ person.email }}</span>
-            <span class="note">since {{ person.excludedAt | date: 'd MMM y' }}</span>
+            <span class="muted">since {{ person.excludedAt | date: 'd MMM y' }}</span>
           </li>
         }
       </ul>
-      <p class="note">
+      <p class="muted">
         A role of their own lets them in again. Ending the sharing with all participants keeps these
         exclusions.
       </p>
     }
-    <p class="note">
+    <p class="muted">
       Removing a person ends their access to the application and all its reports at once; while it
       is shared with all participants, they are excluded from that too. Runs they started that are
       waiting, running or still have test data go on, and they can follow, stop and clean up those

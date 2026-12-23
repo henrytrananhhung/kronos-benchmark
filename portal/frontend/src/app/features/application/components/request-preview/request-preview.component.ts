@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { RequestPreview } from '../../models/preview.model';
-import { hidesValue, maskedJson, maskedUrl } from '../../utils/suggestions';
+import { RequestPreview } from '~/features/application/models/preview.model';
+import { hidesValue, maskedJson, maskedUrl } from '~/features/application/utils/suggestions';
 
 /**
  * A request as the benchmark would send it. Built by the backend, and never sent from here. Values that look like secrets

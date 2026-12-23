@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { GuideExamples, partOf } from '../../services/guide-examples.service';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { GuideExamples, partOf } from '~/features/application/services/guide-examples.service';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
 
 /** Section "Business APIs" of the Integration Guide. Java builds the requests from the published examples. */

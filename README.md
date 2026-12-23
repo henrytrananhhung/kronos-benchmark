@@ -111,7 +111,7 @@ To see how a fault is found, start the mock with one, then run a trial. Values: 
 ./gradlew build                          # Windows: gradlew.bat build
 node --test "worker/src/test/k6/*.test.mjs"
 node --test "integration-kit/test/*.test.mjs"
-cd portal/frontend && npm ci && npm run build && npm test && npm run format:check
+cd portal/frontend && npm ci && npm run build && npm test && npm run lint && npm run format:check
 ```
 
 The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLAUDE.md).

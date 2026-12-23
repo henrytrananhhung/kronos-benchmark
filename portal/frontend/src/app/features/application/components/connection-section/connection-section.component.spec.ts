@@ -2,9 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { summaryOf } from '../../../../shared/testing/application-summary';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
+import { summaryOf } from '~/shared/testing/application-summary';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
 import { ConnectionSectionComponent } from './connection-section.component';
 
 describe('ConnectionSectionComponent', () => {

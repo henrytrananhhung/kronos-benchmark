@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName, operationOf } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { fieldsIn } from '../../utils/answer-fields';
-import { parseForDisplay } from '../../utils/json-document';
+import { OperationName, operationOf } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { fieldsIn } from '~/features/application/utils/answer-fields';
+import { parseForDisplay } from '~/features/application/utils/json-document';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 import { sampleName } from '../response-cases/response-cases.component';
 

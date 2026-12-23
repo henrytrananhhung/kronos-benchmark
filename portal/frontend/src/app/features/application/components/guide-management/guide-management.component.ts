@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
 
 /** Section "Rules for all three" of the Integration Guide. */
 @Component({

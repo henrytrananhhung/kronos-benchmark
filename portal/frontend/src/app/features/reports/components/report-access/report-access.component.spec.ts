@@ -1,11 +1,10 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
-import { Confirmation } from '../../../../shared/components/confirmation-dialog/confirmation-dialog.component';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { RunSummary } from '../../../../shared/models/run.model';
-import { Session } from '../../../../shared/models/session.model';
+import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
+import { RunSummary } from '~/shared/models/run.model';
+import { Session } from '~/shared/models/session.model';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { ReportAccessComponent } from './report-access.component';
 
 const RUN = {
@@ -32,15 +31,7 @@ describe('ReportAccessComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: (confirmation: Confirmation) => {
-              asked.push(confirmation);
-              return of(confirmed);
-            },
-          },
-        },
+        provideConfirmation(() => confirmed, asked),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -88,7 +79,7 @@ describe('ReportAccessComponent', () => {
     (startedBy) => {
       const { element } = show(OWNER, { startedBy });
 
-      expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+      expect(element.textContent.replace(/\s+/g, ' ')).toContain(
         'only the owner of the application, the people with whom it is shared and the administrators can read this report',
       );
     },
@@ -100,7 +91,7 @@ describe('ReportAccessComponent', () => {
       { managed: true, mayShare: false },
     );
 
-    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+    expect(element.textContent.replace(/\s+/g, ' ')).toContain(
       'Everybody with a role on the application and the administrators can read it',
     );
     expect(buttons()).toEqual([]);

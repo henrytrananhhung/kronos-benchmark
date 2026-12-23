@@ -3,8 +3,8 @@
 <kronos-setup-panel
   heading="Request: what Kronos sends to this API"
   [summary]="requestSummary()"
-  [state]="panelState(requestState())"
-  [stateLabel]="requestState().kind === 'done' ? '' : requestState().label"
+  [state]="requestState().kind"
+  [stateLabel]="requestState().label"
   [expanded]="expanded() === 'request'"
   (toggled)="toggle('request')"
 >
@@ -28,32 +28,7 @@
       <code class="break-all">{{ address() }}</code>
     </p>
     @if (savedValues().length > 0) {
-      <table class="data-table">
-        <caption class="cdk-visually-hidden">
-          Values of the request
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">API field</th>
-            <th scope="col">Value to fill</th>
-            <th scope="col">Example</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (value of savedValues(); track value.key) {
-            <tr>
-              <th scope="row">
-                <code>{{ value.name }}</code>
-                @if (value.where) {
-                  <span class="muted"> · {{ value.where }}</span>
-                }
-              </th>
-              <td>{{ value.label }}</td>
-              <td class="muted">{{ value.example }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      <kronos-saved-values caption="Values of the request" [values]="savedValues()" />
     }
     @for (place of ['path', 'query', 'body', 'method']; track place) {
       @if (store.issueAt(at(place)); as issue) {
@@ -189,8 +164,8 @@
 <kronos-setup-panel
   heading="Responses: what they mean"
   [summary]="responsesSummary()"
-  [state]="panelState(responsesState())"
-  [stateLabel]="responsesState().kind === 'done' ? '' : responsesState().label"
+  [state]="responsesState().kind"
+  [stateLabel]="responsesState().label"
   [expanded]="expanded() === 'responses'"
   (toggled)="toggle('responses')"
 >
@@ -201,8 +176,8 @@
   <kronos-setup-panel
     heading="Reading the spaces"
     [summary]="boardSummary()"
-    [state]="panelState(boardState())"
-    [stateLabel]="boardState().kind === 'done' ? '' : boardState().label"
+    [state]="boardState().kind"
+    [stateLabel]="boardState().label"
     [expanded]="expanded() === 'board'"
     (toggled)="toggle('board')"
   >
@@ -212,7 +187,7 @@
   <kronos-setup-panel
     [heading]="idHeading() + (idNeeded() ? ' (required)' : ' (recommended)')"
     [summary]="idSummary()"
-    [state]="panelState(idState(), !idNeeded())"
+    [state]="idPanel()"
     [stateLabel]="idState().kind === 'done' ? '' : idState().label"
     [expanded]="expanded() === 'id'"
     (toggled)="toggle('id')"

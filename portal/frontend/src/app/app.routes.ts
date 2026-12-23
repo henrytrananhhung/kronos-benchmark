@@ -17,7 +17,7 @@ export const routes: Routes = [
   },
   {
     path: 'my-app/guide/:section',
-    title: (route) => `${guideTitle(route.params['section'])} · Integration Guide`,
+    title: (route) => `${guideTitle(route.params['section'] as string)} · Integration Guide`,
     loadComponent: () =>
       import('./features/application/pages/guide-page.component').then((m) => m.GuidePageComponent),
   },

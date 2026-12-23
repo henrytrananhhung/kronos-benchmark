@@ -3,10 +3,10 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
-import { OPERATIONS } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { AnswerField, fieldName, shortText } from '../../utils/answer-fields';
-import { isObject, toPointer } from '../../utils/json-document';
+import { OPERATIONS } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { AnswerField, fieldName, shortText } from '~/features/application/utils/answer-fields';
+import { isObject, toPointer } from '~/features/application/utils/json-document';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 
 /** Fields of users or spaces that only the business requests of this application need. */

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, model } from '@angular/core';
 import { MatRadioModule } from '@angular/material/radio';
-import { Preset } from '../../../../shared/models/run.model';
-import { CATEGORY_LABELS, PRESETS } from '../../utils/presets';
+import { Preset } from '~/shared/models/run.model';
+import { CATEGORY_LABELS, PRESETS } from '~/features/benchmark/utils/presets';
 
 /** Chooses the workload. */
 @Component({

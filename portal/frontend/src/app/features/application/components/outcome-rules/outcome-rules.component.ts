@@ -3,11 +3,16 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName, operationOf, REFUSAL_REASONS } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { AnswerField } from '../../utils/answer-fields';
-import { isObject, JsonObject, JsonPath, JsonValue } from '../../utils/json-document';
-import { successLabel } from '../../utils/response-cases';
+import { OperationName, operationOf, REFUSAL_REASONS } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { AnswerField } from '~/features/application/utils/answer-fields';
+import {
+  isObject,
+  JsonObject,
+  JsonPath,
+  JsonValue,
+} from '~/features/application/utils/json-document';
+import { successLabel } from '~/features/application/utils/response-cases';
 import { ConditionsComponent } from '../conditions/conditions.component';
 
 interface Meaning {

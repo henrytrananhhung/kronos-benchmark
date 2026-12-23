@@ -1,8 +1,9 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import { Preset, RunOptions } from '../../shared/models/run.model';
-import { WorkloadPreview, WorkloadSettings } from '../../shared/models/workload.model';
+import { inject, Injectable, Signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { catchError, Observable, of } from 'rxjs';
+import { Preset, RunOptions } from '~/shared/models/run.model';
+import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.model';
 
 /** The workloads as Java plans them. Nothing here is calculated in the browser. */
 @Injectable({ providedIn: 'root' })
@@ -11,6 +12,11 @@ export class WorkloadsService {
 
   settings(): Observable<WorkloadSettings> {
     return this.http.get<WorkloadSettings>('/api/workloads');
+  }
+
+  /** For a component that only shows them: undefined until the answer is there, null when there is none. */
+  current(): Signal<WorkloadSettings | null | undefined> {
+    return toSignal(this.settings().pipe(catchError(() => of(null))));
   }
 
   /** Plans only; sends nothing to any application. Refuses wrong options with INVALID_OPTIONS. */

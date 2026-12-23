@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { OpenPoint, STEPS } from '../../utils/setup';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { OpenPoint, STEPS } from '~/features/application/utils/setup';
 
 /** What is missing or wrong in the whole setup, each with a link to the place where it is entered. */
 @Component({

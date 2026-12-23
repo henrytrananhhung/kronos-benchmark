@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
-import { ApplicationsService } from '../../../core/services/applications.service';
+import { ApplicationsService } from '~/core/services/applications.service';
 import { CopyBlockComponent } from '../copy-block/copy-block.component';
 
 /**

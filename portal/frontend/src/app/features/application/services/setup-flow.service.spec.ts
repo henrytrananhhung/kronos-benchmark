@@ -2,10 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { ApplicationSummary } from '../../../shared/models/application.model';
-import { summaryOf } from '../../../shared/testing/application-summary';
+import { MockInstance } from 'vitest';
+import { ApplicationSummary } from '~/shared/models/application.model';
+import { summaryOf } from '~/shared/testing/application-summary';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { ConfigurationStore } from './configuration.store';
 import { SetupFlow } from './setup-flow.service';
 
@@ -27,6 +27,7 @@ describe('SetupFlow and the approval of a target', () => {
   let flow: SetupFlow;
   let store: ConfigurationStore;
   let http: HttpTestingController;
+  let navigate: MockInstance<Router['navigate']>;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -34,13 +35,13 @@ describe('SetupFlow and the approval of a target', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: ConfirmationService, useValue: { ask: () => of(true) } },
+        provideConfirmation(() => true),
       ],
     });
     flow = TestBed.inject(SetupFlow);
     store = TestBed.inject(ConfigurationStore);
     http = TestBed.inject(HttpTestingController);
-    vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     store.open('team-x').subscribe();
     http
       .expectOne('/api/applications/team-x')
@@ -81,7 +82,6 @@ describe('SetupFlow and the approval of a target', () => {
   });
 
   it('sends somebody who may only run an application to Run Benchmark, without opening its setup', () => {
-    const navigate = TestBed.inject(Router).navigate as unknown as ReturnType<typeof vi.fn>;
     flow.open(summaryOf({ id: 'shared', managed: false, role: 'RUNNER', sharing: null }), 'review');
 
     expect(navigate).toHaveBeenCalledWith(['/run'], { queryParams: { application: 'shared' } });

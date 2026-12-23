@@ -8,22 +8,12 @@ import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import {
-  EMPTY,
-  catchError,
-  exhaustMap,
-  Observable,
-  Subject,
-  switchMap,
-  takeWhile,
-  timer,
-} from 'rxjs';
-import { ApiError, toApiError } from '../../../../core/services/api-error';
-import { MonitoringService } from '../../../../core/services/monitoring.service';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { ApplicationSummary } from '../../../../shared/models/application.model';
+import { Observable, Subject, switchMap, takeWhile } from 'rxjs';
+import { MonitoringService } from '~/core/services/monitoring.service';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { ApplicationSummary } from '~/shared/models/application.model';
 import {
   Hosting,
   MISSING_REASONS,
@@ -31,7 +21,9 @@ import {
   MonitoredResource,
   MonitoringSettings,
   ResourceType,
-} from '../../../../shared/models/monitoring.model';
+} from '~/shared/models/monitoring.model';
+import { poll } from '~/shared/utils/polling';
+import { PortalCall } from '~/shared/utils/portal-call';
 
 const CHECK_MILLIS = 3_000;
 
@@ -83,8 +75,9 @@ export class MonitoringDialogComponent {
   private readonly followCheck = new Subject<void>();
 
   protected readonly settings = signal<MonitoringSettings | null>(null);
-  protected readonly busy = signal(false);
-  protected readonly error = signal<ApiError | null>(null);
+  private readonly call = new PortalCall();
+  protected readonly busy = this.call.busy;
+  protected readonly error = this.call.error;
 
   protected readonly form = new FormGroup({
     projectId: new FormControl('', { nonNullable: true }),
@@ -92,6 +85,36 @@ export class MonitoringDialogComponent {
     cloudSql: new FormArray<ResourceForm>([]),
     redis: new FormArray<ResourceForm>([]),
   });
+  /** The resources somebody can name, in the order of the form. Google finds a database without its region. */
+  protected readonly groups = [
+    {
+      key: 'cloudRun',
+      type: 'CLOUD_RUN',
+      list: this.form.controls.cloudRun,
+      title: 'Cloud Run services',
+      one: 'Cloud Run service',
+      name: 'Service name',
+      region: true,
+    },
+    {
+      key: 'cloudSql',
+      type: 'CLOUD_SQL',
+      list: this.form.controls.cloudSql,
+      title: 'Cloud SQL instances',
+      one: 'Cloud SQL instance',
+      name: 'Instance ID',
+      region: false,
+    },
+    {
+      key: 'redis',
+      type: 'REDIS',
+      list: this.form.controls.redis,
+      title: 'Memorystore for Redis instances',
+      one: 'Redis instance',
+      name: 'Instance ID',
+      region: true,
+    },
+  ] as const;
   protected readonly where = new FormControl<Hosting | null>(null);
   protected readonly platform = new FormControl('', { nonNullable: true });
   protected readonly kinds = KINDS;
@@ -144,12 +167,9 @@ export class MonitoringDialogComponent {
     this.followCheck
       .pipe(
         switchMap(() =>
-          timer(CHECK_MILLIS, CHECK_MILLIS).pipe(
-            exhaustMap(() =>
-              this.monitoring.settings(this.application.id).pipe(catchError(() => EMPTY)),
-            ),
-            takeWhile(({ checking }) => checking, true),
-          ),
+          poll(CHECK_MILLIS, () => this.monitoring.settings(this.application.id), {
+            first: CHECK_MILLIS,
+          }).pipe(takeWhile(({ checking }) => checking, true)),
         ),
         takeUntilDestroyed(),
       )
@@ -265,43 +285,29 @@ export class MonitoringDialogComponent {
     this.changed.set(true);
   }
 
-  private apply(call: Observable<MonitoringSettings>): void {
-    this.busy.set(true);
-    this.error.set(null);
-    call.subscribe({
-      next: (settings) => {
-        this.show(settings);
-        this.busy.set(false);
-        if (settings.checking) {
-          this.followCheck.next();
-        }
-      },
-      error: (error: unknown) => {
-        this.error.set(toApiError(error));
-        this.busy.set(false);
-      },
+  private apply(change: Observable<MonitoringSettings>): void {
+    this.call.send(change, (settings) => {
+      this.show(settings);
+      if (settings.checking) {
+        this.followCheck.next();
+      }
     });
   }
 
   private show(settings: MonitoringSettings): void {
     this.settings.set(settings);
-    const lists = {
-      CLOUD_RUN: this.form.controls.cloudRun,
-      CLOUD_SQL: this.form.controls.cloudSql,
-      REDIS: this.form.controls.redis,
-    };
     this.unused.set(settings.notUsed.filter((type) => settings.apiDisabled.includes(type)));
     this.where.setValue(settings.where);
     this.platform.setValue(settings.platform ?? '');
     this.form.controls.projectId.setValue(settings.projectId ?? '');
-    for (const type of ['CLOUD_RUN', 'CLOUD_SQL', 'REDIS'] as const) {
-      lists[type].clear();
+    for (const { type, list } of this.groups) {
+      list.clear();
       settings.resources
         .filter((resource) => resource.type === type)
-        .forEach((resource) => lists[type].push(resourceForm(resource)));
+        .forEach((resource) => list.push(resourceForm(resource)));
     }
     if (settings.resources.length === 0) {
-      lists.CLOUD_RUN.push(resourceForm());
+      this.form.controls.cloudRun.push(resourceForm());
     }
     this.form.markAsPristine();
     this.changed.set(false);

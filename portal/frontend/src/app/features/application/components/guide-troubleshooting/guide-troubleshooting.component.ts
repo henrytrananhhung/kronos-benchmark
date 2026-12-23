@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { GuideSectionId, guideTitle } from '../../../../shared/utils/guide-sections';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { GuideSectionId, guideTitle } from '~/shared/utils/guide-sections';
 
 interface Problem {
   /** The beginning of the real message of the worker or the portal. */

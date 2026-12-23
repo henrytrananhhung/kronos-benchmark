@@ -7,20 +7,21 @@ import {
   inject,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { catchError, EMPTY, exhaustMap, forkJoin, map, of, timer } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { RunsService } from '../../../core/services/runs.service';
-import { SessionService } from '../../../core/services/session.service';
-import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
-import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
-import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
-import { MessageComponent } from '../../../shared/components/message/message.component';
-import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { PendingCleanup, RunSummary } from '../../../shared/models/run.model';
+import { forkJoin, tap } from 'rxjs';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { RunsService } from '~/core/services/runs.service';
+import { SessionService } from '~/core/services/session.service';
+import { AppIdentityComponent } from '~/shared/components/app-identity/app-identity.component';
+import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { PendingCleanup, RunSummary } from '~/shared/models/run.model';
+import { poll } from '~/shared/utils/polling';
 
 const POLL_MILLIS = 5_000;
 
@@ -48,16 +49,9 @@ export class ReportsPageComponent {
   /** Test data that runs still keep, by run ID. */
   protected readonly pending = signal(new Map<string, PendingCleanup>());
 
+  private readonly session = inject(SessionService).current();
   /** Whether several people use this Kronos. Only then owners and visibility matter. */
-  protected readonly severalPeople = toSignal(
-    inject(SessionService)
-      .me()
-      .pipe(
-        map(({ mode }) => mode === 'IAP'),
-        catchError(() => of(false)),
-      ),
-    { initialValue: false },
-  );
+  protected readonly severalPeople = computed(() => this.session()?.mode === 'IAP');
 
   protected readonly applications = computed(() => {
     const names = new Map<string, string>();
@@ -76,18 +70,12 @@ export class ReportsPageComponent {
 
   /** Asked again every few seconds, so that states of runs and of their test data stay current. */
   constructor() {
-    timer(0, POLL_MILLIS)
-      .pipe(
-        exhaustMap(() =>
-          forkJoin({ runs: this.service.findAll(), worker: this.service.worker() }).pipe(
-            catchError((error: unknown) => {
-              this.error.set(toApiError(error));
-              return EMPTY;
-            }),
-          ),
-        ),
-        takeUntilDestroyed(inject(DestroyRef)),
-      )
+    poll(POLL_MILLIS, () =>
+      forkJoin({ runs: this.service.findAll(), worker: this.service.worker() }).pipe(
+        tap({ error: (error: unknown) => this.error.set(toApiError(error)) }),
+      ),
+    )
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe(({ runs, worker }) => {
         this.error.set(null);
         this.runs.set(runs);

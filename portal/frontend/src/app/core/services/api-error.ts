@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ValidationIssue } from '../../shared/models/validation-issue.model';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
 
 /** Why a call to the portal failed, in words for the user. */
 export interface ApiError {

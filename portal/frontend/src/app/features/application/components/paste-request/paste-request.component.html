@@ -44,24 +44,16 @@
       }
     </div>
   } @else {
-    <div class="pasted">
-      <div class="pasted-head">
-        <span>
-          {{ operation() ? 'Pasted request' : 'Request body' }} · {{ rows().length }}
-          {{ rows().length === 1 ? noun().slice(0, -1) : noun() }}
-        </span>
-        <button mat-button type="button" (click)="edit()">
-          {{ operation() ? 'Edit request' : 'Edit JSON' }}
-        </button>
-      </div>
-      <pre
-        #compact
-        class="compact-json"
-        tabindex="0"
-        aria-label="Pasted request, with secrets hidden"
-      >@if (operation()) {<strong>{{ maskedLine() }}</strong>
-}{{ masked() }}</pre>
-    </div>
+    <kronos-json-summary
+      label="Pasted request, with secrets hidden"
+      [action]="operation() ? 'Edit request' : 'Edit JSON'"
+      [line]="operation() ? maskedLine() : null"
+      [text]="masked()"
+      (edit)="edit()"
+    >
+      {{ operation() ? 'Pasted request' : 'Request body' }} ·
+      {{ count(rows().length, noun().slice(0, -1), noun()) }}
+    </kronos-json-summary>
   }
 
   @if (read().otherAddress; as other) {

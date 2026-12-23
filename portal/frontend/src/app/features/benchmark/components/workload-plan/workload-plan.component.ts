@@ -1,8 +1,9 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { MIX_INITIALS, operationsIn } from '../../../../shared/models/operations';
-import { WorkloadPreview } from '../../../../shared/models/workload.model';
-import { MixPipe } from '../../../../shared/pipes/mix.pipe';
+import { MIX_INITIALS, operationsIn } from '~/shared/models/operations';
+import { WorkloadPreview } from '~/shared/models/workload.model';
+import { MixPipe } from '~/shared/pipes/mix.pipe';
+import { decimal } from '~/shared/utils/numbers';
 
 /** The executions exactly as the worker will plan them. Every number comes from the backend. */
 @Component({
@@ -28,7 +29,7 @@ export class WorkloadPlanComponent {
   /** "sustained-1: 1,999 reads, sustained-2: 1,999 reads", numbers from the backend. */
   protected readonly warmUp = computed(() =>
     (this.preview()?.executions ?? [])
-      .map(({ id, warmUpOperations }) => `${id}: ${warmUpOperations.toLocaleString('en-US')} reads`)
+      .map(({ id, warmUpOperations }) => `${id}: ${decimal(warmUpOperations)} reads`)
       .join(', '),
   );
 }

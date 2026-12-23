@@ -3,14 +3,14 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
 import {
   ApplicationAccess,
-  GrantableRole,
   ApplicationSummary,
   DemoAvailability,
   DemoMode,
   ExampleConfiguration,
+  GrantableRole,
   IntegrationExample,
   SavedApplication,
-} from '../../shared/models/application.model';
+} from '~/shared/models/application.model';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {

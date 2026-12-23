@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { catchError, map, Observable, of, shareReplay, switchMap } from 'rxjs';
-import { ApplicationsService } from '../../../core/services/applications.service';
+import { ApplicationsService } from '~/core/services/applications.service';
 import { ConfigurationPreview } from '../models/preview.model';
 import { getAt, JsonValue } from '../utils/json-document';
 import { PreviewsService } from './previews.service';

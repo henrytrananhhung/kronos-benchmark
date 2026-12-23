@@ -46,7 +46,7 @@
       }
 
       <h2>Administrators</h2>
-      <p class="note">
+      <p class="muted">
         Set in the deployment configuration (<code>KRONOS_ADMINS</code>), never on this page.
       </p>
       <ul class="people" aria-label="Administrators">
@@ -57,7 +57,7 @@
 
       <h2>Participants</h2>
       @if (page.policy; as policy) {
-        <p class="note">Accounts of {{ policy.domains.join(', ') }} can be participants.</p>
+        <p class="muted">Accounts of {{ policy.domains.join(', ') }} can be participants.</p>
       }
       <div class="flex flex-wrap items-center gap-3">
         <mat-form-field subscriptSizing="dynamic" class="w-80">
@@ -84,7 +84,7 @@
                 (change)="toggle(person.email, $event.checked)"
                 >{{ person.email }}</mat-checkbox
               >
-              <span class="note">{{ status(person) }}</span>
+              <span class="muted">{{ status(person) }}</span>
             </li>
           }
         </ul>
@@ -116,7 +116,7 @@
 
       @if (page.policy && page.policy.outside.length > 0) {
         <h3>Granted outside Kronos</h3>
-        <p class="note">
+        <p class="muted">
           These also hold the entry role, through a group, a condition, another domain or a service
           account. Kronos neither changes nor admits them; change them in Google Cloud.
         </p>

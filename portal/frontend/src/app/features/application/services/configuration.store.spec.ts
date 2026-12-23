@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { summaryOf } from '../../../shared/testing/application-summary';
+import { summaryOf } from '~/shared/testing/application-summary';
 import { ConfigurationStore, forgetInTab } from './configuration.store';
 
 const NOTHING_FOUND = { issues: [], management: {}, normalized: null, operations: {} };

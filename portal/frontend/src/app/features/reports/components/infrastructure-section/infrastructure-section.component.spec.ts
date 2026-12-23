@@ -1,8 +1,8 @@
 import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Infrastructure } from '../../../../shared/models/monitoring.model';
-import { ExecutionResult } from '../../../../shared/models/result.model';
-import { infrastructureOf, metricOf, resourceOf } from '../../../../shared/testing/infrastructure';
+import { Infrastructure } from '~/shared/models/monitoring.model';
+import { ExecutionResult } from '~/shared/models/result.model';
+import { infrastructureOf, metricOf, resourceOf } from '~/shared/testing/infrastructure';
 import { ChartLine, TimeChartComponent } from '../time-chart/time-chart.component';
 import { InfrastructureSectionComponent } from './infrastructure-section.component';
 
@@ -18,7 +18,7 @@ class ChartStubComponent {
   readonly range = input<{ from: number; to: number }>();
   protected readonly shown = () =>
     this.lines()
-      .map(({ label, colour, points }) => `${label}#${colour}:${points?.map(({ y }) => y)}`)
+      .map(({ label, colour, points }) => `${label}#${colour}:${String(points?.map(({ y }) => y))}`)
       .join(';');
 }
 
@@ -55,7 +55,7 @@ describe('InfrastructureSectionComponent', () => {
     fixture.componentRef.setInput('infrastructure', infrastructure);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    return { fixture, element, text: element.textContent!.replace(/\s+/g, ' ') };
+    return { fixture, element, text: element.textContent.replace(/\s+/g, ' ') };
   }
 
   it('shows configured, average and highest values with their kind, and charts along the load', () => {
@@ -66,7 +66,7 @@ describe('InfrastructureSectionComponent', () => {
     expect(text).toContain('CPU allocation only during requests');
     expect(text).toContain('Read before the load');
     const cells = [...element.querySelectorAll('.resource tbody td')].map((cell) =>
-      cell.textContent!.trim(),
+      cell.textContent.trim(),
     );
     expect(cells).toEqual(['41.3%', '63.5%', '2 vCPU', 'Observed, average']);
     // A minute without a value stays a gap.

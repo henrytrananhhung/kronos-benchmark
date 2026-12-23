@@ -14,10 +14,11 @@ import {
 import { MatButtonModule } from '@angular/material/button';
 import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
-import { JsonEditorComponent } from '../../../shared/components/json-editor/json-editor.component';
-import { MessageComponent } from '../../../shared/components/message/message.component';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { IssueListComponent } from '~/shared/components/issue-list/issue-list.component';
+import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { ProblemComponent } from '~/shared/components/problem/problem.component';
 import { ApisSectionComponent } from '../components/apis-section/apis-section.component';
 import { ConnectionSectionComponent } from '../components/connection-section/connection-section.component';
 import { ReviewSectionComponent } from '../components/review-section/review-section.component';
@@ -43,6 +44,7 @@ const CHANGED_ELSEWHERE = 'CHANGED_ELSEWHERE';
     MatButtonModule,
     MatMenuModule,
     MessageComponent,
+    ProblemComponent,
     ReviewSectionComponent,
     RouterLink,
     SeedSectionComponent,

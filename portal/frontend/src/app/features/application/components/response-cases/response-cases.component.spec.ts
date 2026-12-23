@@ -3,8 +3,8 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { PreviewsService } from '../../services/previews.service';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { PreviewsService } from '~/features/application/services/previews.service';
 import { ResponseCasesComponent } from './response-cases.component';
 
 const OUTCOMES = ['operations', 'reserve', 'outcomes'];
@@ -14,7 +14,7 @@ describe('ResponseCasesComponent', () => {
   let fixture: ComponentFixture<ResponseCasesComponent>;
   let element: HTMLElement;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     TestBed.configureTestingModule({
       providers: [

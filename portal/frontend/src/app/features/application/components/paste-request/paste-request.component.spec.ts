@@ -4,11 +4,12 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HarnessLoader } from '@angular/cdk/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { of } from 'rxjs';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
 import { MatSelectHarness } from '@angular/material/select/testing';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { PreviewsService } from '../../services/previews.service';
-import { ValidationIssue } from '../../../../shared/models/validation-issue.model';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { PreviewsService } from '~/features/application/services/previews.service';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
+import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { PasteRequestComponent } from './paste-request.component';
 
 const BODY = ['seed', 'request', 'body'];
@@ -23,7 +24,7 @@ describe('PasteRequestComponent', () => {
   let loader: HarnessLoader;
   let element: HTMLElement;
   let confirmed: boolean;
-  let asked: string[];
+  let asked: Confirmation[];
   let issues: ValidationIssue[];
 
   beforeEach(async () => {
@@ -35,15 +36,7 @@ describe('PasteRequestComponent', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: ({ title }: { title: string }) => {
-              asked.push(title);
-              return of(confirmed);
-            },
-          },
-        },
+        provideConfirmation(() => confirmed, asked),
         {
           provide: PreviewsService,
           useValue: {
@@ -113,7 +106,7 @@ describe('PasteRequestComponent', () => {
   it('shows the pasted request compactly and hides the values of secrets', async () => {
     await paste({ batch: 'demo-1', apiToken: 'super-secret' });
 
-    const compact = element.querySelector('.compact-json');
+    const compact = element.querySelector('kronos-json-summary pre');
     expect(compact).not.toBeNull();
     expect(compact!.textContent).toBe('{"batch":"demo-1","apiToken":"•••"}');
     expect(element.textContent).not.toContain('super-secret');
@@ -139,7 +132,7 @@ describe('PasteRequestComponent', () => {
 
     const select = await choose('apiToken', /Always the same/);
 
-    expect(asked).toEqual(['Save this value in your setup?']);
+    expect(asked.map(({ title }) => title)).toEqual(['Save this value in your setup?']);
     expect(store.pastedSeedRequest().decisions).toEqual({});
     // The refused choice must not stay on the screen.
     expect(await select.isEmpty()).toBe(true);
@@ -192,7 +185,7 @@ describe('PasteRequestComponent', () => {
 
     fixture.componentInstance.use(() => undefined);
 
-    expect(asked).toEqual(['Replace the request of your Seed API?']);
+    expect(asked.map(({ title }) => title)).toEqual(['Replace the request of your Seed API?']);
     expect(store.valueAt(BODY)).toEqual({ old: 1 });
   });
 
@@ -209,7 +202,7 @@ describe('PasteRequestComponent for a business API', () => {
   let fixture: ComponentFixture<PasteRequestComponent>;
   let loader: HarnessLoader;
   let element: HTMLElement;
-  let asked: string[];
+  let asked: Confirmation[];
   let confirmed: boolean;
 
   beforeEach(async () => {
@@ -220,15 +213,7 @@ describe('PasteRequestComponent for a business API', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: ({ title }: { title: string }) => {
-              asked.push(title);
-              return of(confirmed);
-            },
-          },
-        },
+        provideConfirmation(() => confirmed, asked),
         {
           provide: PreviewsService,
           useValue: {
@@ -318,7 +303,7 @@ describe('PasteRequestComponent for a business API', () => {
     expect(component.ready()).toBe(true);
     component.use(() => undefined);
 
-    expect(asked).toEqual(['Replace the request of “Reserve a space”?']);
+    expect(asked.map(({ title }) => title)).toEqual(['Replace the request of “Reserve a space”?']);
     expect(store.valueAt(OPERATION)).toEqual({
       method: 'PUT',
       path: '/v2/lots/{{space.spaceId}}/claim',
@@ -367,7 +352,7 @@ describe('PasteRequestComponent for a business API', () => {
     );
     await settle();
 
-    expect(asked).toEqual(['Save this text in your setup?']);
+    expect(asked.map(({ title }) => title)).toEqual(['Save this text in your setup?']);
     expect(store.pastedRequest('reserve').decisions).toEqual({});
   });
 

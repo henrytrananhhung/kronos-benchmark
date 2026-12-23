@@ -15,12 +15,12 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
-import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { OperationName } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { showValues } from '../../utils/allowed-values';
-import { fieldName, fieldsIn, shortText } from '../../utils/answer-fields';
+import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { OperationName } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { showValues } from '~/features/application/utils/allowed-values';
+import { fieldName, fieldsIn, shortText } from '~/features/application/utils/answer-fields';
 import {
   isObject,
   JsonObject,
@@ -28,10 +28,10 @@ import {
   JsonValue,
   parseForDisplay,
   toPointer,
-} from '../../utils/json-document';
+} from '~/features/application/utils/json-document';
 import {
-  CASES,
   caseIndex,
+  CASES,
   casesOf,
   describeRule,
   meaningOf,
@@ -43,8 +43,9 @@ import {
   shadowedBy,
   statuses,
   writeCase,
-} from '../../utils/response-cases';
-import { hidesValue, maskedJson } from '../../utils/suggestions';
+} from '~/features/application/utils/response-cases';
+import { hidesValue, maskedJson } from '~/features/application/utils/suggestions';
+import { JsonSummaryComponent } from '~/shared/components/json-summary/json-summary.component';
 import { OutcomeRulesComponent } from '../outcome-rules/outcome-rules.component';
 
 /** The name of the example of one case in the tab. */
@@ -60,6 +61,7 @@ export function sampleName(operation: OperationName, meaning: string): string {
   selector: 'kronos-response-cases',
   imports: [
     JsonEditorComponent,
+    JsonSummaryComponent,
     MatButtonModule,
     MatCheckboxModule,
     MatExpansionModule,

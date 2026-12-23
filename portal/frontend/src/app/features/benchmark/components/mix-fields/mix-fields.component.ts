@@ -16,8 +16,8 @@ import {
   OperationName,
   OPERATIONS,
   WITH_MINIMUM,
-} from '../../../../shared/models/operations';
-import { OperationMix } from '../../../../shared/models/run.model';
+} from '~/shared/models/operations';
+import { OperationMix } from '~/shared/models/run.model';
 
 export type MixForm = FormGroup<Record<OperationName, FormControl<number | null>>>;
 

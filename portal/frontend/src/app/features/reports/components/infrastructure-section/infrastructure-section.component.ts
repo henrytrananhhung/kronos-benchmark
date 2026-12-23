@@ -1,17 +1,17 @@
 import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { ApiError } from '../../../../core/services/api-error';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import { ApiError } from '~/core/services/api-error';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import {
   GeneratorSample,
   Infrastructure,
   InfrastructureStatus,
   MISSING_REASONS,
-} from '../../../../shared/models/monitoring.model';
-import { ExecutionResult } from '../../../../shared/models/result.model';
-import { generatorConclusion, transportErrors } from '../../utils/load-generator';
+} from '~/shared/models/monitoring.model';
+import { ExecutionResult } from '~/shared/models/result.model';
+import { generatorConclusion, transportErrors } from '~/features/reports/utils/load-generator';
 import {
   amount,
   answersByPhase,
@@ -20,7 +20,7 @@ import {
   resourceView,
   ResourceView,
   SAMPLE_SECONDS,
-} from '../../utils/resource-metrics';
+} from '~/features/reports/utils/resource-metrics';
 import { ChartLine, clockTime, TimeChartComponent } from '../time-chart/time-chart.component';
 
 const MEGABYTE = 1_000_000;
@@ -112,7 +112,7 @@ interface ChartView {
     TimeChartComponent,
   ],
   templateUrl: './infrastructure-section.component.html',
-  styleUrl: './infrastructure-section.component.scss',
+  styleUrls: ['../../styles/report.scss', './infrastructure-section.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })

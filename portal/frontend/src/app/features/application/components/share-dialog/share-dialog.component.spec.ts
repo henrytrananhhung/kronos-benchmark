@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { summaryOf } from '../../../../shared/testing/application-summary';
+import { summaryOf } from '~/shared/testing/application-summary';
 import { ShareDialogComponent } from './share-dialog.component';
 
 describe('ShareDialogComponent', () => {
@@ -51,7 +51,7 @@ describe('ShareDialogComponent', () => {
     });
     fixture.detectChanges();
 
-    const text = element.textContent!.replace(/\s+/g, ' ');
+    const text = element.textContent.replace(/\s+/g, ' ');
     expect(text).toContain('Viewer');
     expect(text).toContain('Starts nothing');
     expect(text).toContain('stops and cleans up only the runs this person started');

@@ -24,19 +24,19 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { catchError, debounceTime, map, merge, of, startWith, switchMap, tap } from 'rxjs';
-import { toApiError } from '../../../../core/services/api-error';
-import { forEachOperation, OPERATIONS, WITH_MINIMUM } from '../../../../shared/models/operations';
+import { toApiError } from '~/core/services/api-error';
+import { forEachOperation, OPERATIONS, WITH_MINIMUM } from '~/shared/models/operations';
 import {
   OperationMix,
   Preset,
   RunOptions,
   StartRun,
   WorkloadType,
-} from '../../../../shared/models/run.model';
-import { WorkloadPreview, WorkloadSettings } from '../../../../shared/models/workload.model';
-import { WorkloadsService } from '../../../../core/services/workloads.service';
-import { MixPipe } from '../../../../shared/pipes/mix.pipe';
-import { CATEGORY_NAMES, PRESETS } from '../../utils/presets';
+} from '~/shared/models/run.model';
+import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.model';
+import { WorkloadsService } from '~/core/services/workloads.service';
+import { MixPipe } from '~/shared/pipes/mix.pipe';
+import { CATEGORY_NAMES, PRESETS } from '~/features/benchmark/utils/presets';
 import { LoadTermsComponent } from '../load-terms/load-terms.component';
 import { MixFieldsComponent, MixForm, totalOfHundred } from '../mix-fields/mix-fields.component';
 import { PresetChoiceComponent } from '../preset-choice/preset-choice.component';

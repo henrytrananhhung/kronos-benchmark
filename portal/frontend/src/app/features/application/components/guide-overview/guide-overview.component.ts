@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
 
 /** Section "What Kronos does" of the Integration Guide. */
 @Component({

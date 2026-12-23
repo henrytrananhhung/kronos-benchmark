@@ -13,15 +13,16 @@ import { NgTemplateOutlet } from '@angular/common';
 import { MatButtonModule } from '@angular/material/button';
 import { MatRadioModule } from '@angular/material/radio';
 import { RouterLink } from '@angular/router';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { fieldName } from '../../utils/answer-fields';
-import { isObject, JsonValue } from '../../utils/json-document';
-import { describeValue, readRequest, valuesIn } from '../../utils/pasted-request';
-import { sectionState, StepState } from '../../utils/setup';
-import { understood } from '../../utils/understood';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { fieldName } from '~/features/application/utils/answer-fields';
+import { isObject, JsonValue } from '~/features/application/utils/json-document';
+import { describeValue, readRequest, valuesIn } from '~/features/application/utils/pasted-request';
+import { sectionState, StepState } from '~/features/application/utils/setup';
+import { understood } from '~/features/application/utils/understood';
+import { count } from '~/shared/utils/numbers';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
 import { LoginNeedComponent } from '../login-need/login-need.component';
@@ -30,10 +31,11 @@ import { PasteRequestComponent } from '../paste-request/paste-request.component'
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
 import { SeedAnswerComponent } from '../seed-answer/seed-answer.component';
 import { SeedMappingComponent } from '../seed-mapping/seed-mapping.component';
-import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
+import { SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { SeedStoryComponent } from '../seed-story/seed-story.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
+import { SavedValue, SavedValuesComponent } from '../saved-values/saved-values.component';
 
 type Format = 'standard' | 'own';
 type Section = 'format' | 'amounts' | 'login' | 'request' | 'response' | 'standard';
@@ -59,15 +61,16 @@ const RESPONSE = ['seed', 'response'];
     PasteRequestComponent,
     RequestPreviewComponent,
     RouterLink,
+    SavedValuesComponent,
     SeedAnswerComponent,
     SeedMappingComponent,
-    SetupPanelComponent,
     SeedStoryComponent,
+    SetupPanelComponent,
     StepBarComponent,
     StepIntroComponent,
   ],
   templateUrl: './seed-section.component.html',
-  styleUrl: './seed-section.component.scss',
+  styleUrls: ['../../styles/choices.scss', './seed-section.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-3' },
 })
@@ -156,9 +159,7 @@ export class SeedSectionComponent {
       return `Pasted, ${fields - open} of ${fields} fields mapped. Not used yet`;
     }
     const fields = this.savedFields().length;
-    return fields > 0
-      ? `${fields} ${fields === 1 ? 'field' : 'fields'} mapped`
-      : 'Paste a request body';
+    return fields > 0 ? `${count(fields, 'field', 'fields')} mapped` : 'Paste a request body';
   });
   protected readonly responseSummary = computed(() => {
     const state = this.responseState();
@@ -205,11 +206,11 @@ export class SeedSectionComponent {
   });
 
   /** The saved request in words, field by field. */
-  protected readonly savedFields = computed(() => {
+  protected readonly savedFields = computed<SavedValue[]>(() => {
     const body = this.store.valueAt(this.BODY);
     return isObject(body)
       ? valuesIn(body).map(({ pointer, value }) => ({
-          pointer,
+          key: pointer,
           name: fieldName(pointer),
           ...describeValue(pointer, value, this.store.variables('seed')),
         }))
@@ -233,7 +234,7 @@ export class SeedSectionComponent {
     ).length;
     return open === 0
       ? ''
-      : `${open} ${open === 1 ? 'value of the response is' : 'values of the response are'} not mapped yet. You can finish later.`;
+      : `${count(open, 'value of the response is', 'values of the response are')} not mapped yet. You can finish later.`;
   });
 
   /** A finished setup needs no new answer. Decided once for each application, so that typing never closes it. */
@@ -268,10 +269,6 @@ export class SeedSectionComponent {
 
   protected toggle(section: Section): void {
     this.expanded.update((open) => (open === section ? null : section));
-  }
-
-  protected panelState(state: StepState): PanelState {
-    return state.kind;
   }
 
   protected changeFormat(format: Format): void {

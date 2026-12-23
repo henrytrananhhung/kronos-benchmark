@@ -1,4 +1,4 @@
-import { OperationName } from '../../../shared/models/operations';
+import { OperationName } from '~/shared/models/operations';
 import { fieldName } from './answer-fields';
 import { showValues } from './allowed-values';
 import { isObject, JsonObject, JsonValue } from './json-document';

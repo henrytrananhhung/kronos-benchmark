@@ -128,7 +128,7 @@
           @for (row of findings(); track row.id) {
             <tr>
               <th scope="row">
-                <button type="button" class="link" (click)="jump('workload-' + row.id)">
+                <button type="button" class="plain-link" (click)="jump('workload-' + row.id)">
                   {{ row.id }}
                 </button>
               </th>
@@ -228,7 +228,11 @@
           <strong>{{ execution.workload.id }}</strong>
         }
         @for (link of sections; track link.id) {
-          <button type="button" class="link" (click)="jump(link.id + '-' + execution.workload.id)">
+          <button
+            type="button"
+            class="plain-link"
+            (click)="jump(link.id + '-' + execution.workload.id)"
+          >
             {{ link.label }}
           </button>
         }

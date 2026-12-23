@@ -1,3 +1,4 @@
+import { count } from '../utils/numbers';
 import { MonitoringStatus } from './monitoring.model';
 import { Preset, Verdict } from './run.model';
 import { ValidationIssue } from './validation-issue.model';
@@ -94,7 +95,7 @@ export function sharingSummary(sharing: Sharing | null): string | null {
   const people = sharing?.grants.length ?? 0;
   const parts = [];
   if (people > 0) {
-    parts.push(`${people} ${people === 1 ? 'person' : 'people'}`);
+    parts.push(count(people, 'person', 'people'));
   }
   if (sharing?.everyone) {
     parts.push('all participants');

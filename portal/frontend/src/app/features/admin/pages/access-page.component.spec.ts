@@ -93,7 +93,7 @@ describe('AccessPageComponent', () => {
     expect(element.querySelector('[aria-label="Administrators"]')?.textContent).toContain(
       'anna@x.com',
     );
-    const people = element.querySelector('[aria-label="Participants"]')!.textContent!;
+    const people = element.querySelector('[aria-label="Participants"]')!.textContent;
     expect(people).not.toContain('anna@x.com');
     expect(people).toContain('ben@x.com');
     expect(people).toContain('Granted; IAP can take 2 to 7 minutes or more');
@@ -107,7 +107,7 @@ describe('AccessPageComponent', () => {
     open(PAGE);
     type('input[matInput]', 'CARL');
 
-    const people = element.querySelector('[aria-label="Participants"]')!.textContent!;
+    const people = element.querySelector('[aria-label="Participants"]')!.textContent;
     expect(people).toContain('carl@x.com');
     expect(people).not.toContain('ben@x.com');
 

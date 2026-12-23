@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { GuideSectionId, guideTitle } from '../../utils/guide-sections';
+import { GuideSectionId, guideTitle } from '~/shared/utils/guide-sections';
 
 /** A link to one section of the Integration Guide. Its name always says that it leads there. */
 @Component({

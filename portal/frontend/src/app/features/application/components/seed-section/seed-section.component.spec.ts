@@ -2,9 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { SeedSectionComponent } from './seed-section.component';
 
 describe('SeedSectionComponent', () => {
@@ -20,7 +19,7 @@ describe('SeedSectionComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: ConfirmationService, useValue: { ask: () => of(confirmed) } },
+        provideConfirmation(() => confirmed),
       ],
     });
     store = TestBed.inject(ConfigurationStore);

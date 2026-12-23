@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { ENTRY_STEPS, EntryStep, STEPS, stepState } from '../../utils/setup';
-import { trialStatement } from '../../../../shared/utils/statements';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { ENTRY_STEPS, EntryStep, STEPS, stepState } from '~/features/application/utils/setup';
+import { trialStatement } from '~/shared/utils/statements';
 
 /** The five steps with a tick for finished ones and what is left in the others. They can be opened in any order. */
 @Component({

@@ -1,10 +1,10 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { catchError, filter, map, Observable, of, switchMap, tap } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { ApplicationsService } from '../../../core/services/applications.service';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { ApplicationSummary, sharedWithMe } from '../../../shared/models/application.model';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { ApplicationsService } from '~/core/services/applications.service';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { ApplicationSummary, sharedWithMe } from '~/shared/models/application.model';
 import { freeName, getAt, hasInexactNumber, JsonValue, setAt } from '../utils/json-document';
 import { idFrom, StepId } from '../utils/setup';
 import { ConfigurationStore, forgetInTab } from './configuration.store';

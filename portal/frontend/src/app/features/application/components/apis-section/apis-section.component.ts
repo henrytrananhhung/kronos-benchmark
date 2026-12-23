@@ -1,11 +1,11 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { OPERATIONS } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { missingCases } from '../../utils/response-cases';
-import { apiPartOf, apiStates, inWords, StepState } from '../../utils/setup';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { OPERATIONS } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { missingCases } from '~/features/application/utils/response-cases';
+import { apiPartOf, apiStates, inWords, StepState } from '~/features/application/utils/setup';
 import { OperationSectionComponent } from '../operation-section/operation-section.component';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';

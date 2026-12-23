@@ -2,11 +2,10 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { Confirmation } from '../../../shared/components/confirmation-dialog/confirmation-dialog.component';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { SETTINGS } from '../../../shared/testing/workload-settings';
-import { demoAvailability } from '../../../shared/testing/demo-availability';
+import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
+import { SETTINGS } from '~/shared/testing/workload-settings';
+import { demoAvailability } from '~/shared/testing/demo-availability';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { BenchmarkPageComponent } from './benchmark-page.component';
 
 const APPLICATION = {
@@ -47,15 +46,7 @@ describe('BenchmarkPageComponent', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: (confirmation: Confirmation) => {
-              asked.push(confirmation);
-              return of(answer);
-            },
-          },
-        },
+        provideConfirmation(() => answer, asked),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -313,7 +304,7 @@ describe('BenchmarkPageComponent', () => {
       { status: 409, statusText: 'Conflict' },
     );
     fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    const text = (fixture.nativeElement as HTMLElement).textContent;
     expect(text).toContain('so it was not started: Check the access');
     expect(text).toContain('Trial and custom benchmarks are possible without it');
   });
@@ -356,7 +347,7 @@ describe('BenchmarkPageComponent', () => {
       .flush({ ...answer, run: { ...answer.run, applicationId: null } });
     fixture.detectChanges();
 
-    expect(fixture.nativeElement.textContent).toContain('No load was sent');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('No load was sent');
     expect(command()).toBe('start demo-hybrid');
   });
 

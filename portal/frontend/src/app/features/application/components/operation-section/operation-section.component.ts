@@ -13,15 +13,21 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
-import { OperationName, operationOf } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { fieldName } from '../../utils/answer-fields';
-import { METHODS } from '../../utils/api-request';
-import { isObject } from '../../utils/json-document';
-import { describeValue, valuesIn } from '../../utils/pasted-request';
-import { acceptsForLater, CASES, caseIndex, missingCases } from '../../utils/response-cases';
-import { ApiPart, apiStates, inWords, StepState } from '../../utils/setup';
+import { OperationName, operationOf } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { fieldName } from '~/features/application/utils/answer-fields';
+import { METHODS } from '~/features/application/utils/api-request';
+import { isObject } from '~/features/application/utils/json-document';
+import { describeValue, valuesIn } from '~/features/application/utils/pasted-request';
+import {
+  acceptsForLater,
+  caseIndex,
+  CASES,
+  missingCases,
+} from '~/features/application/utils/response-cases';
+import { ApiPart, apiStates, inWords, StepState } from '~/features/application/utils/setup';
+import { count } from '~/shared/utils/numbers';
 import { FieldMappingComponent } from '../field-mapping/field-mapping.component';
 import { PasteRequestComponent } from '../paste-request/paste-request.component';
 import { RequestIdComponent } from '../request-id/request-id.component';
@@ -30,6 +36,7 @@ import { ResponseCasesComponent } from '../response-cases/response-cases.compone
 import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { SpacesBoardComponent } from '../spaces-board/spaces-board.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
+import { SavedValue, SavedValuesComponent } from '../saved-values/saved-values.component';
 
 /**
  * One business API in sections: the request, what the responses mean, and the ID of a reservation or how the spaces are
@@ -47,6 +54,7 @@ import { TemplateTextComponent } from '../template-text/template-text.component'
     RequestIdComponent,
     RequestPreviewComponent,
     ResponseCasesComponent,
+    SavedValuesComponent,
     SetupPanelComponent,
     SpacesBoardComponent,
     TemplateTextComponent,
@@ -113,6 +121,9 @@ export class OperationSectionComponent {
       ? { kind: 'open', label: '1 to do' }
       : this.states().id,
   );
+  protected readonly idPanel = computed<PanelState>(() =>
+    this.idState().kind === 'done' && !this.idNeeded() ? 'optional' : this.idState().kind,
+  );
   protected readonly boardState = computed(() => this.states().board);
 
   private readonly rules = computed(() => {
@@ -125,7 +136,7 @@ export class OperationSectionComponent {
     this.described() ? `${this.method()} ${inWords(this.store.textAt(this.at('path')))}` : '',
   );
   /** The saved values of the request in words, part by part. */
-  protected readonly savedValues = computed(() => {
+  protected readonly savedValues = computed<SavedValue[]>(() => {
     const variables = this.variables();
     const query = this.store.valueAt(this.at('query'));
     const body = this.store.valueAt(this.at('body'));
@@ -140,7 +151,6 @@ export class OperationSectionComponent {
         ? valuesIn(body).map(({ pointer, value }) => ({
             key: pointer,
             name: fieldName(pointer),
-            where: '',
             ...describeValue(pointer, value, variables),
           }))
         : []),
@@ -162,8 +172,7 @@ export class OperationSectionComponent {
     if (!this.described()) {
       return 'Paste a request that works today';
     }
-    const values = this.savedValues().length;
-    return `${this.address()} · ${values} ${values === 1 ? 'value' : 'values'}${
+    return `${this.address()} · ${count(this.savedValues().length, 'value', 'values')}${
       this.headerCount() > 0 ? ` · ${this.headerCount()} own headers` : ''
     }`;
   });
@@ -231,10 +240,6 @@ export class OperationSectionComponent {
 
   protected toggle(part: ApiPart): void {
     this.expanded.update((open) => (open === part ? null : part));
-  }
-
-  protected panelState(state: StepState, optional = false): PanelState {
-    return optional && state.kind === 'done' ? 'optional' : state.kind;
   }
 
   protected at(...names: string[]): string[] {

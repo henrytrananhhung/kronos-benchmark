@@ -1,22 +1,22 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
-import { ApiError } from '../../../../core/services/api-error';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { Infrastructure } from '../../../../shared/models/monitoring.model';
+import { ApiError } from '~/core/services/api-error';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { Infrastructure } from '~/shared/models/monitoring.model';
+import { Check, ExecutionResult, Matches, Outcome, Second } from '~/shared/models/result.model';
 import {
-  Check,
-  ExecutionResult,
-  Matches,
-  Outcome,
-  Second,
-} from '../../../../shared/models/result.model';
-import { OPERATIONS, operationsIn, REFUSAL_REASONS } from '../../../../shared/models/operations';
-import { OperationMix } from '../../../../shared/models/run.model';
+  OPERATIONS,
+  operationsIn,
+  operationTitle,
+  REFUSAL_REASONS,
+} from '~/shared/models/operations';
+import { OperationMix } from '~/shared/models/run.model';
+import { whole } from '~/shared/utils/numbers';
+import { deliveryShare } from '~/features/reports/utils/delivery-share';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { InfrastructureSectionComponent } from '../infrastructure-section/infrastructure-section.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
-import { deliveryShare } from '../../utils/delivery-share';
 
 const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
 const HISTORICAL_RACE_MIX: OperationMix = { reserve: 100, spaces: 0, deposit: 0 };
@@ -92,7 +92,7 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
     TimeChartComponent,
   ],
   templateUrl: './execution-report.component.html',
-  styleUrl: './execution-report.component.scss',
+  styleUrls: ['../../styles/report.scss', './execution-report.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
 })
@@ -121,7 +121,7 @@ export class ExecutionReportComponent {
       return [];
     }
     const rows = Object.entries(completion.byOperation).map(([name, value]) => ({
-      label: OPERATIONS.find((operation) => operation.name === name)?.plural ?? name,
+      label: operationTitle(name),
       ...value,
     }));
     return rows.length > 1 ? [...rows, { label: 'All', ...completion.total }] : rows;
@@ -164,8 +164,7 @@ export class ExecutionReportComponent {
       return [];
     }
     const rows = Object.entries(metrics.byOperation).map(([name, value]) => ({
-      // A name that this version does not know is shown as it is.
-      label: OPERATIONS.find((operation) => operation.name === name)?.plural ?? name,
+      label: operationTitle(name),
       ...value,
     }));
     return rows.length > 1 ? [...rows, { label: 'All', ...metrics.total }] : rows;
@@ -357,7 +356,7 @@ export class ExecutionReportComponent {
     });
     return [
       ...Object.entries(metrics.byOperation).map(([name, value]) =>
-        row(OPERATIONS.find((operation) => operation.name === name)?.plural ?? name, false, value),
+        row(operationTitle(name), false, value),
       ),
       row('All business operations', true, metrics.total),
     ];
@@ -483,8 +482,4 @@ function block(seconds: Second[], from: number): Block {
     highestP99: highest((second) => second.p99),
     mostOpen: Math.max(0, ...seconds.map((second) => second.outstanding)),
   };
-}
-
-function whole(value: number): string {
-  return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }

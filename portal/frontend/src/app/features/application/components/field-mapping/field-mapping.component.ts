@@ -3,11 +3,17 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { OperationName } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { PreviewVariable } from '../../models/preview.model';
-import { freeName, isContainer, isObject, JsonPath, JsonValue } from '../../utils/json-document';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { OperationName } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { PreviewVariable } from '~/features/application/models/preview.model';
+import {
+  freeName,
+  isContainer,
+  isObject,
+  JsonPath,
+  JsonValue,
+} from '~/features/application/utils/json-document';
 import {
   Origin,
   originOf,
@@ -15,7 +21,7 @@ import {
   seedField,
   valueLabel,
   variableOf,
-} from '../../utils/kronos-values';
+} from '~/features/application/utils/kronos-values';
 import { OriginChipComponent } from '../origin-chip/origin-chip.component';
 import { TemplateTextComponent } from '../template-text/template-text.component';
 
@@ -85,7 +91,7 @@ export class FieldMappingComponent {
   protected readonly rows = computed<Row[]>(() => {
     const content = this.content();
     return isContainer(content)
-      ? Object.entries(content).map(([key, value]) => this.row(key, value as JsonValue))
+      ? Object.entries(content).map(([key, value]) => this.row(key, value))
       : [];
   });
 

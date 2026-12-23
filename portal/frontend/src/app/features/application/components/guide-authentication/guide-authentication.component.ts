@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
 
 /** Section "Authentication" of the Integration Guide: the management key and the logins are two things. */
 @Component({

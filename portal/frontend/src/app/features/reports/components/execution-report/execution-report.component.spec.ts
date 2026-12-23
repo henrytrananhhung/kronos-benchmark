@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { ExecutionResult } from '../../../../shared/models/result.model';
+import { Component, input } from '@angular/core';
+import { ExecutionResult } from '~/shared/models/result.model';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 import { ExecutionReportComponent } from './execution-report.component';
-import { Component, input } from '@angular/core';
 
 @Component({ selector: 'kronos-time-chart', template: '{{ title() }}' })
 class ChartStubComponent {
@@ -143,7 +143,7 @@ describe('ExecutionReportComponent', () => {
     expect(text).toContain('100% reservations, 0% space reads, 0% deposits');
     expect(element.querySelector('.historical-mix')!.textContent).toContain('not recorded');
     const rows = [...element.querySelectorAll('.delivery tbody tr')].map((row) =>
-      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+      [...row.children].map((cell) => cell.textContent.trim()).join(' '),
     );
     expect(rows).toEqual([
       'Reservations not recorded 1,006',
@@ -171,7 +171,7 @@ describe('ExecutionReportComponent', () => {
 
     expect(element.querySelector('.historical-mix')).toBeNull();
     const rows = [...element.querySelectorAll('.delivery tbody tr')].map((row) =>
-      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+      [...row.children].map((cell) => cell.textContent.trim()).join(' '),
     );
     expect(rows).toEqual([
       'Reservations Not part of this workload',
@@ -190,7 +190,7 @@ describe('ExecutionReportComponent', () => {
         { ...check, id: 'c', status: 'NOT_APPLICABLE' },
       ],
     });
-    const counts = element.querySelector('.check-counts')!.textContent!.replace(/\s+/g, ' ');
+    const counts = element.querySelector('.check-counts')!.textContent.replace(/\s+/g, ' ');
 
     expect(counts).toContain('1 passed');
     expect(counts).toContain('2 not applicable: not part of this workload, so not tested');
@@ -221,25 +221,25 @@ describe('ExecutionReportComponent', () => {
     const element = show({ ...RESULT, metrics: { ...RESULT.metrics!, completion } });
     const later = element.querySelector('.finished-later')!;
     const rows = [...later.querySelectorAll('tbody tr')].map((row) =>
-      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+      [...row.children].map((cell) => cell.textContent.trim()).join(' '),
     );
 
     expect(rows[0]).toBe('Reservations 7,200 7,199 1 2 Not recorded 2,110 2,250 2,300 2,400');
     expect(rows[1]).toBe('Deposits 1 0 1 2 – – – – –');
     expect(rows[2]).toContain('All 7,200');
-    const text = later.textContent!.replace(/\s+/g, ' ');
+    const text = later.textContent.replace(/\s+/g, ' ');
     expect(text).toContain('Open when the load ended: 95.');
     expect(text).toContain('changed by 8.0 operations per second');
     expect(text).toContain('nothing is open 4.2 s after the load');
     expect(element.textContent).toContain('Not finished');
-    const overall = element.querySelector('table.latency tr.overall')!.textContent!;
+    const overall = element.querySelector('table.latency tr.overall')!.textContent;
     expect(overall.replace(/\s+/g, ' ')).toContain('3.3');
   });
 
   /** The text of each row of the table of answer times. */
   function latencyRows(element: HTMLElement): string[] {
     return [...element.querySelectorAll('table.latency tbody tr')].map((row) =>
-      [...row.children].map((cell) => cell.textContent!.trim()).join(' '),
+      [...row.children].map((cell) => cell.textContent.trim()).join(' '),
     );
   }
 
@@ -294,10 +294,10 @@ describe('ExecutionReportComponent', () => {
       correctness: 'PASS',
       checks: [unique, served],
     });
-    const text = element.textContent!.replace(/\s+/g, ' ');
+    const text = element.textContent.replace(/\s+/g, ' ');
 
     const sections = [...element.querySelectorAll('h3')].map((heading) =>
-      heading.textContent!.trim(),
+      heading.textContent.trim(),
     );
     expect(sections.slice(0, 3)).toEqual([
       'Business correctness',
@@ -373,9 +373,7 @@ describe('ExecutionReportComponent', () => {
     expect(element.textContent).toContain('70% reservations, 30% refund');
     const rows = [...element.querySelectorAll<HTMLTableElement>('table.delivery tbody tr')];
     expect(
-      rows.map((row) =>
-        [...row.querySelectorAll('th, td')].map((cell) => cell.textContent!.trim()),
-      ),
+      rows.map((row) => [...row.querySelectorAll('th, td')].map((cell) => cell.textContent.trim())),
     ).toEqual([
       ['Reservations', '70', '0'],
       ['refund', '30', '29'],
@@ -420,7 +418,7 @@ describe('ExecutionReportComponent', () => {
       },
       1,
     );
-    const text = element.textContent!.replace(/\s+/g, ' ');
+    const text = element.textContent.replace(/\s+/g, ' ');
 
     expect(text).toContain('whole load 95.33%');
     expect(text).toContain('lowest block of 10 seconds 86.00% (seconds 10 to 20)');
@@ -429,7 +427,7 @@ describe('ExecutionReportComponent', () => {
     expect(element.querySelector('header .shortfall-tag')!.textContent).toContain(
       'Workload target not reached',
     );
-    const attention = element.querySelector('kronos-message.attention')!.textContent!;
+    const attention = element.querySelector('kronos-message.attention')!.textContent;
     expect(attention).toContain('Workload target not reached: 286 of 300 sent');
     expect(attention).toContain('it does not change the verdict');
     expect(text).toContain(
@@ -437,7 +435,7 @@ describe('ExecutionReportComponent', () => {
     );
     // The slow opening is shown on its own, not spread over the load.
     const opening = [...element.querySelectorAll('tr')].find((row) =>
-      row.textContent!.includes('Opening'),
+      row.textContent.includes('Opening'),
     )!;
     expect(opening.textContent).toContain('900');
     expect(text).not.toContain('Needs review');

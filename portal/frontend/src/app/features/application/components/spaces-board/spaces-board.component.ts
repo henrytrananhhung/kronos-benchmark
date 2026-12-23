@@ -10,14 +10,26 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { readValues, showValues } from '../../utils/allowed-values';
-import { fieldName, fieldsIn, firstItem, listsIn, shortText } from '../../utils/answer-fields';
-import { getAt, isObject, parseForDisplay, pathOf } from '../../utils/json-document';
-import { hidesValue, maskedJson, suggestField } from '../../utils/suggestions';
+import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { readValues, showValues } from '~/features/application/utils/allowed-values';
+import {
+  fieldName,
+  fieldsIn,
+  firstItem,
+  listsIn,
+  shortText,
+} from '~/features/application/utils/answer-fields';
+import {
+  getAt,
+  isObject,
+  parseForDisplay,
+  pathOf,
+} from '~/features/application/utils/json-document';
+import { hidesValue, maskedJson, suggestField } from '~/features/application/utils/suggestions';
+import { JsonSummaryComponent } from '~/shared/components/json-summary/json-summary.component';
 import { ConditionsComponent } from '../conditions/conditions.component';
-import { DecisionListComponent } from '../decision-list/decision-list.component';
+import { DecisionListComponent, RESPONSE_COLUMNS } from '../decision-list/decision-list.component';
 import { DecisionRowComponent } from '../decision-row/decision-row.component';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 import { sampleName } from '../response-cases/response-cases.component';
@@ -36,6 +48,7 @@ const SAMPLE = sampleName('spaces', 'SUCCESS');
     DecisionListComponent,
     DecisionRowComponent,
     JsonEditorComponent,
+    JsonSummaryComponent,
     MatButtonModule,
     MatExpansionModule,
     MatFormFieldModule,
@@ -49,12 +62,7 @@ const SAMPLE = sampleName('spaces', 'SUCCESS');
 export class SpacesBoardComponent {
   protected readonly store = inject(ConfigurationStore);
 
-  protected readonly columns: [string, string, string, string] = [
-    'Required information',
-    'Response field',
-    'Example value',
-    'Status',
-  ];
+  protected readonly columns = RESPONSE_COLUMNS;
   protected readonly text = computed(() => this.store.caseSamples()[SAMPLE] ?? '');
   private readonly example = computed(() => parseForDisplay(this.text()));
   protected readonly wrong = computed(

@@ -1,0 +1,28 @@
+<table class="data-table">
+  <caption class="cdk-visually-hidden">
+    {{
+      caption()
+    }}
+  </caption>
+  <thead>
+    <tr>
+      <th scope="col">API field</th>
+      <th scope="col">Value to fill</th>
+      <th scope="col">Example</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (value of values(); track value.key) {
+      <tr>
+        <th scope="row">
+          <code>{{ value.name }}</code>
+          @if (value.where) {
+            <span class="muted"> · {{ value.where }}</span>
+          }
+        </th>
+        <td>{{ value.label }}</td>
+        <td class="muted">{{ value.example }}</td>
+      </tr>
+    }
+  </tbody>
+</table>

@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { WorkloadPreview } from '../../../../shared/models/workload.model';
-import { SETTINGS } from '../../../../shared/testing/workload-settings';
+import { WorkloadPreview } from '~/shared/models/workload.model';
+import { SETTINGS } from '~/shared/testing/workload-settings';
 import { WorkloadPlanComponent } from './workload-plan.component';
 
 describe('WorkloadPlanComponent', () => {
@@ -21,7 +21,7 @@ describe('WorkloadPlanComponent', () => {
     fixture.componentRef.setInput('preview', preview);
     fixture.detectChanges();
     const table = (fixture.nativeElement as HTMLElement).querySelector('table')!;
-    return [...table.rows].map((row) => [...row.cells].map((cell) => cell.textContent!.trim()));
+    return [...table.rows].map((row) => [...row.cells].map((cell) => cell.textContent.trim()));
   }
 
   it('shows the plan of the parking operations with the same headings as before', () => {

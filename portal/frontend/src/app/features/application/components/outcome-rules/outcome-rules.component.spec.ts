@@ -3,7 +3,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatSelectHarness } from '@angular/material/select/testing';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import { OutcomeRulesComponent } from './outcome-rules.component';
 
 const RULES = ['operations', 'reserve', 'outcomes'];

@@ -11,13 +11,13 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { ManagementCall } from '../../models/preview.model';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { JsonPath } from '../../utils/json-document';
-import { sectionState, StepState } from '../../utils/setup';
-import { PanelState, SetupPanelComponent } from '../setup-panel/setup-panel.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { ManagementCall } from '~/features/application/models/preview.model';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { JsonPath } from '~/features/application/utils/json-document';
+import { sectionState, StepState } from '~/features/application/utils/setup';
+import { SetupPanelComponent } from '../setup-panel/setup-panel.component';
 import { EndpointInstructionsComponent } from '../endpoint-instructions/endpoint-instructions.component';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
@@ -79,10 +79,9 @@ export class ConnectionSectionComponent {
     }
     return state;
   });
-  protected readonly endpointsState = computed<StepState>(() => {
-    const state = sectionState(this.points(), ['/managementPaths']);
-    return state.kind === 'done' ? { kind: 'done', label: 'Optional' } : state;
-  });
+  protected readonly endpointsState = computed(() =>
+    sectionState(this.points(), ['/managementPaths']),
+  );
 
   /** One section is open at a time. At first, it is the first one with something left to do. */
   protected readonly expanded = linkedSignal<number, Section | null>({
@@ -130,10 +129,6 @@ export class ConnectionSectionComponent {
 
   protected toggle(section: Section): void {
     this.expanded.update((open) => (open === section ? null : section));
-  }
-
-  protected panelState(state: StepState): PanelState {
-    return state.kind === 'done' && state.label === 'Optional' ? 'optional' : state.kind;
   }
 
   /** Before the first findings arrive, an empty field still counts. */

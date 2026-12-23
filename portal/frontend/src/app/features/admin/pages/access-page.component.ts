@@ -14,8 +14,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { RouterLink } from '@angular/router';
 import { Subscription, switchMap, takeWhile, timer } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { MessageComponent } from '../../../shared/components/message/message.component';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { MessageComponent } from '~/shared/components/message/message.component';
 import { ChangeOutcomesComponent } from '../components/change-outcomes/change-outcomes.component';
 import { AdminAccess, Freshness, Participant } from '../models/admin.model';
 import { AdminService } from '../services/admin.service';
@@ -43,7 +43,7 @@ const FRESHNESS: Record<Freshness, string> = {
     RouterLink,
   ],
   templateUrl: './access-page.component.html',
-  styleUrl: './access-page.component.scss',
+  styleUrls: ['../../../shared/styles/people.scss', './access-page.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class AccessPageComponent {

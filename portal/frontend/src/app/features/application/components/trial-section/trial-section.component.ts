@@ -8,14 +8,13 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { RouterLink } from '@angular/router';
 import {
   catchError,
   EMPTY,
-  exhaustMap,
   filter,
   finalize,
   Observable,
@@ -24,42 +23,38 @@ import {
   switchMap,
   takeWhile,
   tap,
-  timer,
 } from 'rxjs';
-import { ApiError, toApiError } from '../../../../core/services/api-error';
-import { ResultsService } from '../../../../core/services/results.service';
-import { SessionService } from '../../../../core/services/session.service';
-import { keyReady, targetObstacle } from '../../../../shared/models/application.model';
-import { RunsService } from '../../../../core/services/runs.service';
-import { WorkloadsService } from '../../../../core/services/workloads.service';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { DemoStartComponent } from '../../../../shared/components/demo-start/demo-start.component';
-import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { BusyNoticeComponent } from '../../../../shared/components/busy-notice/busy-notice.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { PendingCleanupComponent } from '../../../../shared/components/pending-cleanup/pending-cleanup.component';
-import { RunProgressComponent } from '../../../../shared/components/run-progress/run-progress.component';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { RunResult } from '../../../../shared/models/result.model';
-import { RunCases, RunProgress, WorkerStatus } from '../../../../shared/models/run.model';
-import { runErrors } from '../../../../shared/utils/outcomes';
-import { trialStatement } from '../../../../shared/utils/statements';
-import { pendingNear, startAfterCleanup } from '../../../../shared/utils/cleanup';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { trialFindings } from '../../utils/trial-findings';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { ResultsService } from '~/core/services/results.service';
+import { SessionService } from '~/core/services/session.service';
+import { keyReady, targetObstacle } from '~/shared/models/application.model';
+import { RunsService } from '~/core/services/runs.service';
+import { WorkloadsService } from '~/core/services/workloads.service';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { DemoStartComponent } from '~/shared/components/demo-start/demo-start.component';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { BusyNoticeComponent } from '~/shared/components/busy-notice/busy-notice.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
+import { RunProgressComponent } from '~/shared/components/run-progress/run-progress.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { RunResult } from '~/shared/models/result.model';
+import { RunCases, RunProgress, WorkerStatus } from '~/shared/models/run.model';
+import { runErrors } from '~/shared/utils/outcomes';
+import { trialStatement, VERDICT_WORDS } from '~/shared/utils/statements';
+import { pendingNear, startAfterCleanup } from '~/shared/utils/cleanup';
+import { count } from '~/shared/utils/numbers';
+import { poll } from '~/shared/utils/polling';
+import { followWorker } from '~/shared/utils/worker';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { trialFindings } from '~/features/application/utils/trial-findings';
 import { StepIntroComponent } from '../step-intro/step-intro.component';
 import { StepBarComponent } from '../step-bar/step-bar.component';
 
 const POLL_MILLIS = 2_000;
 /** How often a target that waits for its approval is asked again. */
 const TARGET_POLL_MILLIS = 5_000;
-const WORDS = {
-  PASS: 'Passed',
-  FAIL: 'Not passed',
-  INCOMPLETE: 'Result incomplete',
-  INVALID: 'Needs review',
-};
 
 /**
  * Step 5: what an integration trial does, an explicit start, its progress and what it showed for each API. It uses
@@ -93,21 +88,13 @@ export class TrialSectionComponent {
   private readonly runs = inject(RunsService);
   private readonly results = inject(ResultsService);
   private readonly confirmation = inject(ConfirmationService);
-  private readonly session = toSignal(
-    inject(SessionService)
-      .me()
-      .pipe(catchError(() => of(null))),
-  );
+  private readonly session = inject(SessionService).current();
 
   /** The trial on the screen, from the address of the page. */
   readonly run = input<string>();
 
   /** The fixed size of a trial, from Java. */
-  protected readonly settings = toSignal(
-    inject(WorkloadsService)
-      .settings()
-      .pipe(catchError(() => of(null))),
-  );
+  protected readonly settings = inject(WorkloadsService).current();
   protected readonly worker = signal<WorkerStatus | null>(null);
   protected readonly progress = signal<RunProgress | null>(null);
   protected readonly result = signal<RunResult | null>(null);
@@ -182,8 +169,8 @@ export class TrialSectionComponent {
     // Errors never change the verdict when the stored state is right (decision 103), so the words name them.
     const errors = runErrors(result);
     return result.verdict === 'PASS' && errors > 0
-      ? `Passed, with ${errors} ${errors === 1 ? 'error' : 'errors'}`
-      : WORDS[result.verdict];
+      ? `Passed, with ${count(errors, 'error', 'errors')}`
+      : VERDICT_WORDS[result.verdict];
   });
   private readonly casesKey = computed(() => {
     const runId = this.result()?.runId;
@@ -201,20 +188,12 @@ export class TrialSectionComponent {
 
   constructor() {
     const destroyed = inject(DestroyRef);
-    timer(0, POLL_MILLIS)
-      .pipe(
-        filter(() => !this.active()),
-        exhaustMap(() => this.runs.worker().pipe(catchError(() => EMPTY))),
-        takeUntilDestroyed(destroyed),
-      )
-      .subscribe((worker) => {
-        const ended = this.worker()?.busy === true && !worker.busy;
-        this.worker.set(worker);
-        // Somebody else's run has ended: its result may be the last trial now.
-        if (ended) {
-          this.store.refreshSummary().subscribe({ error: () => undefined });
-        }
-      });
+    // When somebody else's run has ended, its result may be the last trial now.
+    followWorker(
+      poll(POLL_MILLIS, () => this.runs.worker(), { when: () => !this.active() }),
+      this.worker,
+      () => this.store.refreshSummary().subscribe({ error: () => undefined }),
+    );
     toObservable(this.shown)
       .pipe(
         tap(() => {
@@ -238,8 +217,7 @@ export class TrialSectionComponent {
     this.followCleanup
       .pipe(
         switchMap((runId) =>
-          timer(POLL_MILLIS, POLL_MILLIS).pipe(
-            exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+          poll(POLL_MILLIS, () => this.runs.find(runId), { first: POLL_MILLIS }).pipe(
             takeWhile((progress) => progress.pendingCleanup?.state === 'CLEANING', true),
           ),
         ),
@@ -247,12 +225,10 @@ export class TrialSectionComponent {
       )
       .subscribe((progress) => this.progress.set(progress));
     // An administrator may approve the target in another tab or on another computer: ask again until it is approved.
-    timer(0, TARGET_POLL_MILLIS)
-      .pipe(
-        filter(() => this.store.summary()?.target.status === 'WAITING'),
-        exhaustMap(() => this.store.refreshSummary().pipe(catchError(() => EMPTY))),
-        takeUntilDestroyed(destroyed),
-      )
+    poll(TARGET_POLL_MILLIS, () => this.store.refreshSummary(), {
+      when: () => this.store.summary()?.target.status === 'WAITING',
+    })
+      .pipe(takeUntilDestroyed(destroyed))
       .subscribe();
   }
 
@@ -312,8 +288,7 @@ export class TrialSectionComponent {
 
   /** Follows the run until it has finished, then reads its result.json and the new state of the application. */
   private follow(runId: string): Observable<unknown> {
-    return timer(0, POLL_MILLIS).pipe(
-      exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+    return poll(POLL_MILLIS, () => this.runs.find(runId)).pipe(
       tap((progress) => this.progress.set(progress)),
       takeWhile(({ run }) => run.state === 'QUEUED' || run.state === 'RUNNING', true),
       filter(({ run }) => run.state === 'FINISHED'),

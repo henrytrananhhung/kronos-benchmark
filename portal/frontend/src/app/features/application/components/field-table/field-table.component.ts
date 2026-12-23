@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { FieldDescription } from '../../models/field-description.model';
+import { FieldDescription } from '~/features/application/models/field-description.model';
 
 /** The fields of a message: name, type, whether it is needed, and what it means. */
 @Component({

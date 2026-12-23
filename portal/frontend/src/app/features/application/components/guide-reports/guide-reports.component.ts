@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 
 /** Section "Understanding reports" of the Integration Guide. */
 @Component({

@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Statement } from '../../utils/statements';
+import { Statement } from '~/shared/utils/statements';
 import { StatementsComponent } from './statements.component';
 
 const SETUP: Statement = {

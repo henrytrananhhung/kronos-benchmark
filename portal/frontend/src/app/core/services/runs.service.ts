@@ -9,7 +9,7 @@ import {
   StartRun,
   Visibility,
   WorkerStatus,
-} from '../../shared/models/run.model';
+} from '~/shared/models/run.model';
 
 @Injectable({ providedIn: 'root' })
 export class RunsService {

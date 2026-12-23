@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { infrastructureOf } from '../../../shared/testing/infrastructure';
+import { infrastructureOf } from '~/shared/testing/infrastructure';
 import { ReportPageComponent } from './report-page.component';
 
 const RESULT = {
@@ -107,7 +107,7 @@ describe('ReportPageComponent', () => {
     fixture.detectChanges();
 
     const row = element.querySelector('.verdict table.findings tbody tr')!;
-    const errors = row.querySelectorAll('td')[4].textContent!.replace(/\s+/g, ' ');
+    const errors = row.querySelectorAll('td')[4].textContent.replace(/\s+/g, ' ');
     expect(errors).toContain('14');
     expect(errors).toContain('1.4%');
     expect(element.textContent).toContain('so they do not change the verdict');
@@ -170,7 +170,7 @@ describe('ReportPageComponent', () => {
     expect(overview.querySelector('p .shortfall-tag')!.textContent).toContain(
       'Workload target not reached',
     );
-    const note = overview.querySelector('.shortfall')!.textContent!.replace(/\s+/g, ' ');
+    const note = overview.querySelector('.shortfall')!.textContent.replace(/\s+/g, ' ');
     expect(note).toContain('sustained-1: 269,999 of 270,000 planned operations sent (99.99%)');
     expect(note).toContain('does not show that the application handled the full official workload');
     expect(overview.querySelector('table.findings tbody td')!.textContent).toContain(
@@ -274,7 +274,7 @@ describe('ReportPageComponent', () => {
     expect(text).not.toContain('Evidence (ZIP)');
     expect(element.querySelectorAll('kronos-execution-report')).toHaveLength(2);
     // Links within the report move around in it; no other action is offered.
-    const actions = [...element.querySelectorAll('button:not(.link)')].map((b) =>
+    const actions = [...element.querySelectorAll('button:not(.plain-link)')].map((b) =>
       b.textContent.trim(),
     );
     expect(actions).toEqual(['Print or save as PDF']);
@@ -389,7 +389,7 @@ describe('ReportPageComponent', () => {
           }),
         );
       fixture.detectChanges();
-      const overview = element.querySelector('#overview')!.textContent!;
+      const overview = element.querySelector('#overview')!.textContent;
       expect(overview).toContain('Official, infrastructure evidence incomplete');
       expect(overview).toContain('no configuration from after the load');
       expect(

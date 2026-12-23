@@ -1,8 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { IntegrationExample } from '../../../../shared/models/application.model';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { IntegrationExample } from '~/shared/models/application.model';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import { EndpointExamplesComponent } from './endpoint-examples.component';
 
 function example(values: Partial<IntegrationExample>): IntegrationExample {

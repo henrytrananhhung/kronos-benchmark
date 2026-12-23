@@ -1,10 +1,9 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { RouterLink } from '@angular/router';
-import { map, timer } from 'rxjs';
-import { BusyWith, WorkerStatus } from '../../models/run.model';
+import { BusyWith, WorkerStatus } from '~/shared/models/run.model';
+import { clock } from '~/shared/utils/clock';
 import { MessageComponent } from '../message/message.component';
 import { KINDS, stageLabel } from '../run-progress/run-progress.component';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
@@ -87,9 +86,7 @@ export class BusyNoticeComponent {
   /** What the person can do meanwhile. */
   readonly meanwhile = input('This page updates by itself when it has ended.');
 
-  private readonly now = toSignal(timer(0, 1_000).pipe(map(() => Date.now())), {
-    initialValue: Date.now(),
-  });
+  private readonly now = clock();
   protected readonly notice = computed(() =>
     busyNotice(this.worker(), this.applicationId(), this.exceptRunId()),
   );

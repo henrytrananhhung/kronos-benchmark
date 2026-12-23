@@ -1,0 +1,7 @@
+<kronos-message kind="error">
+  {{ problem().message }}
+  @if (problem().issues.length > 0) {
+    <kronos-issue-list class="mt-2 block" [issues]="problem().issues" />
+  }
+  <ng-content />
+</kronos-message>

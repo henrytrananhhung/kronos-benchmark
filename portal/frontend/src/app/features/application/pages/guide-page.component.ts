@@ -12,8 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { MessageComponent } from '../../../shared/components/message/message.component';
-import { GUIDE_SECTIONS, GuideSectionId } from '../../../shared/utils/guide-sections';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { GUIDE_SECTIONS, GuideSectionId } from '~/shared/utils/guide-sections';
 import { GuideAuditComponent } from '../components/guide-audit/guide-audit.component';
 import { GuideAuthenticationComponent } from '../components/guide-authentication/guide-authentication.component';
 import { GuideBenchmarksComponent } from '../components/guide-benchmarks/guide-benchmarks.component';

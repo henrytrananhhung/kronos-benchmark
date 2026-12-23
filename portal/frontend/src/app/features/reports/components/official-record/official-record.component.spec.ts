@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { OfficialStatus } from '../../../../shared/models/monitoring.model';
+import { OfficialStatus } from '~/shared/models/monitoring.model';
 import { OfficialRecordComponent } from './official-record.component';
 
 describe('OfficialRecordComponent', () => {
@@ -9,7 +9,7 @@ describe('OfficialRecordComponent', () => {
     fixture = TestBed.createComponent(OfficialRecordComponent);
     fixture.componentRef.setInput('official', official);
     fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).textContent!.replace(/\s+/g, ' ');
+    return (fixture.nativeElement as HTMLElement).textContent.replace(/\s+/g, ' ');
   }
 
   it('shows a complete official benchmark apart from the verdict', () => {

@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import { EndpointInstructionsComponent } from './endpoint-instructions.component';
 
 describe('EndpointInstructionsComponent', () => {
@@ -30,7 +30,7 @@ describe('EndpointInstructionsComponent', () => {
         ]),
       );
     fixture.detectChanges();
-    return (fixture.nativeElement as HTMLElement).textContent!;
+    return (fixture.nativeElement as HTMLElement).textContent;
   }
 
   it('asks for a login of every user by default', () => {

@@ -12,12 +12,7 @@
 </header>
 
 @if (error() ?? connectionError(); as problem) {
-  <kronos-message class="mb-4" kind="error">
-    {{ problem.message }}
-    @if (problem.issues.length > 0) {
-      <kronos-issue-list class="mt-2 block" [issues]="problem.issues" />
-    }
-  </kronos-message>
+  <kronos-problem class="mb-4" [problem]="problem" />
 }
 
 @if (run()) {

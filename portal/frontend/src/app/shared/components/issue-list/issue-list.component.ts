@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
-import { ValidationIssue } from '../../models/validation-issue.model';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
 
 /** Findings of the backend with the place and what to do about them. */

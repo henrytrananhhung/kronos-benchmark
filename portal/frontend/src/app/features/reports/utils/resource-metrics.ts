@@ -4,7 +4,8 @@ import {
   InfrastructureMetric,
   InfrastructureResource,
   MISSING_REASONS,
-} from '../../../shared/models/monitoring.model';
+} from '~/shared/models/monitoring.model';
+import { decimal } from '~/shared/utils/numbers';
 import { ChartLine } from '../components/time-chart/time-chart.component';
 
 /**
@@ -221,7 +222,7 @@ export function amount(value: number | null | undefined, unit = ''): string | nu
   }
   const size = Math.abs(value);
   const digits = size < 10 ? 2 : size < 100 ? 1 : 0;
-  const text = value.toLocaleString('en-US', { maximumFractionDigits: digits });
+  const text = decimal(value, digits);
   return unit === '%' ? `${text}%` : unit ? `${text} ${unit}` : text;
 }
 

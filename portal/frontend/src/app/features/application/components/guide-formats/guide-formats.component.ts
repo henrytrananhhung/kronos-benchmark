@@ -1,9 +1,9 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { GuideExamples, partOf } from '../../services/guide-examples.service';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { GuideExamples, partOf } from '~/features/application/services/guide-examples.service';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
 
 /** Section "Standard or custom format" of the Integration Guide, with the published custom example. */

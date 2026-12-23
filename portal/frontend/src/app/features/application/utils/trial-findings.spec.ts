@@ -1,5 +1,5 @@
-import { Completion, RunResult } from '../../../shared/models/result.model';
-import { RunCases } from '../../../shared/models/run.model';
+import { Completion, RunResult } from '~/shared/models/result.model';
+import { RunCases } from '~/shared/models/run.model';
 import { trialFindings } from './trial-findings';
 
 const OUTCOMES = {
@@ -79,7 +79,7 @@ describe('trialFindings', () => {
     expect(findings.problems).toEqual([
       {
         text: 'Reserve a space: 19 answers fit no case of your setup.',
-        hint: expect.any(String),
+        hint: expect.any(String) as string,
         place: {
           step: 'apis',
           label: 'Reserve a space',
@@ -88,7 +88,7 @@ describe('trialFindings', () => {
       },
       {
         text: 'Reserve a space: 1 request got no answer.',
-        hint: expect.any(String),
+        hint: expect.any(String) as string,
         place: { step: 'connection', label: 'Connection', query: {} },
       },
     ]);

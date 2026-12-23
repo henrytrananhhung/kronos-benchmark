@@ -1,12 +1,12 @@
 import { DatePipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import {
   EVIDENCE_STATUSES,
   OFFICIAL_RECORDS,
   OfficialRecord,
   OfficialStatus,
-} from '../../../../shared/models/monitoring.model';
+} from '~/shared/models/monitoring.model';
 
 const INDICATORS: Record<OfficialRecord, string> = {
   COMPLETE: 'OK',

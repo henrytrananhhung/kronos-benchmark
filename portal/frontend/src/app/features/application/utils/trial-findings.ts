@@ -5,9 +5,10 @@ import {
   OperationMetrics,
   Outcome,
   RunResult,
-} from '../../../shared/models/result.model';
-import { RunCases } from '../../../shared/models/run.model';
-import { OperationName, operationOf, OPERATIONS } from '../../../shared/models/operations';
+} from '~/shared/models/result.model';
+import { RunCases } from '~/shared/models/run.model';
+import { OperationName, operationOf, OPERATIONS } from '~/shared/models/operations';
+import { count } from '~/shared/utils/numbers';
 import { JsonValue } from './json-document';
 import { CASES, meaningOf } from './response-cases';
 import { ApiPart, EntryStep } from './setup';
@@ -229,8 +230,4 @@ function placeOfCheck(check: Check): SetupPlace | null {
 
 function apiPlace(api: OperationName, part: ApiPart, label: string): SetupPlace {
   return { step: 'apis', label, query: { api, part } };
-}
-
-function count(value: number, one: string, many: string): string {
-  return `${value} ${value === 1 ? one : many}`;
 }

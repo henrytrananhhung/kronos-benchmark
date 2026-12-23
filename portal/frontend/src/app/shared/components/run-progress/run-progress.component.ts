@@ -1,24 +1,16 @@
 import { DatePipe } from '@angular/common';
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  DestroyRef,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
+import { Preset, RunProgress, Stage } from '~/shared/models/run.model';
+import { clock } from '~/shared/utils/clock';
 import { AppIdentityComponent } from '../app-identity/app-identity.component';
 import { GuideLinkComponent } from '../guide-link/guide-link.component';
 import { MessageComponent } from '../message/message.component';
 import { PendingCleanupComponent } from '../pending-cleanup/pending-cleanup.component';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
-import { Preset, RunProgress, Stage } from '../../models/run.model';
 
 /** "2 min 05 s" or "45 s". Whole seconds, never negative. */
 export function duration(milliseconds: number): string {
@@ -93,12 +85,7 @@ export class RunProgressComponent {
   readonly cleanupRequested = output<RunProgress>();
 
   /** The clock of the browser, for times since or until something the worker wrote. */
-  protected readonly now = signal(Date.now());
-
-  constructor() {
-    const clock = setInterval(() => this.now.set(Date.now()), 1000);
-    inject(DestroyRef).onDestroy(() => clearInterval(clock));
-  }
+  protected readonly now = clock();
 
   protected readonly elapsed = computed(() =>
     duration(this.now() - Date.parse(this.progress().run.requestedAt)),

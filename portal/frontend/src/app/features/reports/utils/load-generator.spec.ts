@@ -1,5 +1,5 @@
-import { ExecutionResult } from '../../../shared/models/result.model';
-import { metricOf, resourceOf } from '../../../shared/testing/infrastructure';
+import { ExecutionResult } from '~/shared/models/result.model';
+import { metricOf, resourceOf } from '~/shared/testing/infrastructure';
 import { generatorConclusion } from './load-generator';
 
 const GENERATOR = {

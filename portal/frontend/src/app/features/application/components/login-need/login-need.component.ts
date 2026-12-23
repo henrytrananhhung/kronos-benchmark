@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { MatRadioModule } from '@angular/material/radio';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 
 /**
  * Whether the business APIs need the login of each test user. This concerns only the business APIs: how
@@ -10,7 +10,7 @@ import { ConfigurationStore } from '../../services/configuration.store';
   selector: 'kronos-login-need',
   imports: [MatRadioModule],
   templateUrl: './login-need.component.html',
-  styleUrl: './login-need.component.scss',
+  styleUrl: '../../styles/choices.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex flex-col gap-2' },
 })

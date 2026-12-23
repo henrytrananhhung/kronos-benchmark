@@ -13,8 +13,8 @@
 <kronos-setup-panel
   heading="Application"
   [summary]="applicationSummary()"
-  [state]="panelState(applicationState())"
-  [stateLabel]="applicationState().kind === 'done' ? '' : applicationState().label"
+  [state]="applicationState().kind"
+  [stateLabel]="applicationState().label"
   [expanded]="expanded() === 'application'"
   (toggled)="toggle('application')"
 >
@@ -113,8 +113,8 @@
 <kronos-setup-panel
   heading="Authentication of Seed, Audit and Cleanup"
   [summary]="authenticationSummary()"
-  [state]="panelState(authenticationState())"
-  [stateLabel]="authenticationState().kind === 'done' ? '' : authenticationState().label"
+  [state]="authenticationState().kind"
+  [stateLabel]="authenticationState().label"
   [expanded]="expanded() === 'authentication'"
   (toggled)="toggle('authentication')"
 >
@@ -206,7 +206,7 @@
 <kronos-setup-panel
   heading="Paths of Seed, Audit and Cleanup"
   [summary]="endpointsSummary()"
-  [state]="panelState(endpointsState())"
+  [state]="endpointsState().kind === 'done' ? 'optional' : endpointsState().kind"
   [stateLabel]="
     endpointsState().kind === 'done'
       ? ownPaths()

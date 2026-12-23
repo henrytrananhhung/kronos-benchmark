@@ -4,8 +4,8 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { routes } from '../../../app.routes';
-import { GUIDE_SECTIONS } from '../../../shared/utils/guide-sections';
+import { GUIDE_SECTIONS } from '~/shared/utils/guide-sections';
+import { routes } from '~/app.routes';
 import { ConfigurationStore } from '../services/configuration.store';
 
 @Component({ template: '' })

@@ -1,5 +1,5 @@
 import { filter, map, Observable, of, switchMap } from 'rxjs';
-import { RunsService } from '../../core/services/runs.service';
+import { RunsService } from '~/core/services/runs.service';
 import { ConfirmationFact } from '../components/confirmation-dialog/confirmation-dialog.component';
 import { ConfirmationService } from '../components/confirmation-dialog/confirmation.service';
 import { PendingCleanup, RunProgress, StartRun, WorkerStatus } from '../models/run.model';

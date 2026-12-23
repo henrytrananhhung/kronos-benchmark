@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { BusyWith, WorkerStatus } from '../../models/run.model';
-import { BusyNoticeComponent, busyNotice, elapsed } from './busy-notice.component';
+import { BusyWith, WorkerStatus } from '~/shared/models/run.model';
+import { busyNotice, BusyNoticeComponent, elapsed } from './busy-notice.component';
 
 const RUN: BusyWith = {
   runId: 'r2',
@@ -94,7 +94,7 @@ describe('BusyNoticeComponent', () => {
     expect(banner.getAttribute('data-kind')).toBe('warning');
     expect(banner.hasAttribute('data-banner')).toBe(true);
     expect(banner.querySelector('.symbol')!.textContent).toBe('!');
-    const text = banner.textContent!.replace(/\s+/g, ' ');
+    const text = banner.textContent.replace(/\s+/g, ' ');
     expect(text).toContain('Running');
     expect(text).toContain('Stage: Load');
     expect(text).toContain('Execution 1 of 2');

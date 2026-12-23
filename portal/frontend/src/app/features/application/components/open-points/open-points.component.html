@@ -6,11 +6,11 @@
         <div>
           {{ point.text }}
           @if (point.kind === 'hint') {
-            <span class="note">(recommended)</span>
+            <span class="muted">(recommended)</span>
           }
         </div>
         @if (point.hint) {
-          <div class="note">{{ point.hint }}</div>
+          <div class="muted">{{ point.hint }}</div>
         }
         @if (linked()) {
           <a [routerLink]="['/my-app/setup', point.step]" [queryParams]="point.query"

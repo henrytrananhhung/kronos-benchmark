@@ -2,7 +2,6 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  ElementRef,
   inject,
   input,
   signal,
@@ -14,13 +13,13 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelect, MatSelectModule } from '@angular/material/select';
 import { catchError, debounceTime, filter, map, of, switchMap } from 'rxjs';
-import { toApiError } from '../../../../core/services/api-error';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { OperationName, operationOf } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { fieldName, shortText } from '../../utils/answer-fields';
+import { toApiError } from '~/core/services/api-error';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { OperationName, operationOf } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { fieldName, shortText } from '~/features/application/utils/answer-fields';
 import {
   ApiSuggestion,
   buildOperation,
@@ -29,15 +28,21 @@ import {
   RequestValue,
   SeedField,
   suggestForApiRequest,
-} from '../../utils/api-request';
-import { isObject, JsonObject, JsonPath, JsonValue, toPointer } from '../../utils/json-document';
+} from '~/features/application/utils/api-request';
+import {
+  isObject,
+  JsonObject,
+  JsonPath,
+  JsonValue,
+  toPointer,
+} from '~/features/application/utils/json-document';
 import {
   groupValues,
   placeholder,
   valueLabel,
   variableOf,
   variablesIn,
-} from '../../utils/kronos-values';
+} from '~/features/application/utils/kronos-values';
 import {
   applyDecisions,
   keepDecisions,
@@ -46,8 +51,8 @@ import {
   PastedRequest,
   readRequest,
   valuesIn,
-} from '../../utils/pasted-request';
-import { inWords } from '../../utils/setup';
+} from '~/features/application/utils/pasted-request';
+import { inWords } from '~/features/application/utils/setup';
 import {
   hasLiteralText,
   hidesValue,
@@ -55,7 +60,9 @@ import {
   maskedJson,
   maskedUrl,
   suggestForSeedRequest,
-} from '../../utils/suggestions';
+} from '~/features/application/utils/suggestions';
+import { JsonSummaryComponent } from '~/shared/components/json-summary/json-summary.component';
+import { count } from '~/shared/utils/numbers';
 import { DecisionListComponent } from '../decision-list/decision-list.component';
 import { DecisionRowComponent } from '../decision-row/decision-row.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';
@@ -95,6 +102,7 @@ interface Offer {
     DecisionListComponent,
     DecisionRowComponent,
     JsonEditorComponent,
+    JsonSummaryComponent,
     MatButtonModule,
     MatFormFieldModule,
     MatInputModule,
@@ -277,7 +285,8 @@ export class PasteRequestComponent {
   protected readonly notKept = computed(() =>
     this.values().some(({ value }) => value === NOT_KEPT),
   );
-  private readonly compactView = viewChild<ElementRef<HTMLElement>>('compact');
+  private readonly summary = viewChild(JsonSummaryComponent);
+  protected readonly count = count;
 
   private readonly rootPointer = computed(() => toPointer(this.root()));
   /** Errors of the backend about the request: its path, URL parameters, body, or the request as a whole. */
@@ -408,7 +417,7 @@ export class PasteRequestComponent {
 
   protected doneEditing(): void {
     this.editing.set(false);
-    setTimeout(() => this.compactView()?.nativeElement.focus());
+    setTimeout(() => this.summary()?.focus());
   }
 
   protected pasteLine(line: string): void {

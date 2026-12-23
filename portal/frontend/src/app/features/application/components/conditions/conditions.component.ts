@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, computed, inject, input } from '@an
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { readValues, showValues } from '../../utils/allowed-values';
-import { AnswerField } from '../../utils/answer-fields';
-import { freeName, isObject, JsonPath } from '../../utils/json-document';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { readValues, showValues } from '~/features/application/utils/allowed-values';
+import { AnswerField } from '~/features/application/utils/answer-fields';
+import { freeName, isObject, JsonPath } from '~/features/application/utils/json-document';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 
 /** Conditions on fields or headers of an answer: a place and the values it may have. */

@@ -1,4 +1,4 @@
-import { Preset, RunCategory } from '../../../shared/models/run.model';
+import { Preset, RunCategory } from '~/shared/models/run.model';
 
 export interface PresetDescription {
   id: Preset;

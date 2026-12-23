@@ -132,7 +132,7 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
 ./gradlew build                                   # Java build and tests (Windows: gradlew.bat)
 ./gradlew kronosPlugin                            # participant plugin: build/kronos-marketplace/ (distribution repository)
 ./gradlew resolveAndLockAll --write-locks         # after changing a Java dependency
-cd portal/frontend && npm ci && npm run build && npm test && npm run format:check
+cd portal/frontend && npm ci && npm run build && npm test && npm run lint && npm run format:check
 cp .env.example .env                              # then set your own key
 docker compose build
 docker compose up -d --wait mock portal runner      # http://localhost:8090

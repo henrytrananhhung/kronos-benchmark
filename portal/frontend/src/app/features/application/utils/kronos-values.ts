@@ -1,4 +1,4 @@
-import { OperationName, OPERATIONS } from '../../../shared/models/operations';
+import { OperationName, OPERATIONS } from '~/shared/models/operations';
 import { fieldName } from './answer-fields';
 import { getAt, isContainer, isObject, JsonValue, pathOf, toPointer } from './json-document';
 
@@ -218,7 +218,7 @@ function texts(value: JsonValue | undefined, path: string[]): [string, string][]
     return [[toPointer(path), value]];
   }
   return isContainer(value)
-    ? Object.entries(value).flatMap(([key, child]) => texts(child as JsonValue, [...path, key]))
+    ? Object.entries(value).flatMap(([key, child]) => texts(child, [...path, key]))
     : [];
 }
 

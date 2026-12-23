@@ -2,8 +2,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { MonitoringSettings } from '../../../../shared/models/monitoring.model';
-import { summaryOf } from '../../../../shared/testing/application-summary';
+import { MonitoringSettings } from '~/shared/models/monitoring.model';
+import { summaryOf } from '~/shared/testing/application-summary';
 import { MonitoringDialogComponent } from './monitoring-dialog.component';
 
 const URL = '/api/applications/team-x/monitoring';
@@ -90,7 +90,7 @@ describe('MonitoringDialogComponent', () => {
   }
 
   function text(): string {
-    return element.textContent!.replace(/\s+/g, ' ');
+    return element.textContent.replace(/\s+/g, ' ');
   }
 
   afterEach(() => vi.useRealTimers());

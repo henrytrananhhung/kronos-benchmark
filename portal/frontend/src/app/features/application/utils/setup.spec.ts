@@ -1,4 +1,4 @@
-import { ValidationIssue } from '../../../shared/models/validation-issue.model';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
 import {
   firstOpenStep,
   idFrom,

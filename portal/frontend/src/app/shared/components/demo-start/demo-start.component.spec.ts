@@ -1,7 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { demoAvailability } from '../../testing/demo-availability';
+import { demoAvailability } from '~/shared/testing/demo-availability';
 import { DemoStartComponent } from './demo-start.component';
 
 describe('DemoStartComponent', () => {

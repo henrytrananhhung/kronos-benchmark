@@ -7,7 +7,7 @@ import {
   MonitoredResource,
   MonitoringSettings,
   ResourceType,
-} from '../../shared/models/monitoring.model';
+} from '~/shared/models/monitoring.model';
 
 /** The infrastructure monitoring: its settings for each application, and what it found for each run. */
 @Injectable({ providedIn: 'root' })

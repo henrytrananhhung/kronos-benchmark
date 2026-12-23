@@ -11,36 +11,27 @@ import {
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { Router, RouterLink } from '@angular/router';
-import {
-  catchError,
-  EMPTY,
-  exhaustMap,
-  of,
-  startWith,
-  Subject,
-  switchMap,
-  takeWhile,
-  timer,
-} from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { MonitoringService } from '../../../core/services/monitoring.service';
-import { RunsService } from '../../../core/services/runs.service';
-import { AppIdentityComponent } from '../../../shared/components/app-identity/app-identity.component';
-import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
-import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
-import { MessageComponent } from '../../../shared/components/message/message.component';
-import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
-import { Infrastructure } from '../../../shared/models/monitoring.model';
-import { MIX_INITIALS } from '../../../shared/models/operations';
-import { RunProgress, Verdict } from '../../../shared/models/run.model';
-import { MixPipe } from '../../../shared/pipes/mix.pipe';
+import { catchError, of, startWith, Subject, switchMap, takeWhile, tap } from 'rxjs';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { MonitoringService } from '~/core/services/monitoring.service';
+import { RunsService } from '~/core/services/runs.service';
+import { AppIdentityComponent } from '~/shared/components/app-identity/app-identity.component';
+import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { Infrastructure } from '~/shared/models/monitoring.model';
+import { MIX_INITIALS } from '~/shared/models/operations';
+import { RunProgress, Verdict } from '~/shared/models/run.model';
+import { MixPipe } from '~/shared/pipes/mix.pipe';
+import { ExecutionResult, RunResult } from '~/shared/models/result.model';
+import { ResultsService } from '~/core/services/results.service';
+import { errorCount } from '~/shared/utils/outcomes';
+import { poll } from '~/shared/utils/polling';
 import { ChecksTableComponent } from '../components/checks-table/checks-table.component';
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
 import { OfficialRecordComponent } from '../components/official-record/official-record.component';
 import { ReportAccessComponent } from '../components/report-access/report-access.component';
-import { ExecutionResult, RunResult } from '../../../shared/models/result.model';
-import { ResultsService } from '../../../core/services/results.service';
-import { errorCount } from '../../../shared/utils/outcomes';
 import { deliveryShare } from '../utils/delivery-share';
 
 /** The check of the delivery of the load, written by the worker. */
@@ -138,8 +129,7 @@ export class ReportPageComponent {
           this.followAgain.pipe(
             startWith(undefined),
             switchMap(() =>
-              timer(0, 2_000).pipe(
-                exhaustMap(() => this.runs.find(runId).pipe(catchError(() => EMPTY))),
+              poll(2_000, () => this.runs.find(runId)).pipe(
                 takeWhile((progress) => progress.pendingCleanup?.state === 'CLEANING', true),
               ),
             ),
@@ -154,17 +144,13 @@ export class ReportPageComponent {
           this.readInfrastructure.pipe(
             startWith(undefined),
             switchMap(() =>
-              timer(0, INFRASTRUCTURE_MILLIS).pipe(
-                exhaustMap(() =>
-                  this.monitoring.infrastructure(runId).pipe(
-                    catchError((error: unknown) => {
-                      this.infrastructureProblem.set(toApiError(error));
-                      return EMPTY;
-                    }),
-                  ),
+              poll(INFRASTRUCTURE_MILLIS, () =>
+                this.monitoring.infrastructure(runId).pipe(
+                  tap({
+                    error: (error: unknown) => this.infrastructureProblem.set(toApiError(error)),
+                  }),
                 ),
-                takeWhile(({ pending }) => pending, true),
-              ),
+              ).pipe(takeWhile(({ pending }) => pending, true)),
             ),
           ),
         ),

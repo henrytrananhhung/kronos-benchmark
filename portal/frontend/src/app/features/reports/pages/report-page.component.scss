@@ -53,16 +53,6 @@
   background: color-mix(in srgb, var(--state-warning) 10%, var(--mat-sys-surface));
 }
 
-/* A known shortfall beside a passed result: a word in the warning colour, never the colour alone. */
-.shortfall-tag {
-  display: inline-block;
-  padding: 0 0.4rem;
-  border: 1px solid var(--state-warning);
-  border-radius: 4px;
-  color: var(--state-warning-text);
-  font-weight: 600;
-}
-
 .eyebrow {
   margin: 0 0 0.25rem;
   color: var(--mat-sys-on-surface-variant);
@@ -118,16 +108,6 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 1rem;
-}
-
-button.link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--mat-sys-primary);
-  cursor: pointer;
-  font: inherit;
-  text-decoration: underline;
 }
 
 #overview {

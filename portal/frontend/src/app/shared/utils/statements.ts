@@ -11,7 +11,7 @@ export interface RunStatement {
   run: LastRun | null;
 }
 
-const WORDS: Record<Verdict, string> = {
+export const VERDICT_WORDS: Record<Verdict, string> = {
   PASS: 'Passed',
   FAIL: 'Not passed',
   INCOMPLETE: 'Result incomplete',
@@ -22,7 +22,7 @@ const OFFICIAL = { race: 'Race', sustained: 'Sustained load', full: 'Full benchm
 export function trialStatement(runs: LastRun[]): RunStatement {
   const run = runs.find(({ preset }) => preset === 'trial') ?? null;
   return run
-    ? statement(run, WORDS[run.verdict])
+    ? statement(run, VERDICT_WORDS[run.verdict])
     : { status: 'NOT_STARTED', label: 'Not run', current: false, run: null };
 }
 
@@ -31,7 +31,10 @@ export function officialStatements(runs: LastRun[]): RunStatement[] {
   return runs
     .filter(({ preset }) => preset in OFFICIAL)
     .map((run) =>
-      statement(run, `${OFFICIAL[run.preset as keyof typeof OFFICIAL]}: ${WORDS[run.verdict]}`),
+      statement(
+        run,
+        `${OFFICIAL[run.preset as keyof typeof OFFICIAL]}: ${VERDICT_WORDS[run.verdict]}`,
+      ),
     );
 }
 

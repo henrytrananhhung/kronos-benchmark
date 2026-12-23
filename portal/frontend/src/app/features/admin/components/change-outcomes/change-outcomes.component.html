@@ -3,7 +3,7 @@
   <ul class="changes" aria-label="Changes waiting for the monitor">
     @for (change of pending(); track change.id) {
       <li>
-        <span class="note"
+        <span class="muted"
           >{{ change.requestedAt | date: 'd MMM y, HH:mm:ss' }}, {{ change.actor }}:</span
         >
         @if (change.add.length > 0) {
@@ -15,13 +15,13 @@
       </li>
     }
   </ul>
-  <p class="note">The monitor looks for changes every few seconds. This page updates itself.</p>
+  <p class="muted">The monitor looks for changes every few seconds. This page updates itself.</p>
 }
 @if (recent().length > 0) {
   <h3>Last changes</h3>
   @for (result of recent(); track result.id) {
     <section class="result" [attr.aria-label]="'Change ' + result.id">
-      <p class="note">Finished {{ result.finishedAt | date: 'd MMM y, HH:mm:ss' }}</p>
+      <p class="muted">Finished {{ result.finishedAt | date: 'd MMM y, HH:mm:ss' }}</p>
       @if (result.refusal; as why) {
         <p class="failed">✕ {{ refusalText(why) }}</p>
       } @else {

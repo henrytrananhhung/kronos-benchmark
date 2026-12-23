@@ -21,7 +21,7 @@ describe('MixFieldsComponent', () => {
   });
 
   const texts = (selector: string) =>
-    [...element.querySelectorAll(selector)].map((found) => found.textContent!.trim());
+    [...element.querySelectorAll(selector)].map((found) => found.textContent.trim());
 
   it('names the operations, with the same order and colours as before', () => {
     expect(texts('mat-label')).toEqual(['Reservations', 'Reading spaces', 'Deposits']);

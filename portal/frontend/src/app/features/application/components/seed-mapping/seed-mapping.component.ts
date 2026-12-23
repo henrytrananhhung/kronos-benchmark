@@ -2,7 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatExpansionModule } from '@angular/material/expansion';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import {
   AnswerField,
   fieldName,
@@ -10,17 +10,17 @@ import {
   firstItem,
   listsIn,
   shortText,
-} from '../../utils/answer-fields';
-import { JsonPath, JsonValue } from '../../utils/json-document';
-import { mappedValue } from '../../utils/kronos-values';
+} from '~/features/application/utils/answer-fields';
+import { JsonPath, JsonValue } from '~/features/application/utils/json-document';
+import { mappedValue } from '~/features/application/utils/kronos-values';
 import {
   hidesValue,
   SeedValue,
   suggestField,
   Suggestion,
   withoutSecrets,
-} from '../../utils/suggestions';
-import { DecisionListComponent } from '../decision-list/decision-list.component';
+} from '~/features/application/utils/suggestions';
+import { DecisionListComponent, RESPONSE_COLUMNS } from '../decision-list/decision-list.component';
 import { DecisionRowComponent } from '../decision-row/decision-row.component';
 import { ExtraFieldsComponent } from '../extra-fields/extra-fields.component';
 import { LoginChoiceComponent, LoginHeader } from '../login-choice/login-choice.component';
@@ -247,7 +247,7 @@ export class SeedMappingComponent {
     const numbers = fields.filter((field) => typeof field.value === 'number');
     const same = numbers.filter((field) => field.value === numbers[0].value);
     return (value === 'spaceId' || value === 'number') && same.length > 1
-      ? `${same.map((field) => `“${fieldName(field.pointer)}”`).join(' and ')} are both ${numbers[0].value}. Only you know which one this is.`
+      ? `${same.map((field) => `“${fieldName(field.pointer)}”`).join(' and ')} are both ${String(numbers[0].value)}. Only you know which one this is.`
       : 'Which field is it?';
   }
 
@@ -258,10 +258,5 @@ export class SeedMappingComponent {
   }
 
   protected readonly fieldName = fieldName;
-  protected readonly columns: [string, string, string, string] = [
-    'Required information',
-    'Response field',
-    'Example value',
-    'Status',
-  ];
+  protected readonly columns = RESPONSE_COLUMNS;
 }

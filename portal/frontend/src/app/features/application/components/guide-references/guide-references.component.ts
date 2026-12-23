@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
 
 const RUN = 'docker compose run --rm worker run --config /configs/my-app.json';
 

@@ -1,4 +1,4 @@
-import { pathOf, JsonObject, JsonValue, setAt } from './json-document';
+import { JsonObject, JsonValue, pathOf, setAt } from './json-document';
 import { SeedMapping } from './kronos-values';
 
 /** Invented values, so that requests can be shown before somebody has pasted a real answer. */

@@ -27,13 +27,9 @@
       </div>
     }
   } @else {
-    <div class="pasted">
-      <div class="pasted-head">
-        <span>Example response body</span>
-        <button mat-button type="button" (click)="editExample(true)">Edit JSON</button>
-      </div>
-      <pre class="compact-json" tabindex="0" aria-label="Example response body">{{ masked() }}</pre>
-    </div>
+    <kronos-json-summary label="Example response body" [text]="masked()" (edit)="editExample(true)"
+      >Example response body</kronos-json-summary
+    >
   }
 </div>
 

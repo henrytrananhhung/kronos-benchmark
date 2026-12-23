@@ -127,20 +127,10 @@
   }
 
   @if (charts().length > 0) {
-    <div class="charts">
-      @for (chart of charts(); track chart.title) {
-        <kronos-time-chart
-          [title]="chart.title"
-          [unit]="chart.unit"
-          [lines]="chart.lines"
-          [load]="load()"
-          [range]="range()"
-          [start]="start()"
-          [sampleSeconds]="sampleSeconds"
-          [logarithmic]="chart.logarithmic ?? false"
-        />
-      }
-    </div>
+    <ng-container
+      [ngTemplateOutlet]="chartList"
+      [ngTemplateOutletContext]="{ charts: charts(), span: sampleSeconds }"
+    />
     @if (withLatency().length > 0) {
       <p class="muted mt-1">
         Latency measured by Cloud Run runs from the arrival of a request at the service to its
@@ -264,18 +254,10 @@
   }
   @if (generatorCharts().length > 0) {
     <h4 class="mt-4 mb-1">The load generator, measured by Kronos every second</h4>
-    <div class="charts">
-      @for (chart of generatorCharts(); track chart.title) {
-        <kronos-time-chart
-          [title]="chart.title"
-          [unit]="chart.unit"
-          [lines]="chart.lines"
-          [load]="load()"
-          [range]="range()"
-          [start]="start()"
-        />
-      }
-    </div>
+    <ng-container
+      [ngTemplateOutlet]="chartList"
+      [ngTemplateOutletContext]="{ charts: generatorCharts() }"
+    />
   }
 </section>
 
@@ -308,19 +290,10 @@
       }
     }
     @if (detailCharts().length > 0) {
-      <div class="charts">
-        @for (chart of detailCharts(); track chart.title) {
-          <kronos-time-chart
-            [title]="chart.title"
-            [unit]="chart.unit"
-            [lines]="chart.lines"
-            [load]="load()"
-            [range]="range()"
-            [start]="start()"
-            [sampleSeconds]="sampleSeconds"
-          />
-        }
-      </div>
+      <ng-container
+        [ngTemplateOutlet]="chartList"
+        [ngTemplateOutletContext]="{ charts: detailCharts(), span: sampleSeconds }"
+      />
     }
 
     @for (resource of resources(); track resource.id) {
@@ -393,6 +366,23 @@
     </ul>
   </details>
 }
+
+<ng-template #chartList let-charts="charts" let-span="span">
+  <div class="charts">
+    @for (chart of charts; track chart.title) {
+      <kronos-time-chart
+        [title]="chart.title"
+        [unit]="chart.unit"
+        [lines]="chart.lines"
+        [load]="load()"
+        [range]="range()"
+        [start]="start()"
+        [sampleSeconds]="span"
+        [logarithmic]="chart.logarithmic ?? false"
+      />
+    }
+  </div>
+</ng-template>
 
 <ng-template #table let-rows="rows">
   <div class="mb-3 overflow-x-auto">

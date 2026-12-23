@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { Origin } from '../../utils/kronos-values';
+import { Origin } from '~/features/application/utils/kronos-values';
 
 /** Where a value comes from. The same colours are used in the whole editor, always with text. */
 @Component({

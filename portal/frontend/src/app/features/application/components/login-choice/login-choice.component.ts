@@ -11,8 +11,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
-import { AnswerField } from '../../utils/answer-fields';
-import { suggestField, withoutSecrets } from '../../utils/suggestions';
+import { AnswerField } from '~/features/application/utils/answer-fields';
+import { suggestField, withoutSecrets } from '~/features/application/utils/suggestions';
 import { PointerFieldComponent } from '../pointer-field/pointer-field.component';
 
 /** How a test user logs in: a header, a text in front, and the field of the answer behind it. */

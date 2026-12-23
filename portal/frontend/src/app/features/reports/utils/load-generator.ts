@@ -1,5 +1,6 @@
-import { InfrastructureResource } from '../../../shared/models/monitoring.model';
-import { ExecutionResult, TransportError } from '../../../shared/models/result.model';
+import { InfrastructureResource } from '~/shared/models/monitoring.model';
+import { ExecutionResult, TransportError } from '~/shared/models/result.model';
+import { whole } from '~/shared/utils/numbers';
 
 const TRANSPORT_ERRORS: Record<TransportError, string> = {
   DNS: 'name not found',
@@ -94,8 +95,4 @@ export function natDropsOf(
       .find((execution) => execution.executionId === executionId)
       ?.metrics.find((metric) => metric.id === 'natDrops')?.overall ?? null
   );
-}
-
-function whole(value: number): string {
-  return value.toLocaleString('en-US', { maximumFractionDigits: 0 });
 }

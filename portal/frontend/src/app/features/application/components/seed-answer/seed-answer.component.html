@@ -25,16 +25,11 @@
     }
   </div>
 } @else {
-  <div class="pasted">
-    <div class="pasted-head">
-      <span role="status">Response body · {{ found() }}</span>
-      <button mat-button type="button" (click)="editing.set(true)">Edit JSON</button>
-    </div>
-    <pre
-      #compact
-      class="compact-json"
-      tabindex="0"
-      aria-label="Pasted response body, with secrets hidden"
-      >{{ masked() }}</pre>
-  </div>
+  <kronos-json-summary
+    label="Pasted response body, with secrets hidden"
+    [text]="masked()"
+    (edit)="editing.set(true)"
+  >
+    <span role="status">Response body · {{ found() }}</span>
+  </kronos-json-summary>
 }

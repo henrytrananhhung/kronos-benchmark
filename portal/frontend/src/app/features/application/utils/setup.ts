@@ -1,5 +1,5 @@
-import { ValidationIssue } from '../../../shared/models/validation-issue.model';
-import { OperationName, OPERATIONS } from '../../../shared/models/operations';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
+import { OperationName, OPERATIONS } from '~/shared/models/operations';
 import { fieldName } from './answer-fields';
 import { pathOf, toPointer } from './json-document';
 import { valueLabel } from './kronos-values';

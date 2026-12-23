@@ -2,9 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { demoAvailability } from '../../../../shared/testing/demo-availability';
-import { summaryOf } from '../../../../shared/testing/application-summary';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { demoAvailability } from '~/shared/testing/demo-availability';
+import { summaryOf } from '~/shared/testing/application-summary';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import { TrialSectionComponent } from './trial-section.component';
 
 const CONFIGURATION = JSON.stringify({
@@ -243,7 +243,7 @@ describe('TrialSectionComponent', () => {
     });
     answerCases(CASES);
 
-    const reserve = element.querySelector('tbody tr')!.textContent!;
+    const reserve = element.querySelector('tbody tr')!.textContent;
     expect(reserve).toContain('✓ Reserved: 20');
     expect(reserve).toContain('✓ Space already taken: 7');
     expect(reserve).toContain('Fit no case: 3');
@@ -391,7 +391,7 @@ describe('TrialSectionComponent', () => {
       },
     });
 
-    const reserve = element.querySelector('tbody tr')!.textContent!;
+    const reserve = element.querySelector('tbody tr')!.textContent;
     expect(reserve).toContain('✓ User or vehicle already has a reservation: 1');
     expect(reserve).not.toContain('Space already taken');
     expect(element.textContent).toContain('Passed, before the last change');
@@ -478,7 +478,7 @@ describe('TrialSectionComponent', () => {
       store.updateSummary(waiting);
       fixture.detectChanges();
       expect(element.textContent).toContain('An administrator has to approve https://team-x once');
-      expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+      expect(element.textContent.replace(/\s+/g, ' ')).toContain(
         'before Kronos sends load to it. Kronos notices the approval by itself: this page updates without a reload.',
       );
       expect(button('Start the trial')).toBeUndefined();

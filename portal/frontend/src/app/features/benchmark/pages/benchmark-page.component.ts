@@ -7,7 +7,7 @@ import {
   input,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed, toObservable, toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
@@ -15,54 +15,48 @@ import { Router, RouterLink } from '@angular/router';
 import {
   catchError,
   EMPTY,
-  exhaustMap,
   filter,
   finalize,
   Observable,
-  of,
   startWith,
   Subject,
   switchMap,
   takeWhile,
   tap,
-  timer,
 } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { ApplicationsService } from '../../../core/services/applications.service';
-import { RunsService } from '../../../core/services/runs.service';
-import { SessionService } from '../../../core/services/session.service';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { DemoStartComponent } from '../../../shared/components/demo-start/demo-start.component';
-import { GuideLinkComponent } from '../../../shared/components/guide-link/guide-link.component';
-import { PendingCleanupComponent } from '../../../shared/components/pending-cleanup/pending-cleanup.component';
-import { IssueListComponent } from '../../../shared/components/issue-list/issue-list.component';
-import { BusyNoticeComponent } from '../../../shared/components/busy-notice/busy-notice.component';
-import { MessageComponent } from '../../../shared/components/message/message.component';
-import { StatementsComponent } from '../../../shared/components/statements/statements.component';
-import { StatusIndicatorComponent } from '../../../shared/components/status-indicator/status-indicator.component';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { ApplicationsService } from '~/core/services/applications.service';
+import { RunsService } from '~/core/services/runs.service';
+import { SessionService } from '~/core/services/session.service';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { DemoStartComponent } from '~/shared/components/demo-start/demo-start.component';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
+import { BusyNoticeComponent } from '~/shared/components/busy-notice/busy-notice.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatementsComponent } from '~/shared/components/statements/statements.component';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import {
   ApplicationSummary,
   keyReady,
   sharedWithMe,
-  viewOnly,
   targetObstacle,
-} from '../../../shared/models/application.model';
-import {
-  PendingCleanup,
-  RunProgress,
-  StartRun,
-  WorkerStatus,
-} from '../../../shared/models/run.model';
-import { pendingNear, startAfterCleanup } from '../../../shared/utils/cleanup';
+  viewOnly,
+} from '~/shared/models/application.model';
+import { PendingCleanup, RunProgress, StartRun, WorkerStatus } from '~/shared/models/run.model';
+import { pendingNear, startAfterCleanup } from '~/shared/utils/cleanup';
 import {
   officialSummary,
   setupStatement,
   Statement,
   trialStatement,
   trialSummary,
-} from '../../../shared/utils/statements';
+} from '~/shared/utils/statements';
+import { RunProgressComponent } from '~/shared/components/run-progress/run-progress.component';
+import { poll } from '~/shared/utils/polling';
+import { followWorker } from '~/shared/utils/worker';
+import { ProblemComponent } from '~/shared/components/problem/problem.component';
 import { RunFormComponent } from '../components/run-form/run-form.component';
-import { RunProgressComponent } from '../../../shared/components/run-progress/run-progress.component';
 
 const POLL_MILLIS = 2_000;
 /** How often the applications are read again while the chosen one waits for the approval of its target. */
@@ -72,15 +66,15 @@ const TARGET_POLL_MILLIS = 5_000;
 @Component({
   selector: 'kronos-benchmark-page',
   imports: [
+    BusyNoticeComponent,
     DemoStartComponent,
     GuideLinkComponent,
-    IssueListComponent,
     MatCardModule,
     MatFormFieldModule,
     MatSelectModule,
-    BusyNoticeComponent,
     MessageComponent,
     PendingCleanupComponent,
+    ProblemComponent,
     RouterLink,
     RunFormComponent,
     RunProgressComponent,
@@ -95,11 +89,7 @@ export class BenchmarkPageComponent {
   private readonly runs = inject(RunsService);
   private readonly confirmation = inject(ConfirmationService);
   private readonly router = inject(Router);
-  private readonly session = toSignal(
-    inject(SessionService)
-      .me()
-      .pipe(catchError(() => of(null))),
-  );
+  private readonly session = inject(SessionService).current();
 
   /** From the address. */
   readonly application = input<string>();
@@ -216,29 +206,20 @@ export class BenchmarkPageComponent {
       error: (error: unknown) => this.error.set(toApiError(error)),
     });
     // An administrator may approve the target meanwhile: read the applications again until it is approved.
-    timer(TARGET_POLL_MILLIS, TARGET_POLL_MILLIS)
-      .pipe(
-        filter(() => this.selected()?.target.status === 'WAITING'),
-        exhaustMap(() => this.quietly(this.applicationsService.findAll())),
-        takeUntilDestroyed(destroyed),
-      )
+    poll(TARGET_POLL_MILLIS, () => this.quietly(this.applicationsService.findAll()), {
+      first: TARGET_POLL_MILLIS,
+      when: () => this.selected()?.target.status === 'WAITING',
+    })
+      .pipe(takeUntilDestroyed(destroyed))
       .subscribe((applications) => this.applications.set(applications));
-    timer(0, POLL_MILLIS)
-      .pipe(
-        filter(() => !this.run() || this.progress()?.run.state === 'NOT_STARTED'),
-        exhaustMap(() => this.quietly(this.runs.worker())),
-        takeUntilDestroyed(destroyed),
-      )
-      .subscribe((worker) => {
-        const ended = this.worker()?.busy === true && !worker.busy;
-        this.worker.set(worker);
-        // The last runs have changed: show them, and allow the start, without a reload.
-        if (ended) {
-          this.quietly(this.applicationsService.findAll()).subscribe((applications) =>
-            this.applications.set(applications),
-          );
-        }
-      });
+    // After a benchmark, the last runs have changed: show them, and allow the start, without a reload.
+    followWorker(
+      poll(POLL_MILLIS, () => this.quietly(this.runs.worker()), {
+        when: () => !this.run() || this.progress()?.run.state === 'NOT_STARTED',
+      }),
+      this.worker,
+      () => this.readApplications(),
+    );
     toObservable(this.run)
       .pipe(
         tap(() => this.progress.set(null)),
@@ -271,9 +252,7 @@ export class BenchmarkPageComponent {
           const refused = toApiError(error);
           this.error.set(refused);
           if (refused.code === 'TARGET_NOT_APPROVED') {
-            this.quietly(this.applicationsService.findAll()).subscribe((applications) =>
-              this.applications.set(applications),
-            );
+            this.readApplications();
           }
         },
       });
@@ -311,13 +290,18 @@ export class BenchmarkPageComponent {
   }
 
   private follow(runId: string): Observable<RunProgress> {
-    return timer(0, POLL_MILLIS).pipe(
-      exhaustMap(() => this.quietly(this.runs.find(runId))),
+    return poll(POLL_MILLIS, () => this.quietly(this.runs.find(runId))).pipe(
       takeWhile(
         ({ run, pendingCleanup }) =>
           run.state === 'QUEUED' || run.state === 'RUNNING' || pendingCleanup?.state === 'CLEANING',
         true,
       ),
+    );
+  }
+
+  private readApplications(): void {
+    this.quietly(this.applicationsService.findAll()).subscribe((applications) =>
+      this.applications.set(applications),
     );
   }
 

@@ -5,14 +5,14 @@ import { MAT_DIALOG_DATA, MatDialogModule } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Observable } from 'rxjs';
-import { ApiError, toApiError } from '../../../../core/services/api-error';
-import { ApplicationsService } from '../../../../core/services/applications.service';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
+import { ApplicationsService } from '~/core/services/applications.service';
+import { MessageComponent } from '~/shared/components/message/message.component';
 import {
   ApplicationAccess,
   ApplicationSummary,
   GrantableRole,
-} from '../../../../shared/models/application.model';
+} from '~/shared/models/application.model';
+import { PortalCall } from '~/shared/utils/portal-call';
 
 /** The roles an owner can give, with what they allow. */
 const ROLES: { role: GrantableRole; label: string }[] = [
@@ -36,7 +36,7 @@ const ROLES: { role: GrantableRole; label: string }[] = [
     MessageComponent,
   ],
   templateUrl: './share-dialog.component.html',
-  styleUrl: './share-dialog.component.scss',
+  styleUrls: ['../../../../shared/styles/people.scss', './share-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ShareDialogComponent {
@@ -47,8 +47,9 @@ export class ShareDialogComponent {
   protected readonly access = signal<ApplicationAccess | null>(null);
   protected readonly chosen = signal<string[]>([]);
   protected readonly role = signal<GrantableRole>('VIEWER');
-  protected readonly busy = signal(false);
-  protected readonly error = signal<ApiError | null>(null);
+  private readonly call = new PortalCall();
+  protected readonly busy = this.call.busy;
+  protected readonly error = this.call.error;
 
   constructor() {
     this.apply(this.applications.access(this.application.id));
@@ -82,19 +83,10 @@ export class ShareDialogComponent {
     );
   }
 
-  private apply(call: Observable<ApplicationAccess>): void {
-    this.busy.set(true);
-    this.error.set(null);
-    call.subscribe({
-      next: (access) => {
-        this.access.set(access);
-        this.chosen.set([]);
-        this.busy.set(false);
-      },
-      error: (error: unknown) => {
-        this.error.set(toApiError(error));
-        this.busy.set(false);
-      },
+  private apply(change: Observable<ApplicationAccess>): void {
+    this.call.send(change, (access) => {
+      this.access.set(access);
+      this.chosen.set([]);
     });
   }
 }

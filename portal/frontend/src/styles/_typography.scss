@@ -193,36 +193,6 @@ a {
   background: var(--mat-sys-surface-container);
 }
 
-// A pasted JSON text, shown small and without secrets after pasting.
-.pasted {
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 0.5rem;
-}
-
-.pasted-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
-  border-bottom: 1px solid var(--mat-sys-outline-variant);
-  color: var(--mat-sys-on-surface-variant);
-}
-
-.compact-json {
-  overflow: auto;
-  max-height: 7.5rem;
-  margin: 0;
-  padding: 0.5rem 0.75rem;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: -2px;
-  }
-}
-
 // An application ID, a run ID or another identifier that must not be mistaken: monospace on a tinted chip.
 .app-id {
   display: inline-block;
@@ -233,4 +203,14 @@ a {
   font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+// A known shortfall beside a passed result: a word in the warning colour, never the colour alone.
+.shortfall-tag {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border: 1px solid var(--state-warning);
+  border-radius: 4px;
+  color: var(--state-warning-text);
+  font-weight: 600;
 }

@@ -107,6 +107,11 @@ export function forEachOperation<T>(value: (name: OperationName) => T): Record<O
   >;
 }
 
+/** "Reservations". A name that this version does not know is shown as it is. */
+export function operationTitle(name: string): string {
+  return OPERATIONS.find((operation) => operation.name === name)?.plural ?? name;
+}
+
 /**
  * The operations that a mix or a list of counts names, in the order of the pages. A name that this version does not
  * know comes last and is shown as it is, so a report never hides a number.

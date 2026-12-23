@@ -45,7 +45,6 @@ export class StatusIndicatorComponent {
   readonly label = input<string>();
 
   protected readonly appearance = computed(
-    () =>
-      APPEARANCES[this.status()] ?? { symbol: '–', tone: 'neutral' as Tone, label: this.status() },
+    () => APPEARANCES[this.status()] ?? { symbol: '–', tone: 'neutral', label: this.status() },
   );
 }

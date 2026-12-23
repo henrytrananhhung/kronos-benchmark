@@ -1,9 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
 import { MatTabsModule } from '@angular/material/tabs';
 import { RouterLink, RouterLinkActive } from '@angular/router';
-import { catchError, map, of } from 'rxjs';
-import { SessionService } from '../../core/services/session.service';
+import { SessionService } from '~/core/services/session.service';
 
 const PAGES = [
   { path: '/my-app', label: 'My App' },
@@ -19,17 +17,9 @@ const PAGES = [
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class NavigationComponent {
-  private readonly admin = toSignal(
-    inject(SessionService)
-      .me()
-      .pipe(
-        map((session) => session.admin),
-        catchError(() => of(false)),
-      ),
-    { initialValue: false },
-  );
+  private readonly session = inject(SessionService).current();
 
   protected readonly pages = computed(() =>
-    this.admin() ? [...PAGES, { path: '/admin', label: 'Admin' }] : PAGES,
+    this.session()?.admin ? [...PAGES, { path: '/admin', label: 'Admin' }] : PAGES,
   );
 }

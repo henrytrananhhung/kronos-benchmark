@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { AccessChangeRequest, AccessChangeResult } from '../../models/admin.model';
+import { AccessChangeRequest, AccessChangeResult } from '~/features/admin/models/admin.model';
 import { ChangeOutcomesComponent } from './change-outcomes.component';
 
 const AT = '2026-12-23T10:00:00Z';

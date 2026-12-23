@@ -1,3 +1,4 @@
+// Alternatives as cards next to each other, each with a radio button and what it means.
 .choices {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));

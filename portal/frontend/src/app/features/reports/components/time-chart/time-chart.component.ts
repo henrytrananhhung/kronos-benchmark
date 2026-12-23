@@ -14,13 +14,14 @@ import {
   ChartDataset,
   Legend,
   LinearScale,
-  LogarithmicScale,
   LineController,
   LineElement,
+  LogarithmicScale,
   Plugin,
   PointElement,
   Tooltip,
 } from 'chart.js';
+import { decimal } from '~/shared/utils/numbers';
 
 type Point = { x: number; y: number | null };
 
@@ -60,15 +61,15 @@ Chart.register(
 
 /** "80 s before the measured load", "second 12 of the measured load", "40 s after the measured load". */
 export function placeInLoad(second: number, load: number | undefined): string {
-  const seconds = Math.round(second).toLocaleString('en-US');
+  const seconds = decimal(Math.round(second));
   if (load === undefined) {
     return `Second ${seconds}`;
   }
   if (second < 0) {
-    return `${Math.round(-second).toLocaleString('en-US')} s before the measured load`;
+    return `${decimal(Math.round(-second))} s before the measured load`;
   }
   if (second > load) {
-    return `${Math.round(second - load).toLocaleString('en-US')} s after the measured load`;
+    return `${decimal(Math.round(second - load))} s after the measured load`;
   }
   return `Second ${seconds} of the measured load`;
 }
@@ -191,7 +192,7 @@ export class TimeChartComponent {
                 `${item.dataset.label}: ${
                   item.parsed.y === null || item.parsed.y === undefined
                     ? 'no value'
-                    : `${item.parsed.y.toLocaleString('en-US', { maximumFractionDigits: 2 })} ${this.unit()}`
+                    : `${decimal(item.parsed.y, 2)} ${this.unit()}`
                 }`,
             },
           },
@@ -276,6 +277,6 @@ function logarithmicTick(value: number): string {
   const power = 10 ** Math.floor(Math.log10(value));
   const step = Math.round(value / power);
   return [1, 2, 5].includes(step) && Math.abs(value - step * power) < power / 1_000
-    ? value.toLocaleString('en-US')
+    ? decimal(value)
     : '';
 }

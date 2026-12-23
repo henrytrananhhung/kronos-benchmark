@@ -30,7 +30,7 @@ export function leavesIn(
   path: string[] = [],
 ): { path: string[]; value: JsonValue }[] {
   return isContainer(root)
-    ? Object.entries(root).flatMap(([key, child]) => leavesIn(child as JsonValue, [...path, key]))
+    ? Object.entries(root).flatMap(([key, child]) => leavesIn(child, [...path, key]))
     : [{ path, value: root }];
 }
 

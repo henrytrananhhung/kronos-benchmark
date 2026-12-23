@@ -1,15 +1,15 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, input, output, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { filter, switchMap } from 'rxjs';
-import { ApiError, toApiError } from '../../../core/services/api-error';
-import { RunsService } from '../../../core/services/runs.service';
-import { cleanupFacts } from '../../utils/cleanup';
+import { filter } from 'rxjs';
+import { RunsService } from '~/core/services/runs.service';
+import { cleanupFacts } from '~/shared/utils/cleanup';
+import { PendingCleanup, RunProgress } from '~/shared/models/run.model';
+import { PortalCall } from '~/shared/utils/portal-call';
 import { ConfirmationService } from '../confirmation-dialog/confirmation.service';
 import { GuideLinkComponent } from '../guide-link/guide-link.component';
 import { MessageComponent } from '../message/message.component';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
-import { PendingCleanup, RunProgress } from '../../models/run.model';
 
 /**
  * Test data of a finished run that is still in the application, and the one way to remove it: a confirmed click. Leaving
@@ -37,8 +37,9 @@ export class PendingCleanupComponent {
   /** After the worker was asked, with the new state of the run. */
   readonly requested = output<RunProgress>();
 
-  protected readonly error = signal<ApiError | null>(null);
-  protected readonly busy = signal(false);
+  private readonly call = new PortalCall();
+  protected readonly error = this.call.error;
+  protected readonly busy = this.call.busy;
 
   protected cleanUp(): void {
     const pending = this.pending();
@@ -54,22 +55,11 @@ export class PendingCleanupComponent {
         action: again ? 'Try again' : 'Clean up',
         keep: 'Keep the data',
       })
-      .pipe(
-        filter(Boolean),
-        switchMap(() => {
-          this.busy.set(true);
-          return this.runs.cleanUp(pending.runId);
-        }),
-      )
-      .subscribe({
-        next: (progress) => {
-          this.busy.set(false);
-          this.requested.emit(progress);
-        },
-        error: (error: unknown) => {
-          this.busy.set(false);
-          this.error.set(toApiError(error));
-        },
-      });
+      .pipe(filter(Boolean))
+      .subscribe(() =>
+        this.call.send(this.runs.cleanUp(pending.runId), (progress) =>
+          this.requested.emit(progress),
+        ),
+      );
   }
 }

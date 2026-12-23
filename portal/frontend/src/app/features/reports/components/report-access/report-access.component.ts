@@ -1,21 +1,13 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  input,
-  output,
-  signal,
-} from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { catchError, filter, finalize, of, switchMap } from 'rxjs';
-import { ApiError, toApiError } from '../../../../core/services/api-error';
-import { RunsService } from '../../../../core/services/runs.service';
-import { SessionService } from '../../../../core/services/session.service';
-import { ConfirmationService } from '../../../../shared/components/confirmation-dialog/confirmation.service';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { RunProgress, RunSummary } from '../../../../shared/models/run.model';
+import { filter, switchMap } from 'rxjs';
+import { toApiError } from '~/core/services/api-error';
+import { RunsService } from '~/core/services/runs.service';
+import { SessionService } from '~/core/services/session.service';
+import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { RunProgress, RunSummary } from '~/shared/models/run.model';
+import { PortalCall } from '~/shared/utils/portal-call';
 
 /**
  * Who may read a report, and its deletion. The owner and administrators share it; only administrators delete it.
@@ -31,11 +23,7 @@ import { RunProgress, RunSummary } from '../../../../shared/models/run.model';
 export class ReportAccessComponent {
   private readonly runs = inject(RunsService);
   private readonly confirmation = inject(ConfirmationService);
-  private readonly session = toSignal(
-    inject(SessionService)
-      .me()
-      .pipe(catchError(() => of(null))),
-  );
+  private readonly session = inject(SessionService).current();
 
   readonly run = input.required<RunSummary>();
   /** The run after its visibility was changed. */
@@ -44,19 +32,16 @@ export class ReportAccessComponent {
 
   protected readonly severalPeople = computed(() => this.session()?.mode === 'IAP');
   protected readonly admin = computed(() => this.session()?.admin === true);
-  protected readonly busy = signal(false);
-  protected readonly error = signal<ApiError | null>(null);
+  private readonly call = new PortalCall();
+  protected readonly busy = this.call.busy;
+  protected readonly error = this.call.error;
 
   protected toggle(): void {
-    this.error.set(null);
-    this.busy.set(true);
-    this.runs
-      .setVisibility(this.run().runId, this.run().visibility === 'SHARED' ? 'PRIVATE' : 'SHARED')
-      .pipe(finalize(() => this.busy.set(false)))
-      .subscribe({
-        next: (progress) => this.changed.emit(progress),
-        error: (error: unknown) => this.error.set(toApiError(error)),
-      });
+    const { runId, visibility } = this.run();
+    this.call.send(
+      this.runs.setVisibility(runId, visibility === 'SHARED' ? 'PRIVATE' : 'SHARED'),
+      (progress) => this.changed.emit(progress),
+    );
   }
 
   protected remove(): void {

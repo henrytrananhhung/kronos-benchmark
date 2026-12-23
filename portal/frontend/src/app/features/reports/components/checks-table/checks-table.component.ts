@@ -1,7 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
-import { StatusIndicatorComponent } from '../../../../shared/components/status-indicator/status-indicator.component';
-import { Check, CheckGroup } from '../../../../shared/models/result.model';
+import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
+import { Check, CheckGroup } from '~/shared/models/result.model';
 
 const GROUPS: { group: CheckGroup; title: string }[] = [
   { group: 'RESERVATION', title: 'Reservations' },
@@ -35,7 +35,7 @@ export class ChecksTableComponent {
     // A group of a newer worker is shown too, with its own name.
     const others = [...new Set(this.checks().map((check) => check.group))]
       .filter((group) => !known.has(group))
-      .map((group) => ({ group, title: group as string }));
+      .map((group) => ({ group, title: group }));
     return [...GROUPS, ...others]
       .map(({ group, title }) => ({
         title,

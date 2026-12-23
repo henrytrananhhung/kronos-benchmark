@@ -3,8 +3,8 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatMenuModule } from '@angular/material/menu';
-import { PreviewVariable } from '../../models/preview.model';
-import { placeholder, valueLabel, variablesIn } from '../../utils/kronos-values';
+import { PreviewVariable } from '~/features/application/models/preview.model';
+import { placeholder, valueLabel, variablesIn } from '~/features/application/utils/kronos-values';
 
 /** A text that may contain Kronos values. They are inserted from a menu, so nobody has to remember their names. */
 @Component({

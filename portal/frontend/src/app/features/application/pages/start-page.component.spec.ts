@@ -2,12 +2,11 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { ApplicationSummary } from '../../../shared/models/application.model';
-import { ValidationIssue } from '../../../shared/models/validation-issue.model';
-import { demoAvailability } from '../../../shared/testing/demo-availability';
-import { summaryOf } from '../../../shared/testing/application-summary';
+import { ApplicationSummary } from '~/shared/models/application.model';
+import { ValidationIssue } from '~/shared/models/validation-issue.model';
+import { demoAvailability } from '~/shared/testing/demo-availability';
+import { summaryOf } from '~/shared/testing/application-summary';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { ConfigurationStore } from '../services/configuration.store';
 import { StartPageComponent } from './start-page.component';
 
@@ -36,7 +35,7 @@ describe('StartPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        { provide: ConfirmationService, useValue: { ask: () => of(confirmed) } },
+        provideConfirmation(() => confirmed),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -173,7 +172,7 @@ describe('StartPageComponent', () => {
     signIn(false);
 
     expect(element.querySelector('h2#saved')!.textContent).toContain('those shared with you');
-    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+    expect(element.textContent.replace(/\s+/g, ' ')).toContain(
       'Shared with you by anna@x as a runner: you can run it and read all its reports, not change it',
     );
     const run = element.querySelector<HTMLAnchorElement>(
@@ -189,12 +188,12 @@ describe('StartPageComponent', () => {
     show([summaryOf({ owner: 'anna@x', managed: false, role: 'VIEWER', sharing: null })]);
     signIn(false);
 
-    expect(element.textContent!.replace(/\s+/g, ' ')).toContain(
+    expect(element.textContent.replace(/\s+/g, ' ')).toContain(
       'Shared with you by anna@x as a viewer: you can read it and all its reports, not run or change it',
     );
     const open = element.querySelector<HTMLAnchorElement>('a[aria-label="Open Team X"]');
     expect(open!.getAttribute('href')).toBe('/run?application=team-x');
-    expect(open!.textContent!.trim()).toBe('Open');
+    expect(open!.textContent.trim()).toBe('Open');
     expect(
       element.querySelector('a[aria-label="Run a trial or a benchmark with Team X"]'),
     ).toBeNull();

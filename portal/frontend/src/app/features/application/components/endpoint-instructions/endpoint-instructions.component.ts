@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
-import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { ManagementCall } from '../../models/preview.model';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { ManagementCall } from '~/features/application/models/preview.model';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import { EndpointExamplesComponent } from '../endpoint-examples/endpoint-examples.component';
 
 interface Instructions {

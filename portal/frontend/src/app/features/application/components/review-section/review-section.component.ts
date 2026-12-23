@@ -2,19 +2,19 @@ import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/c
 import { MatCardModule } from '@angular/material/card';
 import { MatExpansionModule } from '@angular/material/expansion';
 import { RouterLink } from '@angular/router';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { StatementsComponent } from '../../../../shared/components/statements/statements.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { StatementsComponent } from '~/shared/components/statements/statements.component';
 import {
   officialSummary,
   previewStatement,
   setupStatement,
   Statement,
   trialSummary,
-} from '../../../../shared/utils/statements';
-import { OPERATIONS } from '../../../../shared/models/operations';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { SetupFlow } from '../../services/setup-flow.service';
-import { ENTRY_STEPS, STEPS, stepState, StepId, withKey } from '../../utils/setup';
+} from '~/shared/utils/statements';
+import { OPERATIONS } from '~/shared/models/operations';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { SetupFlow } from '~/features/application/services/setup-flow.service';
+import { ENTRY_STEPS, StepId, STEPS, stepState, withKey } from '~/features/application/utils/setup';
 import { DataFlowComponent } from '../data-flow/data-flow.component';
 import { OpenPointsComponent } from '../open-points/open-points.component';
 import { RequestPreviewComponent } from '../request-preview/request-preview.component';

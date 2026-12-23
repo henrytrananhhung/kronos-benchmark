@@ -1,0 +1,10 @@
+<div class="head">
+  <span><ng-content /></span>
+  <button mat-button type="button" (click)="edit.emit()">{{ action() }}</button>
+</div>
+<pre
+  #view
+  tabindex="0"
+  [attr.aria-label]="label()"
+>@if (line() !== null) {<strong>{{ line() }}</strong>
+}{{ text() }}</pre>

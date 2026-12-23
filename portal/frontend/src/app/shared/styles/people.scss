@@ -1,0 +1,13 @@
+// A list of accounts, each with its state and buttons on one line.
+.people {
+  margin: 0 0 1rem;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.25rem 0;
+  }
+}

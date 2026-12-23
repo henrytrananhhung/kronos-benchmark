@@ -2,10 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of } from 'rxjs';
-import { PendingCleanup } from '../../models/run.model';
+import { PendingCleanup } from '~/shared/models/run.model';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { Confirmation } from '../confirmation-dialog/confirmation-dialog.component';
-import { ConfirmationService } from '../confirmation-dialog/confirmation.service';
 import { PendingCleanupComponent } from './pending-cleanup.component';
 
 const KEPT: PendingCleanup = {
@@ -30,15 +29,7 @@ describe('PendingCleanupComponent', () => {
         provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: (confirmation: Confirmation) => {
-              asked.push(confirmation);
-              return of(answer);
-            },
-          },
-        },
+        provideConfirmation(() => answer, asked),
       ],
     });
   });

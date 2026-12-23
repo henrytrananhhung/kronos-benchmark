@@ -2,7 +2,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { RunProgress } from '../../models/run.model';
+import { RunProgress } from '~/shared/models/run.model';
 import { duration, RunProgressComponent } from './run-progress.component';
 
 const RUNNING: RunProgress = {

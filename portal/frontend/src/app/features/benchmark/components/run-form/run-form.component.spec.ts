@@ -1,8 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { StartRun } from '../../../../shared/models/run.model';
-import { MIX, SETTINGS } from '../../../../shared/testing/workload-settings';
+import { StartRun } from '~/shared/models/run.model';
+import { MIX, SETTINGS } from '~/shared/testing/workload-settings';
 import { RunFormComponent } from './run-form.component';
 
 /** A preview as the backend would answer, with numbers that the page must show unchanged. */
@@ -198,7 +198,7 @@ describe('RunFormComponent', () => {
     expect(started[0]).toEqual(
       expect.objectContaining({
         preset: 'custom',
-        options: expect.objectContaining({ shape: 'SUSTAINED' }),
+        options: expect.objectContaining({ shape: 'SUSTAINED' }) as unknown,
       }),
     );
   });

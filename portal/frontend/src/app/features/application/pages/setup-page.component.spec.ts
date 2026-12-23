@@ -2,9 +2,9 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
-import { of } from 'rxjs';
-import { ConfirmationService } from '../../../shared/components/confirmation-dialog/confirmation.service';
-import { summaryOf } from '../../../shared/testing/application-summary';
+import { summaryOf } from '~/shared/testing/application-summary';
+import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
+import { provideConfirmation } from '~/shared/testing/confirmation';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupPageComponent } from './setup-page.component';
 
@@ -17,7 +17,7 @@ describe('SetupPageComponent', () => {
   let element: HTMLElement;
   let navigate: ReturnType<typeof vi.spyOn>;
   let confirmed: boolean;
-  let asked: string[];
+  let asked: Confirmation[];
 
   beforeEach(() => {
     confirmed = true;
@@ -28,15 +28,7 @@ describe('SetupPageComponent', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideRouter([]),
-        {
-          provide: ConfirmationService,
-          useValue: {
-            ask: ({ text: question }: { text: string }) => {
-              asked.push(question);
-              return of(confirmed);
-            },
-          },
-        },
+        provideConfirmation(() => confirmed, asked),
       ],
     });
     http = TestBed.inject(HttpTestingController);
@@ -118,7 +110,9 @@ describe('SetupPageComponent', () => {
 
     click('Continue: Test data');
 
-    expect(asked).toEqual(['“Team X” is already saved with the ID team-x.']);
+    expect(asked.map(({ text }) => text)).toEqual([
+      '“Team X” is already saved with the ID team-x.',
+    ]);
     http.expectNone(({ method }) => method === 'PUT');
   });
 

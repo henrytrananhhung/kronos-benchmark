@@ -2,17 +2,18 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  ElementRef,
   inject,
   linkedSignal,
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { ApplicationsService } from '../../../../core/services/applications.service';
-import { JsonEditorComponent } from '../../../../shared/components/json-editor/json-editor.component';
-import { ConfigurationStore } from '../../services/configuration.store';
-import { fieldsIn, listsIn } from '../../utils/answer-fields';
-import { maskedJson } from '../../utils/suggestions';
+import { ApplicationsService } from '~/core/services/applications.service';
+import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
+import { fieldsIn, listsIn } from '~/features/application/utils/answer-fields';
+import { maskedJson } from '~/features/application/utils/suggestions';
+import { count } from '~/shared/utils/numbers';
+import { JsonSummaryComponent } from '~/shared/components/json-summary/json-summary.component';
 
 const EXAMPLE = `For example:
 {
@@ -24,7 +25,7 @@ const EXAMPLE = `For example:
 /** Takes a response of the Seed API and says what was found in it. After pasting, it is shown small and without secrets. */
 @Component({
   selector: 'kronos-seed-answer',
-  imports: [JsonEditorComponent, MatButtonModule],
+  imports: [JsonEditorComponent, JsonSummaryComponent, MatButtonModule],
   templateUrl: './seed-answer.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
@@ -42,15 +43,14 @@ export class SeedAnswerComponent {
     if (answer === undefined) {
       return null;
     }
-    const lists = listsIn(answer).length;
-    const fields = fieldsIn(answer).length;
-    return `${lists} ${lists === 1 ? 'list' : 'lists'} and ${fields} ${fields === 1 ? 'field' : 'fields'} found`;
+    const lists = count(listsIn(answer).length, 'list', 'lists');
+    return `${lists} and ${count(fieldsIn(answer).length, 'field', 'fields')} found`;
   });
   protected readonly masked = computed(() => maskedJson(this.pasted()));
 
   /** A response that is already there is shown small. Somebody who pastes one sees it small afterwards. */
   protected readonly editing = linkedSignal(() => this.store.illustrative());
-  private readonly compactView = viewChild<ElementRef<HTMLElement>>('compact');
+  private readonly summary = viewChild(JsonSummaryComponent);
 
   protected readonly EXAMPLE = EXAMPLE;
 
@@ -64,7 +64,7 @@ export class SeedAnswerComponent {
 
   protected doneEditing(): void {
     this.editing.set(false);
-    setTimeout(() => this.compactView()?.nativeElement.focus());
+    setTimeout(() => this.summary()?.focus());
   }
 
   /** The published example in the format that was chosen. */

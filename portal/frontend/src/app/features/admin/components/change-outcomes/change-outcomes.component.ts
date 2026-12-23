@@ -5,7 +5,7 @@ import {
   AccessChangeResult,
   OutcomeKind,
   Refusal,
-} from '../../models/admin.model';
+} from '~/features/admin/models/admin.model';
 
 /** What happened to each address of a change, in words. */
 const OUTCOMES: Record<OutcomeKind, string> = {

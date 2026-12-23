@@ -1,12 +1,12 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input, signal } from '@angular/core';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
-import { toApiError } from '../../../../core/services/api-error';
-import { ApplicationsService } from '../../../../core/services/applications.service';
-import { CopyBlockComponent } from '../../../../shared/components/copy-block/copy-block.component';
-import { MessageComponent } from '../../../../shared/components/message/message.component';
-import { IntegrationExample } from '../../../../shared/models/application.model';
-import { ManagementCall } from '../../models/preview.model';
-import { ConfigurationStore } from '../../services/configuration.store';
+import { toApiError } from '~/core/services/api-error';
+import { ApplicationsService } from '~/core/services/applications.service';
+import { CopyBlockComponent } from '~/shared/components/copy-block/copy-block.component';
+import { MessageComponent } from '~/shared/components/message/message.component';
+import { IntegrationExample } from '~/shared/models/application.model';
+import { ManagementCall } from '~/features/application/models/preview.model';
+import { ConfigurationStore } from '~/features/application/services/configuration.store';
 import {
   AUDIT_REQUEST,
   AUDIT_RESPONSES,
@@ -14,7 +14,7 @@ import {
   CLEANUP_RESPONSE,
   SEED_REQUEST,
   SEED_RESPONSE,
-} from '../../utils/management-fields';
+} from '~/features/application/utils/management-fields';
 import { FieldTableComponent } from '../field-table/field-table.component';
 
 const REQUEST_FIELDS = { seed: SEED_REQUEST, audit: AUDIT_REQUEST, cleanup: CLEANUP_REQUEST };

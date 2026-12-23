@@ -31,7 +31,7 @@ Run what the change can break, with the commands in `CLAUDE.md` ("Build, test an
 |---|---|
 | Java, Gradle | `gradlew build` |
 | `contract/**` | `gradlew build` (schemas, examples, old configurations and reports), then the frontend tests, because the guide is compared with the schema |
-| `portal/frontend/**` | `npm run build`, `npm test`, `npm run format:check` |
+| `portal/frontend/**` | `npm run build`, `npm test`, `npm run lint`, `npm run format:check` |
 | `worker/k6/**`, `worker/src/test/k6/**` | `node --test "worker/src/test/k6/*.test.mjs"` |
 | This skill's scripts | `node --test ".claude/skills/kronos-review/*.test.mjs"` |
 | Only documents or instructions | Links, paths, commands and numbers against the code. No full build |

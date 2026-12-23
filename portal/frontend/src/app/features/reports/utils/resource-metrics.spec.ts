@@ -1,4 +1,4 @@
-import { metricOf, resourceOf } from '../../../shared/testing/infrastructure';
+import { metricOf, resourceOf } from '~/shared/testing/infrastructure';
 import { answersByPhase, minuteWindow, resourceView } from './resource-metrics';
 
 describe('minuteWindow', () => {

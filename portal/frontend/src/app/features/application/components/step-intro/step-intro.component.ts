@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { GuideLinkComponent } from '../../../../shared/components/guide-link/guide-link.component';
-import { GuideSectionId } from '../../../../shared/utils/guide-sections';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { GuideSectionId } from '~/shared/utils/guide-sections';
 
 /**
  * The top of every step, always in the same order: what the step is for, what people need, what their application has

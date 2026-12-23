@@ -3,9 +3,9 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink } from '@angular/router';
 import { catchError, map, Observable, of } from 'rxjs';
-import { ApiError, toApiError } from '../../core/services/api-error';
-import { SessionService } from '../../core/services/session.service';
-import { Session } from '../../shared/models/session.model';
+import { ApiError, toApiError } from '~/core/services/api-error';
+import { SessionService } from '~/core/services/session.service';
+import { Session } from '~/shared/models/session.model';
 
 type SignIn = { session: Session; problem?: never } | { session?: never; problem: ApiError };
 

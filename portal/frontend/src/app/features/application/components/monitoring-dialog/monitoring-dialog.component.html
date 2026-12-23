@@ -100,88 +100,43 @@
           <mat-hint>The ID, not the name or the number. All resources are in this project</mat-hint>
         </mat-form-field>
 
-        <fieldset formArrayName="cloudRun">
-          <legend>Cloud Run services (at most {{ current.limits.CLOUD_RUN }})</legend>
-          @for (service of form.controls.cloudRun.controls; track service; let index = $index) {
-            <div class="resource" [formGroupName]="index">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>Service name</mat-label>
-                <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>Region, such as asia-southeast1</mat-label>
-                <input matInput formControlName="region" autocomplete="off" spellcheck="false" />
-              </mat-form-field>
-              <button
-                mat-button
-                type="button"
-                [attr.aria-label]="'Remove Cloud Run service ' + (index + 1)"
-                (click)="remove(form.controls.cloudRun, index)"
-              >
-                Remove
+        @for (group of groups; track group.key) {
+          <fieldset [formArrayName]="group.key">
+            <legend>{{ group.title }} (at most {{ current.limits[group.type] }})</legend>
+            @for (resource of group.list.controls; track resource; let index = $index) {
+              <div class="resource" [formGroupName]="index">
+                <mat-form-field subscriptSizing="dynamic">
+                  <mat-label>{{ group.name }}</mat-label>
+                  <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
+                </mat-form-field>
+                @if (group.region) {
+                  <mat-form-field subscriptSizing="dynamic">
+                    <mat-label>Region, such as asia-southeast1</mat-label>
+                    <input
+                      matInput
+                      formControlName="region"
+                      autocomplete="off"
+                      spellcheck="false"
+                    />
+                  </mat-form-field>
+                }
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="'Remove ' + group.one + ' ' + (index + 1)"
+                  (click)="remove(group.list, index)"
+                >
+                  Remove
+                </button>
+              </div>
+            }
+            @if (group.list.length < (current.limits[group.type] ?? 0)) {
+              <button mat-button type="button" (click)="add(group.list)">
+                Add a {{ group.one }}
               </button>
-            </div>
-          }
-          @if (form.controls.cloudRun.length < (current.limits.CLOUD_RUN ?? 0)) {
-            <button mat-button type="button" (click)="add(form.controls.cloudRun)">
-              Add a Cloud Run service
-            </button>
-          }
-        </fieldset>
-
-        <fieldset formArrayName="cloudSql">
-          <legend>Cloud SQL instances (at most {{ current.limits.CLOUD_SQL }})</legend>
-          @for (instance of form.controls.cloudSql.controls; track instance; let index = $index) {
-            <div class="resource" [formGroupName]="index">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>Instance ID</mat-label>
-                <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
-              </mat-form-field>
-              <button
-                mat-button
-                type="button"
-                [attr.aria-label]="'Remove Cloud SQL instance ' + (index + 1)"
-                (click)="remove(form.controls.cloudSql, index)"
-              >
-                Remove
-              </button>
-            </div>
-          }
-          @if (form.controls.cloudSql.length < (current.limits.CLOUD_SQL ?? 0)) {
-            <button mat-button type="button" (click)="add(form.controls.cloudSql)">
-              Add a Cloud SQL instance
-            </button>
-          }
-        </fieldset>
-
-        <fieldset formArrayName="redis">
-          <legend>Memorystore for Redis instances (at most {{ current.limits.REDIS }})</legend>
-          @for (instance of form.controls.redis.controls; track instance; let index = $index) {
-            <div class="resource" [formGroupName]="index">
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>Instance ID</mat-label>
-                <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
-              </mat-form-field>
-              <mat-form-field subscriptSizing="dynamic">
-                <mat-label>Region, such as asia-southeast1</mat-label>
-                <input matInput formControlName="region" autocomplete="off" spellcheck="false" />
-              </mat-form-field>
-              <button
-                mat-button
-                type="button"
-                [attr.aria-label]="'Remove Redis instance ' + (index + 1)"
-                (click)="remove(form.controls.redis, index)"
-              >
-                Remove
-              </button>
-            </div>
-          }
-          @if (form.controls.redis.length < (current.limits.REDIS ?? 0)) {
-            <button mat-button type="button" (click)="add(form.controls.redis)">
-              Add a Redis instance
-            </button>
-          }
-        </fieldset>
+            }
+          </fieldset>
+        }
 
         <div class="flex flex-wrap items-center gap-3">
           <button mat-flat-button type="submit" [disabled]="busy() || !changed()">Save</button>

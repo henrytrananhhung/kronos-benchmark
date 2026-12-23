@@ -14,8 +14,8 @@
 <kronos-setup-panel
   heading="Format of your Seed API: standard or custom"
   [summary]="formatSummary()"
-  [state]="panelState(formatState())"
-  [stateLabel]="formatState().kind === 'done' ? '' : formatState().label"
+  [state]="formatState().kind"
+  [stateLabel]="formatState().label"
   [expanded]="expanded() === 'format'"
   (toggled)="toggle('format')"
 >
@@ -62,8 +62,8 @@
 <kronos-setup-panel
   heading="Amounts of money: dollars or cents"
   [summary]="amountsSummary()"
-  [state]="panelState(amountsState())"
-  [stateLabel]="amountsState().kind === 'done' ? '' : amountsState().label"
+  [state]="amountsState().kind"
+  [stateLabel]="amountsState().label"
   [expanded]="expanded() === 'amounts'"
   (toggled)="toggle('amounts')"
 >
@@ -92,8 +92,8 @@
   <kronos-setup-panel
     heading="Request mapping: what Kronos sends to your Seed API"
     [summary]="requestSummary()"
-    [state]="panelState(requestState())"
-    [stateLabel]="requestState().kind === 'done' ? '' : requestState().label"
+    [state]="requestState().kind"
+    [stateLabel]="requestState().label"
     [expanded]="expanded() === 'request'"
     (toggled)="toggle('request')"
   >
@@ -137,29 +137,7 @@
         }
       </div>
     } @else {
-      <table class="data-table">
-        <caption class="cdk-visually-hidden">
-          Mapped fields of the request body
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">API field</th>
-            <th scope="col">Value to fill</th>
-            <th scope="col">Example</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (field of savedFields(); track field.pointer) {
-            <tr>
-              <th scope="row">
-                <code>{{ field.name }}</code>
-              </th>
-              <td>{{ field.label }}</td>
-              <td class="muted">{{ field.example }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+      <kronos-saved-values caption="Mapped fields of the request body" [values]="savedFields()" />
       @if (store.issueAt(BODY); as issue) {
         <p class="field-problem">{{ issue }}</p>
       }
@@ -189,8 +167,8 @@
   <kronos-setup-panel
     heading="Response mapping: what your Seed API returns"
     [summary]="responseSummary()"
-    [state]="panelState(responseState())"
-    [stateLabel]="responseState().kind === 'done' ? '' : responseState().label"
+    [state]="responseState().kind"
+    [stateLabel]="responseState().label"
     [expanded]="expanded() === 'response'"
     (toggled)="toggle('response')"
   >
