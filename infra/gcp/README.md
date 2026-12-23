@@ -5,9 +5,8 @@ the only public entry is HTTPS through a load balancer with Identity-Aware Proxy
 `config/kronos.env`, and existing organization resources can be reused, so a move into a Landing Zone changes that file,
 not the code. The local workflow (`compose.yaml` at the repository root) is unchanged.
 
-**State:** Checkpoints A (deployment, Google sign-in), B (participants, ownership, target approval), C and D (infrastructure
-monitoring, decision 104) are deployed, for the administrator only. The measurements of a participant's project are not
-tried yet. Do not add participants before the [live checks](../../docs/status.md#remaining-live-verification) have passed.
+What is deployed today, and which checks are open: [status](../../docs/status.md#open-live-checks-on-google-cloud). Do not add
+participants before these checks have passed.
 
 ```
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
@@ -19,18 +18,18 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 |---|---|
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
 | `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
-| `iam/` | `access.sh` (administrators; lists participants; the one-time switch) |
+| `iam/` | `access.sh` (administrators; lists participants; the one-time switch of an older installation) |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
-| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud) |
+| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
 | `teardown/` | `teardown.sh` |
 
 ## Prerequisites
 
-- `gcloud` signed in as a project owner (or the roles each step needs), Docker for building, Git, bash 4+. Cloud Shell,
-  Linux or macOS are the tested-by-design environments. On Windows, Git Bash runs the scripts; `gcloud compute ssh`
-  then uses PuTTY, which has not been tried with these scripts yet.
+- `gcloud` signed in as a project owner (or the roles each step needs), Docker for building, Git, bash 4+. The scripts are
+  written for Cloud Shell, Linux and macOS. On Windows, Git Bash runs them and `gcloud compute ssh` uses PuTTY; the
+  prototype was deployed this way.
 - For accounts of the organization the project belongs to, IAP uses Google's managed OAuth client: nothing to set up.
   Accounts outside the organization need a custom OAuth client and consent screen, made once in the console (not
   needed for the prototype).
@@ -46,6 +45,11 @@ infra/gcp/provision/load-balancer.sh                  # prints the address; the 
 infra/gcp/deploy/deploy.sh up                         # builds the committed tree, snapshot, deploy
 infra/gcp/verify/smoke.sh                             # outside and inside checks
 ```
+
+Then give the monitor [its permission](#the-monitors-permission), set `KRONOS_ACCESS_CHANGES=enabled` and run `deploy.sh up` again,
+so that administrators can add participants in the portal. `foundation.sh` also enables the Cloud Run, SQL Admin, Redis and
+Monitoring APIs, because the monitor's calls count in the Kronos project. Enabling an API can add bindings for Google's own
+service agents to the project's policy; that is expected when you compare policies.
 
 Every script can run again; it creates only what is missing. A resource named in a `KRONOS_EXISTING_*` setting is
 verified and used, never changed or removed. With `KRONOS_MANAGE_FIREWALL=false` the firewall rules are printed for the
@@ -66,14 +70,8 @@ monitor changes the policy when `KRONOS_ACCESS_CHANGES=enabled`. With the platfo
 ```bash
 infra/gcp/iam/access.sh list    # administrators, the entry role in Google Cloud, where the portal takes participants from
 infra/gcp/iam/access.sh apply   # asks, then writes the administrators to access.json and gives them the entry role
-infra/gcp/iam/access.sh switch  # once, during the migration below; never revokes anybody
+infra/gcp/iam/access.sh switch  # once, in the migration of an older installation (below); never revokes anybody
 ```
-
-The monitor has one permission on the portal's IAP policy: the custom role `kronosParticipantManager` with only
-`iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`, bound on the project with the condition that it may grant
-or remove nothing but the entry role (D7, variant A, confirmed by the IAM trial E0b and granted on 2026-12-23). Kronos never
-falls back to `roles/iap.admin`. Without the permission the monitor reads nothing: before the switch nothing depends on it,
-after the switch participants are refused 15 minutes later.
 
 | | Participant | Administrator |
 |---|---|---|
@@ -90,6 +88,32 @@ after the switch participants are refused 15 minutes later.
 - **Changed outside Kronos:** the access page and the audit say when somebody changed the policy without Kronos, and list
   groups, conditional grants and other domains as *granted outside Kronos*. Kronos never admits or changes those.
 - **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
+
+### The monitor's permission
+
+The monitor has one permission on the portal's IAP policy: the custom role `kronosParticipantManager` with only
+`iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`, bound on the project with the condition that it may grant
+or remove nothing but the entry role (D7, variant A, confirmed by the [IAM trial](#iam-trial-e0b)). Kronos never falls back to
+`roles/iap.admin`. **Without the permission participants are refused 15 minutes later**, and only administrators enter.
+
+Give it by hand, once per project, and only after `smoke.sh` has shown that no container but the monitor gets a token:
+
+```bash
+P=<project>; CONDITION=$(mktemp)
+SA=<prefix>-platform@$P.iam.gserviceaccount.com    # the account of the VM, or KRONOS_EXISTING_SERVICE_ACCOUNT
+gcloud iam roles create kronosParticipantManager --project=$P --title="Kronos participant manager" --stage=GA \
+  --permissions=iap.webServices.getIamPolicy,iap.webServices.setIamPolicy
+cat > "$CONDITION" <<'YAML'
+title: kronos-participants-only
+expression: "api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/iap.httpsResourceAccessor'])"
+YAML
+gcloud projects add-iam-policy-binding $P --member=serviceAccount:$SA \
+  --role=projects/$P/roles/kronosParticipantManager --condition-from-file="$CONDITION"
+infra/gcp/iam/access.sh list                       # within about 2 minutes it shows a reading of the monitor
+```
+
+The condition contains commas, so it has to come from a file, not from `--condition=`. To take the permission back:
+`gcloud projects remove-iam-policy-binding $P --member=serviceAccount:$SA --role=projects/$P/roles/kronosParticipantManager --all`.
 
 ### Infrastructure measurements of a participant
 
@@ -131,12 +155,11 @@ service; Kronos neither stores nor logs them.
 
 ## IAM trial E0b
 
-**State on 2026-12-23: done, variant A confirmed.** Every step gave the expected result
-([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)). For another installation, or when the role or the
-condition changes, run it again.
+It shows that the monitor's permission allows nothing but the entry role. Passed in `kronos-benchmark-2026` on 2026-12-23, every
+step as expected: variant A. Run it again for another organization, or when the role or the condition changes.
 
 Needs the owner's approval and a test member (`<TEST_ACCOUNT>`). No employee is needed: a second temporary service account
-without keys works, because the condition looks at the roles that change, not at the kind of member. It decides D7: whether
+without keys works, because the condition looks at the roles that change, not at the kind of member. It decides whether
 the monitor's permission on the IAP policy can be a **project-level binding with the condition**
 `api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/iap.httpsResourceAccessor'])` (variant A,
 recommended) or has to be an **unconditional binding on the portal's backend service** (variant B, which could also grant
@@ -147,10 +170,11 @@ custom role `kronosParticipantManager` with only `iap.webServices.getIamPolicy` 
 1. Save the IAP policy of `kronos-portal` and the project policy.
 2. Create the role and the service account; the administrator gets `roles/iam.serviceAccountTokenCreator` on it; bind the role
    with the condition on the project; give `<TEST_ACCOUNT>` `roles/iap.settingsAdmin` on `kronos-portal` as the fixture for F4.
-   Wait at least 7 minutes. The condition contains commas, so pass it with `--condition-from-file`, not `--condition=`.
-3. As the trial account, with the REST calls that the monitor makes (`…/iap_web/compute/services/<ID>:getIamPolicy` and
-   `:setIamPolicy`; `…/iap_tunnel:getIamPolicy` for F7). `gcloud iap web` does not work here: it first looks up the project,
-   which the role does not allow, so it refuses every step before IAP is asked, and those refusals prove nothing:
+   Wait at least 7 minutes. Role and binding are the commands [above](#the-monitors-permission), with the trial account.
+3. As the trial account, run `verify/iam-trial.py`; the call is at its top. It makes the monitor's REST calls for all steps
+   below, repeats A2 and A3 at the end, and stops at the first forbidden change that is allowed. `gcloud iap web` does not
+   work here: it first looks up the project, which the role does not allow, so it refuses every step before IAP is asked,
+   and those refusals prove nothing:
 
 | Step | Request | Expected |
 |---|---|---|
@@ -164,7 +188,7 @@ custom role `kronosParticipantManager` with only `iap.webServices.getIamPolicy` 
 | F8 | Grant `roles/iap.admin` to E1's address, which does not exist | Denied (403). E1 answers 400, so Google checks the condition before the member: a `user:` member may get the entry role and nothing else |
 | F6, F7 | A project role; the IAP TCP policy | Denied |
 
-Repeat A2 and A3 at the end: they must still be allowed, or the denials may come from a lost binding.
+A2 and A3 at the end must still be allowed, or the denials may come from a lost binding.
 
 **Result:** A1 to A3 allowed and F1 to F8 denied confirms variant A. Any F allowed: stop, clean up at once, and the owner
 chooses between variant B, read-only participant management (`KRONOS_ACCESS_CHANGES=disabled`) or waiting for the Landing
@@ -172,106 +196,49 @@ Zone. Nothing falls back to `roles/iap.admin` on its own.
 
 **Cleanup, also after a failure:** remove every binding of `<TEST_ACCOUNT>` and of the trial account on `kronos-portal`, the
 conditional project binding and the token-creator binding, and only then delete the service account (so that no
-`deleted:serviceAccount` member remains). Keep the role only if D7 is decided for E5. Save both policies again: their
+`deleted:serviceAccount` member remains). Keep the role only if the monitor uses it. Save both policies again: their
 bindings must equal those from step 1 (etag and version may differ).
 
-## Migrating to participant access (E5)
+## Migrating an older installation
 
-**State on 2026-12-23:** M1 to M9 are done in `kronos-benchmark-2026`; of M8's live checks, adding and removing somebody in
-the Admin UI is open ([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)).
+Only for an installation from before decision 107, which lists its participants in `access.json`; `kronos-benchmark-2026` is
+done. A new installation starts without that list and skips this chapter. The order keeps everybody's access: the
+portal goes on reading `access.json` until the monitor has proven that it reads the same people from the IAP policy.
 
-Needs the owner's approval of E5 and the decision D7 from trial E0b; each change in Google Cloud is approved on its own. The
-order keeps everybody's access: the portal goes on reading the participants of `access.json` until the monitor has proven
-that it reads the same people from the IAP policy.
+1. Save the IAP policy and the project policy (`gcloud iap web get-iam-policy …`, `gcloud projects get-iam-policy …`).
+2. In `config/kronos.env` add `KRONOS_PARTICIPANT_DOMAINS` and `KRONOS_ACCESS_CHANGES=disabled`. **Keep `KRONOS_PARTICIPANTS`**: these
+   scripts ignore it with a warning, but an older checkout's `access.sh apply` would revoke everybody without it.
+3. `provision/foundation.sh` (APIs), `provision/vm.sh`, then `operations/platform.sh refresh`: the new `kronosctl`. Ignore
+   the "Next:" line of `vm.sh`.
+4. `deploy/deploy.sh up`, then `verify/smoke.sh`. Portal, runner and monitor change together: with an older worker or monitor,
+   official runs that need evidence do not start. `access.sh list` says *participants come from: access.json*.
+5. Give [the monitor's permission](#the-monitors-permission). `access.sh list` has to say *the switch keeps everybody's access*.
+6. **The switch:** `access.sh switch`. Refused unless the reading is under 5 minutes old and has exactly the participants of
+   `access.json`.
+7. `KRONOS_ACCESS_CHANGES=enabled`, `deploy.sh up`. Then remove `KRONOS_PARTICIPANTS` from `config/kronos.env`.
 
-| Step | What | Rollback |
-|---|---|---|
-| M1 | Save the IAP policy and the project policy (`gcloud iap web get-iam-policy …`, `gcloud projects get-iam-policy …`) | Nothing changed |
-| M2 | In `config/kronos.env` add `KRONOS_PARTICIPANT_DOMAINS` and `KRONOS_ACCESS_CHANGES=disabled`. **Keep `KRONOS_PARTICIPANTS`**: these scripts ignore it with a warning, and an older checkout's `access.sh apply` would revoke everybody without it. From now on use only the scripts of this checkout | Undo the edit |
-| M3 | `provision/vm.sh`, then `operations/platform.sh refresh`: the new `kronosctl` | The older script returns with the next `vm.sh` of an older checkout |
-| M4 | `deploy/deploy.sh up`, then `verify/smoke.sh` (it runs `kronosctl check` on the VM): every container but the monitor gets no token, none has the Docker socket or a Google stand-in. `access.sh list` says *participants come from: access.json*; they enter as before | `access.json` still lists them. From a release before data version 2, `deploy.sh rollback` is refused: fix forward, or `backup.sh restore` of the `pre-deploy-…` snapshot |
-| M5 | Only after M4's check: the D7 binding for the VM's service account (variant A with `--condition-from-file`) | Remove the binding |
-| M6 | Within a minute, `access.sh list` shows the monitor's reading and *the switch keeps everybody's access*; Admin → Access says the same | — |
-| M7 | `access.sh switch`. Refused unless the reading is under 5 minutes old and has exactly the participants of `access.json`, and the deployed release supports it | `deploy.sh rollback` writes the participants that the monitor last read back into `access.json` (refused when that reading is older than 15 minutes); it never changes IAM |
-| M8 | `KRONOS_ACCESS_CHANGES=enabled`, `deploy.sh up`; live checks with a test account: add, enter after IAP's delay, remove, refused at once | `disabled` and `deploy.sh up` again |
-| M9 | Remove `KRONOS_PARTICIPANTS` from `config/kronos.env` | — |
+Participants who gave read access before decision 108 add `roles/redis.viewer`, or the list permissions of the custom role.
 
-**Required monitoring (decision 108, with E5):** before the first deployment of it, `provision/foundation.sh` enables the
-Redis API in the Kronos project (the monitor's calls count there). Deploy portal, runner and monitor together: an older
-worker refuses an official request that asks for evidence, and an older monitor never confirms readiness, so both fail
-closed. Participants who already gave read access add `roles/redis.viewer` and, for a custom role, the list permissions.
+## Rollback
 
-After M7, removing the monitor's permission locks participants out 15 minutes later (fail closed); roll the deployment back
-first. `kronosctl rollback` also refuses a version that predates application roles (`KRONOS_DATA_SCHEMA`, decision 106).
+None of this has been tried on Google Cloud yet.
 
-## Deploying Checkpoint B
+- `deploy/deploy.sh rollback` returns to the previous Compose file and image digests. `kronosctl` **refuses** a version that knows only
+  older data (`KRONOS_DATA_SCHEMA`, decision 106), because an older portal would ignore the role Viewer, exclusions and
+  revocations. Then fix forward, or restore the snapshot.
+- `operations/backup.sh restore pre-deploy-<commit>-<time>` returns the whole data disk: data, compose file, previous release and
+  settings of that moment. Everything written since is lost. Afterwards set `KRONOS_EXISTING_DATA_DISK` to the new disk; the
+  script prints it. IAM is not on the disk and stays as it is.
+- A rollback to a version from before the switch writes the participants that the monitor last read back into `access.json`, and is
+  refused when that reading is older than 15 minutes. It never changes IAM.
+- **Roll the deployment back before you remove the monitor's permission**, or participants are locked out after 15 minutes. To stop
+  only the changes, set `KRONOS_ACCESS_CHANGES=disabled` and run `deploy.sh up`.
+- A monitor that does not start is only a warning: benchmarks and reports work without it, but official runs that
+  need evidence do not start.
 
-Historical: since decision 107, `kronosctl access` is `kronosctl admins`, and participants are no longer set in
-`config/kronos.env` (see above).
-
-Steps 1, 2 and 5 were done on 2026-12-20 ([result](../../docs/status.md#deployed-2026-12-20)). **Open: steps 3 and 4**, after
-`platform.sh reactivate`. Later versions need only `deploy.sh up`, and `vm.sh` with `refresh` before it when `kronosctl.sh` or
-`vm-startup.sh` changed. All commands in Git Bash (Windows) or a Linux or
-macOS shell, from the repository root, with Docker running and everything committed (`deploy.sh` refuses a changed tree).
-
-**1. Update the VM's control script, then Kronos.** The new `deploy.sh` calls `kronosctl access`, which the script on the VM
-does not know yet, so the order matters. Leave `KRONOS_PARTICIPANTS` empty for now.
-
-```bash
-gcloud auth login                         # only when the sign-in has expired
-infra/gcp/operations/platform.sh reactivate
-infra/gcp/provision/vm.sh                 # existing VM: only hands it the new kronosctl. Ignore its "Next:" line
-infra/gcp/operations/platform.sh refresh  # installs it; "kronos-startup: ready" at the end
-infra/gcp/deploy/deploy.sh up             # builds both images, snapshot, access.json, pause, switch, health, resume
-```
-
-**2. Check the deployment as administrator.**
-
-```bash
-infra/gcp/verify/smoke.sh                 # 25 PASS; also prints the egress address for the participants' allowlists
-infra/gcp/operations/platform.sh status   # Overall: ACTIVE
-infra/gcp/operations/platform.sh ssh      # on the VM: sudo docker exec kronos-runner-1 printenv KRONOS_REQUIRE_HTTPS
-                                          # says true, and the same for KRONOS_ALLOW_PRIVATE_TARGETS says false
-```
-
-In the browser: sign in; My App and Reports open. Applications and reports from before would have no owner and be visible only
-to administrators.
-
-**3. Give access.** Set `KRONOS_PARTICIPANTS` in `config/kronos.env`, at first only the account for the live checks, then:
-
-```bash
-infra/gcp/iam/access.sh list              # the differences; nobody unexpected may be listed
-infra/gcp/iam/access.sh apply             # type "apply"; IAP may need a few minutes
-```
-
-**4. Do the live checks** in [docs/status.md](../../docs/status.md#remaining-live-verification). Add the other participants only
-when they pass, the same way as in step 3.
-
-**5. Finish:** `infra/gcp/operations/platform.sh deactivate`.
-
-**If something fails:** an unhealthy new version stays paused; `platform.sh logs` shows why, and `deploy.sh rollback` returns to
-Checkpoint A, which lets in administrators only, whatever `access.json` says. The files Checkpoint B adds (`owners/`) do not
-disturb it. The snapshot `pre-deploy-…` is the last resort (`operations/backup.sh restore`).
-
-## Deploying the monitoring (Checkpoints C and D)
-
-Done on 2026-12-20 in `kronos-benchmark-2026`, with this result: [status](../../docs/status.md#deployed-checkpoints-c-and-d-2026-12-20).
-For another installation that has an older version. Everything has to be committed, and no benchmark may be running.
-
-```bash
-infra/gcp/provision/foundation.sh         # new: Monitoring, Cloud Run Admin, SQL Admin and Redis API; roles/monitoring.viewer for the
-                                          # Kronos account in the Kronos project, for the VM's own measurements
-infra/gcp/operations/platform.sh reactivate
-infra/gcp/provision/vm.sh                 # existing VM: only hands it the new kronosctl. Ignore its "Next:" line
-infra/gcp/operations/platform.sh refresh  # installs it, with the folders and the firewall rules of the monitor
-infra/gcp/deploy/deploy.sh up             # refuses when the VM still has the older kronosctl
-infra/gcp/verify/smoke.sh                 # expected: 31 PASS, the 25 from before and 6 for the monitor
-```
-
-**If something fails:** a monitor that does not start is only a warning; benchmarks and reports work without it, and reports say
-that the monitor does not run. `deploy.sh rollback` returns to decision 103 and removes the monitor's container. The added files
-(`owners/monitoring/`, `owners/projects.json`, `data/monitoring/`) do not disturb the older version. The rollback has not been
-tried on Google Cloud.
+To look into a snapshot without touching the live disk: create a disk from it, attach it to the VM with `--mode=ro`, mount it
+with `-o ro,noload` outside `/srv/kronos`, compare, unmount, detach and delete it. Detach it before any reboot, because the copy
+has the same file system UUID that `/etc/fstab` mounts.
 
 ## Security
 
@@ -344,9 +311,9 @@ Disks, configuration, reports, keys, network, IAM, certificate and kept test dat
 the fixed costs below continue. A crash or reboot during a run is handled by the worker's recovery, as locally.
 
 `deploy/deploy.sh up` builds images from the committed tree (tag = commit), snapshots the data disk, drains, waits until
-idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: run
-`deploy.sh rollback` (the previous Compose file and image digests), or restore the pre-deploy snapshot with
-`operations/backup.sh restore` when the file format changed.
+idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
+why, and [Rollback](#rollback) says how to return. When `kronosctl.sh` or `vm-startup.sh` changed, run `provision/vm.sh` and
+`operations/platform.sh refresh` before it.
 
 `teardown/teardown.sh` refuses while test data is kept at a participant's application, and keeps the data disk and its
 snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources or the project.

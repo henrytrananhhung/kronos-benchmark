@@ -14,15 +14,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import tools.jackson.databind.JsonNode;
 
-/** Results of Phases 3 and 4, which know neither the mix nor the benchmark. They are evidence and never migrated. */
+/** Results of Phases 3 and 4, which know neither the mix nor the benchmark. They are test data and never migrated. */
 class StoredResultsTest {
 
-    private static final Path EVIDENCE = Path.of("..", "docs", "evidence");
+    private static final Path STORED = Path.of("src", "test", "resources", "stored-results");
 
     static List<Path> results() throws IOException {
-        try (Stream<Path> phase3 = Files.list(EVIDENCE.resolve("phase3"))) {
-            return Stream.concat(phase3.filter(file -> file.toString().endsWith(".json")).sorted(),
-                    Stream.of(EVIDENCE.resolve("phase4").resolve("visual-editor-result.json"))).toList();
+        try (Stream<Path> files = Files.list(STORED)) {
+            return files.filter(file -> file.toString().endsWith(".json")).sorted().toList();
         }
     }
 

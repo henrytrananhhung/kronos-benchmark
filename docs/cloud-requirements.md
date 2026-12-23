@@ -4,9 +4,9 @@ The local prototype is safe because only its owner can reach it: no login, ports
 A shared service accepts addresses from other people and sends credentials and load to them. Each point says whether it is
 built. **All of it must be done and tested before anyone else can use a shared deployment.**
 
-The shared deployment is **Phase 7** (decision 101), brought forward before Phase 6. Checkpoint A (deployment, Google
-sign-in through IAP, administrators only) is deployed, see [infra/gcp](../infra/gcp/README.md). Checkpoint B (decision 102)
-is deployed too, so far for the administrator only. No participants before its live checks pass ([status](status.md#remaining-live-verification)).
+The shared deployment is **Phase 7** (decision 101); how it is built and operated is in [infra/gcp](../infra/gcp/README.md).
+Everything marked *Done* is deployed there. What has not been seen working with real participants yet is in the
+[open live checks](status.md#open-live-checks-on-google-cloud); no more participants are added before they pass.
 
 ## 1. Target validation
 
@@ -51,7 +51,7 @@ name to one address, because that would change how the load reaches the particip
 
 ## 5. Participants behind Google Cloud IAM
 
-Not built. Phase 5 at the earliest, and only with the owner's approval. A Cloud Run service that is not public refuses every
+Not built, and only with the owner's approval. A Cloud Run service that is not public refuses every
 request without a Google-signed ID token, before the application sees it.
 
 - **Two separate logins.** IAM decides whether Kronos may reach the service. The application's own login (`applicationAuth`)
@@ -87,12 +87,11 @@ Until then, validation against a shared deployment cannot be tested.
 
 ## 7. Already planned elsewhere
 
-Keys in Secret Manager instead of a volume, a virtual machine for each worker, and a check that every business API really
-requires the login (Phase 5).
+Keys in Secret Manager instead of a volume, and a virtual machine for each worker.
 
 ## 8. Reading a participant's infrastructure measurements
 
-Built (decision 104), required for official runs since decision 108; not yet deployed or tried with a real project.
+Built and deployed (decision 104), required for official runs since decision 108; not yet tried with a participant's project.
 
 | Requirement | State |
 |---|---|
@@ -110,7 +109,8 @@ its Cloud Run services, Cloud SQL and Redis instances. The Kronos project needs 
 
 ## 9. Who may enter the shared portal
 
-Built (decision 107) and deployed on 2026-12-23. Adding and removing a participant in the Admin UI is simulated locally, not yet done on Google Cloud.
+Built and deployed (decision 107). Adding and removing a participant in the Admin UI is simulated locally, not yet done on
+Google Cloud.
 
 | Requirement | State |
 |---|---|

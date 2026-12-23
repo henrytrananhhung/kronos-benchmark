@@ -342,7 +342,7 @@ runs/<run-id>/
     └── execution.json      the finished part of result.json, saved before the batch marker is removed
 ```
 
-`run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "2"}`
+`run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "4"}`
 (`ParkingBenchmark.DEFINITION`). The version increases when an operation, an official number or a correctness rule changes, not
 with a release of Kronos, and results of different versions are not comparable. Files from before this was recorded have no such
 field. They mean version 1 and are never rewritten. Participant configurations do not name it: they describe an application, and

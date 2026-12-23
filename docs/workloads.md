@@ -102,10 +102,10 @@ its verdict (decision 108, [architecture](architecture.md#infrastructure-monitor
 | Space reads and deposits | The rest, together 100% | 20% and 10% |
 | Executions | At least 1 | 1 at first; two independent executions recommended for reproducibility |
 
-**The default numbers of virtual users are not proven yet.** They were chosen in Phase 4.3 and have not run under a full
-official load. The only complete run at 1,500 per second ([feasibility](feasibility-phase3.md)) used 4,000 from the start.
-k6 adds virtual users up to the largest number while it runs. If it is too slow, operations are dropped and the result is
-`INVALID`; then set a higher pre-allocated number. Runs before Phase 4.3 keep the 4,000 that they used.
+**The default numbers of virtual users are not proven yet.** The only run that sent all 270,000 operations, against the mock on
+one laptop, used 4,000 from the start. k6 adds virtual users up to the largest number while it runs. If it is too slow,
+operations are dropped: the report shows "Workload target not reached" with the size of the shortfall
+([above](#how-a-result-is-judged)); then set a higher pre-allocated number.
 
 Valid mixes are, for example, 70/15/15, 80/10/10, 90/5/5 and 100/0/0. `full` is the race, followed by these executions.
 
@@ -131,6 +131,11 @@ execution decides the overall result. **Do not rank applications that were measu
 ## Limits of the local runner
 
 5,000 users, 1,500 operations per second, 600 s, 270,000 operations per execution, 10,000 virtual users, 5 executions.
+
+They come from measurements on one laptop (16 threads, 7.6 GB of memory for Docker) and say nothing about another computer.
+**Virtual users cost the most memory:** k6 needs about 0.5 GB for 1,000 and 2.1 GB for 4,000, and the plan of 270,000
+operations adds 0.1 to 0.2 GB, whatever their number. Choose the largest number of virtual users to fit the memory of the
+computer that sends the load.
 
 ## How a mix becomes operations
 

@@ -5,7 +5,8 @@
 Kronos benchmarks parking reservation applications built by different teams, in any language. It sends the same workload
 to each one, then checks the outcome against facts the application reports, and produces one consistent result.
 
-Current scope: a local Docker prototype. The current phase, what is approved and the next task are in `docs/status.md`.
+Current scope: a local Docker prototype and a shared prototype on Google Cloud (Phase 7). The current phase, what is approved
+and the next task are in `docs/status.md`.
 **Never start a phase or a task that is not approved there or by the owner in this conversation.**
 
 ## Starting or resuming work
@@ -24,7 +25,6 @@ Current scope: a local Docker prototype. The current phase, what is approved and
 | Decisions and their reasons | `docs/decisions.md` |
 | Presets, requirements, custom loads, mix, CLI options | `docs/workloads.md` |
 | Current checkpoint, open issues, next task | `docs/status.md` |
-| Results of approved phases, only when needed | `docs/verification-history.md`, `docs/feasibility-phase3.md` |
 | Google Cloud: requirements before sharing; the Phase 7 prototype (provisioning, deploy, operation) | `docs/cloud-requirements.md`, `infra/gcp/README.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/`, the same guide in the portal (`guide-*` components), and the Claude Code plugin in `integration-kit/` (decision 89) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
@@ -80,7 +80,7 @@ as `{{user.data.vehicleId}}`, JSON Pointers and response rules. It allows no scr
 ## Technologies and dependencies
 
 Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, networknt JSON Schema, Picocli, k6, Angular, Angular
-Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned before Phase 7.
+Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned.
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
   without a documented reason. Lock files are committed.
@@ -154,7 +154,8 @@ earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose 
 - Build and test each phase before the next one. Run the real thing, not only unit tests.
 - Every rule that can fail needs a test in which it does fail.
 - Report actual results, including failures. State what was not tested; never claim an untested platform works.
-- Record verified results in `docs/status.md`.
+- Update `docs/status.md`: what is open, untested or a known limitation now. Finished results are not archived (decision 109).
+- Screenshots, logs, result files and reports of a verification stay outside Git, in a temporary folder or `local-data/`.
 
 ## Git and deployment
 
@@ -169,9 +170,7 @@ earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose 
 
 - `/kronos-review`: verify, record, commit and pack a finished checkpoint. Only the owner starts it.
 - `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks.
-- `pptx` and `theme-factory` are for presentations, never for the portal, and start only with `/pptx` or `/theme-factory`.
-  `doc-coauthoring` only when the owner asks for it, not for normal updates of documents.
-- Never edit the imported skills; their source is in `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
+- Never edit the imported skill `webapp-testing`; its source and setup are in `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
 - Where a skill differs from this file, this file wins: no Lombok, no Testcontainers databases, no Kubernetes or
   Terraform, no Alpine runtime images, and `-Djarmode=tools` instead of `layertools`.
 
@@ -191,7 +190,8 @@ start new work. Afterwards, follow "Starting or resuming work".
 ## Keeping `docs/status.md` useful
 
 Update it at a checkpoint, and before you stop with substantial unfinished work, not after every edit. It must be enough for someone
-without this conversation. Decisions go to `docs/decisions.md`. Results of approved phases move to `docs/verification-history.md`.
+without this conversation, and hold only the present: remove an item when it is done. Decisions go to `docs/decisions.md`, as
+rule, reason and what they replace, without quotes or test results.
 
 ## Keeping this file useful
 

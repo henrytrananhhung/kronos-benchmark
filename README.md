@@ -3,8 +3,8 @@
 Kronos benchmarks parking reservation applications built in any language. It sends the same workload to each one, checks
 the outcome against facts the application reports, and writes one consistent result.
 
-**Status:** local prototype. See [docs/status.md](docs/status.md) for the current state and
-[docs/verification-history.md](docs/verification-history.md) for what has been tested.
+It runs on one computer with Docker Compose, and as a shared prototype on Google Cloud. What works today,
+what is open and what has not been tested: [docs/status.md](docs/status.md).
 
 ## Parts
 
@@ -14,7 +14,10 @@ the outcome against facts the application reports, and writes one consistent res
 | `core` | Shared Java library: validation, mapping, request building |
 | `worker` | Command line program that runs a benchmark. Uses k6 to send the load |
 | `mock-app` | A small parking application, used to develop and check Kronos |
-| `portal` | Web application: describe an application, run benchmarks, read reports |
+| `portal` | Web application: describe an application, run benchmarks, read reports. `backend` is Spring Boot, `frontend` Angular |
+| `integration-kit` | Claude Code plugin that helps participants write their configuration |
+| `infra/gcp` | Scripts and instructions for the shared deployment on Google Cloud |
+| `docs` | Architecture, decisions, workloads, participant guide, cloud requirements, status |
 
 ## Requirements
 
@@ -59,9 +62,7 @@ Only Windows on amd64 has been tested.
   must let the containers in. `0.0.0.0` also opens the application to your network, so keep it a test environment.
   Docker Desktop on Windows and macOS needs none of this.
 - `portal` is the web application. `runner` is the worker that waits for its requests. No benchmark starts without it.
-- The portal has no login, so it listens only on this computer.
-
-Screenshots are in [docs/evidence/phase4](docs/evidence/phase4).
+- The local portal has no login, so it listens only on this computer.
 
 ## Run a benchmark on the command line
 
@@ -91,7 +92,7 @@ docker compose run --rm worker recover       # after a worker ended unexpectedly
 | 0 | PASS |
 | 1 | FAIL: a violation is proven |
 | 2 | Wrong command or option |
-| 3 | INVALID: Kronos did not deliver the load |
+| 3 | INVALID, shown as "Needs review": the evidence of what Kronos sent is unreliable, or a race did not send every user |
 | 4 | INCOMPLETE: evidence is missing, or cancelled |
 | 5 | Refused or internal error |
 
@@ -109,8 +110,27 @@ To see how a fault is found, start the mock with one, then run a trial. Values: 
 ```bash
 ./gradlew build                          # Windows: gradlew.bat build
 node --test "worker/src/test/k6/*.test.mjs"
-cd portal/frontend && npm ci && npm run build && npm test
+node --test "integration-kit/test/*.test.mjs"
+cd portal/frontend && npm ci && npm run build && npm test && npm run format:check
 ```
+
+The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLAUDE.md).
+
+### Release the Claude Code plugin
+
+`./gradlew kronosPlugin` writes `build/kronos-marketplace/`, the exact content of the separate repository
+`kronos-claude-plugin`, from which participants install. Which changes need a release says
+[decision 90](docs/decisions.md).
+
+1. Raise `version` in `integration-kit/.claude-plugin/plugin.json`. Without a new version, participants never receive the
+   change.
+2. Commit, then build in a **fresh clone of that commit**, never in a working tree: `./gradlew build kronosPlugin`.
+3. Replace everything except `.git` in a checkout of `kronos-claude-plugin` with `build/kronos-marketplace/`, and commit.
+4. Tag with `claude plugin tag plugins/kronos`, which gives `kronos--v<version>`.
+5. Compare a fresh clone of that repository with the build: this digest has to be the same in both folders (GNU tools, for
+   example Git Bash; in a clone, add `-not -path './.git/*'` after `-type f`):
+   `find . -type f -printf '%P\n' | LC_ALL=C sort | xargs -d '\n' sha256sum | sed 's/ \*/  /' | sha256sum`
+6. Push the branch and the tag only after the owner approves.
 
 ## More
 
@@ -118,4 +138,5 @@ cd portal/frontend && npm ci && npm run build && npm test
 - [Workloads: official, recommended and custom](docs/workloads.md)
 - [Decisions](docs/decisions.md)
 - [Integration guide for participants](docs/integration-guide.md), also in the portal at http://localhost:8090/my-app/guide
-- [Feasibility experiment](docs/feasibility-phase3.md)
+- [Google Cloud: deployment and operation](infra/gcp/README.md), and the [requirements for it](docs/cloud-requirements.md)
+- [Current state, open checks and known limitations](docs/status.md)

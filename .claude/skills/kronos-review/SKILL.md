@@ -46,22 +46,22 @@ Skip this stage, and say so, when nothing that runs has changed.
 - Rebuild and restart only the changed services: `docker compose build <service>`, `docker compose up -d --wait <service>`.
 - `docker compose ps`: all healthy, and the images are newer than the last source change.
 - Integration trials against the mocks, with the configurations the change touches. An official race against a mock is fine. Nothing longer.
-- For a visible change: the real pages in a desktop browser, with screenshots in `docs/evidence/<phase>/`.
-- Remove only the test applications and containers you created. Their runs stay as evidence.
+- For a visible change: the real pages in a desktop browser. Screenshots go to a temporary folder outside Git.
+- Remove only the test applications and containers you created.
 
 ## 4. Environment and secrets
 
 - Compare with the state before the work: saved applications, keys (count and checksum, never the value), runs, reports, the volumes
   `kronos_kronos-data` and `kronos_kronos-secrets`, and services that do not belong to this work.
 - If something ran, search logs and new run files for the management key and login tokens. Print counts, never values.
-- Look at new screenshots and evidence files yourself. No script reads pictures.
+- Look at screenshots yourself before you show them to anybody. No script reads pictures.
 
 ## 5. Documents
 
 - The documents, the guide and the contract say what the program really does now.
 - Decisions of the owner go to `docs/decisions.md`. Proposals are marked as proposals.
-- Update `docs/status.md`: finished work, checkpoint, real results, open issues, limitations, the exact next task, and that it is
-  waiting for review and not pushed. Results of approved phases move to `docs/verification-history.md`.
+- Update `docs/status.md`: checkpoint, open checks, what was not tested, limitations, the exact next task, and that it is waiting
+  for review and not pushed. It holds only the present; results belong in the report of stage 8, not in Git (decision 109).
 
 ## 6. Local commits
 
