@@ -129,7 +129,10 @@ reading of the configuration, and then goes on without it: the official record s
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
 service; Kronos neither stores nor logs them.
 
-## IAM trial E0b (not done)
+## IAM trial E0b
+
+**State on 2026-12-23:** A1, E1, F2, F5, F6 and F7 ran and gave the expected result; A2, A3, F1, F3 and F4 wait for the test
+account, so variant A is **not confirmed yet** ([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)).
 
 Needs the owner's approval and a test account (`<TEST_ACCOUNT>`: not an administrator, not a participant). It decides D7: whether
 the monitor's permission on the IAP policy can be a **project-level binding with the condition**
@@ -142,8 +145,10 @@ custom role `kronosParticipantManager` with only `iap.webServices.getIamPolicy` 
 1. Save the IAP policy of `kronos-portal` and the project policy.
 2. Create the role and the service account; the administrator gets `roles/iam.serviceAccountTokenCreator` on it; bind the role
    with the condition on the project; give `<TEST_ACCOUNT>` `roles/iap.settingsAdmin` on `kronos-portal` as the fixture for F4.
-   Wait at least 7 minutes.
-3. Impersonating the trial account:
+   Wait at least 7 minutes. The condition contains commas, so pass it with `--condition-from-file`, not `--condition=`.
+3. As the trial account, with the REST calls that the monitor makes (`…/iap_web/compute/services/<ID>:getIamPolicy` and
+   `:setIamPolicy`; `…/iap_tunnel:getIamPolicy` for F7). `gcloud iap web` does not work here: it first looks up the project,
+   which the role does not allow, so it refuses every step before IAP is asked, and those refusals prove nothing:
 
 | Step | Request | Expected |
 |---|---|---|
@@ -165,7 +170,9 @@ conditional project binding and the token-creator binding, and only then delete 
 `deleted:serviceAccount` member remains). Keep the role only if D7 is decided for E5. Save both policies again: their
 bindings must equal those from step 1 (etag and version may differ).
 
-## Migrating to participant access (E5, not done)
+## Migrating to participant access (E5)
+
+**State on 2026-12-23:** M1 to M4 are done; M5 to M9 wait for the rest of E0b.
 
 Needs the owner's approval of E5 and the decision D7 from trial E0b; each change in Google Cloud is approved on its own. The
 order keeps everybody's access: the portal goes on reading the participants of `access.json` until the monitor has proven
@@ -176,8 +183,8 @@ that it reads the same people from the IAP policy.
 | M1 | Save the IAP policy and the project policy (`gcloud iap web get-iam-policy …`, `gcloud projects get-iam-policy …`) | Nothing changed |
 | M2 | In `config/kronos.env` add `KRONOS_PARTICIPANT_DOMAINS` and `KRONOS_ACCESS_CHANGES=disabled`. **Keep `KRONOS_PARTICIPANTS`**: these scripts ignore it with a warning, and an older checkout's `access.sh apply` would revoke everybody without it. From now on use only the scripts of this checkout | Undo the edit |
 | M3 | `provision/vm.sh`, then `operations/platform.sh refresh`: the new `kronosctl` | The older script returns with the next `vm.sh` of an older checkout |
-| M4 | `deploy/deploy.sh up`, then `verify/smoke.sh` (it runs `kronosctl check` on the VM): every container but the monitor gets no token, none has the Docker socket or a Google stand-in. `access.sh list` says *participants come from: access.json*; they enter as before | `deploy.sh rollback`; `access.json` still lists them |
-| M5 | Only after M4's check: the D7 binding for the VM's service account | Remove the binding |
+| M4 | `deploy/deploy.sh up`, then `verify/smoke.sh` (it runs `kronosctl check` on the VM): every container but the monitor gets no token, none has the Docker socket or a Google stand-in. `access.sh list` says *participants come from: access.json*; they enter as before | `access.json` still lists them. From a release before data version 2, `deploy.sh rollback` is refused: fix forward, or `backup.sh restore` of the `pre-deploy-…` snapshot |
+| M5 | Only after M4's check: the D7 binding for the VM's service account (variant A with `--condition-from-file`) | Remove the binding |
 | M6 | Within a minute, `access.sh list` shows the monitor's reading and *the switch keeps everybody's access*; Admin → Access says the same | — |
 | M7 | `access.sh switch`. Refused unless the reading is under 5 minutes old and has exactly the participants of `access.json`, and the deployed release supports it | `deploy.sh rollback` writes the participants that the monitor last read back into `access.json` (refused when that reading is older than 15 minutes); it never changes IAM |
 | M8 | `KRONOS_ACCESS_CHANGES=enabled`, `deploy.sh up`; live checks with a test account: add, enter after IAP's delay, remove, refused at once | `disabled` and `deploy.sh up` again |
