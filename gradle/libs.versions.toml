@@ -2,11 +2,14 @@
 # Libraries without a version are managed by the Spring Boot BOM, in every module.
 
 [versions]
-spring-boot = "4.1.3"
+spring-boot = "4.1.4"
 json-schema-validator = "3.0.9"
 picocli = "4.7.7"
 # Not managed by the Spring Boot BOM. The version that Spring Security 7.2 uses for JOSE; verifies the IAP sign-in (Phase 7).
 nimbus-jose-jwt = "10.9.1"
+mapstruct = "1.6.3"
+# Lets MapStruct see what Lombok generates. Used only while compiling.
+lombok-mapstruct-binding = "0.2.0"
 
 [libraries]
 spring-boot-bom = { module = "org.springframework.boot:spring-boot-dependencies", version.ref = "spring-boot" }
@@ -20,6 +23,10 @@ jackson-databind = { module = "tools.jackson.core:jackson-databind" }
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
 picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 nimbus-jose-jwt = { module = "com.nimbusds:nimbus-jose-jwt", version.ref = "nimbus-jose-jwt" }
+lombok = { module = "org.projectlombok:lombok" }
+lombok-mapstruct-binding = { module = "org.projectlombok:lombok-mapstruct-binding", version.ref = "lombok-mapstruct-binding" }
+mapstruct = { module = "org.mapstruct:mapstruct", version.ref = "mapstruct" }
+mapstruct-processor = { module = "org.mapstruct:mapstruct-processor", version.ref = "mapstruct" }
 slf4j-api = { module = "org.slf4j:slf4j-api" }
 logback-classic = { module = "ch.qos.logback:logback-classic" }
 

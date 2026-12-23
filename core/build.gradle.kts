@@ -8,6 +8,8 @@ dependencies {
     api(libs.jackson.databind)
     implementation(project(":contract"))
     implementation(libs.json.schema.validator)
+    compileOnly(libs.lombok)
+    annotationProcessor(libs.lombok)
 }
 
 // KronosPluginTest reads the built plugin and its marketplace and compares them with their sources.

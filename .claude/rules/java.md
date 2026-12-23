@@ -5,7 +5,13 @@ paths:
 ---
 # Java rules
 
-- Java 21. Records for data, sealed types where they help, constructor injection, no wildcard imports, no Lombok.
+- Java 21. Records for data, sealed types where they help, constructor injection, no wildcard imports.
+- Lombok removes boilerplate, nothing else: `@RequiredArgsConstructor` where a constructor only assigns, `@With` for a changed
+  copy of a record, `@Getter` with fluent accessors in classes. A constructor that computes, checks or explains stays written.
+  `lombok.config` makes `@Data`, `@Value`, `@ToString`, `@EqualsAndHashCode` and `@SneakyThrows` errors: a generated `toString`
+  would print keys and tokens.
+- MapStruct only in `mock-app` and `portal`, for plain translations between objects and DTOs. A target field without a source is an
+  error. What decides who may see something (`SharedResult`, `InfrastructureReport`, roles) stays written out field by field.
 - Money is `long` minor units. Parse decimals as `BigDecimal` and convert exactly; rounding is an error. Never `double`.
 - `core` must not import Spring, Docker or cloud SDKs. JSON is Jackson 3 (`tools.jackson.*`); annotations stay in
   `com.fasterxml.jackson.annotation`.

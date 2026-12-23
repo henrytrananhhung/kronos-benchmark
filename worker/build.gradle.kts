@@ -11,4 +11,6 @@ dependencies {
     implementation(libs.picocli)
     implementation(libs.slf4j.api)
     runtimeOnly(libs.logback.classic)
+    compileOnly(libs.lombok)
+    annotationProcessor(libs.lombok)
 }

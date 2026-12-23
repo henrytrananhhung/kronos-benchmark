@@ -9,6 +9,12 @@ dependencies {
     implementation(libs.spring.boot.starter.security)
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.mapstruct)
+    compileOnly(libs.lombok)
+    // In this order: MapStruct needs what Lombok has generated.
+    annotationProcessor(libs.lombok)
+    annotationProcessor(libs.lombok.mapstruct.binding)
+    annotationProcessor(libs.mapstruct.processor)
 
     testImplementation(project(":contract"))
     testImplementation(libs.spring.boot.starter.test)

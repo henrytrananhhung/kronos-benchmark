@@ -79,8 +79,8 @@ as `{{user.data.vehicleId}}`, JSON Pointers and response rules. It allows no scr
 
 ## Technologies and dependencies
 
-Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, networknt JSON Schema, Picocli, k6, Angular, Angular
-Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned.
+Java 21, Gradle Kotlin DSL with wrapper, Spring Boot, Jackson 3, Lombok, MapStruct, networknt JSON Schema, Picocli, k6,
+Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is planned.
 
 - Java versions live only in `gradle/libs.versions.toml`. The Spring Boot BOM manages the rest; do not override it
   without a documented reason. Lock files are committed.
@@ -90,7 +90,7 @@ Material, Tailwind, SCSS, Chart.js, CodeMirror, Docker Compose. Playwright is pl
 ## Code structure and conventions
 
 - **Java:** `controller -> service -> repository`, with `dto`, `model`, `mapper`, `config`, `security` and `exception`
-  packages. Thin controllers, constructor injection, records for data, no Lombok.
+  packages. Thin controllers, constructor injection, records for data. Lombok and MapStruct only as `.claude/rules/java.md` says.
 - **Angular:** `core`, `layout`, `shared` and `features/<application|benchmark|reports>` with `pages`, `components`,
   `services` and `models`. Separate `.ts`, `.html`, `.scss` and `.spec.ts` files. Never repeat Java logic in TypeScript.
 - Money is integer minor units or `BigDecimal`, never floating point.
@@ -171,7 +171,7 @@ earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose 
 - `/kronos-review`: verify, record, commit and pack a finished checkpoint. Only the owner starts it.
 - `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks.
 - Never edit the imported skill `webapp-testing`; its source and setup are in `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
-- Where a skill differs from this file, this file wins: no Lombok, no Testcontainers databases, no Kubernetes or
+- Where a skill differs from this file, this file wins: no Testcontainers databases, no Kubernetes or
   Terraform, no Alpine runtime images, and `-Djarmode=tools` instead of `layertools`.
 
 ## Compact instructions

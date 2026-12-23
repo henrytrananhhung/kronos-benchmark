@@ -3,7 +3,7 @@
 
 FROM --platform=$BUILDPLATFORM eclipse-temurin:21.0.13.1_2-jdk-noble AS build
 WORKDIR /src
-COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties ./
+COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
 COPY gradle gradle
 COPY contract/build.gradle.kts contract/
 COPY core/build.gradle.kts core/

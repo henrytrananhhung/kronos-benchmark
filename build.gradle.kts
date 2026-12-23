@@ -111,6 +111,7 @@ subprojects {
         dependencies {
             val bom = platform(rootProject.libs.spring.boot.bom)
             "implementation"(bom)
+            "annotationProcessor"(bom)
             "testImplementation"(rootProject.libs.junit.jupiter)
             "testImplementation"(rootProject.libs.assertj.core)
             "testRuntimeOnly"(rootProject.libs.junit.platform.launcher)
@@ -120,6 +121,9 @@ subprojects {
             options.encoding = "UTF-8"
             // "processing" warns about annotations without a processor; "serial" about exceptions without a version ID.
             options.compilerArgs.addAll(listOf("-Xlint:all,-processing,-serial", "-Werror", "-parameters"))
+            // Gradle does not know that Lombok reads this file.
+            inputs.file(rootProject.layout.projectDirectory.file("lombok.config")).withPropertyName("lombokConfig")
+                .withPathSensitivity(PathSensitivity.RELATIVE)
         }
 
         tasks.withType<Test>().configureEach {
