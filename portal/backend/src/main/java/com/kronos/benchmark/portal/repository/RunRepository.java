@@ -101,9 +101,9 @@ public class RunRepository {
         }
         // Order matters: the worker deletes a request only after it has written the status.
         boolean queued = Files.exists(data.request(runId));
-        Optional<JsonNode> source = read(data.runSpec(runId), JsonNode.class)
-                .or(() -> read(data.request(runId), JsonNode.class));
-        Optional<RunStatus> status = read(data.status(runId), RunStatus.class);
+        Optional<JsonNode> source = JsonFiles.find(data.runSpec(runId), JsonNode.class)
+                .or(() -> JsonFiles.find(data.request(runId), JsonNode.class));
+        Optional<RunStatus> status = JsonFiles.find(data.status(runId), RunStatus.class);
         if (source.isEmpty() && status.isEmpty()) {
             return Optional.empty();
         }
@@ -128,7 +128,7 @@ public class RunRepository {
     }
 
     private RunOwnership ownership(String runId) {
-        return read(data.runOwnership(runId), RunOwnership.class).orElse(RunOwnership.NONE);
+        return JsonFiles.find(data.runOwnership(runId), RunOwnership.class).orElse(RunOwnership.NONE);
     }
 
     /** One after another, because two writers would share one temporary file. */
@@ -140,7 +140,7 @@ public class RunRepository {
     public long countStartedBy(String email, Instant since) {
         return names(data.runOwnerships())
                 .filter(name -> name.endsWith(".json"))
-                .map(name -> read(data.runOwnerships().resolve(name), RunOwnership.class))
+                .map(name -> JsonFiles.find(data.runOwnerships().resolve(name), RunOwnership.class))
                 .flatMap(Optional::stream)
                 .filter(run -> email.equals(run.startedBy()) && run.startedAt().isAfter(since))
                 .count();
@@ -186,8 +186,8 @@ public class RunRepository {
 
     /** The load generator per second, in the order of time. Empty for older runs. */
     public List<GeneratorSample> generatorSamples(String runId, String executionId) {
-        return read(data.generatorSamples(runId, executionId), GeneratorSamples.class).map(GeneratorSamples::samples)
-                .orElse(List.of());
+        return JsonFiles.find(data.generatorSamples(runId, executionId), GeneratorSamples.class)
+                .map(GeneratorSamples::samples).orElse(List.of());
     }
 
     /** The folder with all files of a run. None of them contains credentials. */
@@ -196,12 +196,12 @@ public class RunRepository {
     }
 
     public Optional<Heartbeat> heartbeat() {
-        return read(data.heartbeat(), Heartbeat.class);
+        return JsonFiles.find(data.heartbeat(), Heartbeat.class);
     }
 
     /** The run that a worker has announced, also one of the command line. */
     public Optional<String> activeRun() {
-        return read(data.activeRun(), JsonNode.class).map(node -> node.path("runId").asString());
+        return JsonFiles.find(data.activeRun(), JsonNode.class).map(node -> node.path("runId").asString());
     }
 
     /** Whether test data of this application may still exist, also that of the active run. */
@@ -214,7 +214,7 @@ public class RunRepository {
         return names(data.openBatches())
                 .filter(name -> name.endsWith(".json"))
                 .sorted()
-                .map(name -> read(data.openBatches().resolve(name), JsonNode.class))
+                .map(name -> JsonFiles.find(data.openBatches().resolve(name), JsonNode.class))
                 .flatMap(Optional::stream)
                 .map(RunRepository::marker)
                 .toList();
@@ -227,21 +227,6 @@ public class RunRepository {
                 node.path("retained").asBoolean(false),
                 node.path("problem").isString() ? node.path("problem").asString() : null,
                 problemAt.isString() ? Instant.parse(problemAt.asString()) : null);
-    }
-
-    /** The worker replaces and deletes files at any time, so a missing one is normal. */
-    private static <T> Optional<T> read(Path file, Class<T> type) {
-        if (!Files.isRegularFile(file)) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(JsonFiles.read(file, type));
-        } catch (KronosException e) {
-            if (Files.exists(file)) {
-                throw e;
-            }
-            return Optional.empty();
-        }
     }
 
     private static Stream<String> names(Path directory) {

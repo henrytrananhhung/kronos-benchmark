@@ -8,8 +8,6 @@ import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.CancelledException;
 import com.kronos.benchmark.worker.run.Cancellation;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -101,8 +99,9 @@ final class ReadinessGate {
     }
 
     private boolean readAfter(String runId, Instant after) {
-        Optional<MonitoringRequest> request = read(data.monitoringRequest(runId), MonitoringRequest.class);
-        return request.isPresent() && read(data.monitoringReadiness(runId), Readiness.class)
+        Optional<MonitoringRequest> request =
+                JsonFiles.findReadable(data.monitoringRequest(runId), MonitoringRequest.class);
+        return request.isPresent() && JsonFiles.findReadable(data.monitoringReadiness(runId), Readiness.class)
                 .filter(readiness -> readiness.runId().equals(runId)
                         && readiness.token().equals(request.get().token()))
                 .filter(readiness -> !readiness.checkedAt().isBefore(after) && readiness.ready()).isPresent();
@@ -110,11 +109,12 @@ final class ReadinessGate {
 
     /** Why the run may not start now, or empty when it may. */
     private Optional<String> problem(String runId) {
-        Optional<MonitoringRequest> request = read(data.monitoringRequest(runId), MonitoringRequest.class);
+        Optional<MonitoringRequest> request =
+                JsonFiles.findReadable(data.monitoringRequest(runId), MonitoringRequest.class);
         if (request.isEmpty() || !request.get().evidenceRequired()) {
             return Optional.of("the portal has not asked the monitor for this run");
         }
-        Optional<Readiness> readiness = read(data.monitoringReadiness(runId), Readiness.class);
+        Optional<Readiness> readiness = JsonFiles.findReadable(data.monitoringReadiness(runId), Readiness.class);
         if (readiness.isEmpty() || !readiness.get().token().equals(request.get().token())
                 || !readiness.get().runId().equals(runId)) {
             return Optional.of("the monitor has not answered");
@@ -143,14 +143,5 @@ final class ReadinessGate {
             }
         }
         return reasons.isEmpty() ? "not ready" : String.join("; ", reasons);
-    }
-
-    /** The portal and the monitor replace their files at any time, so a missing or half-read one is no answer yet. */
-    private static <T> Optional<T> read(Path file, Class<T> type) {
-        try {
-            return Files.isRegularFile(file) ? Optional.of(JsonFiles.read(file, type)) : Optional.empty();
-        } catch (KronosException e) {
-            return Optional.empty();
-        }
     }
 }

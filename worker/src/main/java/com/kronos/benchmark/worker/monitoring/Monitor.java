@@ -15,7 +15,6 @@ import com.kronos.benchmark.core.model.monitoring.Snapshot;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
-import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
@@ -27,7 +26,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -79,10 +77,10 @@ public final class Monitor {
 
     void step() {
         signOfLife();
-        for (String id : names(data.accessCheckRequests())) {
+        for (String id : JsonFiles.names(data.accessCheckRequests())) {
             safely(id, () -> check(id));
         }
-        for (String runId : names(data.monitoringRequests())) {
+        for (String runId : JsonFiles.names(data.monitoringRequests())) {
             safely(runId, () -> ready(runId));
             safely(runId, () -> collect(runId));
             signOfLife();
@@ -109,12 +107,12 @@ public final class Monitor {
     }
 
     private void collect(String runId) {
-        Optional<MonitoringRequest> found = read(data.monitoringRequest(runId), MonitoringRequest.class);
+        Optional<MonitoringRequest> found = JsonFiles.find(data.monitoringRequest(runId), MonitoringRequest.class);
         if (found.isEmpty() || !found.get().runId().equals(runId) || found.get().token().equals(finished.get(runId))) {
             return;
         }
         MonitoringRequest request = found.get();
-        MonitoringResult result = read(data.monitoringResult(runId), MonitoringResult.class).orElse(null);
+        MonitoringResult result = JsonFiles.find(data.monitoringResult(runId), MonitoringResult.class).orElse(null);
         Instant now = clock.instant();
         if (result == null || !result.token().equals(request.token())) {
             result = collection.begin(request, result, now);
@@ -138,14 +136,14 @@ public final class Monitor {
      * Kronos included. The worker starts the run only with a fresh answer for the current token (decision 108).
      */
     private void ready(String runId) {
-        Optional<MonitoringRequest> found = read(data.monitoringRequest(runId), MonitoringRequest.class);
+        Optional<MonitoringRequest> found = JsonFiles.find(data.monitoringRequest(runId), MonitoringRequest.class);
         if (found.isEmpty() || !found.get().evidenceRequired() || found.get().executions() != null
                 || !found.get().runId().equals(runId)) {
             return;
         }
         MonitoringRequest request = found.get();
         Instant now = clock.instant();
-        boolean fresh = read(data.monitoringReadiness(runId), Readiness.class)
+        boolean fresh = JsonFiles.find(data.monitoringReadiness(runId), Readiness.class)
                 .filter(last -> last.token().equals(request.token()))
                 .filter(last -> last.checkedAt().plus(READINESS_EVERY).isAfter(now)).isPresent();
         if (fresh) {
@@ -201,26 +199,27 @@ public final class Monitor {
         if (!isCurrent(request)) {
             return false;
         }
-        MonitoringResult stored = read(data.monitoringResult(request.runId()), MonitoringResult.class).orElse(null);
+        MonitoringResult stored = JsonFiles.find(data.monitoringResult(request.runId()), MonitoringResult.class)
+                .orElse(null);
         if (!result.equals(stored)) {
             JsonFiles.write(data.monitoringResult(request.runId()), result);
         }
         if (Files.notExists(data.monitoringRequest(request.runId()))) {
-            delete(data.monitoringResult(request.runId()));
+            JsonFiles.delete(data.monitoringResult(request.runId()));
             return false;
         }
         return true;
     }
 
     private boolean isCurrent(MonitoringRequest request) {
-        return read(data.monitoringRequest(request.runId()), MonitoringRequest.class)
+        return JsonFiles.find(data.monitoringRequest(request.runId()), MonitoringRequest.class)
                 .filter(now -> now.token().equals(request.token())).isPresent();
     }
 
     /** Answers whether the named resources can be read. The portal asks only for approved projects. */
     private void check(String id) {
-        Optional<AccessCheckRequest> found = read(data.accessCheckRequest(id), AccessCheckRequest.class);
-        boolean answered = read(data.accessCheckResult(id), AccessCheckResult.class)
+        Optional<AccessCheckRequest> found = JsonFiles.find(data.accessCheckRequest(id), AccessCheckRequest.class);
+        boolean answered = JsonFiles.find(data.accessCheckResult(id), AccessCheckResult.class)
                 .filter(answer -> found.isPresent() && answer.token().equals(found.get().token())).isPresent();
         if (found.isEmpty() || answered || !found.get().target().problems().isEmpty()) {
             return;
@@ -290,7 +289,8 @@ public final class Monitor {
      * reading of its own.
      */
     private void keep(MonitoringRequest request, List<Reading> readings) {
-        Optional<MonitoringResult> found = read(data.monitoringResult(request.runId()), MonitoringResult.class)
+        Optional<MonitoringResult> found = JsonFiles
+                .find(data.monitoringResult(request.runId()), MonitoringResult.class)
                 .filter(result -> result.token().equals(request.token()) && !result.finished());
         if (found.isEmpty()) {
             return;
@@ -315,41 +315,10 @@ public final class Monitor {
 
     /** A report that was deleted while the monitor was stopped. */
     private void deleteWithoutRequest(Path results, Path requests) {
-        names(results).stream().filter(name -> Files.notExists(requests.resolve(name + JSON))).forEach(name -> {
-            finished.remove(name);
-            safely(name, () -> delete(results.resolve(name + JSON)));
-        });
-    }
-
-    private static void delete(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            throw new KronosException("Cannot delete " + file, e);
-        }
-    }
-
-    /** The portal replaces and deletes files at any time, so a missing one is normal. */
-    private static <T> Optional<T> read(Path file, Class<T> type) {
-        try {
-            return Files.isRegularFile(file) ? Optional.of(JsonFiles.read(file, type)) : Optional.empty();
-        } catch (KronosException e) {
-            if (Files.exists(file)) {
-                throw e;
-            }
-            return Optional.empty();
-        }
-    }
-
-    private static List<String> names(Path directory) {
-        if (!Files.isDirectory(directory)) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(JSON))
-                    .map(name -> name.substring(0, name.length() - JSON.length())).sorted().toList();
-        } catch (IOException e) {
-            throw new KronosException("Cannot read " + directory, e);
-        }
+        JsonFiles.names(results).stream().filter(name -> Files.notExists(requests.resolve(name + JSON)))
+                .forEach(name -> {
+                    finished.remove(name);
+                    safely(name, () -> JsonFiles.delete(results.resolve(name + JSON)));
+                });
     }
 }

@@ -33,7 +33,7 @@ public final class StateStore {
 
     public void end() {
         requireOwner();
-        delete(activeRun);
+        JsonFiles.delete(activeRun);
     }
 
     /**
@@ -45,7 +45,7 @@ public final class StateStore {
         if (Files.exists(activeRun)) {
             String runId = JsonFiles.read(activeRun, ActiveRun.class).runId();
             if (openBatches().stream().noneMatch(batch -> batch.runId().equals(runId) && !batch.retained())) {
-                delete(activeRun);
+                JsonFiles.delete(activeRun);
             }
         }
     }
@@ -72,7 +72,7 @@ public final class StateStore {
     /** Call this only after the application has confirmed that the batch is gone. */
     public void close(String batchId) {
         requireLock();
-        delete(file(batchId));
+        JsonFiles.delete(file(batchId));
     }
 
     public List<OpenBatch> openBatches() {
@@ -103,14 +103,6 @@ public final class StateStore {
         requireLock();
         if (!Files.exists(activeRun) || !JsonFiles.read(activeRun, ActiveRun.class).ownerId().equals(ownerId)) {
             throw new KronosException("Another worker has taken over, so this one must not change shared files");
-        }
-    }
-
-    private static void delete(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            throw new KronosException("Cannot delete " + file, e);
         }
     }
 }

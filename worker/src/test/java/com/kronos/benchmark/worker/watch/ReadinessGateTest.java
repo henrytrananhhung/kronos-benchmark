@@ -3,6 +3,7 @@ package com.kronos.benchmark.worker.watch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
@@ -23,6 +24,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -100,23 +102,17 @@ class ReadinessGateTest {
 
     @Test
     @DisplayName("it waits for the monitor's answer while there is time")
-    void waits() throws Exception {
+    void waits() {
         request("a", true);
         Clock clock = Clock.systemUTC();
         gate = new ReadinessGate(data, clock, Duration.ofSeconds(20), Duration.ofMillis(20));
-        Thread monitor = new Thread(() -> {
-            try {
-                Thread.sleep(200);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-            }
-            readiness("a", clock.instant(), true, null);
-        });
-        monitor.start();
-        long started = System.nanoTime();
-        gate.await(RUN, stop, () -> false);
-        monitor.join();
-        assertThat(Duration.ofNanos(System.nanoTime() - started)).isGreaterThanOrEqualTo(Duration.ofMillis(150));
+        CompletableFuture<Void> waiting = CompletableFuture.runAsync(() -> gate.await(RUN, stop, () -> false));
+
+        await().during(Duration.ofMillis(200)).until(() -> !waiting.isDone());
+        readiness("a", clock.instant(), true, null);
+
+        await().until(waiting::isDone);
+        assertThat(waiting).isCompleted();
     }
 
     @Test

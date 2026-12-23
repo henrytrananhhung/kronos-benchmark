@@ -3,6 +3,7 @@ package com.kronos.benchmark.worker.watch;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.storage.DataLayout;
+import com.kronos.benchmark.core.storage.JsonFiles;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,26 +16,13 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class RunRequests {
 
-    private static final String REQUEST = ".json";
     private static final String CLEANUP = ".cleanup";
 
     private final DataLayout data;
 
     /** ID of the oldest request. */
     Optional<String> next() {
-        if (!Files.isDirectory(data.requests())) {
-            return Optional.empty();
-        }
-        try (Stream<Path> files = Files.list(data.requests())) {
-            return files.map(file -> file.getFileName().toString())
-                    .filter(name -> name.endsWith(REQUEST))
-                    .map(name -> name.substring(0, name.length() - REQUEST.length()))
-                    .filter(RunIds::isValid)
-                    .sorted()
-                    .findFirst();
-        } catch (IOException e) {
-            throw new KronosException("Cannot read " + data.requests(), e);
-        }
+        return JsonFiles.names(data.requests()).stream().filter(RunIds::isValid).findFirst();
     }
 
     /** The run of the oldest request to clean up kept test data. */

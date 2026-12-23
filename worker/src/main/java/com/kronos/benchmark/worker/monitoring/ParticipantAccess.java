@@ -54,7 +54,6 @@ public final class ParticipantAccess {
     static final Duration MAX_AGE = Duration.ofMinutes(10);
     static final Duration KEEP_RESULTS = Duration.ofDays(30);
     static final int TRIES = 5;
-    private static final String JSON = ".json";
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
     private static final Pattern EMAIL = Pattern.compile("[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)+");
     private static final Pattern RESOURCE = Pattern.compile("projects/[0-9]+/iap_web/compute/services/[A-Za-z0-9_-]+");
@@ -107,7 +106,7 @@ public final class ParticipantAccess {
         this.clock = clock;
         this.settings = settings;
         this.pause = pause;
-        read(data.participants(), ParticipantSnapshot.class).ifPresent(earlier -> {
+        JsonFiles.find(data.participants(), ParticipantSnapshot.class).ifPresent(earlier -> {
             knownEtag = earlier.etag();
             changedOutsideAt = earlier.changedOutsideAt();
         });
@@ -132,7 +131,7 @@ public final class ParticipantAccess {
         Instant start = clock.instant();
         safely("heartbeat", () -> JsonFiles.write(data.accessHeartbeat(), new Heartbeat(start, null)));
         boolean changed = false;
-        for (String id : names(data.accessRequests())) {
+        for (String id : JsonFiles.names(data.accessRequests())) {
             if (Duration.between(start, clock.instant()).compareTo(BUDGET) >= 0) {
                 break;
             }
@@ -150,7 +149,7 @@ public final class ParticipantAccess {
     private boolean process(String id) {
         Optional<AccessChangeRequest> found;
         try {
-            found = read(data.accessRequest(id), AccessChangeRequest.class);
+            found = JsonFiles.find(data.accessRequest(id), AccessChangeRequest.class);
         } catch (KronosException e) {
             finish(new AccessChangeResult(id, clock.instant(), Refusal.INVALID, List.of()),
                     new AccessChangeRequest(id, null, null, List.of(), List.of()));
@@ -401,20 +400,12 @@ public final class ParticipantAccess {
     /** Results whose request the portal has deleted, after a month. */
     private void forgetOldResults() {
         Instant limit = clock.instant().minus(KEEP_RESULTS);
-        for (String id : names(data.accessChanges())) {
+        for (String id : JsonFiles.names(data.accessChanges())) {
             if (Files.notExists(data.accessRequest(id))) {
-                read(data.accessChange(id), AccessChangeResult.class)
+                JsonFiles.find(data.accessChange(id), AccessChangeResult.class)
                         .filter(result -> result.finishedAt() == null || result.finishedAt().isBefore(limit))
-                        .ifPresent(result -> delete(data.accessChange(id)));
+                        .ifPresent(result -> JsonFiles.delete(data.accessChange(id)));
             }
-        }
-    }
-
-    private static void delete(Path file) {
-        try {
-            Files.deleteIfExists(file);
-        } catch (IOException e) {
-            throw new KronosException("Cannot delete " + file, e);
         }
     }
 
@@ -444,28 +435,5 @@ public final class ParticipantAccess {
             LOG.error("Participant access, {}: internal error {}", what, e.getClass().getName());
         }
         return null;
-    }
-
-    private static <T> Optional<T> read(Path file, Class<T> type) {
-        try {
-            return Files.isRegularFile(file) ? Optional.of(JsonFiles.read(file, type)) : Optional.empty();
-        } catch (KronosException e) {
-            if (Files.exists(file)) {
-                throw e;
-            }
-            return Optional.empty();
-        }
-    }
-
-    private static List<String> names(Path directory) {
-        if (!Files.isDirectory(directory)) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.list(directory)) {
-            return files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(JSON))
-                    .map(name -> name.substring(0, name.length() - JSON.length())).sorted().toList();
-        } catch (IOException e) {
-            throw new KronosException("Cannot read " + directory, e);
-        }
     }
 }

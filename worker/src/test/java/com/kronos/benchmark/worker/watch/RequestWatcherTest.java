@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.watch;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.run.Heartbeat;
@@ -26,7 +27,6 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -206,21 +206,14 @@ class RequestWatcherTest {
     void pulse() throws Exception {
         Cancellation run = new Cancellation();
         pulse.working(runId, run);
-        until(() -> Files.exists(data.heartbeat())
+        await().until(() -> Files.exists(data.heartbeat())
                 && runId.equals(JsonFiles.read(data.heartbeat(), Heartbeat.class).runId()));
         assertThat(run.isRequested()).isFalse();
 
         Files.createDirectories(data.requests());
         Files.createFile(data.cancelRequest(runId));
 
-        until(run::isRequested);
+        await().until(run::isRequested);
         assertThat(stop.isRequested()).isFalse();
-    }
-
-    private static void until(BooleanSupplier condition) throws InterruptedException {
-        for (int i = 0; i < 100 && !condition.getAsBoolean(); i++) {
-            Thread.sleep(100);
-        }
-        assertThat(condition.getAsBoolean()).isTrue();
     }
 }

@@ -2,7 +2,9 @@ package com.kronos.benchmark.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.awaitility.Awaitility.await;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
@@ -43,22 +45,8 @@ class BackgroundApiTest {
     }
 
     private static JsonNode settled(MockClient client) {
-        for (int i = 0; i < 100; i++) {
-            JsonNode status = client.auditStatus(BATCH);
-            if (status.path("settled").asBoolean()) {
-                return status;
-            }
-            pause();
-        }
-        throw new AssertionError("The work never ended");
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(50);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+        return await("the end of the work").pollInterval(Duration.ofMillis(50))
+                .until(() -> client.auditStatus(BATCH), status -> status.path("settled").asBoolean());
     }
 
     private static List<JsonNode> operations(MockClient client) {

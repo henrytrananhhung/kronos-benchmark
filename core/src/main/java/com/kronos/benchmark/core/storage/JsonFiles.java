@@ -7,6 +7,9 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
@@ -14,6 +17,8 @@ import tools.jackson.core.JacksonException;
 /** Reads and writes JSON files. Readers see either the old or the new file, never half of it. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class JsonFiles {
+
+    private static final String ENDING = ".json";
 
     public static void write(Path file, Object content) {
         write(file, bytes(content));
@@ -65,6 +70,52 @@ public final class JsonFiles {
             return JsonMappers.standard().readValue(Files.readAllBytes(file), type);
         } catch (IOException | JacksonException e) {
             throw new KronosException("Cannot read " + file, e);
+        }
+    }
+
+    /**
+     * Reads a file that another process replaces and deletes at any time, so a missing one is normal. A file that is
+     * there and cannot be read is an error, see {@link #findReadable}.
+     */
+    public static <T> Optional<T> find(Path file, Class<T> type) {
+        try {
+            return Files.isRegularFile(file) ? Optional.of(read(file, type)) : Optional.empty();
+        } catch (KronosException e) {
+            if (Files.exists(file)) {
+                throw e;
+            }
+            return Optional.empty();
+        }
+    }
+
+    /** Like {@link #find}, for a reader that asks again or can do without: what cannot be read is no answer yet. */
+    public static <T> Optional<T> findReadable(Path file, Class<T> type) {
+        try {
+            return find(file, type);
+        } catch (KronosException e) {
+            return Optional.empty();
+        }
+    }
+
+    /** The names of the JSON files in a directory without their ending, sorted. Empty without the directory. */
+    public static List<String> names(Path directory) {
+        if (!Files.isDirectory(directory)) {
+            return List.of();
+        }
+        try (Stream<Path> files = Files.list(directory)) {
+            return files.map(file -> file.getFileName().toString()).filter(name -> name.endsWith(ENDING))
+                    .map(name -> name.substring(0, name.length() - ENDING.length())).sorted().toList();
+        } catch (IOException e) {
+            throw new KronosException("Cannot read " + directory, e);
+        }
+    }
+
+    /** Deletes a file. It may be gone already. */
+    public static void delete(Path file) {
+        try {
+            Files.deleteIfExists(file);
+        } catch (IOException e) {
+            throw new KronosException("Cannot delete " + file, e);
         }
     }
 }

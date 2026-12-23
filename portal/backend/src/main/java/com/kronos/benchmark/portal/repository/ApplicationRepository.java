@@ -11,7 +11,6 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -23,25 +22,11 @@ public class ApplicationRepository {
 
     /** The same rule as in the configuration schema. IDs become file names, so nothing else may pass. */
     private static final Pattern ID = Pattern.compile("[a-z0-9][a-z0-9-]{1,62}");
-    private static final String SUFFIX = ".json";
 
     private final DataLayout data;
 
     public List<StoredApplication> findAll() {
-        if (!Files.isDirectory(data.applications())) {
-            return List.of();
-        }
-        try (Stream<Path> files = Files.list(data.applications())) {
-            return files.map(file -> file.getFileName().toString())
-                    .filter(name -> name.endsWith(SUFFIX))
-                    .map(name -> name.substring(0, name.length() - SUFFIX.length()))
-                    .sorted()
-                    .map(this::find)
-                    .flatMap(Optional::stream)
-                    .toList();
-        } catch (IOException e) {
-            throw new KronosException("Cannot read " + data.applications(), e);
-        }
+        return JsonFiles.names(data.applications()).stream().map(this::find).flatMap(Optional::stream).toList();
     }
 
     public Optional<StoredApplication> find(String id) {
@@ -84,10 +69,6 @@ public class ApplicationRepository {
         if (!ID.matcher(id).matches()) {
             throw new IllegalArgumentException("Not an application ID");
         }
-        try {
-            Files.deleteIfExists(data.application(id));
-        } catch (IOException e) {
-            throw new KronosException("Cannot delete " + data.application(id), e);
-        }
+        JsonFiles.delete(data.application(id));
     }
 }
