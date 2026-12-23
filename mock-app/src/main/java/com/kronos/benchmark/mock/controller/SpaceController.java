@@ -5,20 +5,18 @@ import com.kronos.benchmark.mock.dto.SpacesResponse;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.service.ReservationService;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class SpaceController {
 
     private final ReservationService service;
     private final MockProperties properties;
-
-    SpaceController(ReservationService service, MockProperties properties) {
-        this.service = service;
-        this.properties = properties;
-    }
 
     @GetMapping("/api/spaces")
     SpacesResponse spaces(@AuthenticationPrincipal Account account) {

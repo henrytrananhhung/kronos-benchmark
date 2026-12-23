@@ -5,20 +5,16 @@ import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Deposit;
 import com.kronos.benchmark.mock.model.Fault;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class WalletService {
 
     private final ParkingRepository repository;
     private final IdGenerator ids;
     private final FaultInjector faults;
-
-    public WalletService(ParkingRepository repository, IdGenerator ids, FaultInjector faults) {
-        this.repository = repository;
-        this.ids = ids;
-        this.faults = faults;
-    }
 
     public record Receipt(Deposit deposit, long balanceMinor) {
     }

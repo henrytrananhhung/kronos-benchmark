@@ -6,16 +6,16 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.HexFormat;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Run IDs such as 20261216-101500-a1b2c3. Sorting them as text sorts them by time. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RunIds {
 
     private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss").withZone(ZoneOffset.UTC);
     private static final Pattern FORMAT = Pattern.compile("\\d{8}-\\d{6}-[0-9a-f]{6}");
     private static final SecureRandom RANDOM = new SecureRandom();
-
-    private RunIds() {
-    }
 
     public static String create(Instant now) {
         byte[] suffix = new byte[3];

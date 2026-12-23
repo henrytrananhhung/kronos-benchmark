@@ -3,6 +3,8 @@ package com.kronos.benchmark.portal.service;
 import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import java.nio.file.Path;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -16,13 +18,11 @@ import tools.jackson.databind.node.ObjectNode;
  * application (problems, notes, details of the cleanup, and why a check could not be judged). Also the login check of
  * older results. Texts that are copied are written by Kronos, except for the name of the application.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SharedResult {
 
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
     private static final String NOT_JUDGED = "Evidence is missing. The owner of the report can see the details";
-
-    private SharedResult() {
-    }
 
     static byte[] of(Path file) {
         return JsonMappers.standard().writerWithDefaultPrettyPrinter()

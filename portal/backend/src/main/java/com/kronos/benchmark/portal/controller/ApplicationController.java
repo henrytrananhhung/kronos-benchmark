@@ -13,6 +13,8 @@ import com.kronos.benchmark.portal.service.ApplicationService;
 import com.kronos.benchmark.portal.service.RunService;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -29,15 +31,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/applications")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ApplicationController {
 
     private final ApplicationService applications;
     private final RunService runs;
-
-    ApplicationController(ApplicationService applications, RunService runs) {
-        this.applications = applications;
-        this.runs = runs;
-    }
 
     @GetMapping
     List<ApplicationSummary> findAll(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {

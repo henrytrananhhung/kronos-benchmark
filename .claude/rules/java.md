@@ -6,10 +6,14 @@ paths:
 # Java rules
 
 - Java 21. Records for data, sealed types where they help, constructor injection, no wildcard imports.
-- Lombok removes boilerplate, nothing else: `@RequiredArgsConstructor` where a constructor only assigns, `@With` for a changed
-  copy of a record, `@Getter` with fluent accessors in classes. A constructor that computes, checks or explains stays written.
-  `lombok.config` makes `@Data`, `@Value`, `@ToString`, `@EqualsAndHashCode` and `@SneakyThrows` errors: a generated `toString`
-  would print keys and tokens.
+- Lombok removes boilerplate, nothing else: `@RequiredArgsConstructor` where a constructor only assigns,
+  `@NoArgsConstructor(access = AccessLevel.PRIVATE)` for classes with only static members, `@With` for a changed copy of a record,
+  `@Getter` in classes and enums. A constructor that computes, checks or explains stays written.
+- `lombok.config` makes accessors fluent, like those of records, and makes `@Data`, `@Value`, `@ToString`, `@EqualsAndHashCode` and
+  `@SneakyThrows` errors: a generated `toString` would print keys and tokens.
+- `@Builder` only for responses of the portal with many values. Never for results, evidence and requests in files, where a
+  forgotten value has to be a compile error, and never for a type with a key or token: the builder has a `toString`.
+- No `@Setter`: state changes through a method that says what happens.
 - MapStruct only in `mock-app` and `portal`, for plain translations between objects and DTOs. A target field without a source is an
   error. What decides who may see something (`SharedResult`, `InfrastructureReport`, roles) stays written out field by field.
 - Log through SLF4J; Log4j 2 is the only implementation. Never add Logback or a bridge from Log4j to SLF4J. The worker logs to stderr,

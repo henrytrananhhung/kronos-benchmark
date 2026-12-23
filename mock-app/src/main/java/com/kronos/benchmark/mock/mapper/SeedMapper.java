@@ -9,17 +9,15 @@ import com.kronos.benchmark.mock.model.Batch;
 import com.kronos.benchmark.mock.service.SeedService;
 import java.util.Map;
 import java.util.stream.IntStream;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Translates both seed formats to the same service call. */
 @Component
+@RequiredArgsConstructor
 public class SeedMapper {
 
     private final MockProperties properties;
-
-    public SeedMapper(MockProperties properties) {
-        this.properties = properties;
-    }
 
     public SeedService.Request toService(SeedRequest request) {
         return new SeedService.Request(request.batchId(), request.offset(), request.count(), request.totalUsers(),

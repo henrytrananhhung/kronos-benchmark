@@ -6,6 +6,8 @@ import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * The official requirements of the benchmark project "Parking Reservation", in one place. Kronos administrators define
@@ -14,6 +16,7 @@ import java.util.Set;
  * <p>What is not here: recommended settings and the limits of the runner, which are no requirements, see
  * {@link Workloads}; the correctness rules, see the worker's verifiers.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ParkingBenchmark {
 
     /**
@@ -77,7 +80,4 @@ public final class ParkingBenchmark {
     public static final int TRIAL_USERS = 50;
     public static final int TRIAL_RATE = 20;
     public static final int TRIAL_SECONDS = 15;
-
-    private ParkingBenchmark() {
-    }
 }

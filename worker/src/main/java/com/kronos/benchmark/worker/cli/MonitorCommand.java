@@ -9,17 +9,15 @@ import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.Callable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine.Command;
 
 /** Runs in its own container, which has neither the runs nor the keys. So it takes none of the usual options. */
 @Command(name = "monitor", mixinStandardHelpOptions = true,
         description = "Collects measurements of Google Cloud for finished runs, and lists and changes the participants"
                 + " of Kronos in the IAP policy of the portal. Only for a deployment on Google Cloud.")
+@Slf4j
 final class MonitorCommand implements Callable<Integer> {
-
-    private static final Logger LOG = LoggerFactory.getLogger(MonitorCommand.class);
 
     @Override
     public Integer call() {

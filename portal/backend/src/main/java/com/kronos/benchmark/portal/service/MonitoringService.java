@@ -54,8 +54,7 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -69,9 +68,9 @@ import tools.jackson.databind.JsonNode;
  * whether its evidence is complete (decision 108); every other benchmark, report and cleanup works without it.
  */
 @Service
+@Slf4j
 public class MonitoringService {
 
-    private static final Logger LOG = LoggerFactory.getLogger(MonitoringService.class);
     private static final String VERSION = "1";
     private static final String METRICS_ROLE = "roles/monitoring.viewer";
     /** The monitor gives a sign of life with every step, and one step can wait for slow answers. */
@@ -112,21 +111,31 @@ public class MonitoringService {
         Optional<Hosting> hosting = monitoring.hosting(id);
         Optional<Hosting.Confirmation> confirmation = hosting.map(Hosting::confirmation);
         Optional<Hosting.Approval> outside = hosting.map(Hosting::outsideApproval);
-        return new MonitoringResponse(applications.monitoringStatus(id, owner), projectId,
-                target.map(MonitoringTarget::resources).orElse(List.of()),
-                approval.map(ProjectApproval::approvedBy).orElse(null),
-                approval.map(ProjectApproval::approvedAt).orElse(null), limits,
-                commands(target, "add-iam-policy-binding"), commands(target, "remove-iam-policy-binding"),
-                isMonitorRunning(), check.filter(asked -> monitoring.checkResult(id, asked).isEmpty()).isPresent(),
-                answer.orElse(null), hosting.map(Hosting::where).orElse(null),
-                hosting.map(Hosting::platform).orElse(null), hosting.map(Hosting::notPart).orElse(List.of()),
-                confirmation.map(Hosting.Confirmation::by).orElse(null),
-                confirmation.map(Hosting.Confirmation::at).orElse(null),
-                target.isPresent() && hosting.filter(found -> found.confirms(target.get())).isPresent(),
-                confirmation.map(Hosting.Confirmation::notUsed).orElse(List.of()),
-                outside.map(Hosting.Approval::by).orElse(null), outside.map(Hosting.Approval::at).orElse(null),
-                apiDisabled(answer), unnamed(target, hosting, answer),
-                officialProblems(owner, target, hosting, answer));
+        return MonitoringResponse.builder()
+                .status(applications.monitoringStatus(id, owner))
+                .projectId(projectId)
+                .resources(target.map(MonitoringTarget::resources).orElse(List.of()))
+                .approvedBy(approval.map(ProjectApproval::approvedBy).orElse(null))
+                .approvedAt(approval.map(ProjectApproval::approvedAt).orElse(null))
+                .limits(limits)
+                .grantCommands(commands(target, "add-iam-policy-binding"))
+                .revokeCommands(commands(target, "remove-iam-policy-binding"))
+                .monitorRunning(isMonitorRunning())
+                .checking(check.filter(asked -> monitoring.checkResult(id, asked).isEmpty()).isPresent())
+                .check(answer.orElse(null))
+                .where(hosting.map(Hosting::where).orElse(null))
+                .platform(hosting.map(Hosting::platform).orElse(null))
+                .notPart(hosting.map(Hosting::notPart).orElse(List.of()))
+                .confirmedBy(confirmation.map(Hosting.Confirmation::by).orElse(null))
+                .confirmedAt(confirmation.map(Hosting.Confirmation::at).orElse(null))
+                .confirmed(target.isPresent() && hosting.filter(found -> found.confirms(target.get())).isPresent())
+                .notUsed(confirmation.map(Hosting.Confirmation::notUsed).orElse(List.of()))
+                .outsideApprovedBy(outside.map(Hosting.Approval::by).orElse(null))
+                .outsideApprovedAt(outside.map(Hosting.Approval::at).orElse(null))
+                .apiDisabled(apiDisabled(answer))
+                .unnamed(unnamed(target, hosting, answer))
+                .officialProblems(officialProblems(owner, target, hosting, answer))
+                .build();
     }
 
     /** Kinds that the last check could not list because Google says that their API is disabled in the project. */
@@ -323,9 +332,8 @@ public class MonitoringService {
             }
         }
         List<ResourceType> unused = notUsed.stream().distinct().sorted().toList();
-        monitoring.saveHosting(id, new Hosting(hosting.where(), hosting.platform(), hosting.notPart(),
-                new Hosting.Confirmation(user.email(), clock.instant(), target, hosting.notPart(), unused),
-                hosting.outsideApproval()));
+        monitoring.saveHosting(id, hosting.withConfirmation(
+                new Hosting.Confirmation(user.email(), clock.instant(), target, hosting.notPart(), unused)));
         record(user, "INFRASTRUCTURE_CONFIRMED", id, target.resources().size() + " named, "
                 + hosting.notPart().size() + " not part of the application"
                 + (unused.isEmpty() ? "" : ", not used: " + unused.stream().map(ResourceType::label)
@@ -340,8 +348,8 @@ public class MonitoringService {
         Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == Hosting.Where.OUTSIDE_GOOGLE_CLOUD)
                 .orElseThrow(() -> PortalException.conflict("NOT_OUTSIDE_GOOGLE_CLOUD",
                         "The application does not say that it runs outside Google Cloud"));
-        monitoring.saveHosting(id, new Hosting(hosting.where(), null, hosting.notPart(), hosting.confirmation(),
-                new Hosting.Approval(user.email(), clock.instant())));
+        monitoring.saveHosting(id, hosting.withPlatform(null)
+                .withOutsideApproval(new Hosting.Approval(user.email(), clock.instant())));
         record(user, "OUTSIDE_GOOGLE_CLOUD_APPROVED", id, null);
         return find(id, user);
     }
@@ -350,8 +358,7 @@ public class MonitoringService {
         managedOwner(id, user);
         requireAdmin(user);
         monitoring.hosting(id).filter(found -> found.outsideApproval() != null).ifPresent(hosting -> {
-            monitoring.saveHosting(id, new Hosting(hosting.where(), hosting.platform(), hosting.notPart(),
-                    hosting.confirmation(), null));
+            monitoring.saveHosting(id, hosting.withOutsideApproval(null));
             record(user, "OUTSIDE_GOOGLE_CLOUD_WITHDRAWN", id, null);
         });
         return find(id, user);
@@ -467,7 +474,7 @@ public class MonitoringService {
                 .filter(request -> request.targetState() == TargetState.INCLUDED && ofRequest.test(request))
                 .filter(request -> !isFinished(request))
                 .filter(request -> runs.find(request.runId()).filter(ofRun).isPresent())
-                .forEach(request -> monitoring.saveRequest(request.with(newToken(), state, request.target())));
+                .forEach(request -> monitoring.saveRequest(request.withToken(newToken()).withTargetState(state)));
     }
 
     private boolean isFinished(MonitoringRequest request) {
@@ -538,7 +545,7 @@ public class MonitoringService {
                 if (run.isEmpty()) {
                     monitoring.deleteRun(request.runId());
                 } else if (hasEnded(run.get())) {
-                    monitoring.saveRequest(request.with(windows(request.runId())));
+                    monitoring.saveRequest(request.withExecutions(windows(request.runId())));
                 }
             } catch (KronosException e) {
                 LOG.warn("{}: {}", request.runId(), e.getMessage());
@@ -572,7 +579,7 @@ public class MonitoringService {
                 if (next != null && !next.isAfter(now)
                         && !OfficialRecords.gaps(run.get().workloads(), executions, result.get()).isEmpty()) {
                     LOG.info("{}: asking again for missing evidence", request.runId());
-                    monitoring.saveRequest(request.with(newToken(), TargetState.INCLUDED, request.target()));
+                    monitoring.saveRequest(request.withToken(newToken()));
                 }
             } catch (KronosException e) {
                 LOG.warn("{}: {}", request.runId(), e.getMessage());

@@ -23,20 +23,20 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
  * The official record of a run and the completeness of its infrastructure evidence (decision 108). Computed from the files
  * each time, so it follows late measurements; it never changes the verdict of {@code result.json}.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class OfficialRecords {
 
     /** Missing measurements are asked for again this often, for this long after the load. */
     static final Duration RETRY_EVERY = Duration.ofHours(6);
     static final Duration RETRY_FOR = Duration.ofDays(7);
-
-    private OfficialRecords() {
-    }
 
     /**
      * @param executions the executions of {@code result.json}, with their load times and generator samples

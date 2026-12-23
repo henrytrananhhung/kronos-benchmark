@@ -4,8 +4,13 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.Getter;
 
-/** One user with vehicle, login token and wallet. The wallet is guarded by the repository's lock. */
+/**
+ * One user with vehicle, login token and wallet. The wallet is guarded by the repository's lock. The accessors are no bean
+ * getters, so that no JSON answer can ever contain the token by accident.
+ */
+@Getter
 public final class Account {
 
     private final long userId;
@@ -14,6 +19,7 @@ public final class Account {
     private final Batch batch;
     private final long openingMinor;
     private final List<Charge> charges = new ArrayList<>();
+    /** Deposits by idempotency key. */
     private final Map<String, Deposit> deposits = new LinkedHashMap<>();
     private long balanceMinor;
 
@@ -25,39 +31,6 @@ public final class Account {
         this.batch = batch;
         this.openingMinor = openingMinor;
         this.balanceMinor = openingMinor;
-    }
-
-    public long userId() {
-        return userId;
-    }
-
-    public long vehicleId() {
-        return vehicleId;
-    }
-
-    public String token() {
-        return token;
-    }
-
-    public Batch batch() {
-        return batch;
-    }
-
-    public long openingMinor() {
-        return openingMinor;
-    }
-
-    public long balanceMinor() {
-        return balanceMinor;
-    }
-
-    public List<Charge> charges() {
-        return charges;
-    }
-
-    /** Deposits by idempotency key. */
-    public Map<String, Deposit> deposits() {
-        return deposits;
     }
 
     public void charge(Charge charge) {

@@ -14,8 +14,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 /**
@@ -23,9 +23,10 @@ import org.springframework.stereotype.Service;
  * with one consumer, and calls the same services as the direct answers do.
  */
 @Service
+@Slf4j
+@RequiredArgsConstructor
 public class BackgroundProcessor {
 
-    private static final Logger LOG = LoggerFactory.getLogger(BackgroundProcessor.class);
     private static final Map<String, String> REASONS = Map.of(
             "SPACE_ALREADY_RESERVED", "SPACE_TAKEN",
             "VEHICLE_ALREADY_RESERVED", "ALREADY_HAS_SPACE",
@@ -41,17 +42,6 @@ public class BackgroundProcessor {
     private final Clock clock;
     private final LinkedBlockingQueue<Job> queue = new LinkedBlockingQueue<>();
     private Thread worker;
-
-    public BackgroundProcessor(ReservationService reservations, WalletService wallet, ParkingRepository repository,
-            IdGenerator ids, FaultInjector faults, MockProperties properties, Clock clock) {
-        this.reservations = reservations;
-        this.wallet = wallet;
-        this.repository = repository;
-        this.ids = ids;
-        this.faults = faults;
-        this.properties = properties;
-        this.clock = clock;
-    }
 
     @PostConstruct
     void start() {

@@ -21,8 +21,8 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -30,9 +30,10 @@ import org.springframework.stereotype.Repository;
  * ask the monitor for (decision 107). The portal writes only requests; everything else here is the monitor's.
  */
 @Repository
+@Slf4j
+@RequiredArgsConstructor
 public class ParticipantDirectory {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ParticipantDirectory.class);
     /** Up to this age everything is allowed. */
     public static final Duration FRESH = Duration.ofMinutes(5);
     /** Up to this age participants still enter; administrators change nothing. Older: participants are refused. */
@@ -41,10 +42,6 @@ public class ParticipantDirectory {
 
     private final DataLayout data;
     private Loaded loaded = new Loaded(null, -1, null);
-
-    public ParticipantDirectory(DataLayout data) {
-        this.data = data;
-    }
 
     /** How far the portal may trust the snapshot. */
     public enum Freshness {

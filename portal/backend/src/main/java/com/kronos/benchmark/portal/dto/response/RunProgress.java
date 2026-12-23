@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.dto.response;
 
 import com.kronos.benchmark.core.model.run.RunStatus.Stage;
 import java.time.Instant;
+import lombok.Builder;
 
 /**
  * Where a run is at the moment. Only what the worker has written; nothing is estimated beyond the planned load time.
@@ -20,6 +21,7 @@ import java.time.Instant;
  * @param settlementSeconds  how long the audit waits at most for the application to settle, or null
  * @param pendingCleanup     test data of this run that is still in the application, for who may clean it up; or null
  */
+@Builder
 public record RunProgress(
         RunSummary run, Stage stage, String executionId, int executionNumber, int executionCount, Instant updatedAt,
         boolean workerResponds, boolean cancelRequested, boolean cancellable, String detail, Liveness liveness,

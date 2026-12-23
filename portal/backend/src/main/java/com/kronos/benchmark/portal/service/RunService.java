@@ -46,8 +46,9 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
@@ -61,9 +62,9 @@ import tools.jackson.databind.JsonNode;
  * application, see {@link RunAccess}. A run that a person may not read does not exist for them.
  */
 @Service
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RunService {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RunService.class);
 
     private final RunRepository runs;
     private final ApplicationService applications;
@@ -72,17 +73,6 @@ public class RunService {
     private final RunAccess rules;
     private final ParticipantDirectory participantDirectory;
     private final Clock clock;
-
-    RunService(RunRepository runs, ApplicationService applications, AccessRepository access,
-            MonitoringService monitoring, RunAccess rules, ParticipantDirectory participantDirectory, Clock clock) {
-        this.runs = runs;
-        this.applications = applications;
-        this.access = access;
-        this.monitoring = monitoring;
-        this.rules = rules;
-        this.participantDirectory = participantDirectory;
-        this.clock = clock;
-    }
 
     /** What this person may do with the run, see {@link RunAccess}. */
     private RunRights rights(RunRecord run, CurrentUser user) {
@@ -141,8 +131,7 @@ public class RunService {
         RunRecord run = readable(runId, user);
         RunRights rights = rights(run, user);
         if (!rights.status()) {
-            return new RunProgress(summary(run, Map.of(), user, rights), null, null, 0, 0, null, true, false, false,
-                    null, null, null, 0, 0, null, null, null);
+            return RunProgress.builder().run(summary(run, Map.of(), user, rights)).workerResponds(true).build();
         }
         RunStatus status = run.status();
         Map<String, PendingCleanup> pending = pendingByRun();
@@ -154,23 +143,25 @@ public class RunService {
         int current = loadSeconds(run.workloads(), number - 1);
         Instant loadEnd = status != null && status.stage() == RunStatus.Stage.EXECUTE && current > 0
                 ? status.updatedAt().plusSeconds(current) : null;
-        return new RunProgress(summary,
-                status == null ? null : status.stage(),
-                status == null ? null : status.executionId(),
-                number,
-                status == null ? 0 : status.executionCount(),
-                status == null ? null : status.updatedAt(),
-                !active || !run.queued() || fresh,
-                runs.isCancelRequested(runId),
-                active && run.queued() && rights.control(),
-                status == null ? null : status.detail(),
-                liveness(summary.state(), run.queued(), fresh),
-                heartbeat.map(Heartbeat::updatedAt).orElse(null),
-                current,
-                totalLoadSeconds(run.workloads()),
-                loadEnd,
-                run.settlement(),
-                rights.control() ? pending.get(runId) : null);
+        return RunProgress.builder()
+                .run(summary)
+                .stage(status == null ? null : status.stage())
+                .executionId(status == null ? null : status.executionId())
+                .executionNumber(number)
+                .executionCount(status == null ? 0 : status.executionCount())
+                .updatedAt(status == null ? null : status.updatedAt())
+                .workerResponds(!active || !run.queued() || fresh)
+                .cancelRequested(runs.isCancelRequested(runId))
+                .cancellable(active && run.queued() && rights.control())
+                .detail(status == null ? null : status.detail())
+                .liveness(liveness(summary.state(), run.queued(), fresh))
+                .workerSeenAt(heartbeat.map(Heartbeat::updatedAt).orElse(null))
+                .plannedLoadSeconds(current)
+                .plannedLoadTotal(totalLoadSeconds(run.workloads()))
+                .plannedLoadEndAt(loadEnd)
+                .settlementSeconds(run.settlement())
+                .pendingCleanup(rights.control() ? pending.get(runId) : null)
+                .build();
     }
 
     /**
@@ -402,7 +393,7 @@ public class RunService {
         if (!rights(run, user).manage()) {
             throw PortalException.forbidden("Only the owner of the application or an administrator can share this report");
         }
-        runs.saveOwnership(runId, run.ownership().with(visibility));
+        runs.saveOwnership(runId, run.ownership().withVisibility(visibility));
         applications.record(user, "REPORT_" + visibility.name(), run.applicationId(), runId, null);
         return find(runId, user);
     }
@@ -586,13 +577,27 @@ public class RunService {
         Preset.Category category = run.preset() == null ? null : run.preset().category();
         CleanupState cleanup = !managed || state != RunSummary.State.FINISHED ? null
                 : pending.containsKey(run.runId()) ? pending.get(run.runId()).state() : CleanupState.CLEAN;
-        return new RunSummary(run.runId(), run.applicationId(), run.applicationName(),
-                managed ? run.baseUrl() : null, run.preset(),
-                category, run.requestedAt(), state, status == null ? null : status.verdict(),
-                category == Preset.Category.OFFICIAL, size(run.workloads()), cleanup,
-                run.ownership().owner(), run.ownership().visibility(), managed,
-                rights.manage() || starter ? run.ownership().startedBy() : null, rights.manage(), rights.control(),
-                rights.report());
+        return RunSummary.builder()
+                .runId(run.runId())
+                .applicationId(run.applicationId())
+                .applicationName(run.applicationName())
+                .baseUrl(managed ? run.baseUrl() : null)
+                .preset(run.preset())
+                .category(category)
+                .requestedAt(run.requestedAt())
+                .state(state)
+                .verdict(status == null ? null : status.verdict())
+                .official(category == Preset.Category.OFFICIAL)
+                .size(size(run.workloads()))
+                .cleanup(cleanup)
+                .owner(run.ownership().owner())
+                .visibility(run.ownership().visibility())
+                .managed(managed)
+                .startedBy(rights.manage() || starter ? run.ownership().startedBy() : null)
+                .mayShare(rights.manage())
+                .mayControl(rights.control())
+                .report(rights.report())
+                .build();
     }
 
     /**

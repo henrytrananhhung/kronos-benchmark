@@ -13,8 +13,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
@@ -29,9 +28,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 5)
+@Slf4j
 public class IdentityFilter extends OncePerRequestFilter {
 
-    private static final Logger LOG = LoggerFactory.getLogger(IdentityFilter.class);
     private static final String HEALTH = "/actuator/health";
 
     private final AuthMode mode;

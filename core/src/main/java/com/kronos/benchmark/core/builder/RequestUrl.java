@@ -1,10 +1,11 @@
 package com.kronos.benchmark.core.builder;
 
-/** Joins the base URL of an application with the path of one API. */
-public final class RequestUrl {
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
-    private RequestUrl() {
-    }
+/** Joins the base URL of an application with the path of one API. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class RequestUrl {
 
     /** @param path starts with a slash, or is empty */
     public static String of(String baseUrl, String path) {

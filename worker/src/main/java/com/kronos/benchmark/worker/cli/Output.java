@@ -8,14 +8,14 @@ import com.kronos.benchmark.worker.result.Matching;
 import com.kronos.benchmark.worker.result.RunResult;
 import java.io.PrintWriter;
 import java.util.Locale;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Short text output. The complete result is in result.json. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class Output {
 
     private static final int SHOWN_OFFENDERS = 3;
-
-    private Output() {
-    }
 
     static String describe(ValidationIssue issue) {
         return (issue.isError() ? "ERROR   " : "WARNING ")

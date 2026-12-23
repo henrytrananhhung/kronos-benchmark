@@ -2,8 +2,11 @@ package com.kronos.benchmark.core.validator;
 
 import java.util.Locale;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Headers that participants may not set, because they change how or where a request is sent. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class HeaderRules {
 
     private static final int MAX_VALUE_LENGTH = 8_192;
@@ -11,9 +14,6 @@ public final class HeaderRules {
             "host", "connection", "keep-alive", "transfer-encoding", "te", "trailer", "upgrade", "expect", "cookie",
             "forwarded", "x-serverless-authorization");
     private static final Set<String> TECHNICAL_PREFIXES = Set.of("content-", "proxy-", "x-forwarded-", "x-kronos-");
-
-    private HeaderRules() {
-    }
 
     /** Headers that neither templates nor login data may contain. */
     public static boolean isTechnical(String name) {

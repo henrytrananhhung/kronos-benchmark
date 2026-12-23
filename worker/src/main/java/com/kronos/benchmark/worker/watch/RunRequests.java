@@ -8,18 +8,17 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /** The folder in which the portal leaves its requests. A request disappears only after it has been dealt with. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class RunRequests {
 
     private static final String REQUEST = ".json";
     private static final String CLEANUP = ".cleanup";
 
     private final DataLayout data;
-
-    RunRequests(DataLayout data) {
-        this.data = data;
-    }
 
     /** ID of the oldest request. */
     Optional<String> next() {

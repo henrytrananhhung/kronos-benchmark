@@ -286,9 +286,8 @@ final class PerformanceVerifier {
         if (check.status() != Status.FAIL || delivered.status() != Status.INVALID) {
             return check;
         }
-        return new Check(check.id(), check.group(), Status.INVALID, check.description(), check.expected(),
-                check.actual() + ". Not judged, because the evidence of the load needs a review", check.evidence(),
-                check.offenders(), check.offenderCount(), check.hint());
+        return check.withStatus(Status.INVALID)
+                .withActual(check.actual() + ". Not judged, because the evidence of the load needs a review");
     }
 
     private record Block(int from, int to, long scheduled, long submitted, long served, long open) {

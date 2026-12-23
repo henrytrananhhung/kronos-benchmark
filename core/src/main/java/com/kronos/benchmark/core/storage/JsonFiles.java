@@ -7,13 +7,13 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
 
 /** Reads and writes JSON files. Readers see either the old or the new file, never half of it. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class JsonFiles {
-
-    private JsonFiles() {
-    }
 
     public static void write(Path file, Object content) {
         write(file, bytes(content));

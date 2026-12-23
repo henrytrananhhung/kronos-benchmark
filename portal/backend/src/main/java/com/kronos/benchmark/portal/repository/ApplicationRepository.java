@@ -12,10 +12,13 @@ import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** Saved configurations, one file for each application, exactly as they were written. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ApplicationRepository {
 
     /** The same rule as in the configuration schema. IDs become file names, so nothing else may pass. */
@@ -23,10 +26,6 @@ public class ApplicationRepository {
     private static final String SUFFIX = ".json";
 
     private final DataLayout data;
-
-    ApplicationRepository(DataLayout data) {
-        this.data = data;
-    }
 
     public List<StoredApplication> findAll() {
         if (!Files.isDirectory(data.applications())) {

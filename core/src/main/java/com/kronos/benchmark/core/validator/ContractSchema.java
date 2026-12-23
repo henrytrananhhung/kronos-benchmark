@@ -11,10 +11,12 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** The published JSON Schemas. */
+@RequiredArgsConstructor
 public enum ContractSchema {
     PARTICIPANT_CONFIGURATION("participant-configuration.schema.json"),
     SEED_RESPONSE("management-api.schema.json#/$defs/SeedResponse"),
@@ -27,10 +29,6 @@ public enum ContractSchema {
     RUN_RESULT("run-files.schema.json#/$defs/Result");
 
     private final String location;
-
-    ContractSchema(String location) {
-        this.location = location;
-    }
 
     /** Returns every place where the document breaks the schema. Messages never repeat values of the document. */
     public List<ValidationIssue> validate(JsonNode document) {

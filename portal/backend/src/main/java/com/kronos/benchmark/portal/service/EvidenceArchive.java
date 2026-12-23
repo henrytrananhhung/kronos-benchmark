@@ -9,12 +9,12 @@ import java.util.Optional;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Packs all files of one run. It writes directly to the browser, because the records of a full run are large. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class EvidenceArchive {
-
-    private EvidenceArchive() {
-    }
 
     /** @param infrastructure what the monitor has collected, kept apart from the folder of the run */
     public static void write(Path folder, Optional<Path> infrastructure, OutputStream output) throws IOException {

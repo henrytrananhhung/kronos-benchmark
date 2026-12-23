@@ -4,18 +4,16 @@ import com.kronos.benchmark.core.exception.MoneyException;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
 import com.kronos.benchmark.core.model.configuration.MoneySettings.Unit;
 import java.math.BigDecimal;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Converts between the participant's unit and whole minor units. Kronos calculates only in minor units.
  * A value that does not convert exactly is an error, because rounding would hide wrong charges.
  */
+@RequiredArgsConstructor
 public final class MoneyConverter {
 
     private final MoneySettings settings;
-
-    public MoneyConverter(MoneySettings settings) {
-        this.settings = settings;
-    }
 
     /** Converts an amount in the participant's unit. */
     public long toMinor(BigDecimal amount) {

@@ -6,6 +6,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.With;
 
 /**
  * Who created an application, and who else may use it in which role (decision 106). It stays after the application is
@@ -22,7 +24,8 @@ import java.util.Optional;
  *                 ending the sharing with all keeps it
  */
 public record ApplicationOwner(
-        String owner, Instant createdAt, List<Grant> grants, Everyone everyone, List<Exclusion> excluded) {
+        String owner, Instant createdAt, @With(AccessLevel.PRIVATE) List<Grant> grants,
+        @With(AccessLevel.PRIVATE) Everyone everyone, @With(AccessLevel.PRIVATE) List<Exclusion> excluded) {
 
     public ApplicationOwner {
         grants = grants == null ? List.of() : List.copyOf(grants);
@@ -70,7 +73,7 @@ public record ApplicationOwner(
     public ApplicationOwner granted(String email, ApplicationRole role, Instant at, String by) {
         List<Grant> changed = new ArrayList<>(grants.stream().filter(grant -> !grant.email().equals(email)).toList());
         changed.add(new Grant(email, role, at, by));
-        return new ApplicationOwner(owner, createdAt, changed, everyone, withoutExclusion(email));
+        return withGrants(changed).withExcluded(withoutExclusion(email));
     }
 
     /**
@@ -82,17 +85,17 @@ public record ApplicationOwner(
         if (everyone != null && !isExcluded(email)) {
             exclusions.add(new Exclusion(email, at, by));
         }
-        return new ApplicationOwner(owner, createdAt,
-                grants.stream().filter(grant -> !grant.email().equals(email)).toList(), everyone, exclusions);
+        return withGrants(grants.stream().filter(grant -> !grant.email().equals(email)).toList())
+                .withExcluded(exclusions);
     }
 
     public ApplicationOwner sharedWithEveryone(ApplicationRole role, Instant at, String by) {
-        return new ApplicationOwner(owner, createdAt, grants, new Everyone(role, at, by), excluded);
+        return withEveryone(new Everyone(role, at, by));
     }
 
     /** The exclusions stay, so that turning the sharing with all on again does not let them back in. */
     public ApplicationOwner notSharedWithEveryone() {
-        return new ApplicationOwner(owner, createdAt, grants, null, excluded);
+        return withEveryone(null);
     }
 
     /** After the application was deleted: only the owner remains, so its ID stays reserved. */

@@ -14,17 +14,14 @@ import com.kronos.benchmark.worker.state.StateStore;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 
 /** Cleanup outside a run. It needs the same locks as a run, so it can never disturb one. */
+@RequiredArgsConstructor
 public final class Maintenance {
 
     private final WorkerEnvironment environment;
     private final KeySource keys;
-
-    public Maintenance(WorkerEnvironment environment, KeySource keys) {
-        this.environment = environment;
-        this.keys = keys;
-    }
 
     /**
      * What a recovery did.

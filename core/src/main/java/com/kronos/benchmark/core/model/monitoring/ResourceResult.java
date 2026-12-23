@@ -3,6 +3,7 @@ package com.kronos.benchmark.core.model.monitoring;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Objects;
+import lombok.With;
 
 /**
  * What was collected about one resource.
@@ -14,8 +15,8 @@ import java.util.Objects;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ResourceResult(
-        String id, ResourceType type, String projectId, String name, String region, List<Snapshot> snapshots,
-        MissingReason configurationProblem, List<ExecutionMetrics> executions) {
+        @With String id, ResourceType type, String projectId, String name, String region,
+        @With List<Snapshot> snapshots, @With MissingReason configurationProblem, @With List<ExecutionMetrics> executions) {
 
     public ResourceResult {
         snapshots = List.copyOf(snapshots);

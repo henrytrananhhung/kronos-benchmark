@@ -7,15 +7,15 @@ import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * The price of the official presets: USD 10 for every reservation. Comparing the seed with the audit is not enough,
  * because an application that charges a wrong price everywhere would agree with itself. A trial may use any price.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class OfficialPrice {
-
-    private OfficialPrice() {
-    }
 
     /** Checks what the configuration alone already shows, so that nothing is started in vain. */
     public static void check(Preset preset, MoneySettings money) {

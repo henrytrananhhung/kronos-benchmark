@@ -9,6 +9,8 @@ import java.util.Set;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -20,14 +22,12 @@ import tools.jackson.databind.node.ObjectNode;
  * <p>A text that is exactly one placeholder is replaced by the value with its JSON type. A placeholder inside longer
  * text becomes text. There are no expressions: a placeholder is only the path of a variable.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class TemplateResolver {
 
     // No brace may touch the placeholder from outside, otherwise {{{name}}} would pass as a placeholder in braces.
     private static final Pattern PLACEHOLDER = Pattern.compile(
             "(?<!\\{)\\{\\{\\s*([A-Za-z][A-Za-z0-9_-]*(?:\\.[A-Za-z0-9][A-Za-z0-9_-]*)*)\\s*}}(?!})");
-
-    private TemplateResolver() {
-    }
 
     /** Fills every placeholder in a JSON template. The template itself is not changed. */
     public static JsonNode resolve(JsonNode template, JsonNode variables) {

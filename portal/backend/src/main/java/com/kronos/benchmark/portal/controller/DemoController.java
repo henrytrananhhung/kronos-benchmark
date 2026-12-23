@@ -5,6 +5,8 @@ import com.kronos.benchmark.portal.dto.response.DemoResponse;
 import com.kronos.benchmark.portal.model.DemoMode;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.DemoService;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
@@ -14,13 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/demo")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class DemoController {
 
     private final DemoService demo;
-
-    DemoController(DemoService demo) {
-        this.demo = demo;
-    }
 
     @GetMapping
     DemoResponse find() {

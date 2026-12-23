@@ -10,6 +10,8 @@ import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.MonitoringService;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -23,13 +25,10 @@ import org.springframework.web.bind.annotation.RestController;
 /** The monitoring of one application, for its owner and administrators. Required for official runs (decision 108). */
 @RestController
 @RequestMapping("/api/applications/{id}/monitoring")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class MonitoringController {
 
     private final MonitoringService monitoring;
-
-    MonitoringController(MonitoringService monitoring) {
-        this.monitoring = monitoring;
-    }
 
     @GetMapping
     MonitoringResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {

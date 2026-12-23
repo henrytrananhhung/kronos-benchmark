@@ -16,19 +16,16 @@ import java.net.http.HttpResponse;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** Sends single business requests outside the measured load, and reads the answer with the rules of the configuration. */
+@RequiredArgsConstructor
 public final class BusinessClient {
 
     private final ParticipantHttp http;
     private final ParticipantConfiguration configuration;
-
-    public BusinessClient(ParticipantHttp http, ParticipantConfiguration configuration) {
-        this.http = http;
-        this.configuration = configuration;
-    }
 
     /** @param status 0 when there was no answer */
     public record Answer(int status, Outcome outcome) {

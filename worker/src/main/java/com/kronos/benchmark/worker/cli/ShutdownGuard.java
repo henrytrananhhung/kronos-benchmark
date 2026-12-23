@@ -3,26 +3,24 @@ package com.kronos.benchmark.worker.cli;
 import com.kronos.benchmark.worker.run.Cancellation;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Turns Ctrl+C or a stopped container into a clean end: the program may finish only after k6 is stopped, the test data
  * is removed and the result is written.
  */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class ShutdownGuard implements AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ShutdownGuard.class);
     /** Shorter than stop_grace_period in compose.yaml, after which Docker kills the container. */
     private static final long LONGEST_SECONDS = 55;
 
     private final CountDownLatch finished = new CountDownLatch(1);
     private final Cancellation cancellation;
     private volatile int exitCode = ExitCode.REFUSED;
-
-    private ShutdownGuard(Cancellation cancellation) {
-        this.cancellation = cancellation;
-    }
 
     static ShutdownGuard install(Cancellation cancellation) {
         ShutdownGuard guard = new ShutdownGuard(cancellation);

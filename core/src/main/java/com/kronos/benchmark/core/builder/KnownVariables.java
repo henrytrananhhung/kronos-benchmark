@@ -4,8 +4,11 @@ import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Names of the variables that templates may use. Fields below user.data and space.data depend on the seed answer. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class KnownVariables {
 
     public static final String USER_DATA = "user.data.";
@@ -16,9 +19,6 @@ public final class KnownVariables {
     private static final List<String> SEED = List.of(
             "batch.id", "batch.runId", "seed.offset", "seed.count", "seed.totalUsers", "seed.requiredSpaces",
             "seed.initialBalance", "seed.initialBalanceMinor", "seed.credentialsValidUntil", "money.currency");
-
-    private KnownVariables() {
-    }
 
     /** Variables of a business request, without the fields of user.data and space.data. */
     public static List<String> of(BenchmarkOperation operation) {

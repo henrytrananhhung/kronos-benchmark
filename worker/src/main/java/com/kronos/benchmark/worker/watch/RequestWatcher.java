@@ -25,17 +25,16 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.function.Consumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Runs the requests of the portal one after another, with the same code as the command line. Between runs it holds no
  * lock, so the command line stays usable.
  */
+@Slf4j
 public final class RequestWatcher {
 
-    private static final Logger LOG = LoggerFactory.getLogger(RequestWatcher.class);
     private static final Duration STEP = Duration.ofSeconds(1);
     /** An old request must not surprise anyone by starting after hours without a worker. */
     private static final Duration LONGEST_WAIT = Duration.ofMinutes(10);

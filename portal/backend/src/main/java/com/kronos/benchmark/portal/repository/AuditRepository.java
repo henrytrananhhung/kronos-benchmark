@@ -14,17 +14,16 @@ import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** Appends changes of people to the portal's audit, one line each. Lines are never changed or removed. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuditRepository {
 
     private final DataLayout data;
-
-    AuditRepository(DataLayout data) {
-        this.data = data;
-    }
 
     /** One after another, so that two lines never mix. A line that cannot be written fails the request. */
     public synchronized void append(AuditEntry entry) {

@@ -2,6 +2,8 @@ package com.kronos.benchmark.portal.model;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.With;
 
 /**
  * Who a run belongs to, and who may read its report. It stays when the report is deleted.
@@ -14,7 +16,8 @@ import java.time.Instant;
  *                  decision 108 and runs of the command line
  */
 public record RunOwnership(
-        String owner, String startedBy, Instant startedAt, Visibility visibility, String deletedBy, Instant deletedAt,
+        String owner, String startedBy, Instant startedAt, @With Visibility visibility,
+        @With(AccessLevel.PRIVATE) String deletedBy, @With(AccessLevel.PRIVATE) Instant deletedAt,
         @JsonInclude(JsonInclude.Include.NON_NULL) EvidenceDecision evidence) {
 
     public static final RunOwnership NONE = new RunOwnership(null, null, null, Visibility.PRIVATE, null, null, null);
@@ -31,11 +34,7 @@ public record RunOwnership(
         return new RunOwnership(owner, startedBy, startedAt, Visibility.PRIVATE, null, null, evidence);
     }
 
-    public RunOwnership with(Visibility chosen) {
-        return new RunOwnership(owner, startedBy, startedAt, chosen, deletedBy, deletedAt, evidence);
-    }
-
     public RunOwnership deleted(String by, Instant at) {
-        return new RunOwnership(owner, startedBy, startedAt, Visibility.PRIVATE, by, at, evidence);
+        return withVisibility(Visibility.PRIVATE).withDeletedBy(by).withDeletedAt(at);
     }
 }

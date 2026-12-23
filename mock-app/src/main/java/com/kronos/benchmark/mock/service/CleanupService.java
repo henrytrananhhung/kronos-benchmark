@@ -2,17 +2,15 @@ package com.kronos.benchmark.mock.service;
 
 import com.kronos.benchmark.mock.model.Batch;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /** Removes a batch. Requests that are still running find their batch closed and change nothing. */
 @Service
+@RequiredArgsConstructor
 public class CleanupService {
 
     private final ParkingRepository repository;
-
-    public CleanupService(ParkingRepository repository) {
-        this.repository = repository;
-    }
 
     public record Deleted(int users, int reservations) {
     }

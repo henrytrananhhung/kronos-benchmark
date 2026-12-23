@@ -20,12 +20,12 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Turns the files of the monitor and the worker into what one person may see of them. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class InfrastructureReport {
-
-    private InfrastructureReport() {
-    }
 
     /** What to say about the application's resources. */
     static Status status(boolean enabled, Optional<MonitoringRequest> request, List<Resource> resources) {

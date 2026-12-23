@@ -10,6 +10,8 @@ import com.kronos.benchmark.mock.model.Reservation;
 import com.kronos.benchmark.mock.service.BackgroundProcessor;
 import com.kronos.benchmark.mock.service.ReservationService;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -18,18 +20,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ReservationController {
 
     private final ReservationService service;
     private final BackgroundProcessor background;
     private final MockProperties properties;
-
-    ReservationController(
-            ReservationService service, BackgroundProcessor background, MockProperties properties) {
-        this.service = service;
-        this.background = background;
-        this.properties = properties;
-    }
 
     @PostMapping("/api/reservations")
     ResponseEntity<?> reserve(

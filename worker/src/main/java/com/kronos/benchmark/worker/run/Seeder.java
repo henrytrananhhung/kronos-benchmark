@@ -20,8 +20,11 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /** Asks the application for test users page by page and checks that the benchmark can work with them. */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class Seeder {
 
     private static final int PAGE_SIZE = 250;
@@ -29,11 +32,6 @@ final class Seeder {
 
     private final ManagementClient client;
     private final Cancellation cancellation;
-
-    Seeder(ManagementClient client, Cancellation cancellation) {
-        this.client = client;
-        this.cancellation = cancellation;
-    }
 
     SeededBatch seed(RunSpec spec, Workload workload, Instant loginUntil) {
         List<SeededUser> users = new ArrayList<>();

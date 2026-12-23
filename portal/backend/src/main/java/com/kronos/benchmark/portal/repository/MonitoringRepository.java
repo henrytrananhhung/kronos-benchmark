@@ -18,6 +18,8 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /**
@@ -25,15 +27,12 @@ import org.springframework.stereotype.Repository;
  * requests and writes the results; the portal does the opposite, and deletes both with a report.
  */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MonitoringRepository {
 
     private static final String JSON = ".json";
 
     private final DataLayout data;
-
-    MonitoringRepository(DataLayout data) {
-        this.data = data;
-    }
 
     public Optional<MonitoringTarget> settings(String applicationId) {
         return read(data.monitoringSettings(applicationId), MonitoringTarget.class);

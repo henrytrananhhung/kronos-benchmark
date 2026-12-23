@@ -1,6 +1,11 @@
 package com.kronos.benchmark.core.model.evidence;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
 /** The parts of the audit that are read page by page. */
+@Getter
+@RequiredArgsConstructor
 public enum AuditSection {
     RESERVATIONS("reservations"),
     CHARGES("charges"),
@@ -8,12 +13,4 @@ public enum AuditSection {
     OPERATIONS("operations");
 
     private final String key;
-
-    AuditSection(String key) {
-        this.key = key;
-    }
-
-    public String key() {
-        return key;
-    }
 }

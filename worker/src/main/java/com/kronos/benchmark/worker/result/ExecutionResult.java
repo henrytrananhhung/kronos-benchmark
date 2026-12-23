@@ -6,6 +6,7 @@ import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
 import java.util.List;
+import lombok.With;
 
 /**
  * Result of one workload. Parts that were not reached are null.
@@ -18,17 +19,17 @@ import java.util.List;
  */
 public record ExecutionResult(
         Workload workload,
-        OperationCounts planned,
+        @With OperationCounts planned,
         String batchId,
-        Verdict verdict,
-        Metrics metrics,
+        @With Verdict verdict,
+        @With Metrics metrics,
         Matching.Summary matching,
-        List<Check> checks,
+        @With List<Check> checks,
         Preparation preparation,
         GeneratorUsage generator,
-        CleanupResult cleanup,
+        @With CleanupResult cleanup,
         List<String> notes,
-        @JsonInclude(JsonInclude.Include.NON_NULL) Verdict correctness,
+        @JsonInclude(JsonInclude.Include.NON_NULL) @With Verdict correctness,
         @JsonInclude(JsonInclude.Include.NON_NULL) LoadTiming timing) {
 
     public ExecutionResult {

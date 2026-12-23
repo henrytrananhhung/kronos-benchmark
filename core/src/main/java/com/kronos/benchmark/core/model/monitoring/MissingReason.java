@@ -1,6 +1,11 @@
 package com.kronos.benchmark.core.model.monitoring;
 
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+
 /** Why a value is missing. The texts of Google are never kept, because they name projects and accounts. */
+@Getter
+@RequiredArgsConstructor
 public enum MissingReason {
     /** Google publishes measurements only after some minutes. */
     NOT_YET_VISIBLE(true),
@@ -12,14 +17,6 @@ public enum MissingReason {
     /** Google did not answer as expected, also after several tries. */
     ERROR(true);
 
-    private final boolean temporary;
-
-    MissingReason(boolean temporary) {
-        this.temporary = temporary;
-    }
-
     /** Whether a later try can succeed without a person changing something. */
-    public boolean temporary() {
-        return temporary;
-    }
+    private final boolean temporary;
 }

@@ -16,22 +16,20 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Recovers on its own what a dead worker left behind, as far as the saved management keys allow it. */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class Leftovers {
 
-    private static final Logger LOG = LoggerFactory.getLogger(Leftovers.class);
     private static final Duration INTERVAL = Duration.ofSeconds(30);
 
     private final WorkerEnvironment environment;
     private Instant next = Instant.MIN;
     private String reported = "";
-
-    Leftovers(WorkerEnvironment environment) {
-        this.environment = environment;
-    }
 
     void completeRuns() {
         try {

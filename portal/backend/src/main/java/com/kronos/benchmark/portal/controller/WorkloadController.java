@@ -5,6 +5,8 @@ import com.kronos.benchmark.portal.dto.response.WorkloadPreview;
 import com.kronos.benchmark.portal.dto.response.WorkloadSettings;
 import com.kronos.benchmark.portal.service.WorkloadService;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -13,13 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/workloads")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class WorkloadController {
 
     private final WorkloadService workloads;
-
-    WorkloadController(WorkloadService workloads) {
-        this.workloads = workloads;
-    }
 
     @GetMapping
     WorkloadSettings settings() {

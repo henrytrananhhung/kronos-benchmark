@@ -7,6 +7,7 @@ import com.kronos.benchmark.portal.model.Hosting;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import lombok.Builder;
 
 /**
  * The monitoring settings of one application, for those who manage it.
@@ -26,6 +27,7 @@ import java.util.Map;
  * @param unnamed        resources that Google lists in the project and that are neither named nor in {@code notPart}
  * @param officialProblems why an official run cannot start now; empty when it can
  */
+@Builder
 public record MonitoringResponse(
         MonitoringStatus status, String projectId, List<MonitoredResource> resources, String approvedBy,
         Instant approvedAt, Map<ResourceType, Integer> limits, List<String> grantCommands, List<String> revokeCommands,

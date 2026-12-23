@@ -28,16 +28,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Collects measurements from Google Cloud after a run, apart from the benchmark: it sees only the requests of the portal,
  * and nothing waits for it. Whatever it has not done when it stops, it does after its next start.
  */
+@Slf4j
 public final class Monitor {
 
-    private static final Logger LOG = LoggerFactory.getLogger(Monitor.class);
     private static final Duration STEP = Duration.ofSeconds(5);
     private static final Duration BACKOFF = Duration.ofSeconds(2);
     private static final String JSON = ".json";

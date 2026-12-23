@@ -4,18 +4,17 @@ import com.kronos.benchmark.mock.dto.CleanupRequest;
 import com.kronos.benchmark.mock.dto.CleanupResponse;
 import com.kronos.benchmark.mock.service.CleanupService;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CleanupController {
 
     private final CleanupService service;
-
-    CleanupController(CleanupService service) {
-        this.service = service;
-    }
 
     @PostMapping("${mock.paths.cleanup}")
     CleanupResponse cleanUp(@Valid @RequestBody CleanupRequest request) {

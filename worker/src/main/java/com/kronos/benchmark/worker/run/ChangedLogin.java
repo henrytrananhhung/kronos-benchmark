@@ -4,17 +4,17 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Makes login headers invalid, but keeps their form, so that an application has to look at the value itself. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ChangedLogin {
 
     /** A scheme such as "Bearer " in front of the value. */
     private static final Pattern SCHEME = Pattern.compile("^([A-Za-z]+ +)(.+)$", Pattern.DOTALL);
     /** Header and content of a signed token (JWT). Its third part is the signature. */
     private static final Pattern SIGNED = Pattern.compile("^([\\w-]+\\.[\\w-]+\\.)([\\w-]+)$");
-
-    private ChangedLogin() {
-    }
 
     static Map<String, String> of(Map<String, String> headers) {
         Map<String, String> changed = new LinkedHashMap<>();

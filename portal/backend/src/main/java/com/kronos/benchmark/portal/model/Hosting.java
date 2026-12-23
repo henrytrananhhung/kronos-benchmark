@@ -6,6 +6,7 @@ import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import java.time.Instant;
 import java.util.List;
+import lombok.With;
 
 /**
  * Where an application runs, for official benchmarks on a Kronos with infrastructure monitoring (decision 108).
@@ -18,8 +19,8 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Hosting(
-        Where where, String platform, List<MonitoredResource> notPart, Confirmation confirmation,
-        Approval outsideApproval) {
+        Where where, @With String platform, List<MonitoredResource> notPart, @With Confirmation confirmation,
+        @With Approval outsideApproval) {
 
     public enum Where {
         /** Cloud Run, with Cloud SQL and Memorystore for Redis: monitored, and required for official runs. */

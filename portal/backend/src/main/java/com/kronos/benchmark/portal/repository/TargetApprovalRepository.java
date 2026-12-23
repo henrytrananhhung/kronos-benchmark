@@ -8,17 +8,16 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** The destinations that administrators have approved, in one file. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class TargetApprovalRepository {
 
     private final DataLayout data;
-
-    TargetApprovalRepository(DataLayout data) {
-        this.data = data;
-    }
 
     public synchronized Optional<TargetApproval> find(String owner, String origin) {
         return findAll().stream().filter(approval -> isFor(approval, owner, origin)).findFirst();

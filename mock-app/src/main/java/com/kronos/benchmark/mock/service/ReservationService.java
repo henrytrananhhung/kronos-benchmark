@@ -12,11 +12,13 @@ import java.time.LocalDate;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** Reservations and the parking board. A reservation and its charge happen in one transaction. */
 @Service
+@RequiredArgsConstructor
 public class ReservationService {
 
     private final ParkingRepository repository;
@@ -24,15 +26,6 @@ public class ReservationService {
     private final IdGenerator ids;
     private final FaultInjector faults;
     private final MockProperties properties;
-
-    public ReservationService(ParkingRepository repository, BookingCalendar calendar, IdGenerator ids,
-            FaultInjector faults, MockProperties properties) {
-        this.repository = repository;
-        this.calendar = calendar;
-        this.ids = ids;
-        this.faults = faults;
-        this.properties = properties;
-    }
 
     public record Board(LocalDate date, Set<Integer> reservedSpaces) {
     }

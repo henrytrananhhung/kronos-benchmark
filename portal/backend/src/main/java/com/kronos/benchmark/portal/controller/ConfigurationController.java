@@ -10,6 +10,8 @@ import com.kronos.benchmark.portal.service.IntegrationExampleService;
 import com.kronos.benchmark.portal.service.PreviewService;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
@@ -22,21 +24,13 @@ import org.springframework.web.bind.annotation.RestController;
 /** Help for writing a configuration. Nothing is saved, and nothing is sent to an application. */
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ConfigurationController {
 
     private final ExampleService examples;
     private final PreviewService previews;
     private final IntegrationExampleService integration;
     private final ContractArchiveService contract;
-
-    ConfigurationController(
-            ExampleService examples, PreviewService previews, IntegrationExampleService integration,
-            ContractArchiveService contract) {
-        this.examples = examples;
-        this.previews = previews;
-        this.integration = integration;
-        this.contract = contract;
-    }
 
     @GetMapping("/examples")
     List<ExampleResponse> examples() {

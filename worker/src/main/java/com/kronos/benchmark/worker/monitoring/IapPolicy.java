@@ -9,6 +9,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -18,13 +20,11 @@ import tools.jackson.databind.node.ObjectNode;
  * members of the binding of the entry role without a condition are changed. Every other binding, member, condition,
  * audit configuration and field stays exactly as Google sent it.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class IapPolicy {
 
     static final String ENTRY_ROLE = "roles/iap.httpsResourceAccessor";
     private static final String USER = "user:";
-
-    private IapPolicy() {
-    }
 
     /**
      * @param policy   the changed policy, a copy; the original is unchanged

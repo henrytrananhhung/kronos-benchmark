@@ -24,13 +24,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Consumer;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /** Runs a complete benchmark: locks, recovery of an earlier batch, all workloads, result. */
+@Slf4j
 public final class BenchmarkRunner {
-
-    private static final Logger LOG = LoggerFactory.getLogger(BenchmarkRunner.class);
 
     private final WorkerEnvironment environment;
     private final KeySource keys;

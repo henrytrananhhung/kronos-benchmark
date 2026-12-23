@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Turns a preset and its options into the exact executions of a run. The worker plans with these workloads, and the
@@ -14,6 +16,7 @@ import java.util.stream.IntStream;
  * the recommended settings, which are only defaults; and the {@link RunnerLimits}, which protect the computer that
  * runs the load and are no business requirement.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Workloads {
 
     /**
@@ -39,9 +42,6 @@ public final class Workloads {
 
     /** Limits of the local runner. */
     public static final RunnerLimits LIMITS = new RunnerLimits(5_000, 1_500, 600, 270_000, 10_000, 5);
-
-    private Workloads() {
-    }
 
     /** The executions of a run, in their order. Refuses options that the preset does not allow. */
     public static List<Workload> of(Preset preset, RunOptions options) {

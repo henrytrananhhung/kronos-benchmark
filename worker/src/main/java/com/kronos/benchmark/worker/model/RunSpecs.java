@@ -7,14 +7,14 @@ import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.core.money.MoneyConverter;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 
 
 /** Turns what was asked for, in the portal or on the command line, into the exact workloads of a run. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RunSpecs {
-
-    private RunSpecs() {
-    }
 
     public static RunSpec create(RunRequest request, MoneySettings money, long randomSeed) {
         RunOptions options = request.options() == null ? RunOptions.DEFAULTS : request.options();

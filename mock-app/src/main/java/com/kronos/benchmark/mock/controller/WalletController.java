@@ -10,6 +10,8 @@ import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.service.BackgroundProcessor;
 import com.kronos.benchmark.mock.service.WalletService;
 import jakarta.validation.Valid;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,17 +21,13 @@ import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class WalletController {
 
     private static final int LONGEST_KEY = 100;
 
     private final WalletService service;
     private final BackgroundProcessor background;
-
-    WalletController(WalletService service, BackgroundProcessor background) {
-        this.service = service;
-        this.background = background;
-    }
 
     @GetMapping("/api/account")
     AccountResponse account(@AuthenticationPrincipal Account account) {

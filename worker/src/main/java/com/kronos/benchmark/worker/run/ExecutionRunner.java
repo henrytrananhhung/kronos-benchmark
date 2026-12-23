@@ -37,13 +37,15 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Runs one workload from seed to cleanup. Cleanup always happens, whatever went wrong before. */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class ExecutionRunner {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ExecutionRunner.class);
     /** Time for seeding, preparing and starting k6. */
     private static final Duration PREPARATION = Duration.ofMinutes(5);
     /** A board may come from a cache that needs a moment. */
@@ -57,18 +59,6 @@ final class ExecutionRunner {
     private final K6Runner k6;
     private final LoadLock loadLock;
     private final Cancellation cancellation;
-
-    ExecutionRunner(RunSpec spec, Participant participant, StateStore state, RunDirectory files,
-            Path runtimeDirectory, K6Runner k6, LoadLock loadLock, Cancellation cancellation) {
-        this.spec = spec;
-        this.participant = participant;
-        this.state = state;
-        this.files = files;
-        this.runtimeDirectory = runtimeDirectory;
-        this.k6 = k6;
-        this.loadLock = loadLock;
-        this.cancellation = cancellation;
-    }
 
     /** Longest time one workload may take. */
     static Duration longest(RunSpec spec, Workload workload) {

@@ -14,11 +14,14 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Says how exactly each confirmed operation could be linked to a stored fact. This describes the evidence. It is not a
  * rule, because repeated users, spaces and amounts are normal.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class Matcher {
 
     private enum Level {
@@ -26,9 +29,6 @@ final class Matcher {
         BY_REQUEST,
         AMBIGUOUS,
         MISSING
-    }
-
-    private Matcher() {
     }
 
     /** Returns null when there are no facts to compare with. */

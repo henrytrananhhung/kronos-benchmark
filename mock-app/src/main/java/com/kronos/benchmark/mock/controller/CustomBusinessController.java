@@ -14,6 +14,8 @@ import jakarta.validation.Valid;
 import java.time.LocalDate;
 import java.util.Map;
 import java.util.stream.IntStream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("custom-seed")
 @RequestMapping("/v2")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class CustomBusinessController {
 
     private static final Map<String, String> REFUSALS = Map.of(
@@ -39,12 +42,6 @@ class CustomBusinessController {
     private final ReservationService reservations;
     private final WalletService wallet;
     private final MockProperties properties;
-
-    CustomBusinessController(ReservationService reservations, WalletService wallet, MockProperties properties) {
-        this.reservations = reservations;
-        this.wallet = wallet;
-        this.properties = properties;
-    }
 
     @PutMapping("/lots/{lot}/claim")
     ResponseEntity<CustomResultResponse> claim(@AuthenticationPrincipal Account account, @PathVariable int lot,

@@ -13,16 +13,14 @@ import java.util.Map;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.TreeSet;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /** Builds the business requests of one operation. Used for the benchmark and for previews, so both always agree. */
+@RequiredArgsConstructor
 public final class BusinessRequestBuilder {
 
     private final Operation operation;
-
-    public BusinessRequestBuilder(Operation operation) {
-        this.operation = operation;
-    }
 
     /**
      * Refuses templates that set a login header. With the standard seed format, the names of these headers are known

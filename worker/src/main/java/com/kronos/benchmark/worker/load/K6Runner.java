@@ -16,27 +16,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
 import java.util.concurrent.TimeUnit;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Runs k6 and reads what it recorded. Call it from a thread that lives until k6 has ended: Linux ends k6 as soon as the
  * thread that started it is gone.
  */
+@Slf4j
+@RequiredArgsConstructor
 public final class K6Runner {
 
-    private static final Logger LOG = LoggerFactory.getLogger(K6Runner.class);
     private static final Duration STOP_TIME = Duration.ofSeconds(10);
 
     private final Path scripts;
     private final LoadLock loadLock;
     private final Cancellation cancellation;
-
-    public K6Runner(Path scripts, LoadLock loadLock, Cancellation cancellation) {
-        this.scripts = scripts;
-        this.loadLock = loadLock;
-        this.cancellation = cancellation;
-    }
 
     /**
      * Sends the prepared load.

@@ -58,6 +58,7 @@ class EvidenceFilesTest {
         MonitoringRequest read = JsonMappers.standard().readValue(JsonMappers.standard().writeValueAsString(required),
                 MonitoringRequest.class);
         assertThat(read.evidenceRequired()).isTrue();
-        assertThat(read.with("other", MonitoringRequest.TargetState.WITHDRAWN, null).evidenceRequired()).isTrue();
+        assertThat(read.withToken("other").withTargetState(MonitoringRequest.TargetState.WITHDRAWN).evidenceRequired())
+                .isTrue();
     }
 }

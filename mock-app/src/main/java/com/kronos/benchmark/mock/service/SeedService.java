@@ -9,10 +9,12 @@ import com.kronos.benchmark.mock.repository.ParkingRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /** Creates the users of a benchmark batch page by page. Repeating a page returns the same users. */
 @Service
+@RequiredArgsConstructor
 public class SeedService {
 
     private static final Duration LONGEST_LOGIN = Duration.ofHours(24);
@@ -22,14 +24,6 @@ public class SeedService {
     private final BookingCalendar calendar;
     private final IdGenerator ids;
     private final MockProperties properties;
-
-    public SeedService(ParkingRepository repository, BookingCalendar calendar, IdGenerator ids,
-            MockProperties properties) {
-        this.repository = repository;
-        this.calendar = calendar;
-        this.ids = ids;
-        this.properties = properties;
-    }
 
     /** What both seed formats ask for. */
     public record Request(String batchId, int offset, int count, int totalUsers, long openingMinor, String currency,

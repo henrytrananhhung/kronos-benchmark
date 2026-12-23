@@ -2,12 +2,12 @@ package com.kronos.benchmark.mock.mapper;
 
 import com.kronos.benchmark.mock.exception.ApiException;
 import java.math.BigDecimal;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** The business APIs use dollars; the application calculates in cents. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Money {
-
-    private Money() {
-    }
 
     public static long toMinor(BigDecimal dollars) {
         try {

@@ -2,6 +2,7 @@ package com.kronos.benchmark.core.model.monitoring;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
+import lombok.With;
 
 /**
  * Asks the monitor for the measurements of one run. The portal writes it at the start of the run, completes it with the
@@ -15,8 +16,8 @@ import java.util.List;
  *                         (decision 108). False in requests from before
  */
 public record MonitoringRequest(
-        String schemaVersion, String runId, String token, TargetState targetState, MonitoringTarget target,
-        List<LoadWindow> executions,
+        String schemaVersion, String runId, @With String token, @With TargetState targetState, MonitoringTarget target,
+        @With List<LoadWindow> executions,
         @JsonInclude(JsonInclude.Include.NON_DEFAULT) Boolean evidenceRequired) {
 
     /** Whether the infrastructure of the application takes part, besides that of Kronos. */
@@ -39,13 +40,5 @@ public record MonitoringRequest(
             String schemaVersion, String runId, String token, TargetState targetState, MonitoringTarget target,
             List<LoadWindow> executions) {
         this(schemaVersion, runId, token, targetState, target, executions, false);
-    }
-
-    public MonitoringRequest with(List<LoadWindow> loads) {
-        return new MonitoringRequest(schemaVersion, runId, token, targetState, target, loads, evidenceRequired);
-    }
-
-    public MonitoringRequest with(String newToken, TargetState state, MonitoringTarget newTarget) {
-        return new MonitoringRequest(schemaVersion, runId, newToken, state, newTarget, executions, evidenceRequired);
     }
 }

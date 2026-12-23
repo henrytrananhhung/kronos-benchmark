@@ -5,6 +5,8 @@ import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import java.io.PrintWriter;
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import picocli.CommandLine;
 import picocli.CommandLine.Command;
 
@@ -18,13 +20,11 @@ import picocli.CommandLine.Command;
             "5 refused or internal error"},
         subcommands = {ValidateCommand.class, RunCommand.class, CleanupCommand.class, RecoverCommand.class,
             WatchCommand.class, MonitorCommand.class})
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WorkerApplication implements Runnable {
 
     @CommandLine.Spec
     private CommandLine.Model.CommandSpec spec;
-
-    private WorkerApplication() {
-    }
 
     public static void main(String[] args) {
         System.exit(commandLine(System.getenv()).execute(args));

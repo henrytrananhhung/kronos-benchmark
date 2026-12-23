@@ -9,6 +9,8 @@ import java.nio.channels.OverlappingFileLockException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * The global lock of the worker. The operating system releases it when the process ends, and only then. A paused or
@@ -16,15 +18,11 @@ import java.nio.file.StandardOpenOption;
  *
  * <p>Never open the lock file a second time in the same process: closing that second handle would release the lock.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class WorkerLock implements AutoCloseable {
 
     private final FileChannel channel;
     private final FileLock lock;
-
-    private WorkerLock(FileChannel channel, FileLock lock) {
-        this.channel = channel;
-        this.lock = lock;
-    }
 
     public static WorkerLock acquire(Path stateDirectory) {
         FileChannel channel = null;

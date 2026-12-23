@@ -4,6 +4,7 @@ import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
+import lombok.With;
 
 /**
  * One operation that was really started.
@@ -23,9 +24,9 @@ public record Attempt(
         String userId,
         String spaceId,
         String correlationId,
-        Outcome outcome,
-        RejectionReason reason,
-        Long finalMillis,
+        @With Outcome outcome,
+        @With RejectionReason reason,
+        @With Long finalMillis,
         boolean measured) {
 
     public boolean succeeded() {

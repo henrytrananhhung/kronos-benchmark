@@ -21,8 +21,11 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Whether the evidence itself is complete. Gaps lead to INCOMPLETE, never to PASS. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ReconciliationVerifier {
 
     private static final Rule RECORDS = rule("records", "k6 recorded every operation once",
@@ -42,9 +45,6 @@ final class ReconciliationVerifier {
     private static final Rule EXCLUDED = rule("excluded-untouched", "Operations outside the workload left no trace",
             "No reservation and no charge when no reservation was planned, no deposit when no deposit was planned",
             EvidenceSource.PARTICIPANT_REPORTED);
-
-    private ReconciliationVerifier() {
-    }
 
     /** @param invalidIndexes records with a repeated or unknown index */
     static List<Check> verify(Evidence evidence, long invalidIndexes) {

@@ -17,13 +17,15 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Combines the executions to the authoritative result and writes it. */
+@Slf4j
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class RunResults {
 
-    private static final Logger LOG = LoggerFactory.getLogger(RunResults.class);
     private static final List<String> PROVISIONAL_REASONS = List.of(
             "The loss tolerance is a proposal and not approved yet. It decides nothing: a shortfall of the load "
                     + "and errors of the application are reported against it, not judged",
@@ -33,9 +35,6 @@ final class RunResults {
             "The minimum financial evidence is a proposal and not approved yet");
     private static final String RACE_REASON = "There is no approved limit for the time between the first and the last "
             + "request of the race. The measured time is reported, not judged";
-
-    private RunResults() {
-    }
 
     /**
      * @param events      what happened to the run itself, as opposed to one of its executions
@@ -113,19 +112,13 @@ final class RunResults {
 
     /** The checks stay, so a proven violation stays one. Without numbers, anything else is incomplete. */
     private static ExecutionResult withoutNumbers(ExecutionResult execution) {
-        return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(),
-                Verdict.worstOf(List.of(Verdict.INCOMPLETE, execution.verdict())), null, execution.matching(),
-                execution.checks(), execution.preparation(), execution.generator(), execution.cleanup(),
-                execution.notes(), execution.correctness(), execution.timing());
+        return execution.withVerdict(Verdict.worstOf(List.of(Verdict.INCOMPLETE, execution.verdict()))).withMetrics(null);
     }
 
     private static RunResult with(RunResult result, List<ExecutionResult> executions, List<String> problems) {
         List<Verdict> verdicts = new ArrayList<>(executions.stream().map(ExecutionResult::verdict).toList());
         verdicts.add(result.verdict());
-        return new RunResult(result.schemaVersion(), result.benchmark(), result.runId(), result.application(),
-                result.preset(), result.startedAt(), result.finishedAt(), Verdict.worstOf(verdicts),
-                result.provisional(), result.provisionalReasons(), result.cancelled(), result.limits(), executions,
-                problems, result.conformance());
+        return result.withVerdict(Verdict.worstOf(verdicts)).withExecutions(executions).withProblems(problems);
     }
 
     /**
@@ -134,23 +127,16 @@ final class RunResults {
      */
     static void cleanedLater(RunDirectory files, String workloadId, CleanupResult cleanup) {
         files.readExecution(workloadId).filter(execution -> execution.cleanup().retained())
-                .ifPresent(execution -> files.writeExecution(withCleanup(execution, cleanup)));
+                .ifPresent(execution -> files.writeExecution(execution.withCleanup(cleanup)));
         if (!files.hasResult()) {
             return;
         }
         RunResult result = files.readResult();
         List<ExecutionResult> executions = result.executions().stream()
                 .map(execution -> execution.workload().id().equals(workloadId) && execution.cleanup().retained()
-                        ? withCleanup(execution, cleanup) : execution)
+                        ? execution.withCleanup(cleanup) : execution)
                 .toList();
         files.writeResult(with(result, executions, result.problems()));
-    }
-
-    private static ExecutionResult withCleanup(ExecutionResult execution, CleanupResult cleanup) {
-        return new ExecutionResult(execution.workload(), execution.planned(), execution.batchId(), execution.verdict(),
-                execution.metrics(), execution.matching(), execution.checks(), execution.preparation(),
-                execution.generator(), cleanup, execution.notes(), execution.correctness(),
-                execution.timing());
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {

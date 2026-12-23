@@ -3,6 +3,7 @@ package com.kronos.benchmark.core.model.monitoring;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.List;
+import lombok.With;
 
 /**
  * Everything that the monitor has collected for one run. Only the monitor writes it.
@@ -14,8 +15,8 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record MonitoringResult(
-        String schemaVersion, String runId, String token, int attempts, Instant nextAttemptAt, boolean finished,
-        Instant updatedAt, List<ResourceResult> resources) {
+        String schemaVersion, String runId, String token, @With int attempts, @With Instant nextAttemptAt,
+        @With boolean finished, @With Instant updatedAt, @With List<ResourceResult> resources) {
 
     public MonitoringResult {
         resources = List.copyOf(resources);

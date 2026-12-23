@@ -16,18 +16,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+import lombok.RequiredArgsConstructor;
 
 /** Judges requests that were sent on purpose without a valid login. Not part of the verdict of a run. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class AuthenticationVerifier {
 
     private static final Rule NO_TRACE = new Rule("authentication.no-trace", CheckGroup.AUTHENTICATION,
             "Requests without a valid login change nothing",
             "The audit shows only what the users with a valid login did", EvidenceSource.PARTICIPANT_REPORTED);
 
-    private AuthenticationVerifier() {
-    }
-
     /** How a request says who sends it. */
+    @RequiredArgsConstructor
     public enum Login {
         MISSING("without a login"),
         INVALID("with a changed login"),
@@ -35,10 +37,6 @@ public final class AuthenticationVerifier {
         VALID("with a valid login");
 
         private final String words;
-
-        Login(String words) {
-            this.words = words;
-        }
     }
 
     /**

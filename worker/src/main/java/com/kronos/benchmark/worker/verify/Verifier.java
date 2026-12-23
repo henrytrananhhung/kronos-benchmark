@@ -14,14 +14,14 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Runs all rules on the evidence of one execution. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class Verifier {
 
     private static final int K6_TIMEOUT = 1050;
-
-    private Verifier() {
-    }
 
     /** What the verification found out. */
     public record Findings(Metrics metrics, Matching.Summary matching, List<Check> checks, List<String> notes) {

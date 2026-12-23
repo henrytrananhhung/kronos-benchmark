@@ -12,24 +12,20 @@ import com.kronos.benchmark.worker.client.ManagementClient.TimedStatus;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import java.time.Duration;
 import java.util.List;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /** Waits until the application has finished its work, then reads all facts. */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class AuditCollector {
-
-    private static final Logger LOG = LoggerFactory.getLogger(AuditCollector.class);
 
     /** How often a status that contradicts itself is asked again. */
     private static final int CONTRADICTIONS = 5;
 
     private final ManagementClient client;
     private final Cancellation cancellation;
-
-    AuditCollector(ManagementClient client, Cancellation cancellation) {
-        this.client = client;
-        this.cancellation = cancellation;
-    }
 
     /**
      * Waits at most as long as allowed. Waiting is measured as elapsed time, so a change of the computer's clock cannot

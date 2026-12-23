@@ -19,12 +19,12 @@ import java.util.List;
 import java.util.LongSummaryStatistics;
 import java.util.Map;
 import java.util.TreeMap;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /** Calculates all numbers of the report from the single records. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MetricsCalculator {
-
-    private MetricsCalculator() {
-    }
 
     static Metrics calculate(Evidence evidence, BenchmarkOperations operations) {
         List<Attempt> recorded = evidence.measured().stream().filter(item -> item.record() != null).toList();

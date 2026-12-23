@@ -12,12 +12,15 @@ import java.util.TreeMap;
 import java.util.function.BinaryOperator;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
  * One measurement as Google has it: one line per revision, answer class or state, with one value per minute. A minute is
  * named by its end.
  */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 final class TimeSeries {
 
     /** Far more than a run of this benchmark needs. A larger answer is refused instead of being read in part. */
@@ -27,10 +30,6 @@ final class TimeSeries {
     }
 
     private final List<Line> lines;
-
-    private TimeSeries(List<Line> lines) {
-        this.lines = lines;
-    }
 
     /**
      * @param metric  the full name of the measurement

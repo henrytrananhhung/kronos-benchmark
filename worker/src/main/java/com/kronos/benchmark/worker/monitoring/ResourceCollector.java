@@ -15,19 +15,18 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Reads the configuration and the measurements of one kind of resource. One more kind is one more subclass, named in
  * {@link Monitor}.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 abstract class ResourceCollector {
 
     private final GoogleClient client;
-
-    ResourceCollector(GoogleClient client) {
-        this.client = client;
-    }
 
     abstract ResourceType type();
 

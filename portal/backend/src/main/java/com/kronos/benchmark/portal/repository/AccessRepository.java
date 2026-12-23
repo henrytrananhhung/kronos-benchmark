@@ -11,8 +11,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
@@ -26,9 +25,9 @@ import tools.jackson.databind.json.JsonMapper;
  * is refused at the next request. A missing or unreadable file lets nobody in.
  */
 @Repository
+@Slf4j
 public class AccessRepository {
 
-    private static final Logger LOG = LoggerFactory.getLogger(AccessRepository.class);
     private static final JsonMapper JSON = JsonMappers.standard();
     private static final long MISSING = -2;
 

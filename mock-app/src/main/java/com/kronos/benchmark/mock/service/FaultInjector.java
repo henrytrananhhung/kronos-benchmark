@@ -6,15 +6,14 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
 /** Decides when an enabled mistake happens: at the first chance, then at every fifth. */
 @Component
+@Slf4j
 public class FaultInjector {
 
-    private static final Logger LOG = LoggerFactory.getLogger(FaultInjector.class);
     private static final int INTERVAL = 5;
 
     private final Set<Fault> enabled;

@@ -146,7 +146,7 @@ class MonitorTest {
         assertThat(waiting.nextAttemptAt()).isNull();
         assertThat(resource(waiting, "cloud-run-1").snapshots()).hasSize(1);
 
-        JsonFiles.write(data.monitoringRequest(RUN), started.with(LOAD));
+        JsonFiles.write(data.monitoringRequest(RUN), started.withExecutions(LOAD));
         google.configurations.put("/services/parking-api", service(4));
         everythingIsVisible();
         MonitoringResult planned = stepAt("10:04:00");
@@ -222,7 +222,7 @@ class MonitorTest {
         everythingIsVisible();
         MonitoringRequest request = request("a", TargetState.INCLUDED, null);
         stepAt("09:59:10");
-        JsonFiles.write(data.monitoringRequest(RUN), request.with(LOAD));
+        JsonFiles.write(data.monitoringRequest(RUN), request.withExecutions(LOAD));
         stepAt("10:04:00");
         google.answerFirst("cloud_run_revision", 403, "{}", 100);
         MonitoringResult refused = stepAt("10:10:33");

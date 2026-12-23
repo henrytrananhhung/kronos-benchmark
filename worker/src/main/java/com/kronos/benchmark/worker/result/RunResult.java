@@ -8,6 +8,7 @@ import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.worker.model.Limits;
 import java.time.Instant;
 import java.util.List;
+import lombok.With;
 
 /**
  * Content of result.json, the authoritative result.
@@ -24,13 +25,13 @@ public record RunResult(
         Preset preset,
         Instant startedAt,
         Instant finishedAt,
-        Verdict verdict,
+        @With Verdict verdict,
         boolean provisional,
         List<String> provisionalReasons,
         boolean cancelled,
         Limits limits,
-        List<ExecutionResult> executions,
-        List<String> problems,
+        @With List<ExecutionResult> executions,
+        @With List<String> problems,
         @JsonInclude(JsonInclude.Include.NON_NULL) Conformance conformance) {
 
     public RunResult {

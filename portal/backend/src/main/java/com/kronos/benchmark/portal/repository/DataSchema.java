@@ -9,8 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 
@@ -20,12 +19,12 @@ import tools.jackson.databind.JsonNode;
  * compares that mark with the release it would start, see {@code kronosctl rollback}.
  */
 @Component
+@Slf4j
 public class DataSchema {
 
     /** Version 2: application roles, sharing with all participants and exclusions. Missing means version 1. */
     public static final int VERSION = 2;
 
-    private static final Logger LOG = LoggerFactory.getLogger(DataSchema.class);
 
     DataSchema(DataLayout data) {
         int found = version(data);

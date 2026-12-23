@@ -16,8 +16,10 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 
 /** Joins plan, records and the audit's background operations to one list of attempts. */
+@RequiredArgsConstructor
 public final class EvidenceBuilder {
 
     /** An operation that was due just before the end may start a moment later. */
@@ -28,12 +30,6 @@ public final class EvidenceBuilder {
     private final ParticipantConfiguration configuration;
     private final Workload workload;
     private final SeededBatch batch;
-
-    public EvidenceBuilder(ParticipantConfiguration configuration, Workload workload, SeededBatch batch) {
-        this.configuration = configuration;
-        this.workload = workload;
-        this.batch = batch;
-    }
 
     /**
      * Returns the started operations. An index below the highest recorded one without a record was started too, because
@@ -91,9 +87,9 @@ public final class EvidenceBuilder {
             case REJECTED -> Outcome.REJECTED;
             case FAILED -> Outcome.TECHNICAL_ERROR;
         };
-        return new Attempt(attempt.operation(), attempt.record(), attempt.userId(), attempt.spaceId(),
-                attempt.correlationId(), outcome, outcome == Outcome.REJECTED ? toReason(entry.reason()) : null,
-                completedMillis(entry, attempt.record().sentMillis(), audit), attempt.measured());
+        return attempt.withOutcome(outcome)
+                .withReason(outcome == Outcome.REJECTED ? toReason(entry.reason()) : null)
+                .withFinalMillis(completedMillis(entry, attempt.record().sentMillis(), audit));
     }
 
     /**

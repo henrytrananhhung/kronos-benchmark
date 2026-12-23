@@ -2,9 +2,11 @@ package com.kronos.benchmark.portal.exception;
 
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.util.List;
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /** A request that cannot be fulfilled, with the answer for the browser. */
+@Getter
 public class PortalException extends RuntimeException {
 
     private final HttpStatus status;
@@ -54,17 +56,5 @@ public class PortalException extends RuntimeException {
 
     public static PortalException invalidConfiguration(String message, List<ValidationIssue> issues) {
         return new PortalException(HttpStatus.UNPROCESSABLE_CONTENT, "INVALID_CONFIGURATION", message, issues);
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    public String code() {
-        return code;
-    }
-
-    public List<ValidationIssue> issues() {
-        return issues;
     }
 }

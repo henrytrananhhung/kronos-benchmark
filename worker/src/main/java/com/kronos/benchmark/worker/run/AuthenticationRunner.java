@@ -26,14 +26,17 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Sends each business request once without a login, once with a changed one and once with a valid one. It runs after
  * the load, because an application may block a sender after refused logins, and with a batch of its own, so that no
  * measured number or check contains these requests.
  */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class AuthenticationRunner {
 
     /** Name of the batch. No workload has it, so a recovery only cleans the batch up. */
@@ -41,7 +44,6 @@ final class AuthenticationRunner {
     /** Longest time of everything here, without the cleanup. */
     static final Duration LONGEST = Duration.ofMinutes(5);
 
-    private static final Logger LOG = LoggerFactory.getLogger(AuthenticationRunner.class);
     /** A few requests need less time to settle than a load. */
     private static final Duration SETTLEMENT = Duration.ofSeconds(30);
 
@@ -49,13 +51,6 @@ final class AuthenticationRunner {
     private final Participant participant;
     private final StateStore state;
     private final Cancellation cancellation;
-
-    AuthenticationRunner(RunSpec spec, Participant participant, StateStore state, Cancellation cancellation) {
-        this.spec = spec;
-        this.participant = participant;
-        this.state = state;
-        this.cancellation = cancellation;
-    }
 
     /** What has been reached so far. */
     private static final class Progress {

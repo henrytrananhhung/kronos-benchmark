@@ -22,6 +22,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Repository;
@@ -29,13 +31,10 @@ import tools.jackson.databind.JsonNode;
 
 /** Runs as files: requests that the portal writes, and everything that the worker writes. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RunRepository {
 
     private final DataLayout data;
-
-    RunRepository(DataLayout data) {
-        this.data = data;
-    }
 
     public void request(RunRequest request) {
         JsonFiles.write(data.request(request.runId()), request);

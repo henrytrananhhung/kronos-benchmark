@@ -18,24 +18,19 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Finishes what a dead worker left behind. The caller holds the worker lock and has checked the load lock, which
  * together prove that neither the old worker nor its k6 is alive.
  */
+@Slf4j
+@RequiredArgsConstructor
 public final class Recovery {
-
-    private static final Logger LOG = LoggerFactory.getLogger(Recovery.class);
 
     private final WorkerEnvironment environment;
     private final StateStore state;
-
-    public Recovery(WorkerEnvironment environment, StateStore state) {
-        this.environment = environment;
-        this.state = state;
-    }
 
     /**
      * Cleans one batch at the address where it was created. Its marker is removed only when the application confirms

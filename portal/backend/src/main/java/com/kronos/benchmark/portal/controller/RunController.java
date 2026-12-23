@@ -16,6 +16,8 @@ import jakarta.validation.Valid;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
@@ -37,15 +39,11 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 
 @RestController
 @RequestMapping("/api")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class RunController {
 
     private final RunService runs;
     private final MonitoringService monitoring;
-
-    RunController(RunService runs, MonitoringService monitoring) {
-        this.runs = runs;
-        this.monitoring = monitoring;
-    }
 
     @GetMapping("/worker")
     WorkerResponse worker(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {

@@ -8,6 +8,8 @@ import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.AdminService;
 import jakarta.validation.Valid;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -22,13 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 /** Only for administrators: participant access and the audit (decision 107). */
 @RestController
 @RequestMapping("/api/admin")
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class AdminController {
 
     private final AdminService admin;
-
-    AdminController(AdminService admin) {
-        this.admin = admin;
-    }
 
     @GetMapping("/access")
     AdminAccessResponse access(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {

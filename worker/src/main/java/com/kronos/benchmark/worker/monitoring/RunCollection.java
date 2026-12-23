@@ -19,16 +19,14 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * The steps of one collection. Every step takes what was known before and returns what is known now, so the monitor can
  * be stopped at any time and goes on from the last file.
  */
+@Slf4j
 final class RunCollection {
-
-    private static final Logger LOG = LoggerFactory.getLogger(RunCollection.class);
 
     /** Two minutes of context after the load, the minute they end in, and the four minutes that Google needs at most. */
     static final Duration FIRST_ATTEMPT = Duration.ofMinutes(7);
@@ -51,7 +49,7 @@ final class RunCollection {
     MonitoringResult begin(MonitoringRequest request, MonitoringResult earlier, Instant now) {
         List<ResourceResult> resources = resources(request).stream()
                 .map(resource -> earlier == null ? resource : earlier.resources().stream()
-                        .filter(resource::isSameAs).findFirst().map(known -> renamed(known, resource.id()))
+                        .filter(resource::isSameAs).findFirst().map(known -> known.withId(resource.id()))
                         .orElse(resource))
                 .map(resource -> request.executions() == null ? withConfiguration(resource, now) : resource).toList();
         return new MonitoringResult(request.schemaVersion(), request.runId(), request.token(), 0, null, false, now,
@@ -81,11 +79,6 @@ final class RunCollection {
         return type.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
-    private static ResourceResult renamed(ResourceResult known, String id) {
-        return new ResourceResult(id, known.type(), known.projectId(), known.name(), known.region(), known.snapshots(),
-                known.configurationProblem(), known.executions());
-    }
-
     private static Instant lastLoadEnd(MonitoringRequest request) {
         return request.executions().stream().map(window -> window.timing().loadEndedAt()).max(Instant::compareTo)
                 .orElseThrow();
@@ -99,8 +92,8 @@ final class RunCollection {
                         .anyMatch(moment -> !moment.isBefore(end)) ? resource : withConfiguration(resource, now))
                 .toList();
         Instant first = end.plus(FIRST_ATTEMPT);
-        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(),
-                first.isBefore(now) ? now : first, false, now, resources);
+        return result.withNextAttemptAt(first.isBefore(now) ? now : first).withFinished(false).withUpdatedAt(now)
+                .withResources(resources);
     }
 
     /**
@@ -121,17 +114,15 @@ final class RunCollection {
             } else {
                 snapshots.add(snapshot);
             }
-            return new ResourceResult(resource.id(), resource.type(), resource.projectId(), resource.name(),
-                    resource.region(), snapshots, null, resource.executions());
+            return resource.withSnapshots(snapshots).withConfigurationProblem(null);
         }).toList();
-        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(),
-                result.nextAttemptAt(), result.finished(), result.updatedAt(), resources);
+        return result.withResources(resources);
     }
 
     /** Counts the attempt before it begins, so that a crash in the middle cannot repeat it for ever. */
     static MonitoringResult counted(MonitoringResult result, Instant now) {
-        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts() + 1,
-                now.plus(NEXT_ATTEMPT), false, now, result.resources());
+        return result.withAttempts(result.attempts() + 1).withNextAttemptAt(now.plus(NEXT_ATTEMPT)).withFinished(false)
+                .withUpdatedAt(now);
     }
 
     /** Asks Google for everything that is still missing. */
@@ -147,13 +138,12 @@ final class RunCollection {
         if (finished) {
             resources = resources.stream().map(RunCollection::withoutHope).toList();
         }
-        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(),
-                finished ? null : result.nextAttemptAt(), finished, now, resources);
+        return result.withNextAttemptAt(finished ? null : result.nextAttemptAt()).withFinished(finished)
+                .withUpdatedAt(now).withResources(resources);
     }
 
     static MonitoringResult finished(MonitoringResult result, Instant now) {
-        return new MonitoringResult(result.schemaVersion(), result.runId(), result.token(), result.attempts(), null, true,
-                now, result.resources());
+        return result.withNextAttemptAt(null).withFinished(true).withUpdatedAt(now);
     }
 
     /** Whether something essential is missing that a later attempt may bring. */
@@ -164,15 +154,10 @@ final class RunCollection {
 
     /** Nobody asks again, so nothing may be called "not yet visible" any more. */
     private static ResourceResult withoutHope(ResourceResult resource) {
-        return with(resource, resource.executions().stream().map(execution -> new ExecutionMetrics(
+        return resource.withExecutions(resource.executions().stream().map(execution -> new ExecutionMetrics(
                 execution.executionId(), execution.metrics().stream().map(metric ->
                         metric.missing() == MissingReason.NOT_YET_VISIBLE ? metric.missing(MissingReason.NO_DATA) : metric)
                 .toList())).toList());
-    }
-
-    private static ResourceResult with(ResourceResult resource, List<ExecutionMetrics> executions) {
-        return new ResourceResult(resource.id(), resource.type(), resource.projectId(), resource.name(), resource.region(),
-                resource.snapshots(), resource.configurationProblem(), executions);
     }
 
     private ResourceResult withConfiguration(ResourceResult resource, Instant now) {
@@ -184,8 +169,7 @@ final class RunCollection {
             problem = e.reason();
             LOG.warn("The configuration of {} cannot be read: {}", resource.id(), problem);
         }
-        return new ResourceResult(resource.id(), resource.type(), resource.projectId(), resource.name(), resource.region(),
-                snapshots, problem, resource.executions());
+        return resource.withSnapshots(snapshots).withConfigurationProblem(problem);
     }
 
     private ResourceResult withMetrics(ResourceResult resource, List<LoadWindow> windows, MissingReason empty) {
@@ -194,7 +178,7 @@ final class RunCollection {
                     .metrics(resource.projectId(), named(resource), Minutes.of(window, windows), empty);
             return new ExecutionMetrics(window.executionId(), better(found, known(resource, window.executionId())));
         }).toList();
-        return with(resource, executions);
+        return resource.withExecutions(executions);
     }
 
     private static Map<String, Metric> known(ResourceResult resource, String executionId) {

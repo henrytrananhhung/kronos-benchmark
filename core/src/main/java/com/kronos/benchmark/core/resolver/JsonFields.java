@@ -1,13 +1,13 @@
 package com.kronos.benchmark.core.resolver;
 
 import java.util.Map;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
 /** Reads fields by JSON Pointer and checks them against allowed values. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class JsonFields {
-
-    private JsonFields() {
-    }
 
     /** Returns the field, or null when it does not exist. An empty pointer selects the whole document. */
     public static JsonNode find(JsonNode document, String pointer) {

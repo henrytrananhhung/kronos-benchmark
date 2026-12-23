@@ -1,8 +1,10 @@
 package com.kronos.benchmark.mock.exception;
 
+import lombok.Getter;
 import org.springframework.http.HttpStatus;
 
 /** An expected refusal with its HTTP status and error code. */
+@Getter
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
@@ -20,14 +22,6 @@ public class ApiException extends RuntimeException {
 
     public static ApiException badRequest(String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, "INVALID_REQUEST", message);
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    public String code() {
-        return code;
     }
 
     /** Refusals are part of normal operation under load, so they do not need a stack trace. */

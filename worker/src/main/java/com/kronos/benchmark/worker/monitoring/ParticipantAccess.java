@@ -35,8 +35,7 @@ import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -46,9 +45,9 @@ import tools.jackson.databind.node.ObjectNode;
  * holds up the collection of measurements, and its sign of life is a file of its own, so it never makes the monitor
  * unhealthy.
  */
+@Slf4j
 public final class ParticipantAccess {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ParticipantAccess.class);
     static final Duration STEP = Duration.ofSeconds(5);
     static final Duration REFRESH = Duration.ofSeconds(60);
     static final Duration BUDGET = Duration.ofSeconds(60);

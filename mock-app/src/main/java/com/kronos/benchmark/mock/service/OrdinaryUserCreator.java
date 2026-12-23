@@ -3,12 +3,15 @@ package com.kronos.benchmark.mock.service;
 import com.kronos.benchmark.mock.config.MockProperties;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.stereotype.Component;
 
 /** Creates one user outside every benchmark batch, when a token is configured. */
 @Component
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class OrdinaryUserCreator implements ApplicationRunner {
 
     private static final long OPENING_MINOR = 10_000;
@@ -16,12 +19,6 @@ class OrdinaryUserCreator implements ApplicationRunner {
     private final MockProperties properties;
     private final ParkingRepository repository;
     private final IdGenerator ids;
-
-    OrdinaryUserCreator(MockProperties properties, ParkingRepository repository, IdGenerator ids) {
-        this.properties = properties;
-        this.repository = repository;
-        this.ids = ids;
-    }
 
     @Override
     public void run(ApplicationArguments arguments) {

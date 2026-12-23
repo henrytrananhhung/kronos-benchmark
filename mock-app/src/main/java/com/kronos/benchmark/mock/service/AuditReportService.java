@@ -14,11 +14,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 /** Builds the audit answers from the stored facts. */
 @Service
+@RequiredArgsConstructor
 public class AuditReportService {
 
     private static final int DEFAULT_LIMIT = 1000;
@@ -32,13 +34,6 @@ public class AuditReportService {
     private final Clock clock;
     /** Questions for the status of each batch, only for {@link Fault#BUSY_AUDIT}. */
     private final Map<String, Integer> questions = new ConcurrentHashMap<>();
-
-    public AuditReportService(AuditService audit, MockProperties properties, FaultInjector faults, Clock clock) {
-        this.audit = audit;
-        this.properties = properties;
-        this.faults = faults;
-        this.clock = clock;
-    }
 
     public AuditStatusResponse status(String batchId) {
         AuditService.Summary summary = audit.summary(batchId);

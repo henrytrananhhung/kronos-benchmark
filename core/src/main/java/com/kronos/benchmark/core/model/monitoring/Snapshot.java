@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.With;
 
 /**
  * The configuration of a resource as Google described it at one moment. It is what was set then, which need not be what
@@ -18,7 +20,7 @@ import java.util.stream.Stream;
  */
 public record Snapshot(
         Instant capturedAt, String revision, List<Setting> settings,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<Instant> readAgainAt) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) @With(AccessLevel.PRIVATE) List<Instant> readAgainAt) {
 
     public Snapshot {
         settings = List.copyOf(settings);
@@ -43,6 +45,6 @@ public record Snapshot(
     public Snapshot readAgain(Instant at) {
         List<Instant> moments = new ArrayList<>(readAgainAt);
         moments.add(at);
-        return new Snapshot(capturedAt, revision, settings, moments);
+        return withReadAgainAt(moments);
     }
 }

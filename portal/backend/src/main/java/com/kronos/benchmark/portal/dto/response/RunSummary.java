@@ -4,6 +4,7 @@ import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.portal.model.Visibility;
 import java.time.Instant;
+import lombok.Builder;
 
 /**
  * One line of the history. Fields that are not known yet are null. The application and its address are those of the
@@ -25,6 +26,7 @@ import java.time.Instant;
  * @param report    whether the person may read the full report: everybody with a role on the application (decision
  *                  106). False for the published copy, and for who started the run but has no role any more
  */
+@Builder
 public record RunSummary(
         String runId, String applicationId, String applicationName, String baseUrl, Preset preset,
         Preset.Category category, Instant requestedAt, State state, Verdict verdict, boolean official, String size,

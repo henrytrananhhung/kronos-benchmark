@@ -19,19 +19,16 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import lombok.RequiredArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** Reads the parking board as a normal user, to compare it with the audit. */
+@RequiredArgsConstructor
 public final class BoardReader {
 
     private final ParticipantHttp http;
     private final ParticipantConfiguration configuration;
-
-    public BoardReader(ParticipantHttp http, ParticipantConfiguration configuration) {
-        this.http = http;
-        this.configuration = configuration;
-    }
 
     public BoardState read(VariableContext context, SeededUser user) {
         Operation spaces = configuration.operations().get(ParkingBenchmark.READ_SPACES);

@@ -28,15 +28,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** Calls seed, audit and cleanup. Every call may be repeated safely, so short problems are retried. */
+@Slf4j
 public final class ManagementClient {
 
-    private static final Logger LOG = LoggerFactory.getLogger(ManagementClient.class);
     private static final int ATTEMPTS = 3;
 
     private final ParticipantHttp http;

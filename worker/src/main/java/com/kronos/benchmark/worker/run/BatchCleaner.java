@@ -7,23 +7,21 @@ import com.kronos.benchmark.worker.client.ManagementClient;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import java.time.Duration;
 import java.time.Instant;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 /**
  * Removes a batch and confirms it with a second question: the audit must show nothing anymore. It is never skipped or
  * cancelled, because leftover data would disturb every later run.
  */
+@Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class BatchCleaner {
 
-    private static final Logger LOG = LoggerFactory.getLogger(BatchCleaner.class);
     private static final Duration LONGEST = Duration.ofSeconds(40);
 
     private final ManagementClient client;
-
-    BatchCleaner(ManagementClient client) {
-        this.client = client;
-    }
 
     CleanupResult clean(String runId, String batchId) {
         Instant deadline = Instant.now().plus(LONGEST);

@@ -10,16 +10,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /** Reads the record file that k6 wrote, one JSON list per line. */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class RecordReader {
 
     private static final int FIELDS = 9;
-
-    private RecordReader() {
-    }
 
     /** The content of the record file. */
     public record Content(Long measuredStartMillis, List<OperationRecord> records, int unreadableLines) {

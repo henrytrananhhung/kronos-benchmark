@@ -11,19 +11,19 @@ import com.kronos.benchmark.worker.result.GeneratorUsage;
 import com.kronos.benchmark.worker.result.Preparation;
 import com.kronos.benchmark.worker.verify.Verifier;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 
 /**
  * Builds the result of one execution, in a running benchmark and when a dead one is completed. The cleanup is reported
  * apart from the verdict (decision 100): it says whether test data is left, not how the application performed.
  */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ExecutionResults {
 
     /** The check that results before decision 100 had. A new result never contains it. */
     static final String OLD_CLEANUP_CHECK = "cleanup.confirmed";
     private static final CleanupResult OPEN = new CleanupResult(false, "The cleanup was not finished");
-
-    private ExecutionResults() {
-    }
 
     /**
      * @param findings null when the verification was not reached
@@ -55,9 +55,7 @@ final class ExecutionResults {
         // Executions saved by an older worker stay without a verdict of their own for correctness.
         Verdict correctness = result.metrics() == null || result.correctness() == null ? null
                 : Verifier.correctness(checks);
-        return new ExecutionResult(result.workload(), planned, result.batchId(), verdict, result.metrics(),
-                result.matching(),
-                checks, result.preparation(), result.generator(), cleanup, result.notes(), correctness,
-                result.timing());
+        return result.withPlanned(planned).withVerdict(verdict).withChecks(checks).withCleanup(cleanup)
+                .withCorrectness(correctness);
     }
 }

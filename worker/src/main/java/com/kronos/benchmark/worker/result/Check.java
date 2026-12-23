@@ -1,15 +1,16 @@
 package com.kronos.benchmark.worker.result;
 
 import java.util.List;
+import lombok.With;
 
 /** Result of one rule. */
 public record Check(
         String id,
         CheckGroup group,
-        Status status,
+        @With Status status,
         String description,
         String expected,
-        String actual,
+        @With String actual,
         EvidenceSource evidence,
         List<String> offenders,
         int offenderCount,

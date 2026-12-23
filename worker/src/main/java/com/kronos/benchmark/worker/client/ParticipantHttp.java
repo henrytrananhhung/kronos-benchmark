@@ -9,8 +9,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
+import lombok.RequiredArgsConstructor;
 
 /** Sends single requests from Java. Never follows redirects, because they could lead credentials to another address. */
+@RequiredArgsConstructor
 public final class ParticipantHttp {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
@@ -22,10 +24,6 @@ public final class ParticipantHttp {
             .connectTimeout(CONNECT_TIMEOUT)
             .build();
     private final String baseUrl;
-
-    public ParticipantHttp(String baseUrl) {
-        this.baseUrl = baseUrl;
-    }
 
     /** @param body JSON text, or null */
     HttpResponse<String> send(String method, String path, Map<String, String> headers, String body)

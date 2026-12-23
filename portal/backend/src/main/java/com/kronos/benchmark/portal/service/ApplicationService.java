@@ -415,15 +415,26 @@ public class ApplicationService {
     private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all, CurrentUser user) {
         ConfigurationReader.Checked checked = reader.check(stored.configuration());
         String baseUrl = applicationField(checked.document(), "baseUrl");
-        return new ApplicationSummary(stored.id(), applicationField(checked.document(), "name"),
-                baseUrl, stored.updatedAt(), stored.revision(), stored.owner(), target(stored.owner(), baseUrl),
-                checked.issues().stream().noneMatch(ValidationIssue::isError),
-                needsKey(checked.document()), keys.isSaved(stored.id(), baseUrl), checked.issues(),
-                lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all),
-                user.manages(stored.owner()), access.role(stored.id(), user).orElse(null),
-                user.manages(stored.owner()) ? applications.owner(stored.id()).map(ApplicationSummary.Sharing::of)
-                        .orElse(ApplicationSummary.Sharing.NONE) : null,
-                monitored && user.manages(stored.owner()) ? monitoringStatus(stored.id(), stored.owner()) : null);
+        boolean managed = user.manages(stored.owner());
+        return ApplicationSummary.builder()
+                .id(stored.id())
+                .name(applicationField(checked.document(), "name"))
+                .baseUrl(baseUrl)
+                .updatedAt(stored.updatedAt())
+                .revision(stored.revision())
+                .owner(stored.owner())
+                .target(target(stored.owner(), baseUrl))
+                .valid(checked.issues().stream().noneMatch(ValidationIssue::isError))
+                .keyNeeded(needsKey(checked.document()))
+                .keySaved(keys.isSaved(stored.id(), baseUrl))
+                .issues(checked.issues())
+                .lastRuns(lastRuns(stored.id(), checked.document(), keys.savedAt(stored.id(), baseUrl), all))
+                .managed(managed)
+                .role(access.role(stored.id(), user).orElse(null))
+                .sharing(managed ? applications.owner(stored.id()).map(ApplicationSummary.Sharing::of)
+                        .orElse(ApplicationSummary.Sharing.NONE) : null)
+                .monitoring(monitored && managed ? monitoringStatus(stored.id(), stored.owner()) : null)
+                .build();
     }
 
     MonitoringStatus monitoringStatus(String id, String owner) {

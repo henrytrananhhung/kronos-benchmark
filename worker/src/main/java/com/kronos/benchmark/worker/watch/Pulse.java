@@ -8,13 +8,12 @@ import com.kronos.benchmark.worker.run.Cancellation;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 
 /** Small side thread: shows that the worker is alive, and passes cancel requests on to the running benchmark. */
+@Slf4j
 final class Pulse implements AutoCloseable {
 
-    private static final Logger LOG = LoggerFactory.getLogger(Pulse.class);
     private static final Duration STEP = Duration.ofMillis(500);
 
     private record Work(String runId, Cancellation cancellation) {

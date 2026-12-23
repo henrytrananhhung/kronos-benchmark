@@ -7,6 +7,7 @@ import com.kronos.benchmark.portal.model.ApplicationOwner;
 import com.kronos.benchmark.portal.model.ApplicationRole;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 /**
  * @param revision names the saved text. Whoever saves a change sends it back, so that nothing is overwritten unseen
@@ -23,6 +24,7 @@ import java.util.List;
  * @param sharing  who else may use it. Only for those who manage it; null for everybody else
  * @param monitoring whether its infrastructure is monitored. Only for those who manage it, and null without a monitor
  */
+@Builder
 public record ApplicationSummary(
         String id, String name, String baseUrl, Instant updatedAt, String revision, String owner, Target target,
         boolean valid, boolean keyNeeded, boolean keySaved,
