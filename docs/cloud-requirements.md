@@ -110,14 +110,14 @@ its Cloud Run services, Cloud SQL and Redis instances. The Kronos project needs 
 
 ## 9. Who may enter the shared portal
 
-Built (decision 107), simulated locally, not deployed. The monitor's permission on the IAP policy (D7) waits for the IAM trial.
+Built (decision 107) and deployed on 2026-12-23. Adding and removing a participant in the Admin UI is simulated locally, not yet done on Google Cloud.
 
 | Requirement | State |
 |---|---|
 | One source of truth for participants | Done: the entry role in the portal's IAP policy. Administrators stay in the deployment configuration until the Landing Zone decides otherwise |
 | The browser and the portal never hold a Google credential | Done: the portal writes a request; only the monitor talks to Google |
 | Nothing else in the policy changes | Done: only `user:` members of the unconditional entry binding; other bindings, conditions and settings stay as they are; writes use the etag |
-| No escalation through the monitor | Planned (D7): a custom role with only the two IAP policy permissions; on the project only with the condition that it grants nothing but the entry role. Never `roles/iap.admin`. Metadata isolation is checked before any write permission |
+| No escalation through the monitor | Done (D7, variant A): a custom role with only the two IAP policy permissions, on the project with the condition that it grants nothing but the entry role. The trial E0b on Google Cloud confirmed that every other change is denied. Never `roles/iap.admin`. Metadata isolation was checked right before the permission was given |
 | Removal takes effect at once in Kronos | Done: a pending removal is refused at the next request; IAP follows within minutes |
 | A stale list never admits anybody | Done: older than 15 minutes, only administrators enter; older than 5, changes and approvals wait |
 | Changes outside Kronos are visible | Done: every reading compares the etag; the access page and the audit say what changed |

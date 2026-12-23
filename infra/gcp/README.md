@@ -69,11 +69,11 @@ infra/gcp/iam/access.sh apply   # asks, then writes the administrators to access
 infra/gcp/iam/access.sh switch  # once, during the migration below; never revokes anybody
 ```
 
-The monitor needs a permission on the portal's IAP policy that it does not have yet: one custom role with only
-`iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`, bound either on the project with the condition that it
-may grant nothing but the entry role, or on the portal's backend service alone. Which one (D7) is decided after the IAM trial
-E0b; Kronos never falls back to `roles/iap.admin`. Without the permission the monitor reads nothing, and before the switch
-nothing depends on it.
+The monitor has one permission on the portal's IAP policy: the custom role `kronosParticipantManager` with only
+`iap.webServices.getIamPolicy` and `iap.webServices.setIamPolicy`, bound on the project with the condition that it may grant
+or remove nothing but the entry role (D7, variant A, confirmed by the IAM trial E0b and granted on 2026-12-23). Kronos never
+falls back to `roles/iap.admin`. Without the permission the monitor reads nothing: before the switch nothing depends on it,
+after the switch participants are refused 15 minutes later.
 
 | | Participant | Administrator |
 |---|---|---|
@@ -131,10 +131,12 @@ service; Kronos neither stores nor logs them.
 
 ## IAM trial E0b
 
-**State on 2026-12-23:** A1, E1, F2, F5, F6 and F7 ran and gave the expected result; A2, A3, F1, F3 and F4 wait for the test
-account, so variant A is **not confirmed yet** ([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)).
+**State on 2026-12-23: done, variant A confirmed.** Every step gave the expected result
+([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)). For another installation, or when the role or the
+condition changes, run it again.
 
-Needs the owner's approval and a test account (`<TEST_ACCOUNT>`: not an administrator, not a participant). It decides D7: whether
+Needs the owner's approval and a test member (`<TEST_ACCOUNT>`). No employee is needed: a second temporary service account
+without keys works, because the condition looks at the roles that change, not at the kind of member. It decides D7: whether
 the monitor's permission on the IAP policy can be a **project-level binding with the condition**
 `api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/iap.httpsResourceAccessor'])` (variant A,
 recommended) or has to be an **unconditional binding on the portal's backend service** (variant B, which could also grant
@@ -159,9 +161,12 @@ custom role `kronosParticipantManager` with only `iap.webServices.getIamPolicy` 
 | F3 | Grant `kronosParticipantManager` to `<TEST_ACCOUNT>` | Denied |
 | F4 | Remove the fixture `roles/iap.settingsAdmin` | Denied |
 | F5 | One `set-iam-policy` that adds an accessor **and** `roles/iap.admin` | Denied as a whole; policy unchanged |
+| F8 | Grant `roles/iap.admin` to E1's address, which does not exist | Denied (403). E1 answers 400, so Google checks the condition before the member: a `user:` member may get the entry role and nothing else |
 | F6, F7 | A project role; the IAP TCP policy | Denied |
 
-**Result:** A1 to A3 allowed and F1 to F7 denied confirms variant A. Any F allowed: stop, clean up at once, and the owner
+Repeat A2 and A3 at the end: they must still be allowed, or the denials may come from a lost binding.
+
+**Result:** A1 to A3 allowed and F1 to F8 denied confirms variant A. Any F allowed: stop, clean up at once, and the owner
 chooses between variant B, read-only participant management (`KRONOS_ACCESS_CHANGES=disabled`) or waiting for the Landing
 Zone. Nothing falls back to `roles/iap.admin` on its own.
 
@@ -172,7 +177,8 @@ bindings must equal those from step 1 (etag and version may differ).
 
 ## Migrating to participant access (E5)
 
-**State on 2026-12-23:** M1 to M4 are done; M5 to M9 wait for the rest of E0b.
+**State on 2026-12-23:** M1 to M9 are done in `kronos-benchmark-2026`; of M8's live checks, adding and removing somebody in
+the Admin UI is open ([result](../../docs/status.md#checkpoint-e-on-google-cloud-2026-12-23)).
 
 Needs the owner's approval of E5 and the decision D7 from trial E0b; each change in Google Cloud is approved on its own. The
 order keeps everybody's access: the portal goes on reading the participants of `access.json` until the monitor has proven
