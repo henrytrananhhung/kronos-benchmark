@@ -17,18 +17,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/demo")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class DemoController {
+public class DemoController {
 
     private final DemoService demo;
 
     @GetMapping
-    DemoResponse find() {
+    public DemoResponse find() {
         return DemoResponse.of(demo.isAvailable());
     }
 
     /** Creates the demo application of a mode, or returns the one that exists. Nothing is started. */
     @PostMapping
-    ApplicationResponse open(@RequestParam(defaultValue = "SYNCHRONOUS") DemoMode mode,
+    public ApplicationResponse open(@RequestParam(defaultValue = "SYNCHRONOUS") DemoMode mode,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return demo.open(mode, user);
     }

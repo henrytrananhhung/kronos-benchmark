@@ -9,12 +9,13 @@ import com.kronos.benchmark.mock.repository.ParkingRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /** Creates the users of a benchmark batch page by page. Repeating a page returns the same users. */
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class SeedService {
 
     private static final Duration LONGEST_LOGIN = Duration.ofHours(24);

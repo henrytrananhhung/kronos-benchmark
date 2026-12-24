@@ -19,7 +19,7 @@ public class FaultInjector {
     private final Set<Fault> enabled;
     private final Map<Fault, AtomicLong> chances = new EnumMap<>(Fault.class);
 
-    public FaultInjector(MockProperties properties) {
+    FaultInjector(MockProperties properties) {
         this.enabled = properties.faults();
         for (Fault fault : Fault.values()) {
             chances.put(fault, new AtomicLong());

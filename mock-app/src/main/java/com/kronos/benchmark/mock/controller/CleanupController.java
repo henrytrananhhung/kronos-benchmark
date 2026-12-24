@@ -13,13 +13,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class CleanupController {
+public class CleanupController {
 
     private final CleanupService service;
     private final ManagementMapper mapper;
 
     @PostMapping("${mock.paths.cleanup}")
-    CleanupResponse cleanUp(@Valid @RequestBody CleanupRequest request) {
+    public CleanupResponse cleanUp(@Valid @RequestBody CleanupRequest request) {
         return mapper.toResponse(request.batchId(), service.cleanUp(request.batchId()));
     }
 }

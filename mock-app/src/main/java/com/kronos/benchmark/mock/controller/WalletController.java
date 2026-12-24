@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class WalletController {
+public class WalletController {
 
     private static final int LONGEST_KEY = 100;
 
@@ -31,13 +31,13 @@ class WalletController {
     private final BusinessMapper mapper;
 
     @GetMapping("/api/account")
-    AccountResponse account(@AuthenticationPrincipal Account account) {
+    public AccountResponse account(@AuthenticationPrincipal Account account) {
         return new AccountResponse(
                 account.userId(), account.vehicleId(), Money.fromMinor(service.balance(account)));
     }
 
     @PostMapping("/api/wallet/deposits")
-    ResponseEntity<?> deposit(
+    public ResponseEntity<?> deposit(
             @AuthenticationPrincipal Account account,
             @RequestHeader(name = "Idempotency-Key", required = false) String key,
             @Valid @RequestBody DepositRequest request) {

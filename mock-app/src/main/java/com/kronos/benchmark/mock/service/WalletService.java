@@ -5,11 +5,12 @@ import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Deposit;
 import com.kronos.benchmark.mock.model.Fault;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class WalletService {
 
     private final ParkingRepository repository;

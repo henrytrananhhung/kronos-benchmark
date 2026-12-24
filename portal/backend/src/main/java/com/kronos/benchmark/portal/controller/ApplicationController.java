@@ -32,24 +32,24 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/applications")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class ApplicationController {
+public class ApplicationController {
 
     private final ApplicationService applications;
     private final RunService runs;
 
     @GetMapping
-    List<ApplicationSummary> findAll(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public List<ApplicationSummary> findAll(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return applications.findAll(user);
     }
 
     @GetMapping("/{id}")
-    ApplicationResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public ApplicationResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return applications.find(id, user);
     }
 
     /** {@code If-None-Match: *} creates, {@code If-Match} with the revision changes. Nothing is overwritten unseen. */
     @PutMapping("/{id}")
-    ApplicationResponse save(@PathVariable String id, @Valid @RequestBody SaveApplicationRequest request,
+    public ApplicationResponse save(@PathVariable String id, @Valid @RequestBody SaveApplicationRequest request,
             @RequestHeader(name = HttpHeaders.IF_MATCH, required = false) String revision,
             @RequestHeader(name = HttpHeaders.IF_NONE_MATCH, required = false) String none,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
@@ -59,45 +59,46 @@ class ApplicationController {
 
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public void delete(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         runs.deleteApplication(id, user);
     }
 
     @PutMapping("/{id}/management-key")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void saveKey(@PathVariable String id, @Valid @RequestBody ManagementKeyRequest request,
+    public void saveKey(@PathVariable String id, @Valid @RequestBody ManagementKeyRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         runs.saveKey(id, request.key(), user);
     }
 
     /** Only for administrators: allows load to the destination of this application. */
     @PutMapping("/{id}/target-approval")
-    ApplicationResponse approveTarget(@PathVariable String id, @Valid @RequestBody TargetApprovalRequest request,
+    public ApplicationResponse approveTarget(@PathVariable String id, @Valid @RequestBody TargetApprovalRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return applications.approveTarget(id, request.origin(), user);
     }
 
     @DeleteMapping("/{id}/target-approval")
-    ApplicationResponse revokeTarget(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public ApplicationResponse revokeTarget(@PathVariable String id,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return applications.revokeTarget(id, user);
     }
 
     /** For the owner and administrators: who else has which role on the application and all its runs. */
     @GetMapping("/{id}/access")
-    ApplicationAccess access(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public ApplicationAccess access(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.access(id, user);
     }
 
     /** Gives one or several registered participants a role. When one of them cannot get it, nobody does. */
     @PostMapping("/{id}/access")
-    ApplicationAccess grantAccess(@PathVariable String id, @Valid @RequestBody AccessRequest request,
+    public ApplicationAccess grantAccess(@PathVariable String id, @Valid @RequestBody AccessRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.grantAccess(id, request.emails(), request.role(), user);
     }
 
     /** Gives one person a role, or changes it. */
     @PutMapping("/{id}/access/{email}")
-    ApplicationAccess grantAccess(@PathVariable String id, @PathVariable String email,
+    public ApplicationAccess grantAccess(@PathVariable String id, @PathVariable String email,
             @Valid @RequestBody RoleRequest request, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.grantAccess(id, List.of(email), request.role(), user);
     }
@@ -107,20 +108,20 @@ class ApplicationController {
      * all. Runs the person started go on and stay theirs to follow, stop and clean up.
      */
     @DeleteMapping("/{id}/access/{email}")
-    ApplicationAccess revokeAccess(@PathVariable String id, @PathVariable String email,
+    public ApplicationAccess revokeAccess(@PathVariable String id, @PathVariable String email,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.revokeAccess(id, email, user);
     }
 
     /** Shares the application with every registered participant, also future ones, in one role. */
     @PutMapping("/{id}/access-all")
-    ApplicationAccess shareWithEveryone(@PathVariable String id, @Valid @RequestBody RoleRequest request,
+    public ApplicationAccess shareWithEveryone(@PathVariable String id, @Valid @RequestBody RoleRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.shareWithEveryone(id, request.role(), user);
     }
 
     @DeleteMapping("/{id}/access-all")
-    ApplicationAccess unshareWithEveryone(@PathVariable String id,
+    public ApplicationAccess unshareWithEveryone(@PathVariable String id,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.unshareWithEveryone(id, user);
     }

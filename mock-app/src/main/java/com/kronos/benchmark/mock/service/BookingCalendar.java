@@ -6,13 +6,14 @@ import com.kronos.benchmark.mock.model.BookingWindow;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /** Knows which day a user can book. Ordinary users wait for the daily opening; a benchmark batch is open at once. */
 @Component
-@RequiredArgsConstructor
-public class BookingCalendar {
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
+class BookingCalendar {
 
     private final MockProperties properties;
     private final Clock clock;

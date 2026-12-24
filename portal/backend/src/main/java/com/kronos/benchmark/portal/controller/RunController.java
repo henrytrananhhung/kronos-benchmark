@@ -40,42 +40,42 @@ import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBo
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class RunController {
+public class RunController {
 
     private final RunService runs;
     private final MonitoringService monitoring;
 
     @GetMapping("/worker")
-    WorkerResponse worker(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public WorkerResponse worker(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.worker(user);
     }
 
     @GetMapping("/runs")
-    List<RunSummary> findAll(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public List<RunSummary> findAll(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.findAll(user);
     }
 
     @PostMapping("/runs")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    RunProgress start(@Valid @RequestBody StartRunRequest request,
+    public RunProgress start(@Valid @RequestBody StartRunRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.start(request, user);
     }
 
     @GetMapping("/runs/{runId}")
-    RunProgress find(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public RunProgress find(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.find(runId, user);
     }
 
     /** The response cases the run tested. Only their meaning, never a literal of the configuration. */
     @GetMapping("/runs/{runId}/cases")
-    RunCases cases(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public RunCases cases(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.cases(runId, user);
     }
 
     /** Test data of earlier runs that stands in the way of a run of this application. */
     @GetMapping("/runs/in-the-way")
-    List<PendingCleanup> inTheWay(@RequestParam String applicationId,
+    public List<PendingCleanup> inTheWay(@RequestParam String applicationId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.inTheWay(applicationId, user);
     }
@@ -83,19 +83,19 @@ class RunController {
     /** Removes the test data that the run has kept, or tries again after a failed cleanup. */
     @PostMapping("/runs/{runId}/cleanup")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    RunProgress cleanUp(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public RunProgress cleanUp(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.cleanUp(runId, user);
     }
 
     @PostMapping("/runs/{runId}/cancel")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    RunProgress cancel(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public RunProgress cancel(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.cancel(runId, user);
     }
 
     /** Shares the report of a run with everybody who may use this Kronos, or makes it private again. */
     @PutMapping("/runs/{runId}/visibility")
-    RunProgress setVisibility(@PathVariable String runId, @Valid @RequestBody VisibilityRequest request,
+    public RunProgress setVisibility(@PathVariable String runId, @Valid @RequestBody VisibilityRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.setVisibility(runId, request.visibility(), user);
     }
@@ -103,13 +103,14 @@ class RunController {
     /** Only for administrators: deletes the report and the evidence of one run. */
     @DeleteMapping("/runs/{runId}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    void delete(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public void delete(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         runs.delete(runId, user);
     }
 
     /** The file of the worker, unchanged. Of a report that somebody else shared only the permitted part. */
     @GetMapping("/runs/{runId}/result")
-    ResponseEntity<Resource> result(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public ResponseEntity<Resource> result(@PathVariable String runId,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, attachment("kronos-" + runId + ".json"))
                 .contentType(MediaType.APPLICATION_JSON)
@@ -118,20 +119,20 @@ class RunController {
 
     /** Measurements of the infrastructure. They come some minutes after the end, so the page asks again while they do. */
     @GetMapping("/runs/{runId}/infrastructure")
-    InfrastructureResponse infrastructure(@PathVariable String runId,
+    public InfrastructureResponse infrastructure(@PathVariable String runId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.infrastructure(runId, user);
     }
 
     @PostMapping("/runs/{runId}/infrastructure")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    InfrastructureResponse collectInfrastructure(@PathVariable String runId,
+    public InfrastructureResponse collectInfrastructure(@PathVariable String runId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.collectInfrastructure(runId, user);
     }
 
     @GetMapping("/runs/{runId}/evidence")
-    ResponseEntity<StreamingResponseBody> evidence(@PathVariable String runId,
+    public ResponseEntity<StreamingResponseBody> evidence(@PathVariable String runId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         Path folder = runs.evidence(runId, user);
         Optional<Path> infrastructure = monitoring.resultFile(runId);

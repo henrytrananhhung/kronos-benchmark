@@ -11,12 +11,12 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class AuditController {
+public class AuditController {
 
     private final AuditReportService service;
 
     @PostMapping("${mock.paths.audit}")
-    Object audit(@Valid @RequestBody AuditRequest request) {
+    public Object audit(@Valid @RequestBody AuditRequest request) {
         return request.section() == AuditRequest.Section.STATUS
                 ? service.status(request.batchId())
                 : service.page(request);

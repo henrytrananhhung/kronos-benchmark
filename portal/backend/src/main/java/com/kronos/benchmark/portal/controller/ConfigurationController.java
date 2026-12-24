@@ -25,7 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class ConfigurationController {
+public class ConfigurationController {
 
     private final ExampleService examples;
     private final PreviewService previews;
@@ -33,19 +33,19 @@ class ConfigurationController {
     private final ContractArchiveService contract;
 
     @GetMapping("/examples")
-    List<ExampleResponse> examples() {
+    public List<ExampleResponse> examples() {
         return examples.findAll();
     }
 
     /** What seed, audit and cleanup have to understand and answer. */
     @GetMapping("/integration-examples")
-    List<IntegrationExampleResponse> integrationExamples() {
+    public List<IntegrationExampleResponse> integrationExamples() {
         return integration.findAll();
     }
 
     /** OpenAPI file, JSON Schemas and examples. They contain no data of any application. */
     @GetMapping(path = "/contract", produces = "application/zip")
-    ResponseEntity<byte[]> contract() {
+    public ResponseEntity<byte[]> contract() {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
                         ContentDisposition.attachment().filename("kronos-contract.zip").build().toString())
@@ -53,7 +53,7 @@ class ConfigurationController {
     }
 
     @PostMapping("/previews")
-    PreviewResponse preview(@Valid @RequestBody PreviewRequest request) {
+    public PreviewResponse preview(@Valid @RequestBody PreviewRequest request) {
         return previews.preview(request.configuration(), request.sampleSeedResponse());
     }
 }

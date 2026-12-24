@@ -27,6 +27,10 @@ paths:
   `com.fasterxml.jackson.annotation`.
 - Spring modules: controller -> service -> repository. Thin controllers, one `@RestControllerAdvice`,
   `@ConfigurationProperties` records instead of scattered `@Value`.
+- Visibility: controllers and their endpoint methods are `public`. Every other class is `public` only when another package uses it
+  or a public signature shows it. Constructors of Spring beans are package-private, also in controllers
+  (`@RequiredArgsConstructor(access = AccessLevel.PACKAGE)`), and so are `@Configuration` classes, `@Bean` methods and the
+  `@RestControllerAdvice`: only Spring calls them. A generated mapper has the visibility of its interface.
 - After changing a dependency, write locks and checksums with the command in `CLAUDE.md` and review both differences: every new file
   needs a reason. Gradle keeps the checksums of old versions, so remove them. Without `--refresh-dependencies` it leaves out files that it
   has read before, and then the images cannot be built.

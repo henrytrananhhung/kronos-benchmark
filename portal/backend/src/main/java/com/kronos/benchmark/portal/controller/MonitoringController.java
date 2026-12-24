@@ -26,53 +26,53 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/applications/{id}/monitoring")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class MonitoringController {
+public class MonitoringController {
 
     private final MonitoringService monitoring;
 
     @GetMapping
-    MonitoringResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public MonitoringResponse find(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.find(id, user);
     }
 
     @PutMapping
-    MonitoringResponse save(@PathVariable String id, @Valid @RequestBody MonitoringSettingsRequest request,
+    public MonitoringResponse save(@PathVariable String id, @Valid @RequestBody MonitoringSettingsRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.save(id, new MonitoringTarget(request.projectId(), request.resources()), user);
     }
 
     @DeleteMapping
-    MonitoringResponse turnOff(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public MonitoringResponse turnOff(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.turnOff(id, user);
     }
 
     /** Only for administrators: allows Kronos to read in this project for the owner of the application. */
     @PutMapping("/approval")
-    MonitoringResponse approve(@PathVariable String id, @Valid @RequestBody ProjectApprovalRequest request,
+    public MonitoringResponse approve(@PathVariable String id, @Valid @RequestBody ProjectApprovalRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.approve(id, request.projectId(), user);
     }
 
     @DeleteMapping("/approval")
-    MonitoringResponse withdraw(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public MonitoringResponse withdraw(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.withdraw(id, user);
     }
 
     @PostMapping("/check")
-    MonitoringResponse check(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public MonitoringResponse check(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.check(id, user);
     }
 
     /** Where the application runs, and what in its project does not serve it (decision 108). */
     @PutMapping("/hosting")
-    MonitoringResponse hosting(@PathVariable String id, @Valid @RequestBody HostingRequest request,
+    public MonitoringResponse hosting(@PathVariable String id, @Valid @RequestBody HostingRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.saveHosting(id, request, user);
     }
 
     /** That the named resources serve all of the application's requests, and which kinds it does not use. */
     @PostMapping("/confirmation")
-    MonitoringResponse confirm(@PathVariable String id,
+    public MonitoringResponse confirm(@PathVariable String id,
             @Valid @RequestBody(required = false) ConfirmationRequest request,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.confirm(id, request == null || request.notUsed() == null ? List.of() : request.notUsed(),
@@ -81,13 +81,13 @@ class MonitoringController {
 
     /** Only for administrators: the application runs outside Google Cloud, so no evidence is possible. */
     @PutMapping("/outside-approval")
-    MonitoringResponse approveOutside(@PathVariable String id,
+    public MonitoringResponse approveOutside(@PathVariable String id,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.approveOutside(id, user);
     }
 
     @DeleteMapping("/outside-approval")
-    MonitoringResponse withdrawOutside(@PathVariable String id,
+    public MonitoringResponse withdrawOutside(@PathVariable String id,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return monitoring.withdrawOutside(id, user);
     }

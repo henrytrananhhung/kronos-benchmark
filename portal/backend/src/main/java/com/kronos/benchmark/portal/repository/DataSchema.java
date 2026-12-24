@@ -20,7 +20,7 @@ import tools.jackson.databind.JsonNode;
  */
 @Component
 @Slf4j
-public class DataSchema {
+class DataSchema {
 
     /** Version 2: application roles, sharing with all participants and exclusions. Missing means version 1. */
     public static final int VERSION = 2;

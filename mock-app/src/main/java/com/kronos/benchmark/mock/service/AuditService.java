@@ -9,12 +9,13 @@ import com.kronos.benchmark.mock.model.Reservation;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
 import java.util.List;
 import java.util.function.Function;
+import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /** Reads the stored facts of a batch. An unknown batch has no facts. */
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AuditService {
 
     private final ParkingRepository repository;

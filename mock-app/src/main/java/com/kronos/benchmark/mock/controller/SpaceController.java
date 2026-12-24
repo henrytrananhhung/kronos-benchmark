@@ -13,13 +13,13 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class SpaceController {
+public class SpaceController {
 
     private final ReservationService service;
     private final MockProperties properties;
 
     @GetMapping("/api/spaces")
-    SpacesResponse spaces(@AuthenticationPrincipal Account account) {
+    public SpacesResponse spaces(@AuthenticationPrincipal Account account) {
         ReservationService.Board board = service.board(account);
         return new SpacesResponse(board.date(), IntStream.rangeClosed(1, properties.spaces())
                 .mapToObj(id -> new SpacesResponse.Space(id, id, board.reservedSpaces().contains(id)))

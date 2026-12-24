@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api")
-class SessionController {
+public class SessionController {
 
     private final PortalProperties.AuthMode mode;
 
@@ -20,7 +20,7 @@ class SessionController {
 
     /** Who is signed in, for the header of the page. */
     @GetMapping("/me")
-    SessionResponse me(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public SessionResponse me(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return new SessionResponse(user.email(), user.admin(), mode);
     }
 }

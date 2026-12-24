@@ -25,30 +25,30 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/admin")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class AdminController {
+public class AdminController {
 
     private final AdminService admin;
 
     @GetMapping("/access")
-    AdminAccessResponse access(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+    public AdminAccessResponse access(@RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return admin.access(user);
     }
 
     @PostMapping("/access/changes")
     @ResponseStatus(HttpStatus.ACCEPTED)
-    AccessChangeResponse change(@Valid @RequestBody ParticipantChangeRequest change,
+    public AccessChangeResponse change(@Valid @RequestBody ParticipantChangeRequest change,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return admin.change(change, user);
     }
 
     @GetMapping("/access/changes/{changeId}")
-    AccessChangeResponse change(@PathVariable String changeId,
+    public AccessChangeResponse change(@PathVariable String changeId,
             @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return admin.change(changeId, user);
     }
 
     @GetMapping("/audit")
-    List<AuditLine> audit(@RequestParam(defaultValue = "30") int days, @RequestParam(required = false) String actor,
+    public List<AuditLine> audit(@RequestParam(defaultValue = "30") int days, @RequestParam(required = false) String actor,
             @RequestParam(required = false) String action, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return admin.audit(days, actor, action, user);
     }

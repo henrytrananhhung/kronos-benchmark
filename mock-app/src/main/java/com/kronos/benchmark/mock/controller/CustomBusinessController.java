@@ -33,7 +33,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Profile("custom-seed")
 @RequestMapping("/v2")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class CustomBusinessController {
+public class CustomBusinessController {
 
     private static final Map<String, String> REFUSALS = Map.of(
             "SPACE_ALREADY_RESERVED", "OCCUPIED",
@@ -44,7 +44,7 @@ class CustomBusinessController {
     private final MockProperties properties;
 
     @PutMapping("/lots/{lot}/claim")
-    ResponseEntity<CustomResultResponse> claim(@AuthenticationPrincipal Account account, @PathVariable int lot,
+    public ResponseEntity<CustomResultResponse> claim(@AuthenticationPrincipal Account account, @PathVariable int lot,
             @Valid @RequestBody CustomClaimRequest request) {
         requireBookingDay(account, request.day());
         try {
@@ -62,14 +62,14 @@ class CustomBusinessController {
     }
 
     @PostMapping("/balance/top-ups")
-    CustomResultResponse topUp(
+    public CustomResultResponse topUp(
             @AuthenticationPrincipal Account account, @Valid @RequestBody CustomTopUpRequest request) {
         wallet.deposit(account, request.requestId(), request.cents());
         return CustomResultResponse.OK;
     }
 
     @GetMapping("/lots")
-    CustomLotsResponse lots(@AuthenticationPrincipal Account account, @RequestParam LocalDate day) {
+    public CustomLotsResponse lots(@AuthenticationPrincipal Account account, @RequestParam LocalDate day) {
         requireBookingDay(account, day);
         ReservationService.Board board = reservations.board(account);
         return new CustomLotsResponse(new CustomLotsResponse.Data(IntStream.rangeClosed(1, properties.spaces())

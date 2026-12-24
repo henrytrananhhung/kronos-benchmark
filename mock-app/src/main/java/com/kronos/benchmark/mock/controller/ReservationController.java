@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class ReservationController {
+public class ReservationController {
 
     private final ReservationService service;
     private final BackgroundProcessor background;
@@ -28,7 +28,7 @@ class ReservationController {
     private final MockProperties properties;
 
     @PostMapping("/api/reservations")
-    ResponseEntity<?> reserve(
+    public ResponseEntity<?> reserve(
             @AuthenticationPrincipal Account account, @Valid @RequestBody ReservationRequest request) {
         if (background.takesReservations(account)) {
             return ResponseEntity.accepted().body(new AcceptedResponse(

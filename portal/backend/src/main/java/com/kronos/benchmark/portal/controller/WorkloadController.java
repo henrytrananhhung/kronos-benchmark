@@ -16,18 +16,18 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/api/workloads")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class WorkloadController {
+public class WorkloadController {
 
     private final WorkloadService workloads;
 
     @GetMapping
-    WorkloadSettings settings() {
+    public WorkloadSettings settings() {
         return workloads.settings();
     }
 
     /** Sends nothing to any application: only plans. */
     @PostMapping("/preview")
-    WorkloadPreview preview(@Valid @RequestBody WorkloadRequest request) {
+    public WorkloadPreview preview(@Valid @RequestBody WorkloadRequest request) {
         return workloads.preview(request);
     }
 }

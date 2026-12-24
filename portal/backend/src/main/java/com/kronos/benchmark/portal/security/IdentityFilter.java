@@ -29,7 +29,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 5)
 @Slf4j
-public class IdentityFilter extends OncePerRequestFilter {
+class IdentityFilter extends OncePerRequestFilter {
 
     private static final String HEALTH = "/actuator/health";
 

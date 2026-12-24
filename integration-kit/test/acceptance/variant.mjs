@@ -72,13 +72,13 @@ export function makeVariant(srcMain) {
   edit(path.join(java, 'controller/SpaceController.java'), [
     ['import java.util.stream.IntStream;', 'import java.util.List;\nimport java.util.stream.IntStream;'],
     ['import org.springframework.web.bind.annotation.GetMapping;', 'import org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RequestParam;'],
-    [`    SpacesResponse spaces(@AuthenticationPrincipal Account account) {
+    [`    public SpacesResponse spaces(@AuthenticationPrincipal Account account) {
         ReservationService.Board board = service.board(account);
         return new SpacesResponse(board.date(), IntStream.rangeClosed(1, properties.spaces())
                 .mapToObj(id -> new SpacesResponse.Space(id, id, board.reservedSpaces().contains(id)))
                 .toList());
     }`,
-    `    SpacesResponse spaces(@AuthenticationPrincipal Account account,
+    `    public SpacesResponse spaces(@AuthenticationPrincipal Account account,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
         ReservationService.Board board = service.board(account);
         int pageSize = Math.max(1, Math.min(size, MAX_PAGE));

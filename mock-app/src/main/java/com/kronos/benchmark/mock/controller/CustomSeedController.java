@@ -17,14 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("custom-seed")
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-class CustomSeedController {
+public class CustomSeedController {
 
     private final SeedService service;
     private final SeedMapper mapper;
     private final MockProperties properties;
 
     @PostMapping("${mock.paths.seed}")
-    CustomSeedResponse seed(@Valid @RequestBody CustomSeedRequest request) {
+    public CustomSeedResponse seed(@Valid @RequestBody CustomSeedRequest request) {
         return mapper.toCustom(service.seed(mapper.toService(request)), properties);
     }
 }
