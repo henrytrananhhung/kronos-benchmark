@@ -3,8 +3,8 @@
 Kronos benchmarks parking reservation applications built in any language. It sends the same workload to each one, checks
 the outcome against facts the application reports, and writes one consistent result.
 
-It runs on one computer with Docker Compose, and as a shared prototype on Google Cloud. What works today,
-what is open and what has not been tested: [docs/status.md](docs/status.md).
+It runs on one computer with Docker Compose, and as a shared prototype on Google Cloud. What is open,
+not tested or limited: [docs/status.md](docs/status.md).
 
 ## Parts
 
@@ -25,33 +25,20 @@ Docker with Compose. To build outside Docker you also need Java 21 and Node.js 2
 
 ## Start
 
-Windows PowerShell:
-
-```powershell
-Copy-Item .env.example .env    # then change KRONOS_MANAGEMENT_KEY
-docker compose build
-docker compose up -d --wait mock portal runner
-```
-
-macOS or Linux:
-
 ```bash
-cp .env.example .env           # then change KRONOS_MANAGEMENT_KEY
+cp .env.example .env           # also in PowerShell; then change KRONOS_MANAGEMENT_KEY
 docker compose build
 docker compose up -d --wait mock portal runner
 ```
 
-Then open http://localhost:8090.
-
-Only Windows on amd64 has been tested.
+Then open http://localhost:8090. Only Windows on amd64 has been tested.
 
 ## Run a benchmark in the browser
 
 1. **My App:** choose *Connect an application*. Five steps lead from the address to a small integration trial. You can stop
    and continue later. New to Kronos? Read the *Integration Guide* at the top of every page. *Explore a working demo* opens a finished setup with the
    mock, with its key and without an import. Choose whether it answers synchronously, asynchronously or as a mixture (hybrid).
-   The last two need an application that does not start by itself:
-   `docker compose --profile async up -d --wait mock-async mock-hybrid`.
+   The last two need their [own mock](#the-example-configurations).
 2. **Run Benchmark:** choose the integration trial, an official benchmark or a custom one, and start. The page shows each
    step, and you can cancel.
 3. **Reports:** read, print or download the result.
@@ -77,13 +64,6 @@ docker compose run --rm worker recover       # after a worker ended unexpectedly
 ```
 
 - All presets, options and limits: [docs/workloads.md](docs/workloads.md).
-- `/configs` is `contract/examples`. Set `KRONOS_CONFIG_DIR` in `.env` to use your own folder.
-- `custom-seed.json` and `custom-api.json` need the second mock: `docker compose up -d --wait mock-custom`.
-- `no-login.json` needs a third one: `docker compose --profile no-login up -d --wait mock-no-login`.
-- `no-authentication.json` needs a fourth one, which checks no key and no login:
-  `docker compose --profile no-auth up -d --wait mock-no-auth`.
-- `mock-async.json` and `mock-hybrid.json` need the applications that accept work and finish it later:
-  `docker compose --profile async up -d --wait mock-async mock-hybrid`.
 - In Git Bash on Windows, first run `export MSYS_NO_PATHCONV=1`. Otherwise it changes `/configs` to a Windows path.
 - Ctrl+C stops the load, removes the test data and writes an INCOMPLETE result.
 
@@ -105,6 +85,18 @@ docker compose run --rm --entrypoint cat worker /data/runs/<run-id>/result.json
 To see how a fault is found, start the mock with one, then run a trial. Values: `DOUBLE_BOOKING`, `DOUBLE_CHARGE`,
 `LOST_DEPOSIT`, `MISSING_AUDIT_EVIDENCE`. Set `KRONOS_MOCK_FAULTS` in `.env` and repeat `docker compose up -d --wait mock`.
 
+### The example configurations
+
+`/configs` is `contract/examples`. Set `KRONOS_CONFIG_DIR` in `.env` to use your own folder. `standard-seed.json` uses the mock from
+above; the others need one that you start first:
+
+| Configuration | Shows | Start its mock |
+|---|---|---|
+| `custom-seed.json`, `custom-api.json` | Other formats, paths and names | `docker compose up -d --wait mock-custom` |
+| `no-login.json` | Business APIs without a login | `docker compose --profile no-login up -d --wait mock-no-login` |
+| `no-authentication.json` | Neither key nor login | `docker compose --profile no-auth up -d --wait mock-no-auth` |
+| `mock-async.json`, `mock-hybrid.json` | Work that is accepted and finished later | `docker compose --profile async up -d --wait mock-async mock-hybrid` |
+
 ## Develop
 
 ```bash
@@ -120,7 +112,7 @@ The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLA
 
 `./gradlew kronosPlugin` writes `build/kronos-marketplace/`, the exact content of the separate repository
 `kronos-claude-plugin`, from which participants install. Which changes need a release says
-[decision 90](docs/decisions.md).
+[decision 90](docs/decisions.md#claude-code-plugin).
 
 1. Raise `version` in `integration-kit/.claude-plugin/plugin.json`. Without a new version, participants never receive the
    change.
@@ -139,4 +131,4 @@ The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLA
 - [Decisions](docs/decisions.md)
 - [Integration guide for participants](docs/integration-guide.md), also in the portal at http://localhost:8090/my-app/guide
 - [Google Cloud: deployment, operation and security](infra/gcp/README.md)
-- [Current state, open checks and known limitations](docs/status.md)
+- [Open checks and known limitations](docs/status.md)

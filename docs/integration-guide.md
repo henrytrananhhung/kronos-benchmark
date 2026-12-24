@@ -372,13 +372,12 @@ Complete configurations: [`standard-seed.json`](../contract/examples/standard-se
 - **View the spaces** also needs `board`: where the list is, which field is the space ID, and how a reserved space looks. One
   response has to list all 80 spaces with the IDs from Seed.
 
-**Requests without a valid login.** A benchmark does not test them (decision 100). The load sends the login that Seed
+**Requests without a valid login.** A benchmark does not test them. The load sends the login that Seed
 returned, and nothing has to be described for requests without one. Your APIs should still refuse them with 401 or 403,
 for your own security.
 
-- `"publicAccess": true` on an API that works without a login on purpose is optional. It is kept in the configuration
-  and changes nothing in a benchmark.
-- Older reports may end with a "Login check". It was never part of the result.
+`"publicAccess": true` on an API that works without a login on purpose is optional. It is kept in the configuration
+and changes nothing in a benchmark.
 
 ## 8. Test it
 

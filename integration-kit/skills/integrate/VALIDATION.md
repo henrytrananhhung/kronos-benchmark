@@ -125,8 +125,8 @@ the application and that the key fits.
 ## Level 6: integration trial
 
 After saving the configuration and the management key, start the integration trial on the page of the application. It
-calls Seed, sends 300 requests, reads Audit and runs Cleanup, and then shows for each step what worked. Its rules are in
-[docs/workloads.md](docs/workloads.md) and the guide, section 8.
+calls Seed, sends 300 requests and reads Audit, and then shows for each step what worked. Its test data stays in the application
+until somebody clicks "Clean up". Its rules are in [docs/workloads.md](docs/workloads.md) and the guide, section 8.
 
 ## Level 7: official benchmark
 

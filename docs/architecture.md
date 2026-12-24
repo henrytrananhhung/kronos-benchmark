@@ -31,7 +31,8 @@ core (plain Java)         mock-app
 worker, portal/backend ◄── HTTP ── portal/frontend
 ```
 
-The mock does not depend on `core`. If it did, it could pass because of shared code rather than because of the contract.
+`core` is apart from `contract` because worker and portal share one request builder. The mock does not depend on `core`: it could then
+pass because of shared code rather than because of the contract.
 
 ### Packages
 
@@ -83,15 +84,17 @@ without searching for them. Nothing here is a plug-in system: a second project s
 Two links between performance and parking are wanted: an answer counts as served when its refusal reason was expected
 (`Attempt.servedCorrectly`), and PENDING work ends when the audit says so.
 
-**Rules for new code:** loop over the operations of the benchmark, and use the constants in `ParkingBenchmark` only in parking rules. A check of a new kind
-gets a verification class of its own and is not added to the parking classes. A component asks for a property of an operation,
-such as `hasBoard` or `usesAmount`, instead of comparing its name. Check IDs are in stored results and never change.
+**Rules for new code:** loop over the operations of the benchmark, and use the constants in `ParkingBenchmark` only in parking rules.
+A check of a new kind gets a verification class of its own and is not added to the parking classes. A component asks for a
+property of an operation, such as `hasBoard` or `usesAmount`, instead of comparing its name. Check IDs are in stored results and
+never change.
 
-**Adding an operation** takes an entry in `ParkingBenchmark` and one in `operations.ts`, its response cases, the schema and the guide for
-participants, the counts and sentences that name three operations (trial page, setup), its verification rules, and a new version of
-the definition. Planning, k6, metrics, run files, the mix fields, the
-plan table and the reports follow without a change. `InventedOperationsTest` proves the Java part with two and four operations that
-do not exist.
+**Adding an operation** takes an entry in `ParkingBenchmark` and one in `operations.ts` (`OperationCatalogueTest` compares them), its
+response cases, the schema and the guide for participants, the counts and sentences that name three operations (trial page, setup),
+its verification rules, and a new version of the definition. The schema of the participant configuration names exactly the three
+operations, so that participants get exact messages; `run-files.schema.json` accepts any name, and Java refuses unknown ones. Planning,
+k6, metrics, run files, the mix fields, the plan table and the reports follow without a change. `InventedOperationsTest` proves the
+Java part with two and four operations that do not exist.
 
 **Limits that remain:** a race has one operation, and it competes for the spaces. A new kind of value needs code in `BenchmarkOperation.Input`,
 the planner, the variables and the Seed format. Presets, validation and portal read `ParkingBenchmark` directly, so a second project
@@ -111,14 +114,13 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **The setup has five steps, and each has an address** (`/my-app/setup/<step>?app=<id>`), so a page can be reloaded. What
   is complete comes from the findings of the backend, never from a rule in Angular.
 - **Pasted text becomes part of the configuration only when people confirm it.** Until then, it is in the browser tab.
-- **`GET /api/integration-examples`** returns the calls and correct answers for Seed, Audit and Cleanup. The worker's own
-  classes build the requests, and a test checks the answers against the schemas, so the guide cannot become outdated.
 - **Workloads are planned in `core`.** `GET /api/workloads` and `POST /api/workloads/preview` return requirements, defaults,
   limits and the exact plan from the same classes that the worker uses. Angular calculates no operation counts.
 - **`GET /api/runs/<id>/cases`** returns the response cases a run tested, only their meaning, so an older trial is never
-  explained with the setup of today.
+  explained with the setup of today. The trial page lists a case that did not occur as not tested, and a number that the stored
+  result cannot tell apart as "not available", never as a guess.
 - **Starting a run writes a request file.** The worker service (`runner`, command `watch`) takes it and runs the same
-  code as the command line. Cancelling and cleaning up are files too.
+  code as the command line. Cancelling and cleaning up are files too. Between runs it holds no lock, so the command line stays usable.
 - **Run state is read from files**, so it survives reloads, closed browsers and restarts: the run's `status.json`, the
   worker's heartbeat (`state/heartbeat.json`, every 5 s) and the batch markers. A queued or running run whose heartbeat
   is older than 20 s is shown as "Worker not responding". Times come from the plan (warm-up and measured seconds), never
@@ -131,36 +133,33 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
   address it was entered for. With `managementAuth` `NONE`, worker and portal need no key, and the worker does not even
   read a stored one, so it cannot be sent by accident.
-- **The Integration Guide is part of the portal** (`/my-app/guide/<section>`). Its messages come from the published examples,
-  its requests from the code that the worker uses, its numbers from `GET /api/workloads`. `GET /api/contract` returns the
-  contract files as a ZIP. An open configuration with unsaved changes stays open while somebody reads.
+- **The Integration Guide is part of the portal** (`/my-app/guide/<section>`) and cannot become outdated: its messages are the
+  published examples, which a test checks against the schemas, its requests come from the worker's own classes
+  (`GET /api/integration-examples`), its numbers from `GET /api/workloads`. `GET /api/contract` returns the contract as a ZIP.
 - **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
   (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself, then whether the person is an
   administrator (`access.json`) or a participant ([Participant access](#participant-access)); `GET /api/me` tells the page.
-  Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md).
+  Only the health check needs no token. See [infra/gcp](../infra/gcp/README.md#security).
 - **Who owns what** (decision 102) is in `owners/`, written only by the portal: `applications/<id>.json` (stays after the
   application is deleted, so the ID stays reserved), `runs/<run>.json` (owner, who started it, `PRIVATE` or `SHARED`, and
   when an administrator deleted the report) and `targets.json` (approved destinations). Data without an owner belongs to the
   administrators. Whatever adds files to a finished run later must skip a run that is marked as deleted.
 - **A shared report** is a reduced copy of `result.json`, made for each request from a list of permitted fields
   (`SharedResult`): no address, batch ID, offender, quoted answer or evidence.
-- **Application roles** (decision 106): `owners/applications/<id>.json` holds the owner, `grants` (Runner or Viewer per
-  person), `everyone` (the role of all registered participants, if shared with them) and `excluded`. `RunAccess` is the one
-  place that turns them into rights: the role of a person on an application (administrator ▸ owner ▸ the higher of the
-  direct grant and the grant to all participants unless excluded), and for a run whether this person reads the report,
-  sees the status, may stop and clean up, or manages it. Rights on a run come from today's role on its application, so
-  a grant covers all runs and a revocation ends them all; only who started an unfinished run keeps its status, stop and
-  cleanup. Roles count only in IAP mode; locally the one person is the administrator. Grant and revoke take the same lock
-  as a start, and each change is appended to `audit/portal-YYYY-MM.jsonl`.
-- **Data schema** (decision 106): `owners/schema.json` records the version of the ownership files (2 since application
-  roles). At start the portal migrates older files (`sharedWith` becomes runner grants) and refuses data newer than it
-  knows, so an older release cannot read newer access rules more loosely.
+- **Application roles:** `owners/applications/<id>.json` holds the owner, `grants` (Runner or Viewer per person), `everyone` (the
+  role of all registered participants, if shared with them) and `excluded`. `RunAccess` is the one place that turns them into
+  the rights of [decision 106](decisions.md#shared-deployment), always from today's role, so a grant covers all runs and a
+  revocation ends them all. Roles count only in IAP mode; locally the one person is the administrator. Grant and revoke take
+  the same lock as a start, and each change is appended to `audit/portal-YYYY-MM.jsonl`.
+- **Data schema** (decision 106): `owners/schema.json` records the version of the ownership files. At start the portal migrates
+  older files and refuses data newer than it knows, so an older release cannot read newer access rules more loosely.
 - **The busy state** (`GET /api/worker`) adds `busyWith`, the active run or else the oldest waiting one, only for whoever
   has a role on its application or started it; `startedBy` in it only for owners and administrators. Everybody else gets `busy`
   alone. The pages poll it and reload their data when the run has ended.
 - **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
   (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
-- **Reports show `result.json`.** Angular calculates no verdict and no percentile.
+- **Reports show `result.json`** with the version of the benchmark definition that judged it, and mark each run as official, not
+  official or custom. Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.
 
@@ -181,7 +180,7 @@ PORTAL ─► data/access/requests ─► MONITOR ─► metadata server, then t
   accounts and other domains are listed as *granted outside Kronos* and never admitted or changed.
 - **The monitor reads, and changes only when asked.** Every 60 s, and after each change, it writes `participants.json`.
   Admin → Access writes a request (actor from the verified token); the monitor refuses it when it is older than 10 minutes,
-  when the actor is no longer an administrator, when `KRONOS_ACCESS_CHANGES` is not `enabled`, or before the switch (below).
+  when the actor is no longer an administrator, when `KRONOS_ACCESS_CHANGES` is not `enabled`, or before the switch.
   It edits only `user:` members of that binding, keeps every other binding, condition and setting, writes with the etag,
   reads again after a conflict (at most 5 tries), and on a refusal of the whole change applies the addresses one by one.
   Every reading compares the etag with the last one Kronos read or wrote; a difference is recorded as
@@ -191,18 +190,14 @@ PORTAL ─► data/access/requests ─► MONITOR ─► metadata server, then t
 - **Age of the list:** up to 5 minutes, everything works; 5 to 15 minutes, participants still enter but changes and
   approvals wait (503 `ACCESS_STATE_STALE`); older or missing, only administrators enter. A pending removal refuses the
   person at once; IAP follows within minutes.
-- **The switch.** Older versions listed participants in `access.json`. As long as that list is there, the portal admits
-  exactly those people and nobody changes the policy through Kronos (409 `PARTICIPANTS_IN_ACCESS_FILE`).
-  `kronosctl participants-from-iam` removes the list only when the monitor read the same participants in the last 5
-  minutes and the deployed release supports it, so the monitor's read access is proven and nobody loses access. A rollback
-  to a release from before the switch writes the participants it last read back into `access.json`; it never writes IAM.
+- **An installation that still lists participants in `access.json`** admits exactly those people, and nobody changes the policy
+  through Kronos (409 `PARTICIPANTS_IN_ACCESS_FILE`), until the [switch](../infra/gcp/README.md#migrating-an-older-installation).
 - **Locally** there are no participants; the access page says so. The audit page shows the portal's and the monitor's
   audit together.
 
 ## Infrastructure monitoring
 
-Supporting evidence (decision 104), **required for official runs** on a Kronos with monitoring (decision 108). It never
-changes a verdict, and no report or cleanup waits for it. Trials, custom benchmarks and the local Kronos do not need it.
+Supporting evidence (decision 104), **required for official runs** on a Kronos with monitoring (decision 108).
 
 ```
 PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, then Monitoring, Cloud Run Admin, SQL Admin, Redis API
@@ -224,8 +219,8 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   portal ignores an older answer. "Collect again" keeps values that a worse attempt cannot read again.
 - **A deleted report** loses its request and result. The monitor deletes every result without a request, so nothing comes back.
 - **Measurement window:** `timing` in `result.json` has the start and end of the load and of its measured part. Metrics are
-  read from 3 minutes before to 3 minutes after it, as one value per minute. An average uses only minutes completely inside
-  the measured part, "Highest minute" every minute that touches it.
+  read from 3 minutes before to 3 minutes after it, as one value per minute; what they mean is in
+  [workloads](workloads.md#evidence-about-causes).
 - **What a value is:** Configured, Observed (measured by Google), Derived (calculated from it) or Estimated (a percentile
   from merged buckets). A missing value has a reason: not yet visible, no permission, not found, no data, API disabled, error.
 - **Who sees what:** owner and administrators change the settings. Everybody with a role on the application sees the
@@ -260,15 +255,15 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   Before each execution after the first, the worker waits up to 3 minutes for a ready answer taken after the previous
   load, so that each execution has a reading before and after it; without one it goes on, and the record shows the gap.
 - **Evidence complete** (`OfficialRecords.gaps`): for every resource and the computer of Kronos, a configuration from before
-  each execution's load and one from after it (a reading between two loads serves both); every essential measurement of every execution; for a constant load a value
-  for every full minute of the measured load (zero is a value; the race is context only); generator samples of every
-  execution. Missing evidence is asked for again every 6 hours for 7 days after the load, with a new token; until then it
-  is `PENDING`.
+  each execution's load and one from after it (a reading between two loads serves both); every essential measurement of every
+  execution; for a constant load a value for every full minute of the measured load (zero is a value; the race is context
+  only); generator samples of every execution. Missing evidence is asked for again every 6 hours for 7 days after the load, with
+  a new token; until then it is `PENDING`.
 - **The official record** is computed by the backend from the files at each request, never stored, and never changes
   `result.json`: `COMPLETE` (official, executed, evidence complete or not required; a valid FAIL counts),
   `EVIDENCE_PENDING`, `EVIDENCE_INCOMPLETE`, `NOT_EXECUTED` (ended before or during the load without every execution,
-  never complete, also without required evidence), `NOT_OFFICIAL`, `NOT_ASSESSED` (no recorded decision: runs from before
-  decision 108 and command-line runs). The report header shows it below the verdict, with reasons without names.
+  never complete, also without required evidence), `NOT_OFFICIAL`, `NOT_ASSESSED` (no recorded decision: older runs and those of
+  the command line). The report header shows it below the verdict, with reasons without names.
 
 ## A run
 
@@ -286,7 +281,7 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
 | Publish | Write `result.json`. The verdict does not depend on the cleanup | |
 | Final cleanup | Only when a person asks, later: portal button or `recover`. Updates `cleanup` in `execution.json` and `result.json`, never the verdict | The marker gets `problem`; the batch stays open |
 
-The login check (`AuthenticationRunner`, decisions 80 to 83) is not part of a run since decision 100. Its code and tests
+The login check (`AuthenticationRunner`, decisions 80 to 83) is not part of a run (decision 100). Its code and tests
 are kept; older results keep their `conformance`.
 
 ### Kept test data
@@ -310,14 +305,14 @@ are kept; older results keep their `conformance`.
 |---|---|
 | `state/worker.lock` | Held by the worker process for its whole life. Released by the operating system when the process ends |
 | `state/load.lock` | Held by k6 itself for its whole life |
-| `state/active-run.json` | Describes the current run. Information only, not a lock |
+| `state/active-run.json` | Describes the current run. Information only, not a lock. A recovery removes that of a dead worker |
 | `state/open-batches/<batch>.json` | Written before seeding, deleted after confirmed cleanup. Blocks new runs of that application and at that address. `retained`: kept on purpose; `problem`: why the last cleanup failed |
 
 - A new run or a recovery needs both locks. Nothing can override them: there is no force option, and the run's deadline
   is only a limit that the worker applies to itself.
 - **No orphaned k6.** k6 gets a parent-death signal, Java is the container's main process, and k6 holds its own lock. The
-  first two stop k6 quickly. The lock is the guarantee: while any k6 lives, no new run or recovery can start.
-
+  first two stop k6 quickly. The lock is the guarantee: when a process dies, Linux can release its locks shortly before it ends the
+  child processes, but while any k6 lives, no new run or recovery can start.
 - **A dead worker loses nothing that was finished.** The next run or `recover` holds both locks, so every run without a
   result must be dead. After the cleanup, it combines the saved `execution.json` files into `result.json`. A violation
   that was already proven stays a FAIL.
@@ -327,15 +322,17 @@ are kept; older results keep their `conformance`.
 - An arrival slot is a moment when an operation is due. An operation index is taken only when an operation starts, so a
   dropped slot never skips or repeats an operation.
 - The warm-up shows when k6's arrival clock really started. From there, Java counts what was sent in every second.
-- k6 runs one second longer than measured and stops at the last planned operation. After drops, a few operations follow
-  the measured part: they are verified, but not counted as delivered load.
+- k6 runs one second longer than measured, because it cuts off about 0.1 s with 4,000 virtual users without reporting it, and
+  stops at the last planned operation. After drops, a few operations follow the measured part: they are verified, but not counted as
+  delivered load.
 
 ## Work that is finished later
 
 An application may answer "accepted" and decide later. The audit then names the final outcome of each of these requests.
 
 - **An entry counts only when it clearly belongs to the request** (`BackgroundWork`): the ID, the type, the user, and the space and
-  amount where the audit names them. Everything else leaves the request open.
+  amount where the audit names them. Everything else leaves the request open. Reservations and deposits may use the same numbers as IDs.
+  `reconciliation.operations-match` appears only when requests were accepted for later and the audit lists operations.
 
 | The audit | Check | Status |
 |---|---|---|
@@ -354,8 +351,8 @@ An application may answer "accepted" and decide later. The audit then names the 
   before the request, because applications may store whole seconds; it then counts as the moment of sending.
 - **Two kinds of latency.** `latency` is the time until the HTTP answer, for every operation. `metrics.completion` is the time from sending
   a request until the application had finished it, only for accepted operations and only with a usable time. It also has the numbers
-  of accepted, finished, unfinished and untimed operations, the open work at the end of the load, its growth and the settlement. It is
-  missing when every answer was final. There is no limit for these times.
+  of accepted, finished, unfinished and untimed operations with their outcomes and refusal reasons, the open work at the end of the
+  load, its growth and the settlement. It is missing when every answer was final. There is no limit for these times.
 - **A result always appears.** If the numbers of an execution break the schema, they are left out, the run says so, and its verdict
   is at least INCOMPLETE. The checks stay.
 
@@ -377,8 +374,8 @@ runs/<run-id>/
 
 `run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "4"}`
 (`ParkingBenchmark.DEFINITION`). The version increases when an operation, an official number or a correctness rule changes, not
-with a release of Kronos, and results of different versions are not comparable. Files from before this was recorded have no such
-field. They mean version 1 and are never rewritten. Participant configurations do not name it: they describe an application, and
-a new field there would mark every earlier run as outdated.
+with a release of Kronos, and results of different versions are not comparable. A file without this field means version 1 and is
+never rewritten. Participant configurations do not name it: they describe an application, and a new field there would mark every
+earlier run as outdated.
 
 Login data and prepared requests exist only in the worker's memory-backed `/run/kronos`.

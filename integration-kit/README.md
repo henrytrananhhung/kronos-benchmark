@@ -15,7 +15,7 @@ you choose.
 |---|---|
 | Claude Code 2.1.352 or newer | The plugin uses its plugin settings, skills and hook decisions |
 | Node.js 24 or newer (an LTS version), as `node` for the program that starts Claude Code | The plugin's protection runs with it. No packages are installed. See below for each system |
-| Git, with read access to the plugin's private repository over HTTPS | Claude Code downloads and updates the plugin with your Git. Store your login with a credential helper, for example `gh auth login`, then `gh auth setup-git`. A `GITHUB_TOKEN` alone is not enough for updates in the background |
+| Git, with read access to the plugin's repository over HTTPS | Claude Code downloads and updates the plugin with your Git. If the repository asks for a login, store it with a credential helper, for example `gh auth login`, then `gh auth setup-git`. A `GITHUB_TOKEN` alone is not enough for updates in the background |
 | The address at which Kronos will reach your application | Use `https://` when your application offers it. Kronos uses the address exactly as written and follows no redirect, and with `https://` it accepts only a certificate from a public certificate authority that names the host, no self-signed or development certificate. On the same computer as Kronos it is `http://host.docker.internal:<port>`, not `localhost`. With Docker Engine on Linux, the application must also listen on an address that containers reach (`0.0.0.0` or the bridge address), not only on `127.0.0.1`; the Kronos README explains it |
 | Somebody with access to the Kronos portal | For the import and the integration trial. That can be you |
 
@@ -126,11 +126,10 @@ The plugin asks the configured Kronos portal for its own check: the same as **My
 Kronos or sent to your application. It writes the result to `kronos-validation.json` in the output folder. That file is
 written only by the plugin, never by Claude:
 
-- `result`: `accepted` (levels 1 to 5 pass; the management key and whether Kronos reaches your application are checked
-  only by the integration trial), `saveable-with-findings`, `not-saveable`, `not-importable`, `has-findings` or `not-verified`;
-- the seven levels of [VALIDATION.md](skills/integrate/VALIDATION.md), each `pass`, `fail` or `not-checked` with the reason;
-- Kronos's findings, with their place in the file;
-- the SHA-256 of the exact bytes checked, the portal, and whether the plugin and Kronos use the same schemas.
+- `result`: `accepted`, `saveable-with-findings`, `not-saveable`, `not-importable`, `has-findings` or `not-verified`;
+- the seven levels of [VALIDATION.md](skills/integrate/VALIDATION.md), each with its reason, and Kronos's findings with their
+  place in the file;
+- which bytes were checked (SHA-256), by which portal, and whether the plugin and Kronos use the same schemas.
 
 **`not-verified` means that Kronos did not check the file**, for example because no portal address is set, the portal
 is not running, it answered with a redirect or an error, or the file has a line that looks like a secret, which is never

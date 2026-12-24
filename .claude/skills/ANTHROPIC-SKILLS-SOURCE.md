@@ -1,23 +1,15 @@
 # Anthropic skills: source record
 
-`webapp-testing` is an unmodified copy from the official Anthropic repository.
-`kronos-review` is project-authored and not covered here.
+`webapp-testing` is a copy from the official Anthropic repository, with its upstream `LICENSE.txt` and unchanged text. Only the line
+endings (CRLF) and the executable bit of `with_server.py` differ. Never edit files inside it. `kronos-review` belongs to this project.
 
 | Field | Value |
 |---|---|
-| Repository | https://github.com/anthropics/skills |
-| Commit | `e4bb5d960d87126ff3b3a8af1a104b7db67560ba` (was `main` HEAD at install) |
-| Installed | 2026-11-28 |
-| Method | fetched by exact commit SHA (not by branch), sparse checkout of `skills/<name>`, `core.autocrlf=false` |
-| Local changes | none; the folder is byte-identical to upstream (verified against the commit's git blob hashes) |
+| Repository | https://github.com/anthropics/skills, folder `skills/webapp-testing` |
+| Commit | `e4bb5d960d87126ff3b3a8af1a104b7db67560ba`, installed 2026-11-28 |
+| Content upstream | 6 files, 22,394 bytes, Git tree `5ffb7dc66b9fd4c25c3e400a4c00da99a349b714` |
 
-| Skill | Upstream path | Files | Bytes | Git tree hash at commit |
-|---|---|---|---|---|
-| webapp-testing | `skills/webapp-testing` | 6 | 22,394 | `5ffb7dc66b9fd4c25c3e400a4c00da99a349b714` |
-
-License: the skill's upstream `LICENSE.txt` is kept.
-
-## Reproduce or verify (Git Bash)
+## Verify or update (Git Bash, from the repository root)
 
 ```bash
 SHA=e4bb5d960d87126ff3b3a8af1a104b7db67560ba
@@ -25,17 +17,13 @@ D=$(mktemp -d)
 git -C "$D" init -q
 git -C "$D" config core.autocrlf false
 git -C "$D" remote add origin https://github.com/anthropics/skills.git
-git -C "$D" sparse-checkout set skills/webapp-testing
+git -C "$D" sparse-checkout set skills/webapp-testing    # no leading "/": Git Bash would make a Windows path of it
 git -C "$D" fetch -q --depth 1 --filter=blob:none origin "$SHA"
 git -C "$D" checkout -q FETCH_HEAD
-diff -r "$D/skills/webapp-testing" .claude/skills/webapp-testing && echo identical
+diff -r --strip-trailing-cr "$D/skills/webapp-testing" .claude/skills/webapp-testing && echo "same text"
 ```
 
-Run from the repo root. Use cone-mode `sparse-checkout set` paths without a leading `/`: Git Bash rewrites `/skills/...` into a Windows path.
-
-## Updating later
-
-Re-run the block above with a new SHA, review the upstream diff, replace the folder whole, then update this file. Do not edit files inside it. Put local notes outside it so the next update stays a clean replace.
+To update, run it with a new commit, review the difference, replace the whole folder, and change the table above.
 
 ## Setup on Windows
 
@@ -54,4 +42,5 @@ Claude Code runs the skill's commands in Git Bash. Set the path per session, not
 export PATH="$HOME/.claude-skill-deps/venv/Scripts:$PATH"
 ```
 
-`with_server.py` starts the server with `shell=True`. On Windows, stopping it may end only `cmd.exe` and leave the server on its port: check with `Get-NetTCPConnection -LocalPort <port>` and stop the process that is left.
+On Windows, stopping `with_server.py` may leave the server on its port. Check with `Get-NetTCPConnection -LocalPort <port>` and stop
+the process that is left.

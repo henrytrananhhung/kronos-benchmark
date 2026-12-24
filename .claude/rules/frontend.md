@@ -32,6 +32,11 @@ paths:
 - Desktop is the primary target. Do not optimise for phones or redesign the mapping tables without a request.
 - Every step says what it is for, what you need, what your application must do, when it is finished and what comes next.
 - Use the same word for the same thing in the setup, the guide and the documents.
+- A setup step has sections, one open at a time, first the one with something left to do. A closed one shows a summary and its state.
+- The forms show `window.day` and names such as "Vehicle ID" instead of JSON Pointers and placeholders, because participants should not
+  have to learn the syntax of Kronos. A placeholder inside a longer text has its meaning beside it.
+- Highlight only what needs a choice. A suggestion gives its reason behind "Why?" and is used only after "Accept".
+- Show an error once: a short one beside the button, one with a list of reasons at the top of the page.
 - Say of every setting whether it is required, recommended, a default, optional or only needed in some cases.
 - Body text is readable and has enough contrast. Muted text is only for secondary information, and bold only for what matters.
 - A status colour has one meaning everywhere and never stands without a word or an icon.
