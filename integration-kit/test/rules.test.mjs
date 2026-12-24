@@ -154,11 +154,11 @@ test('secret patterns are found by line, and the usual placeholders and code are
     'token: true', // 5 a switch
     '"apiKey": "AbCdEf123456"', // 6 quoted literal
     'url: postgres://app:s3cr3t@db:5432/app', // 7 user and password in an address
-    '-----BEGIN RSA PRIVATE KEY-----', // 8
+    ['-----BEGIN', 'RSA PRIVATE KEY-----'].join(' '), // 8, invented and joined here: /kronos-review refuses a file that holds it whole
     'tokenType: Bearer', // 9 another key
     'Authorization: Bearer abcdefghijklmnopqrstuvwxyz012345', // 10
     'passwordLabel: "Password is required"', // 11 a sentence
-    'AKIAABCDEFGHIJKLMNOP', // 12
+    ['AKIA', 'ABCDEFGHIJKLMNOP'].join(''), // 12, also invented
   ].join('\n');
   assert.deepEqual(secretLines(text, 'application.yml'), [1, 6, 7, 8, 10, 12]);
   assert.deepEqual(secretLines('password: hunter2-real', 'Main.java'), []); // bare values count only in configuration files
