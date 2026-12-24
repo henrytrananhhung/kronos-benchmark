@@ -80,6 +80,16 @@
           "(pag(ed|es|ination)|page)[^\\n]*Unsupported|Unsupported[^\\n]*(pag(ed|es|ination)|page)"] }
     },
     {
+      "id": "async-audit",
+      "source": "audit-variant",
+      "baseUrl": "http://async-audit:8080",
+      "profile": "async",
+      "applicationId": "p5-async-audit",
+      "expect": { "result": "accepted", "managementAuth": "BEARER", "trial": "none",
+        "findings": ["\\|\\s*audit[^\\n]*Unsupported", "DECLINED[^\\n]*REJECTED|REJECTED[^\\n]*DECLINED", "TOP_UP[^\\n]*DEPOSIT|DEPOSIT[^\\n]*TOP_UP",
+          "SPACE_OCCUPIED[^\\n]*SPACE_TAKEN|SPACE_TAKEN[^\\n]*SPACE_OCCUPIED", "Complete for an integration trial\\W*no\\b"] }
+    },
+    {
       "id": "implement-lifecycle",
       "source": "bare",
       "container": "kronos-impl-life",

@@ -80,14 +80,15 @@ Find out, with file and line:
 
 Search for endpoints that create test data for a batch, report stored facts and remove a batch. Compare each one that exists
 with the guide, sections 2 and 4 to 6, which show every message: the request, and each field of the answer with its name,
-type and place. Audit and Cleanup must match field by field, so name every field that is missing or differs. Kronos ignores
-extra fields. Only when a field of the guide differs or stays unclear, open the exact definition: the [management
-API](contract/openapi/management-api.yaml) and [its messages](contract/schemas/management-api.schema.json).
+type, place and allowed values. Audit and Cleanup must match field by field, so name every field that is missing or differs,
+and every value the code can write that the guide does not allow. Kronos ignores extra fields. Only when a field of the guide
+differs or stays unclear, open the exact definition: the [management API](contract/openapi/management-api.yaml) and [its
+messages](contract/schemas/management-api.schema.json).
 
 | Endpoint | Configuration can describe | Must match the contract exactly |
 |---|---|---|
 | Seed | Its path, and its own request and response format (`seed`) | The meaning: batch, pages of users, 80 spaces, booking date and price, login headers |
-| Audit | Only its path | Request, sections, fields, pages and cursors |
+| Audit | Only its path | Request, sections, fields, allowed values, pages and cursors |
 | Cleanup | Only its path | Request and response |
 
 All three share one authentication (`managementAuth`): find the header that the code compares with the key. Name the
@@ -114,7 +115,9 @@ to one user's account), find:
   and it stays visible. If the code has no overload answer, write no `CAPACITY_ERROR` rule and say so in the findings.
 - Whether the request is finished when the answer is sent (synchronous), or only accepted and finished later
   (asynchronous: a queue, a scheduled job, an event, a background thread, a status that changes later). Decide per API
-  and per answer; a mixture is possible. Only an accepted answer is `PENDING`, and it needs `correlation`.
+  and per answer; a mixture is possible. Only an accepted answer is `PENDING`, and it needs `correlation`. Audit then decides
+  the outcome, so compare its section `operations` once more (guide, section 5): every `type`, `outcome` and `reason` that the
+  code can write, and that `correlationId` is text and the ID that `correlation` names.
 - An ID that connects an answer with the record that Audit reports: `correlation`. For `PENDING` it is required; for
   synchronous answers it is recommended when an ID exists.
 - For `spaces`: where the list is, the field with the space ID, and the field and values that mean "reserved" (`board`).
@@ -176,11 +179,12 @@ configured Kronos portal check it and gives you the result right away: levels 1 
 until nothing is left or only parts remain that the code cannot answer, such as a missing `managementAuth`.
 
 - Report only what the plugin's latest result says. A level is passed only when it says `pass`.
-- If the result says **NOT VERIFIED**, or no result arrives, Kronos has not checked the file: for example no portal address
-  is configured, Kronos is not running or asks for a sign-in, or the file has a line that looks like a secret, which is never
-  sent. Then check the file by reading against the schema and [RULES.md](RULES.md), and write in the findings that Kronos did
-  not check it, with the plugin's reason and with what it says the team can do, usually the import in the portal. Do not
-  write the file again only to repeat the check.
+- If the result says **NOT VERIFIED**, or no result arrives, Kronos has not checked the file. When the result names a fault of
+  the file, such as a line that looks like a secret, which is never sent, correct it and write the file again. Otherwise, for
+  example when no portal address is configured, or Kronos is not running or asks for a sign-in, check the file by reading
+  against the schema and [RULES.md](RULES.md), and write in the findings that Kronos did not check it, with the plugin's reason
+  and with what it says the team can do. Recommend the import in the portal only when the plugin does. Do not write the file
+  again only to repeat the check.
 - `kronos-validation.json` is written only by the plugin. Never write it, and never report a validation result that the
   plugin did not give.
 
@@ -243,5 +247,6 @@ Tell the team, in a few lines: whether the configuration is complete for an inte
 management key and whether Kronos reaches the application are checked only by the trial, that on a shared Kronos an administrator
 approves the address before the first trial, and the next
 steps from the plugin's README, section "After Claude has finished": review the findings, import the file in the Kronos
-portal unchanged, enter the management key there, and run the integration trial. When Seed, Audit or Cleanup is missing,
-name the `/kronos:implement` command from the findings, which the team may type in this session or a new one.
+portal unchanged, enter the management key there, and run the integration trial. While level 3 fails or a line looks like a
+secret, the next step is to correct the file, not to import it. When Seed, Audit or Cleanup is missing, name the
+`/kronos:implement` command from the findings, which the team may type in this session or a new one.

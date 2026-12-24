@@ -22,8 +22,9 @@ During `/kronos:integrate` and `/kronos:check`, every write, edit or read of `kr
 folder starts the plugin's check. Kronos decides; the plugin only asks and records:
 
 1. The plugin removes the earlier `kronos-validation.json`, so that an old result never stands for new content.
-2. Nothing is sent when no portal address (`portal_url`) is configured, when it is not `https` (only `localhost` may use
-   `http`), when the file has a line that looks like a secret, or when the address was changed during the session.
+2. Nothing is sent when the file has a line that looks like a secret, is larger than 900 KiB or is not UTF-8 text, when no
+   portal address (`portal_url`) is configured, when it is not `https` (only `localhost` may use `http`), or when it was changed
+   during the session. A fault of the file is named first: correct it before anybody imports the file.
 3. `GET /api/contract` of the configured portal: are the schemas of this plugin and of Kronos the same? A difference is a
    warning to update the plugin; Kronos's findings still decide. **When the portal turns this request away**, with a sign-in,
    a redirect or a refusal, the configuration is not sent.
@@ -42,7 +43,7 @@ person imports the file in that portal (level 3): it runs the same check and sho
 |---|---|
 | 1 Structure | `pass` or `fail`, as Kronos says |
 | 2 Meaning | `pass` or `fail`, as Kronos says. `not-checked` while level 1 fails, because Kronos checks the meaning only of the parts whose structure is right |
-| 3 Import | `pass` or `fail`: UTF-8 text without a byte order mark, a JSON object, no number with so many digits that a browser rounds it |
+| 3 Import | `pass` or `fail`: at most 900 KiB, UTF-8 text without a byte order mark, a JSON object, no number with so many digits that a browser rounds it |
 | 4 Save | `pass` or `fail`, as Kronos says. A pass with findings means that Kronos saves it as unfinished |
 | 5 Ready for a run | `pass` when Kronos has no finding at all. Not readiness of the application: the management key and whether Kronos reaches the application are checked only in the portal, by the integration trial |
 | 6 Integration trial | Always `not-checked`: only a trial in Kronos decides it |
@@ -51,7 +52,10 @@ person imports the file in that portal (level 3): it runs the same check and sho
 `kronos-validation.json` holds: the overall `result` (`accepted`, `saveable-with-findings`, `not-saveable`,
 `not-importable`, `has-findings` or `not-verified`), whether Kronos `verified` it, the SHA-256 and size of the checked
 bytes, the portal and whether the configuration was sent, the compatibility of the schemas, the plugin version, the seven
-levels, Kronos's findings, and in `nextStep` what a person can do when Kronos could not check the file. When the import stores the same bytes, its SHA-256 is the same.
+levels, Kronos's findings, and `nextStep`. When the import stores the same bytes, its SHA-256 is the same.
+
+`nextStep` says what a person can do when Kronos could not check the file: the import in the portal, or, when level 3 fails,
+first a correction. It is `null` when the reason already says it, as for a line that looks like a secret.
 
 ## Level 1: structure
 

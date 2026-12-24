@@ -263,6 +263,66 @@ test('the import in the portal is offered only when it helps, not for a fault of
   assert.equal((await check()).record.nextStep, null);
 });
 
+/** What can keep Kronos from checking a file without the file being the reason. Each entry prepares it for the next check. */
+const notAsked = {
+  'no portal address': () => ({ portalUrl: null, configuredUrl: null }),
+  'an address that is not allowed': () => ({ portalUrl: 'http://kronos.example.org', configuredUrl: 'http://kronos.example.org' }),
+  'no answer': () => ({ portalUrl: 'http://127.0.0.1:9', configuredUrl: 'http://127.0.0.1:9' }),
+  'a sign-in': () => void (contractAnswer = (res) => res.writeHead(401).end()),
+  'an error after the configuration was sent': () => void (answer = (res) => res.writeHead(500).end()),
+  'an answer in another form': () => void (answer = json('ok')),
+};
+/** Checks each file once for every entry of notAsked. */
+async function whenNotAsked(files, verify) {
+  const normal = [contractAnswer, answer];
+  for (const [file, [content, ...expected]] of Object.entries(files)) {
+    for (const [cause, prepare] of Object.entries(notAsked)) {
+      seen.length = 0;
+      [contractAnswer, answer] = normal;
+      put(content);
+      const { record, message } = await check(prepare());
+      assert.equal(record.result, 'not-verified', `${file}, ${cause}`);
+      verify({ record, message, name: `${file}, ${cause}` }, ...expected);
+    }
+  }
+}
+
+test('a file that must not be sent is named as the reason before the portal is, and the import is not offered for it', async () => {
+  await whenNotAsked({
+    'a line that looks like a secret': [example.toString().replace('"specVersion": "1",', '"specVersion": "1",\n  "password": "hunter2-real-value",'),
+      'line 3 looks like a secret, so nothing was sent. A configuration never holds secrets: remove it', 'pass'],
+    'too large': [Buffer.concat([example, Buffer.alloc(900 * 1024, ' ')]), 'the file is larger than Kronos accepts', 'fail'],
+    'not UTF-8, as Windows PowerShell writes it': [Buffer.from('\uFEFF' + example, 'utf16le'), 'the file is not UTF-8 text', 'fail'],
+  }, ({ record, message, name }, reason, level3) => {
+    assert.ok(record.summary.includes(reason), `${name}: ${record.summary}`);
+    assert.equal(message.split(reason).length, 2, `${name}: the reason is told once`);
+    assert.equal(record.nextStep, null, name);
+    assert.equal(record.levels[2].status, level3, name);
+    assert.doesNotMatch(message, /Import a configuration|hunter2/, name);
+    assert.equal(record.destination.sent, false, name);
+    assert.equal(seen.length, 0, `${name}: nothing was sent`);
+  });
+});
+
+test('a file that the portal cannot import unchanged is to be corrected first; only a file without that fault is to be imported', async () => {
+  await whenNotAsked({
+    'a byte order mark': [Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), example]), /byte order mark/],
+    'broken JSON': ['{"specVersion": "1",', /^the file is not valid JSON$/],
+    'not an object': ['["1"]', /not a JSON object/],
+    'a number that a browser would round': ['{"id": 9007199254740993}', /round it/],
+  }, ({ record, message, name }, reason) => {
+    assert.equal(record.levels[2].status, 'fail', name);
+    assert.match(record.levels[2].reason, reason, name);
+    assert.match(record.nextStep, /^Correct the file first/, name);
+    assert.ok(message.includes(`What the team can do: ${record.nextStep}.`), name);
+    assert.doesNotMatch(message, /Import a configuration/, name);
+  });
+  await whenNotAsked({ 'a file without a fault': [example] }, ({ record, name }) => {
+    assert.equal(record.levels[2].status, 'pass', name);
+    assert.match(record.nextStep, /My App, "Import a configuration": the portal runs the same check/, name);
+  });
+});
+
 test('only a WARNING is no error: an unknown, renamed or missing severity never passes', async () => {
   put(example);
   const finding = { location: '/operations', message: 'Something is wrong', hint: null, missing: null };

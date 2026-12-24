@@ -147,5 +147,6 @@ Write `kronos-findings.md` with the outline of `/kronos:integrate`, step 7, and 
 Tell the team, in a few lines: what was built and where, the management authentication and the setting for its key, the
 plugin's validation result, and the next steps: build and start the application, set the key in that setting if one is
 used, import `kronos-configuration.json` unchanged in the Kronos portal, enter the same key in step **Connection**, and
-run the integration trial. If the trial reports a problem in the code, `/kronos:implement` can be typed again.
-`/kronos:exit` returns this session to normal work.
+run the integration trial. While level 3 fails or a line looks like a secret, the next step is to correct the file, not to
+import it. If the trial reports a problem in the code, `/kronos:implement` can be typed again. `/kronos:exit` returns this
+session to normal work.

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
+import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.CleanupResponse;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ManagementClientTest {
@@ -114,6 +116,21 @@ class ManagementClientTest {
 
         assertThatThrownBy(() -> client.auditSection("run-1", "batch-1", AuditSection.CHARGES, AuditCharge.class))
                 .hasMessageContaining("repeats a cursor");
+    }
+
+    @ParameterizedTest
+    @CsvSource({"REJECTED, DECLINED", "DEPOSIT, TOP_UP", "'\"Q-1\"', 7001"})
+    @DisplayName("an accepted request reported with an unknown outcome or type, or a number as its ID, is refused")
+    void unknownWordsInOperations(String known, String unknown) {
+        String page = """
+                {"batchId":"batch-1","section":"operations","nextCursor":null,"items":[{"correlationId":"Q-1",
+                "type":"DEPOSIT","userId":5,"outcome":"REJECTED","completedAt":"2026-12-16T10:16:40Z"}]}""";
+        participant.answer(200, page).answer(200, page.replace(known, unknown));
+
+        assertThat(client.auditSection("run-1", "batch-1", AuditSection.OPERATIONS, AuditOperation.class)).hasSize(1);
+        assertThatThrownBy(() ->
+                client.auditSection("run-1", "batch-1", AuditSection.OPERATIONS, AuditOperation.class))
+                .hasMessageContaining("The audit answer breaks the contract at");
     }
 
     @Test

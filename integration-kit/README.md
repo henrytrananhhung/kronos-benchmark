@@ -131,11 +131,16 @@ written only by the plugin, never by Claude:
   place in the file;
 - which bytes were checked (SHA-256), by which portal, and whether the plugin and Kronos use the same schemas.
 
-**`not-verified` means that Kronos did not check the file**, for example because no portal address is set, the portal is not
-running, it asks for a sign-in, it answered with a redirect or an error, or the file has a line that looks like a secret,
-which is never sent. When the portal turns the plugin away, for example with a sign-in, the configuration is not sent at all.
-`nextStep` then says what you can do: **import the file in the portal, which runs the same check** and stores nothing until
-you save. Levels 6 (integration trial) and 7 (official benchmark) are always decided by Kronos itself, later.
+**`not-verified` means that Kronos did not check the file.** The summary says why:
+
+- **The portal is the reason:** no portal address is set, the portal is not running, it asks for a sign-in, or it answered with a
+  redirect or an error. When it turns the plugin away, for example with a sign-in, the configuration is not sent at all.
+  `nextStep` then says what you can do: **import the file in the portal, which runs the same check** and stores nothing until
+  you save. For a file that the portal could not import unchanged, it asks for a correction first.
+- **The file is the reason:** it has a line that looks like a secret, is larger than 900 KiB or is not UTF-8 text. Such a file is
+  never sent. **Do not import it either: correct it first.**
+
+Levels 6 (integration trial) and 7 (official benchmark) are always decided by Kronos itself, later.
 
 ## After Claude has finished
 
@@ -145,7 +150,8 @@ you save. Levels 6 (integration trial) and 7 (official benchmark) are always dec
    (see "Building what is missing"). Then build and start the application, and set the management key in the setting
    that the findings name.
 2. **Look at `kronos-validation.json`**: `accepted`, or `saveable-with-findings` with findings you expected, such as a
-   missing `managementAuth` before Seed, Audit and Cleanup exist.
+   missing `managementAuth` before Seed, Audit and Cleanup exist. While level 3 fails or a line looks like a secret, have the
+   file corrected first and do not import it.
 3. **Import** the configuration unchanged in the Kronos portal: **My App**, then **Import a configuration**, and choose
    `kronos-configuration.json`. Kronos checks it and shows every problem at the step where it belongs. Nothing is saved until
    you save it. Do not edit the file by hand: if something is wrong, run `/kronos:integrate` again. On a shared Kronos, an

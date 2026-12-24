@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class EvidenceBuilderTest {
 
@@ -109,6 +112,24 @@ class EvidenceBuilderTest {
         assertThat(last.get(1).reason()).isEqualTo(RejectionReason.SPACE_TAKEN);
         assertThat(last.get(0).finalMillis()).isEqualTo(START + 1_000);
         assertThat(last.get(3).finalMillis()).isNull();
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"space_taken", "SOLD_OUT"})
+    @DisplayName("a refusal in the background without a reason that Kronos knows counts as OTHER")
+    void unknownReason(String reason) {
+        PlannedOperation sent = plan.stream().filter(item -> item.type() == ParkingBenchmark.RESERVE).findFirst()
+                .orElseThrow();
+        AuditFacts audit = TestData.facts(null, Duration.ofSeconds(5), List.of(background("job-1",
+                batch.users().get(sent.user()).userId(), batch.spaces().get(sent.space()).key(),
+                FinalOutcome.REJECTED, reason)));
+
+        Attempt attempt = attempts("asynchronous", audit, record(sent.index(), START, Outcome.PENDING, "job-1"))
+                .getLast();
+
+        assertThat(attempt.outcome()).isEqualTo(Outcome.REJECTED);
+        assertThat(attempt.reason()).isEqualTo(RejectionReason.OTHER);
     }
 
     private static AuditOperation background(

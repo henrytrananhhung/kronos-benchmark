@@ -1,4 +1,4 @@
-// The two scripts that turn the mock into the applications of the paid acceptance. They edit the mock's source as text, so a
+// The scripts that turn the mock into the applications of the paid acceptance. They edit the mock's source as text, so a
 // change of the mock can break them; this test finds that without Claude Code. Run: node --test integration-kit/test/
 import assert from 'node:assert/strict';
 import { cpSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
@@ -7,7 +7,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { makeBare } from './acceptance/bare.mjs';
-import { makeVariant } from './acceptance/variant.mjs';
+import { makeAuditVariant, makeVariant } from './acceptance/variant.mjs';
 
 const MOCK = fileURLToPath(new URL('../../mock-app/src/main', import.meta.url));
 
@@ -98,5 +98,32 @@ describe('the variant', () => {
   test('returns the spaces in pages', () => {
     assert.match(named(files, 'SpaceController.java'), /@RequestParam\(defaultValue = "0"\) int page/);
     assert.match(named(files, 'SpacesResponse.java'), /int totalPages/);
+  });
+});
+
+describe('the variant whose Audit uses words of its own', () => {
+  let files;
+  let original;
+  before(() => {
+    files = apply(makeAuditVariant);
+    original = apply(() => {});
+  });
+
+  test('reports an outcome, a type and a reason that Kronos does not know, everywhere', () => {
+    assert.match(named(files, 'ManagementMapper.java'), /return success \? "SUCCESS" : "DECLINED";/);
+    assert.match(named(files, 'ManagementMapper.java'), /return type == Job\.Type\.DEPOSIT \? "TOP_UP" : type\.name\(\);/);
+    assert.match(named(files, 'BackgroundProcessor.java'), /"SPACE_ALREADY_RESERVED", "SPACE_OCCUPIED",/);
+    assert.deepEqual(mentions(files, /"REJECTED"|"SPACE_TAKEN"/), []);
+    const schema = JSON.parse(readFileSync(new URL('../../contract/schemas/management-api.schema.json', import.meta.url), 'utf8'));
+    const { outcome, type } = schema.$defs.AuditOperation.properties;
+    assert.ok(!outcome.enum.includes('DECLINED') && !type.enum.includes('TOP_UP'));
+  });
+
+  test('is otherwise the asynchronous mock', () => {
+    const changed = [...files].filter(([file, text]) => original.get(file) !== text).map(([file]) => path.posix.basename(file));
+    assert.deepEqual(changed.sort(), ['AuditReportService.java', 'BackgroundProcessor.java', 'ManagementMapper.java']);
+    assert.equal(files.size, original.size);
+    assert.ok(files.has('resources/application-async.yaml'));
+    importsExist(files);
   });
 });

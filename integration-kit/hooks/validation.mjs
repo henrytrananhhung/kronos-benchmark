@@ -18,6 +18,7 @@ const MAX_ANSWER = 8 * 1024 * 1024;
 const TIMEOUT_MS = 15000;
 const LOOPBACK = /^(localhost|127(\.\d{1,3}){3}|\[::1\])$/i;
 const IMPORT_INSTEAD = 'Somebody who can open the portal can have the file checked there, unchanged, under My App, "Import a configuration": the portal runs the same check, shows every finding, and stores nothing until somebody saves it';
+const CORRECT_FIRST = 'Correct the file first, for the reason at level 3: as it is, the portal cannot import it unchanged either';
 
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
@@ -179,7 +180,7 @@ export function importCheck(bytes) {
   try {
     document = JSON.parse(text);
   } catch {
-    return { status: 'fail', reason: 'the file is not valid JSON; Kronos says where under level 1', text, document: null };
+    return { status: 'fail', reason: 'the file is not valid JSON', text, document: null };
   }
   if (document === null || typeof document !== 'object' || Array.isArray(document)) {
     return { status: 'fail', reason: 'the file is not a JSON object', text, document: null };
@@ -300,34 +301,33 @@ export async function validate({ outputDir, projectDir, portalUrl, configuredUrl
   const { bytes, tooLarge } = readConfiguration(configuration);
   const hash = sha256(bytes);
   const release = readRelease(pluginRoot);
-  const imported = importCheck(bytes);
+  const imported = tooLarge ? { status: 'fail', reason: 'the file is larger than Kronos accepts', text: null, document: null } : importCheck(bytes);
+  const secrets = imported.text === null ? [] : secretLines(imported.text, CONFIGURATION);
   const target = approvedTarget(portalUrl, '/api/previews');
   let why = null;
   let kronos = null;
   let sent = false;
   let compat = null;
-  let nextStep = null; // what a person can do when Kronos was not asked or did not answer, unless the file is the reason
+  // What a person can do when Kronos was not asked or did not answer. A fault that keeps the file from being sent comes before
+  // any fault of the portal, and then nobody is sent to the import: the reason says what to correct.
+  let nextStep = null;
+  const instead = imported.status === 'pass' ? IMPORT_INSTEAD : CORRECT_FIRST;
   if ((configuredUrl ?? null) !== (portalUrl ?? null)) {
     why = 'the portal address was changed after this Kronos command started, so nothing was sent. Start a new session';
+  } else if (imported.text === null) {
+    why = `${imported.reason}, so nothing was sent`;
+  } else if (secrets.length) {
+    why = `line${secrets.length > 1 ? 's' : ''} ${secrets.slice(0, 8).join(', ')} look${secrets.length > 1 ? '' : 's'} like a secret, so nothing was sent. A configuration never holds secrets: remove ${secrets.length > 1 ? 'them' : 'it'}`;
   } else if (!target.ok) {
     why = target.reason;
-    nextStep = IMPORT_INSTEAD;
-  } else if (tooLarge) {
-    why = 'the file is larger than Kronos accepts, so nothing was sent';
-  } else if (imported.text === null) {
-    why = 'the file is not UTF-8 text, so nothing was sent';
-  } else {
-    const secrets = secretLines(imported.text, CONFIGURATION);
-    if (secrets.length) {
-      why = `line${secrets.length > 1 ? 's' : ''} ${secrets.slice(0, 8).join(', ')} look${secrets.length > 1 ? '' : 's'} like a secret, so nothing was sent. A configuration never holds secrets: remove ${secrets.length > 1 ? 'them' : 'it'}`;
-    }
+    nextStep = instead;
   }
   if (!why) {
     const contract = await compatibility(portalUrl, release, imported.document?.specVersion, fetchImpl);
     compat = contract.result;
     if (contract.refused) {
       why = `${compat.reason}. The configuration was not sent`;
-      nextStep = IMPORT_INSTEAD;
+      nextStep = instead;
     }
   }
   if (!why) {
@@ -346,7 +346,7 @@ export async function validate({ outputDir, projectDir, portalUrl, configuredUrl
       }
       if (!kronos) why = `the answer of Kronos at ${target.origin} is not a validation result`;
     }
-    if (why) nextStep = IMPORT_INSTEAD;
+    if (why) nextStep = instead;
     if (kronos && sha256(readFileSync(configuration)) !== hash) {
       kronos = null;
       why = 'the file changed while Kronos checked it; it is checked again after its next change';

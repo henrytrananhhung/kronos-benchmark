@@ -275,10 +275,23 @@ that, Kronos sends your `nextCursor`, until it is `null`. Never return the same 
 
 | Section | One record for each | Example of an entry in `items` |
 |---|---|---|
-| `reservations` | Stored reservation | `{"reservationId": "R-501", "userId": "1001", "vehicleRef": 2001, "spaceId": 12, "date": "2026-12-17"}` |
+| `reservations` | Stored reservation | `{"reservationId": "R-501", "userId": "1001", "vehicleRef": 2001, "spaceId": 12, "date": "2026-12-17"}`. Optional: `correlationId`, the ID of its request |
 | `charges` | Stored charge | `{"chargeId": "C-900", "userId": "1001", "reservationId": "R-501", "amountMinor": 1000}` |
 | `accounts` | User of the batch, also without a reservation | `{"userId": "1001", "vehicleRef": 2001, "openingMinor": 10000, "depositCount": 1, "depositMinor": 2500, "chargedMinor": 1000, "closingMinor": 11500}` |
 | `operations` | Accepted request of an asynchronous application. Otherwise an empty list | `{"correlationId": "Q-7001", "type": "RESERVE", "userId": "1001", "spaceId": 12, "outcome": "SUCCESS", "reservationId": "R-501", "completedAt": "2026-12-16T10:16:40Z"}` |
+
+**The fields of `operations`**, only for asynchronous applications. Kronos refuses any other `type` or `outcome`:
+
+| Field | Needed | Meaning |
+|---|---|---|
+| `correlationId` | Required | The ID that `correlation` names (section 7). Always text, also when your ID is a number |
+| `type` | Required | `RESERVE` or `DEPOSIT` |
+| `userId` | Required | The user who sent the request |
+| `outcome` | Required | `SUCCESS`, `REJECTED` (a correct business "no") or `FAILED` (a technical error) |
+| `completedAt` | Required | When the result was stored, not when the request arrived |
+| `reason` | Optional | For `REJECTED`: one of the reasons of section 7, such as `SPACE_TAKEN`. Anything else, or nothing, counts as `OTHER`: a refusal that should not occur and that fails a check |
+| `spaceId`, `amountMinor` | Optional | The space of a reservation, the amount of a deposit |
+| `reservationId` | Optional | The stored reservation, or `null` |
 
 Complete messages: [`contract/examples/management-answers/`](../contract/examples/management-answers).
 
@@ -291,8 +304,8 @@ Complete messages: [`contract/examples/management-answers/`](../contract/example
 - **Unknown or cleaned batch:** no error. Answer `settled: true`, totals of 0, and `null` for date, price and currency.
 - **Asynchronous applications** report the final outcome of every request that they accepted, with the ID that connects it
   to the request, and `settled: false` until the last one is decided. Each ID belongs to one request and appears once.
-  `completedAt` is the moment when the result was stored. The report shows the time until then apart from the time until your
-  first answer. These rules are tested from start to end with two reference applications
+  The report shows the time until `completedAt` apart from the time until your first answer. These rules are tested from start
+  to end with two reference applications
   ([`mock-async.json`](../contract/examples/mock-async.json), [`mock-hybrid.json`](../contract/examples/mock-hybrid.json)),
   but not yet with the application of a team. Start with a trial.
 
@@ -307,6 +320,8 @@ Request: `{"runId": "…", "batchId": "20261216-101500-a1b2c3-trial"}`. Response
   "remaining": { "users": 0, "reservations": 0, "pendingOperations": 0 }
 }
 ```
+
+Optional: `deleted`, an object with the numbers of what you removed. Only information.
 
 - **Remove only this batch:** data, cache entries, queued messages and retries. Never reset the whole database.
 - After `CLEAN`, nothing of this batch may change anything again. A late message must do nothing.

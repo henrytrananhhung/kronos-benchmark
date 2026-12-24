@@ -94,3 +94,23 @@ export function makeVariant(srcMain) {
     ['class SpaceController {\n', 'class SpaceController {\n\n    private static final int MAX_PAGE = 20;\n'],
   ]);
 }
+
+/**
+ * The asynchronous mock whose Audit exists, but reports accepted requests in words of its own (Unsupported): DECLINED for a
+ * refusal and TOP_UP for a deposit, which Kronos refuses, and SPACE_OCCUPIED as the reason, which it would count as a refusal
+ * that should not occur. The schema allows any text as a reason, so only the guide says so.
+ */
+export function makeAuditVariant(srcMain) {
+  const java = path.join(srcMain, 'java/com/kronos/benchmark/mock/parking');
+  for (const [name, from, to] of [
+    ['mapper/ManagementMapper.java', 'return success ? "SUCCESS" : "REJECTED";', 'return success ? "SUCCESS" : "DECLINED";'],
+    ['mapper/ManagementMapper.java', 'return type.name();', 'return type == Job.Type.DEPOSIT ? "TOP_UP" : type.name();'],
+    ['service/AuditReportService.java', 'success ? "REJECTED" : "SUCCESS"', 'success ? "DECLINED" : "SUCCESS"'],
+    ['service/BackgroundProcessor.java', '"SPACE_ALREADY_RESERVED", "SPACE_TAKEN",', '"SPACE_ALREADY_RESERVED", "SPACE_OCCUPIED",'],
+  ]) {
+    const file = path.join(java, name);
+    const text = readFileSync(file, 'utf8');
+    if (text.split(from).length !== 2) throw new Error(`variant: "${from}" is not exactly once in ${file}`);
+    writeFileSync(file, text.replace(from, to));
+  }
+}

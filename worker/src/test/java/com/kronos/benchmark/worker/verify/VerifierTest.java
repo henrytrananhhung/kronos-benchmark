@@ -104,6 +104,8 @@ class VerifierTest {
                 damage("a funded user is told to have no money", "reservation.expected-rejections", Status.FAIL,
                         run -> run.reserve(1, "u3", "s1", Outcome.REJECTED, RejectionReason.INSUFFICIENT_BALANCE,
                                 null)),
+                damage("a refusal without a reason that Kronos knows", "reservation.expected-rejections", Status.FAIL,
+                        run -> run.reserve(1, "u3", "s1", Outcome.REJECTED, RejectionReason.OTHER, null)),
                 damage("the board is out of date", "reservation.board", Status.FAIL,
                         run -> run.boardReserved = Set.of("s1")),
                 damage("somebody else uses the spaces", "reservation.isolated", Status.INVALID,

@@ -18,7 +18,7 @@ import path from 'node:path';
 import { importAndStartTrial } from './browser.mjs';
 import { makeBare } from './bare.mjs';
 import { cleanUpKept, removeApplication } from './cleanup.mjs';
-import { makeVariant } from './variant.mjs';
+import { makeAuditVariant, makeVariant } from './variant.mjs';
 
 const HERE = import.meta.dirname;
 const REPO = path.resolve(HERE, '../../..');
@@ -107,6 +107,7 @@ function prepare(c, app) {
   } else {
     cpSync(path.join(REPO, 'mock-app/src/main'), path.join(app, 'src/main'), { recursive: true });
     if (c.source === 'variant') makeVariant(path.join(app, 'src/main'));
+    if (c.source === 'audit-variant') makeAuditVariant(path.join(app, 'src/main'));
     if (c.source === 'bare') makeBare(path.join(app, 'src/main'));
   }
   git(app, 'init', '-q');

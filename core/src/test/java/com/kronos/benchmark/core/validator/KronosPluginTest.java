@@ -23,6 +23,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -126,6 +128,39 @@ class KronosPluginTest {
         }
     }
 
+    /**
+     * Claude compares an application with the guide and opens the schema only when something stays unclear, so nobody checks
+     * what the guide leaves out. Each row: a message of the schema, and the texts between which the guide describes it.
+     */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', textBlock = """
+            SeedRequest      ; ## 4. Seed            ; **Response, shortened
+            SeedResponse     ; **Response, shortened ; ### More users than fit
+            AuditRequest     ; ## 5. Audit           ; **`status`**
+            AuditStatus      ; **`status`**          ; ## 6. Cleanup
+            AuditPage        ; **The lists.**        ; Complete messages:
+            AuditReservation ; | `reservations` |    ; | `charges` |
+            AuditCharge      ; | `charges` |         ; | `accounts` |
+            AuditAccount     ; | `accounts` |        ; | `operations` |
+            AuditOperation   ; | `operations` |      ; Complete messages:
+            CleanupRequest   ; ## 6. Cleanup         ; Response:
+            CleanupResponse  ; Response:             ; ## 7. Describe
+            """)
+    void theGuideNamesEveryFieldAndAllowedValueOfAMessage(String message, String from, String to) {
+        String guide = text(SKILL + "docs/integration-guide.md");
+        int start = guide.indexOf(from, guide.indexOf(message.startsWith("Cleanup") ? "## 6. Cleanup" : "## 4. Seed"));
+        assertThat(start).as(from).isNotNegative();
+        int end = guide.indexOf(to, start);
+        assertThat(end).as(to).isGreaterThan(start);
+        String described = guide.substring(start, end);
+
+        Set<String> words = fieldsAndValues(json(SKILL + "contract/schemas/management-api.schema.json").at("/$defs/" + message));
+
+        assertThat(words).as("fields of " + message + " in the schema").isNotEmpty();
+        assertThat(words.stream().filter(word -> !Pattern.compile("[\"`.]" + word + "[\"`]").matcher(described).find()))
+                .as("fields and values of " + message + " that the guide does not name").isEmpty();
+    }
+
     @Test
     void everyLinkLeadsToAFileOrHeadingInsideTheDistribution() {
         List<String> broken = new ArrayList<>();
@@ -224,6 +259,31 @@ class KronosPluginTest {
         assertThat(frontmatter(exit)).contains("disable-model-invocation: true").doesNotContain("hooks:");
     }
 
+    /** The configuration cannot show whether Audit reports outcomes that Kronos understands, so only this reading finds it. */
+    @Test
+    void comparesTheValuesOfAuditAndTheOperationsOfAnAsynchronousApplication() {
+        assertThat(oneLine(text(SKILL + "SKILL.md"))).contains("with its name, type, place and allowed values",
+                "every value the code can write that the guide does not allow",
+                "Audit then decides the outcome, so compare its section `operations` once more",
+                "every `type`, `outcome` and `reason` that the code can write");
+    }
+
+    @Test
+    void recommendsTheImportOnlyWhenThePluginDoes() {
+        for (String skill : List.of("integrate", "check")) {
+            assertThat(oneLine(text(PLUGIN + "skills/" + skill + "/SKILL.md"))).as(skill)
+                    .contains("Recommend the import in the portal only when the plugin does")
+                    .doesNotContain("usually the import");
+        }
+        for (String skill : List.of("integrate", "implement")) {
+            String text = oneLine(text(PLUGIN + "skills/" + skill + "/SKILL.md"));
+            assertThat(text.substring(text.indexOf("## Finish"))).as("the last words of " + skill).contains("import",
+                    "While level 3 fails or a line looks like a secret, the next step is to correct the file, not to import it");
+        }
+        assertThat(oneLine(text(PLUGIN + "README.md"))).contains("Do not import it either: correct it first",
+                "While level 3 fails or a line looks like a secret, have the file corrected first and do not import it");
+    }
+
     @Test
     void guardsToolCallsWithHooksThatFailClosedAndLeaveOrdinaryPromptsAlone() {
         JsonNode hooks = json(PLUGIN + "hooks/hooks.json").path("hooks");
@@ -308,6 +368,17 @@ class KronosPluginTest {
         return broken;
     }
 
+    /** Every field of a message and every value that the schema allows, also inside its objects and lists. */
+    private static Set<String> fieldsAndValues(JsonNode definition) {
+        Set<String> words = new TreeSet<>(definition.path("properties").propertyNames());
+        definition.path("properties").forEach(field -> words.addAll(fieldsAndValues(field)));
+        definition.path("enum").forEach(value -> words.add(value.asString()));
+        if (definition.has("items")) {
+            words.addAll(fieldsAndValues(definition.path("items")));
+        }
+        return words;
+    }
+
     /** The anchors that GitHub and most Markdown viewers give to headings. */
     private static Set<String> headings(String text) {
         Set<String> anchors = new TreeSet<>();
@@ -339,6 +410,10 @@ class KronosPluginTest {
 
     private static String withoutLinks(String text) {
         return LINK.matcher(text).replaceAll("$1");
+    }
+
+    private static String oneLine(String text) {
+        return text.replaceAll("\\s+", " ");
     }
 
     private static String text(String name) {

@@ -97,8 +97,9 @@ full qualification.
 - **Release 0.3.1 waits for the owner** ([how](../README.md#release-the-claude-code-plugin)). Until then participants install 0.3.0,
   whose guides still describe a login check after each load and a cleanup by itself, and which sends the configuration also when
   the portal asks for a sign-in.
-- **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `variant` and `implement-lifecycle` only. The other cases have not run
-  against the current source of the mock.
+- **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `async`, `hybrid`, `async-audit`, `variant` and
+  `implement-lifecycle`, the last two before the last changes of the texts. The other cases have not run against the current
+  source of the mock.
 - **The update from 0.3.0 to 0.3.1** was tried from a local folder, not from GitHub.
 
 ### Before the plugin goes to other teams (not approved)

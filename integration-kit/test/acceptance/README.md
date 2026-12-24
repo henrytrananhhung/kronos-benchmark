@@ -53,8 +53,10 @@ permission mode, and `KRONOS_REFUSE` refuses the first dialog for a matching fil
 ## Applications
 
 [cases.json](cases.json) lists all cases: the mock in its six forms with a trial that must pass; `parking`, a real parking application
-without Seed, Audit or Cleanup; and `variant`, the mock changed by [variant.mjs](variant.mjs) to lack Audit and to have an XML
-deposit and a paged board.
+without Seed, Audit or Cleanup; and two applications that [variant.mjs](variant.mjs) makes of the mock: `variant` lacks Audit and has
+an XML deposit and a paged board, and `async-audit` finishes work later and reports it in words that the contract does not know.
+Neither is ever built. Kronos cannot see the fault of `async-audit` in the configuration, so only the findings show it, and no trial
+is started.
 
 `bare.mjs` and `variant.mjs` edit the mock's source as text. [sources.test.mjs](../sources.test.mjs) applies them to a copy and checks
 the result; it is free and part of `node --test`. Run it after every change of the mock.
