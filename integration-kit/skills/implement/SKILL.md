@@ -64,7 +64,8 @@ These instructions apply only to this task. The team's own instructions about th
    [management API](../integrate/contract/openapi/management-api.yaml), [CAPABILITIES.md](../integrate/CAPABILITIES.md),
    and the steps of [/kronos:integrate](../integrate/SKILL.md), which you follow again in step 5.
 
-The findings are hints, not evidence. Check every statement you rely on in the code again.
+Read each of these once: what you have read in this session, and still see, needs no second reading. The findings are hints,
+not evidence. Check every statement you rely on in the code again.
 
 ### 2. Check each approved part
 

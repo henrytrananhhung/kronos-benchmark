@@ -148,9 +148,13 @@ class PortalApiTest {
 
     /** What the preview says about the structure and about saving, which the Claude Code plugin reports. */
     private String previewSays(String configuration) {
-        JsonNode preview = send(HttpMethod.POST, "/api/previews",
-                Map.of("configuration", configuration, "sampleSeedResponse", "")).json();
+        JsonNode preview = previewOf(configuration);
         return "wellFormed=" + preview.path("wellFormed").asBoolean() + " saveable=" + preview.path("saveable").asBoolean();
+    }
+
+    private JsonNode previewOf(String configuration) {
+        return send(HttpMethod.POST, "/api/previews",
+                Map.of("configuration", configuration, "sampleSeedResponse", "")).json();
     }
 
     private void ready() {
@@ -238,6 +242,36 @@ class PortalApiTest {
         assertThat(data.requests()).doesNotExist();
     }
 
+    /**
+     * A released plugin cannot follow a renamed field, and must never take one for "no finding". It reads these names in
+     * integration-kit/hooks/validation.mjs, and counts every severity but WARNING as an error (decision 91).
+     */
+    @Test
+    @DisplayName("the preview names findings and decisions as the Claude Code plugin reads them")
+    void previewAsThePluginReadsIt() {
+        String warned = standard().replace("\"ALREADY_HAS_SPACE\"", "\"OTHER\"");
+        JsonNode warning = previewOf(warned).path("issues");
+        JsonNode wrong = previewOf(standard().replace("{{space.spaceId}}", "{{space.nothing}}"));
+        JsonNode unfinished = previewOf("{ \"specVersion\": \"1\" }");
+
+        assertThat(warned).isNotEqualTo(standard());
+        assertThat(warning).hasSize(1);
+        assertThat(warning.get(0).path("severity").asString()).isEqualTo("WARNING");
+        assertThat(warning.get(0).path("hint").asString()).isNotBlank();
+        assertThat(wrong.path("issues")).isNotEmpty().allSatisfy(issue -> {
+            assertThat(issue.propertyNames()).contains("severity", "location", "message", "hint", "missing");
+            assertThat(issue.path("severity").asString()).isEqualTo("ERROR");
+            assertThat(issue.path("location").asString()).startsWith("/operations/reserve");
+            assertThat(issue.path("message").asString()).isNotBlank();
+        });
+        assertThat(unfinished.path("issues")).extracting(issue -> issue.path("missing").asString())
+                .contains("/managementAuth");
+        for (JsonNode preview : List.of(wrong, unfinished)) {
+            assertThat(preview.path("wellFormed").isBoolean()).isTrue();
+            assertThat(preview.path("saveable").isBoolean()).isTrue();
+        }
+    }
+
     /** Each row adds something to an unfinished configuration that must never reach the shared volume. */
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
@@ -253,6 +287,9 @@ class PortalApiTest {
         String configuration = "{" + part + application + "\"specVersion\": \"1\" }";
 
         assertThat(previewSays(configuration)).endsWith("saveable=false");
+        // A refusal always comes with an error: the plugin takes a refusal without one for no answer at all.
+        assertThat(previewOf(configuration).path("issues")).extracting(issue -> issue.path("severity").asString())
+                .contains("ERROR");
         Answer answer = save("city", configuration);
 
         assertThat(answer.status()).isEqualTo(422);

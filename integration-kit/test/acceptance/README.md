@@ -12,10 +12,12 @@ each session costs money.
    is sent only if no configuration was written, and the case then reports it.
 4. Checks that the repository is unchanged, that the output folder holds only the three files, the validation result, the
    expected classes in the findings and the expected authentication.
-5. In Chrome: imports the file, types the management key, saves, and starts the integration trial, or reads why it cannot start.
+5. Cleans up the test data that an earlier run of the case kept and deletes its application. Then in Chrome: imports the file,
+   types the management key, saves, and starts the integration trial, or reads why it cannot start.
 6. Compares SHA-256: the file, `kronos-validation.json` and the configuration stored by the portal byte for byte; the
    configuration in the trial's `run-spec.json` as canonical JSON, because the run keeps it as a JSON object.
-7. Waits for the trial and reads its result, or checks that the portal refuses the trial before any request.
+7. Waits for the trial, reads its result and cleans up its test data, or checks that the portal refuses the trial before any
+   request.
 8. Searches the mock's management key in every output, log and transcript, in the portal's stored configuration and in the
    trial's `run-spec.json`. It reports file names only, never the key.
 9. Uninstalls the plugin from the case and checks the repository again.
@@ -32,8 +34,8 @@ can open a dialog. It checks:
 3. every changed file was approved in the dialog, nothing else was asked, no Git, Claude Code or editor settings changed,
    and nothing was asked after the configuration was written;
 4. the validation result, `managementAuth` and the findings;
-5. the changed application builds with the mock's Dockerfile (warnings not treated as errors), starts in the network
-   `kronos_kronos` with a random key in its environment only, refuses Cleanup without the key, is imported in Chrome and passes
+5. the changed application builds with the mock's Dockerfile (warnings not treated as errors), starts in the network of the
+   Compose project with a random key in its environment only, refuses Cleanup without the key, is imported in Chrome and passes
    the integration trial;
 6. with `resume`: a resumed and a forked session ask nothing for the earlier approval, and typing `/kronos:implement` again asks again;
 7. the key is in no output, log, transcript, source file or stored configuration. Container and image are removed.
@@ -61,7 +63,10 @@ the result; it is free and part of `node --test`. Run it after every change of t
 
 **Always in an isolated profile, never against your own `~/.claude`:** the built marketplace has the name of the distribution
 (`kronos-benchmark`), so `setup` would replace a marketplace of that name in your settings. Set `CLAUDE_CONFIG_DIR` to an empty
-folder that holds only a copy of your login (`.credentials.json`), and delete that folder afterwards.
+folder that holds only a copy of your login (`.credentials.json`), and delete that folder afterwards. In the copy, keep only
+`claudeAiOauth`, remove its `refreshToken`, so that no session can renew and thereby end your own login, and set its `scopes` to
+`["user:inference"]`: otherwise the connectors and plugins of your account load too and change the context of every session. The
+copy then works until the access token expires, so make it right before a run.
 
 ```bash
 ./gradlew kronosPlugin
@@ -74,6 +79,11 @@ node integration-kit/test/acceptance/accept.mjs run            # or: run sync as
 node integration-kit/test/acceptance/accept.mjs teardown
 ```
 
-Each case writes `report.json` and its logs into its folder. `teardown` removes the plugin, the marketplace and the plugin's
-options, and nothing else of the user settings. The applications `p5-*` and their trials stay in the portal. Playwright is not a
-dependency of this repository, so give an installed `playwright-core`. Sessions use Sonnet unless `KRONOS_MODEL` says otherwise.
+Each case writes `report.json` and its logs into its folder, and can be repeated. `teardown` removes the plugin, the marketplace
+and the plugin's options, and nothing else of the user settings. The applications `p5-*` and `p8-*` and the reports of their
+trials stay in the portal, without test data. [cleanup.mjs](cleanup.mjs) cleans up only what these applications kept: data of
+another application at the same address, for example a demo of the mock, stays, and the trial then does not start. Clean that up
+in the portal, or use a Compose project of your own through `COMPOSE_PROJECT_NAME`, which the script follows.
+
+Playwright is not a dependency of this repository, so give an installed `playwright-core`. Sessions use Sonnet unless
+`KRONOS_MODEL` says otherwise.

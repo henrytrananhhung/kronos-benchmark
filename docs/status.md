@@ -94,10 +94,12 @@ full qualification.
 
 ## Claude Code plugin
 
-- **A release is due** ([how](../README.md#release-the-claude-code-plugin)): the published 0.3.0 contains an integration guide and
-  workloads that still describe a login check after each load and a cleanup by itself.
-- **The acceptance with Claude Code** has not run against the current packages of the mock. `sources.test.mjs` proves only that its
-  scripts can change the current source.
+- **Release 0.3.1 waits for the owner** ([how](../README.md#release-the-claude-code-plugin)). Until then participants install 0.3.0,
+  whose guides still describe a login check after each load and a cleanup by itself, and which sends the configuration also when
+  the portal asks for a sign-in.
+- **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `variant` and `implement-lifecycle` only. The other cases have not run
+  against the current source of the mock.
+- **The update from 0.3.0 to 0.3.1** was tried from a local folder, not from GitHub.
 
 ### Before the plugin goes to other teams (not approved)
 
@@ -133,7 +135,8 @@ Besides:
 - Tested with Claude Code 2.1.352 and the model Sonnet only; the wording of the VS Code extension's block (decision 97) is pinned to
   that version. A command sent with an `@terminal:` or `@browser` mention is refused. Accept-edits during a source change,
   `dontAsk`, `bypassPermissions` and plan mode are covered by unit tests only.
-- A portal behind `https://` was not tried with the plugin, and validation cannot reach a portal behind IAP.
+- Validation cannot reach a portal behind IAP: the team imports the file there instead. Over `https://` only that refusal was tried,
+  never a validation.
 
 ## Known limitations
 
@@ -178,5 +181,5 @@ Local setup:
 ## Cleanup on the owner's computer
 
 Only the owner removes these leftovers of tests: the volumes `kronos-cpb_data`, `kronos-cpb_secrets`, `kronos-cdtest_root` and
-those of the Compose projects `kronos-https` and `kronos-dm`; the images tagged `v012` and `before-*` and the image
-`kit-test-parking`; and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.
+those of the Compose projects `kronos-https`, `kronos-dm` and `kronos-accept031`; the images tagged `v012` and `before-*` and the
+image `kit-test-parking`; and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.

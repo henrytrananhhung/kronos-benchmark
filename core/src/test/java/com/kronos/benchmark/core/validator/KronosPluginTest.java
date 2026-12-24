@@ -36,8 +36,9 @@ class KronosPluginTest {
     /** Texts written for the plugin, under integration-kit/ with the same path. */
     private static final Set<String> OWN_TEXTS = Set.of(".claude-plugin/plugin.json", "README.md",
             "skills/integrate/SKILL.md", "skills/integrate/CAPABILITIES.md", "skills/integrate/VALIDATION.md",
-            "skills/check/SKILL.md", "skills/implement/SKILL.md", "skills/exit/SKILL.md", "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs",
-            "hooks/validate.mjs", "hooks/validation.mjs");
+            "skills/integrate/RULES.md", "skills/check/SKILL.md", "skills/implement/SKILL.md", "skills/exit/SKILL.md",
+            "hooks/hooks.json", "hooks/guard.mjs", "hooks/rules.mjs", "hooks/state.mjs", "hooks/validate.mjs",
+            "hooks/validation.mjs");
     /** Files of the distribution repository's root, from integration-kit/distribution/. */
     private static final Map<String, String> DISTRIBUTION = Map.of(
             ".claude-plugin/marketplace.json", "marketplace.json",

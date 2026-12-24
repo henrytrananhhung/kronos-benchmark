@@ -66,14 +66,78 @@
   </li>
   <li><strong>Seed, Audit and Cleanup work</strong> in this environment.</li>
   <li>
-    <strong>Kronos can reach the address.</strong> Kronos runs in a container: an application on the
-    same computer has the host name <code>host.docker.internal</code>, not <code>localhost</code>.
+    <strong>Kronos can reach the address.</strong> Which addresses work depends on the Kronos you
+    use: see the table below.
   </li>
   <li>
     <strong>The management key is saved</strong>, or you have chosen that none is needed:
     <a routerLink="/my-app/guide/authentication">authentication</a>.
   </li>
 </ul>
+
+<h3>Local and shared Kronos</h3>
+<p>
+  A <strong>local</strong> Kronos runs in Docker on your own computer and has no login. A
+  <strong>shared</strong> Kronos runs on Google Cloud for several teams, behind a Google sign-in.
+  Contract, configuration and benchmarks are the same. This differs:
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">What</th>
+      <th scope="col">Local Kronos</th>
+      <th scope="col">Shared Kronos</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Address of your application</strong></th>
+      <td>
+        Any address that the Kronos container reaches. An application on the same computer has the
+        host name <code>host.docker.internal</code>, not <code>localhost</code>
+      </td>
+      <td>
+        Only a public <code>https://</code> address on port 443. <code>host.docker.internal</code>,
+        <code>localhost</code>, private addresses, <code>http://</code> and other ports are refused
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Approval of the address</strong></th>
+      <td>Not needed</td>
+      <td>
+        An administrator approves it once for the owner of the application,
+        <strong>before the first run, also before a trial</strong>
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Official benchmarks</strong></th>
+      <td>Need no monitoring</td>
+      <td>
+        Need ready <strong>infrastructure monitoring</strong>, or they do not start. Under My App,
+        “More”, “Infrastructure monitoring …”, say where your application runs, name its Google
+        Cloud resources and give Kronos read access; an administrator approves the project. For an
+        application outside Google Cloud, an administrator confirms that instead. Trials and custom
+        benchmarks need none
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Application ID</strong></th>
+      <td>Yours</td>
+      <td>
+        Belongs to the person who saved it first. When it belongs to somebody else, the portal
+        refuses to save: choose another ID
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Check by the Claude Code plugin</strong></th>
+      <td>The plugin asks the portal by itself</td>
+      <td>
+        The plugin cannot sign in. Import the file under My App instead: the portal runs the same
+        check
+      </td>
+    </tr>
+  </tbody>
+</table>
 
 <h3>Check your own implementation first</h3>
 <ul>

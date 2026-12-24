@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { importAndStartTrial } from './browser.mjs';
 import { makeBare } from './bare.mjs';
+import { cleanUpKept, removeApplication } from './cleanup.mjs';
 import { makeVariant } from './variant.mjs';
 
 const HERE = import.meta.dirname;
@@ -215,11 +216,16 @@ async function runCase(c) {
   return finish(report, W, t);
 }
 
-/** The person's steps in the portal, in Chrome: import, key, save and trial, with the hashes of what was stored and run. */
+/**
+ * The person's steps in the portal, in Chrome: import, key, save and trial, with the hashes of what was stored and run. Before it,
+ * the application of an earlier case goes with its test data; after it, the trial's test data is cleaned up while the application
+ * still runs. So a case can be repeated.
+ */
 async function portalAndTrial(c, { configFile, config, fileSha, key, check, report }) {
-  let s;
-  await api('DELETE', '/api/applications/' + encodeURIComponent(c.applicationId));
-  s = Date.now();
+  const left = await removeApplication(api, c.applicationId);
+  check('nothing left of an earlier case', left === null, left ?? '');
+  if (left !== null) return { stored: { text: '' }, runSpec: null };
+  let s = Date.now();
   const b = await importAndStartTrial({ portal: PORTAL, file: configFile, id: c.applicationId, key, startTrial: c.expect.trial !== 'none' });
   report.times.importSeconds = Math.round((Date.now() - s) / 1000);
   report.browser = { steps: b.steps, problems: b.problems, otherHosts: b.otherHosts, obstacle: b.obstacle, runId: b.runId };
@@ -251,6 +257,8 @@ async function portalAndTrial(c, { configFile, config, fileSha, key, check, repo
     report.hashes.trialCanonical = runSpec ? canonicalSha(JSON.parse(runSpec).configuration) : null;
     report.hashes.fileCanonical = canonicalSha(config);
     check('trial used this configuration (canonical JSON SHA-256)', report.hashes.trialCanonical === report.hashes.fileCanonical);
+    const cleaned = await cleanUpKept(api, c.applicationId);
+    check('test data of the trial cleaned up', cleaned.problem === null && cleaned.runs.includes(b.runId), cleaned.problem ?? cleaned.runs.join(', '));
   } else if (c.expect.trial === 'refused') {
     const start = await api('POST', '/api/runs', { applicationId: c.applicationId, preset: 'trial' });
     report.trial = { pageSays: b.obstacle, api: `HTTP ${start.status} ${(start.json?.message ?? start.text).slice(0, 200)}` };
@@ -268,10 +276,13 @@ function finish(report, W, t) {
   return report;
 }
 
+/** The cost of a case. Claude Code states for a resumed or forked session also what the session before it cost, so only the highest counts. */
+const costOf = ({ integrate, ...chain }) => (integrate?.costUsd ?? 0) + Math.max(0, ...Object.values(chain).map((x) => x.costUsd ?? 0));
 
 // --- /kronos:implement (decision 98) -------------------------------------------------------------------------------------
 
-const NETWORK = 'kronos_kronos';
+// The network of the Compose project that runs: `kronos` in compose.yaml, unless COMPOSE_PROJECT_NAME names another one.
+const NETWORK = `${process.env.COMPOSE_PROJECT_NAME || 'kronos'}_kronos`;
 const KEY_VARIABLE = 'KRONOS_MANAGEMENT_KEY';
 const inside = (file, dir) => {
   const r = path.relative(dir.toLowerCase(), path.resolve(dir, String(file ?? '')).toLowerCase());
@@ -283,8 +294,9 @@ function buildImage(c, app, W, log) {
   const context = path.join(W, 'image');
   rmSync(context, { recursive: true, force: true });
   mkdirSync(context, { recursive: true });
-  const files = ['gradlew', 'settings.gradle.kts', 'build.gradle.kts', 'gradle.properties', 'gradle', 'contract/build.gradle.kts',
-    'core/build.gradle.kts', 'worker/build.gradle.kts', 'portal/backend/build.gradle.kts', 'mock-app'];
+  // What the Dockerfile copies from the repository, read from the Dockerfile itself, so that the two cannot differ.
+  const files = [...readFileSync(path.join(REPO, 'mock-app/Dockerfile'), 'utf8').matchAll(/^COPY (?!--from)(.+) \S+$/gm)]
+    .flatMap(([, sources]) => sources.trim().split(/\s+/));
   const tar = spawnSync('git', ['-C', REPO, 'archive', '--format=tar', 'HEAD', ...files], { maxBuffer: 512 << 20 });
   if (tar.status !== 0) throw new Error('git archive failed: ' + tar.stderr);
   if (spawnSync('tar', ['-x', '-f', '-'], { cwd: context, input: tar.stdout }).status !== 0) throw new Error('tar failed');
@@ -463,7 +475,7 @@ async function runImplementCase(c) {
   const un = sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app });
   check('plugin uninstalled from the case', un.code === 0);
   report.tree = tree;
-  report.costUsd = Object.values(report.sessions).reduce((sum, x) => sum + (x.costUsd ?? 0), 0);
+  report.costUsd = costOf(report.sessions);
   return finish(report, W, t);
 }
 
@@ -594,7 +606,7 @@ async function runLifecycleCase(c) {
   }
   if (started || built) stopApp(c, log);
   check('plugin uninstalled from the case', sh(CLAUDE, ['plugin', 'uninstall', PLUGIN, '--scope', 'local'], { cwd: app }).code === 0);
-  report.costUsd = Object.values(report.sessions).reduce((sum, x) => sum + (x.costUsd ?? 0), 0);
+  report.costUsd = costOf(report.sessions);
   return finish(report, W, t);
 }
 

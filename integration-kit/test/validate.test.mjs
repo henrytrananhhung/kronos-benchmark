@@ -22,6 +22,7 @@ let base, proj, out, plugin, portal, second, portalUrl, secondUrl;
 const seen = []; // requests the stand-in portal received
 const secondSeen = [];
 let answer; // how the stand-in portal answers POST /api/previews
+let contractAnswer; // how it answers GET /api/contract
 
 /** A ZIP with the given entries, deflated, as the portal's contract download. */
 function zip(entries) {
@@ -89,7 +90,7 @@ before(async () => {
   portal = await listen(async (req, res) => {
     const text = await body(req);
     seen.push({ method: req.method, url: req.url, body: text });
-    if (req.method === 'GET' && req.url === '/api/contract') return res.writeHead(200, { 'Content-Type': 'application/zip' }).end(contract);
+    if (req.method === 'GET' && req.url === '/api/contract') return contractAnswer(res);
     if (req.method === 'POST' && req.url === '/api/previews') return answer(res, JSON.parse(text));
     res.writeHead(404).end();
   });
@@ -104,6 +105,7 @@ beforeEach(() => {
   seen.length = 0;
   secondSeen.length = 0;
   answer = (res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ issues: [], wellFormed: true, saveable: true }));
+  contractAnswer = (res) => res.writeHead(200, { 'Content-Type': 'application/zip' }).end(contract);
   for (const f of ['kronos-configuration.json', 'kronos-validation.json']) rmSync(path.join(out, f), { force: true });
 });
 
@@ -211,6 +213,103 @@ test('never a pass without Kronos\'s answer: unreachable, redirect, error, not a
   assert.match((await check()).record.summary, /not a validation result/);
 });
 
+const json = (value) => (res) => res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(value));
+
+test('a portal that asks for a sign-in never receives the configuration, and the team is sent to the portal\'s import', async () => {
+  put(example);
+  const refusals = [
+    // Google's Identity-Aware Proxy: a redirect to the sign-in for a page, 401 for an API call.
+    [(res) => res.writeHead(302, { Location: 'https://accounts.google.com/o/oauth2/v2/auth?client_id=x', 'X-Goog-IAP-Generated-Response': 'true' }).end(),
+      /redirect \(HTTP 302\); it was not followed\. It asks for a sign-in, which the plugin cannot do/],
+    [(res) => res.writeHead(401).end('Invalid IAP credentials'), /HTTP 401: it asks for a sign-in, which the plugin cannot do/],
+    [(res) => res.writeHead(403).end(), /HTTP 403: it refuses the plugin/],
+    [(res) => res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' }).end('<html>Sign in</html>'), /a web page instead of its contract, for example a sign-in/],
+    [(res) => res.writeHead(301, { Location: '/elsewhere' }).end(), /redirect \(HTTP 301\); it was not followed(?!.*sign-in)/],
+  ];
+  for (const [refusal, reason] of refusals) {
+    seen.length = 0;
+    contractAnswer = refusal;
+    const { record, message } = await check();
+    assert.deepEqual(seen.map((r) => `${r.method} ${r.url}`), ['GET /api/contract'], 'the configuration was sent after the refusal');
+    assert.equal(record.destination.sent, false);
+    assert.equal(record.result, 'not-verified');
+    assert.equal(statuses(record), '1:not-checked 2:not-checked 3:pass 4:not-checked 5:not-checked 6:not-checked 7:not-checked');
+    assert.match(record.summary, reason);
+    assert.match(record.summary, /The configuration was not sent/);
+    assert.match(record.nextStep, /My App, "Import a configuration": the portal runs the same check/);
+    assert.ok(message.includes(record.nextStep));
+    assert.equal(message.split(record.levels[0].reason).length, 2, 'the reason is told once, not for every level');
+  }
+  // Refused only at the second request: the record says that it was sent, and still nothing passes.
+  contractAnswer = (res) => res.writeHead(200, { 'Content-Type': 'application/zip' }).end(contract);
+  answer = (res) => res.writeHead(401).end();
+  const { record } = await check();
+  assert.equal(record.destination.sent, true);
+  assert.equal(record.result, 'not-verified');
+  assert.match(record.summary, /HTTP 401: it asks for a sign-in/);
+  // Another failure of the contract download is no refusal: Kronos still decides.
+  answer = json({ issues: [], wellFormed: true, saveable: true });
+  contractAnswer = (res) => res.writeHead(500).end();
+  assert.equal((await check()).record.result, 'accepted');
+});
+
+test('the import in the portal is offered only when it helps, not for a fault of the file or a changed address', async () => {
+  put(example);
+  assert.match((await check({ portalUrl: null, configuredUrl: null })).record.nextStep, /Import a configuration/);
+  assert.match((await check({ portalUrl: 'http://127.0.0.1:9', configuredUrl: 'http://127.0.0.1:9' })).record.nextStep, /Import a configuration/);
+  assert.equal((await check({ configuredUrl: 'https://other.example.org' })).record.nextStep, null);
+  assert.equal((await check()).record.nextStep, null, 'Kronos checked it');
+  put(example.toString().replace('"specVersion": "1",', '"specVersion": "1",\n  "password": "hunter2-real-value",'));
+  assert.equal((await check()).record.nextStep, null);
+});
+
+test('only a WARNING is no error: an unknown, renamed or missing severity never passes', async () => {
+  put(example);
+  const finding = { location: '/operations', message: 'Something is wrong', hint: null, missing: null };
+  for (const [name, i] of Object.entries({
+    unknown: { ...finding, severity: 'FATAL' }, 'other case': { ...finding, severity: 'Error' }, 'lower case warning': { ...finding, severity: 'warning' },
+    renamed: { ...finding, level: 'ERROR' }, null: { ...finding, severity: null }, number: { ...finding, severity: 1 },
+  })) {
+    answer = json({ issues: [i], wellFormed: true, saveable: true });
+    const { record, message } = await check();
+    assert.equal(record.result, 'saveable-with-findings', name);
+    assert.equal(statuses(record), '1:pass 2:fail 3:pass 4:pass 5:fail 6:not-checked 7:not-checked', name);
+    assert.match(message, /at \/operations: Something is wrong/);
+    assert.doesNotMatch(message, /undefined|null at/);
+  }
+});
+
+test('an answer in another form is no result, so nothing passes', async () => {
+  put(example);
+  const clean = { issues: [], wellFormed: true, saveable: true };
+  const wrong = {
+    'no findings': { wellFormed: true, saveable: true }, 'findings as an object': { ...clean, issues: {} },
+    'a finding that is text': { ...clean, issues: ['broken'] }, 'a finding that is null': { ...clean, issues: [null] },
+    'wellFormed as text': { ...clean, wellFormed: 'false' }, 'saveable missing': { issues: [], wellFormed: true },
+    'wellFormed null': { ...clean, wellFormed: null }, 'not well formed without a finding': { ...clean, wellFormed: false },
+    'not saveable without a finding': { ...clean, saveable: false },
+    'not saveable with a warning only': { ...clean, saveable: false, issues: [{ ...issue('/x', 'y'), severity: 'WARNING' }] },
+    list: [], text: 'ok', nothing: null,
+  };
+  for (const [name, value] of Object.entries(wrong)) {
+    answer = json(value);
+    const { record } = await check();
+    assert.equal(record.verified, false, name);
+    assert.equal(record.result, 'not-verified', name);
+    assert.match(record.summary, /not a validation result/, name);
+    assert.ok(record.levels.every((l) => l.level === 3 || l.status === 'not-checked'), name);
+  }
+  // An answer that breaks off in the middle.
+  answer = (res) => {
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Content-Length': '1000' });
+    res.write('{"issues":[]');
+    setTimeout(() => res.destroy(), 20);
+  };
+  const { record } = await check();
+  assert.equal(record.result, 'not-verified');
+  assert.match(record.summary, /answer of Kronos at .* broke off/);
+});
+
 test('a file with secret-looking lines is not sent at all', async () => {
   put(example.toString().replace('"specVersion": "1",', '"specVersion": "1",\n  "password": "hunter2-real-value",'));
   const { record } = await check();
@@ -226,6 +325,7 @@ test('level 3 follows the portal\'s import: UTF-8, no byte order mark, a JSON ob
   assert.match(importCheck(Buffer.from([0xff, 0xfe, 0x7b])).reason, /not UTF-8/);
   assert.match(importCheck(Buffer.from('[1]')).reason, /not a JSON object/);
   assert.match(importCheck(Buffer.from('{"a":')).reason, /not valid JSON/);
+  assert.match(importCheck(example).reason, /asks before replacing it when it is yours, and refuses to save when it belongs to somebody else/);
   assert.match(importCheck(Buffer.from('{"id": 9007199254740993}')).reason, /round/);
   assert.equal(hasInexactNumber('{"a": 10.00, "b": 1e1, "c": "9007199254740993", "d": 9007199254740992}'), false);
   assert.equal(hasInexactNumber('{"a": 0.1000000000000000055511151231257827}'), true);

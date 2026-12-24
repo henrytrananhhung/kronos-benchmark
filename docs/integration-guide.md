@@ -26,8 +26,20 @@ best choice for most teams. *Conditional* is required only in the named case.
 Your business APIs, your database and your field names stay as they are.
 
 You also need an isolated test environment that Kronos can reach: no real customers, no real money, and nobody else uses
-it during a test. Kronos runs in a container, so an application on the same computer has the host name
-`host.docker.internal`, not `localhost`.
+it during a test. Which address that is depends on the Kronos you use.
+
+### Local and shared Kronos
+
+A **local** Kronos runs in Docker on your own computer and has no login. A **shared** Kronos runs on Google Cloud for several
+teams, behind a Google sign-in. Contract, configuration and benchmarks are the same. This differs:
+
+| | Local Kronos | Shared Kronos |
+|---|---|---|
+| **Address of your application** | Any address that the Kronos container reaches. An application on the same computer has the host name `host.docker.internal`, not `localhost` | Only a public `https://` address on port 443. `host.docker.internal`, `localhost`, private addresses, `http://` and other ports are refused |
+| **Approval of the address** | Not needed | An administrator approves it once for the owner of the application, **before the first run, also before a trial** |
+| **Official benchmarks** | Need no monitoring | Need ready **infrastructure monitoring**, or they do not start. Under My App, "More", "Infrastructure monitoring …", say where your application runs, name its Google Cloud resources and give Kronos read access; an administrator approves the project. For an application outside Google Cloud, an administrator confirms that instead. Trials and custom benchmarks need none |
+| **Application ID** | Yours | Belongs to the person who saved it first. When it belongs to somebody else, the portal refuses to save: choose another ID |
+| **Check by the Claude Code plugin** | The plugin asks the portal by itself | The plugin cannot sign in. Import the file under My App instead: the portal runs the same check |
 
 ### What happens in a test
 
