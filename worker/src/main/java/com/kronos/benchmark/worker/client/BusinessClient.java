@@ -2,14 +2,14 @@ package com.kronos.benchmark.worker.client;
 
 import com.kronos.benchmark.core.builder.BusinessRequestBuilder;
 import com.kronos.benchmark.core.builder.VariableContext;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonFields;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.OutcomeRule;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
-import com.kronos.benchmark.core.resolver.JsonFields;
 import java.io.IOException;
 import java.net.http.HttpHeaders;
 import java.net.http.HttpResponse;

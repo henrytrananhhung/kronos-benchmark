@@ -71,7 +71,7 @@ final class CloudSqlCollector extends ResourceCollector {
         JsonNode instance = client().get(client().addresses().sqlAdmin(),
                 "/v1/projects/" + projectId + "/instances/" + resource.name(), Map.of());
         JsonNode settings = instance.path("settings");
-        Settings read = new Settings()
+        SettingReader read = new SettingReader()
                 .add("engine", "Engine", instance.path("databaseVersion"), null)
                 .add("edition", "Edition", settings.path("edition"), null)
                 .add("tier", "Machine", settings.path("tier"), null)

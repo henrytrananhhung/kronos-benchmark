@@ -1,7 +1,6 @@
 package com.kronos.benchmark.worker.load;
 
 import com.kronos.benchmark.core.model.run.LoadTiming;
-import com.kronos.benchmark.worker.result.GeneratorUsage;
 import java.util.List;
 
 /**

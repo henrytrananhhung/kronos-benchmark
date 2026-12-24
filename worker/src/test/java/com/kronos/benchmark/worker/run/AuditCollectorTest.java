@@ -7,6 +7,7 @@ import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.client.ManagementClient;
 import com.kronos.benchmark.worker.client.ParticipantHttp;
 import com.kronos.benchmark.worker.model.AuditFacts;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.time.Duration;
 import java.time.Instant;
 import org.junit.jupiter.api.AfterEach;

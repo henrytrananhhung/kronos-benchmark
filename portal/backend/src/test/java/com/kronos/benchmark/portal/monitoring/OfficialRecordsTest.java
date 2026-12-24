@@ -2,7 +2,7 @@ package com.kronos.benchmark.portal.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.Metric;

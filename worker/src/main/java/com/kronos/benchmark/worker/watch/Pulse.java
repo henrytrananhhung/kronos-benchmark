@@ -4,7 +4,7 @@ import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;

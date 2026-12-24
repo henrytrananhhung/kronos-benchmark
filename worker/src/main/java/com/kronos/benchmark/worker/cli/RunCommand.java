@@ -10,11 +10,11 @@ import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.run.Workloads;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.RunSpecs;
 import com.kronos.benchmark.worker.result.RunResult;
 import com.kronos.benchmark.worker.run.BenchmarkRunner;
-import com.kronos.benchmark.worker.run.Cancellation;
 import java.io.PrintWriter;
 import java.math.BigDecimal;
 import java.nio.file.Path;
@@ -23,10 +23,10 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.concurrent.Callable;
 import java.util.function.Supplier;
+import picocli.CommandLine;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Option;
-import picocli.CommandLine;
 
 @Command(name = "run", mixinStandardHelpOptions = true, description = "Runs a benchmark and writes result.json.")
 final class RunCommand implements Callable<Integer> {

@@ -1,12 +1,13 @@
 package com.kronos.benchmark.core.storage;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Stream;
@@ -93,6 +94,40 @@ public final class JsonFiles {
         try {
             return find(file, type);
         } catch (KronosException e) {
+            return Optional.empty();
+        }
+    }
+
+    /**
+     * Adds one line of JSON at the end of a file, such as an audit; nothing that was written before changes. A long line takes
+     * several writes, so only one thread of one process may write to a file at a time: the caller sees to that.
+     */
+    public static void appendLine(Path file, Object content) {
+        String line = JsonMappers.standard().writeValueAsString(content) + "\n";
+        try {
+            Files.createDirectories(file.getParent());
+            Files.writeString(file, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        } catch (IOException e) {
+            throw new KronosException("Cannot write " + file, e);
+        }
+    }
+
+    /** The lines of such a file in their order, none without the file. Unreadable lines are left out. */
+    public static <T> List<T> readLines(Path file, Class<T> type) {
+        if (!Files.isRegularFile(file)) {
+            return List.of();
+        }
+        try (Stream<String> lines = Files.lines(file, StandardCharsets.UTF_8)) {
+            return lines.map(line -> readLine(line, type)).flatMap(Optional::stream).toList();
+        } catch (IOException e) {
+            throw new KronosException("Cannot read " + file, e);
+        }
+    }
+
+    private static <T> Optional<T> readLine(String line, Class<T> type) {
+        try {
+            return Optional.ofNullable(JsonMappers.standard().readValue(line, type));
+        } catch (RuntimeException e) {
             return Optional.empty();
         }
     }

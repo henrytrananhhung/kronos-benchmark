@@ -1,6 +1,6 @@
 package com.kronos.benchmark.core.validator;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;

@@ -1,14 +1,13 @@
 package com.kronos.benchmark.portal.integration;
 
 import com.kronos.benchmark.core.builder.BusinessRequestBuilder;
-import com.kronos.benchmark.core.builder.KnownVariables;
 import com.kronos.benchmark.core.builder.ManagementRequests;
 import com.kronos.benchmark.core.builder.RequestUrl;
 import com.kronos.benchmark.core.builder.SeedRequestBuilder;
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
-import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.mapper.SeedResponseMapper;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
@@ -22,6 +21,7 @@ import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeedPageRequest;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
+import com.kronos.benchmark.core.resolver.KnownVariables;
 import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.portal.application.ApplicationService;
 import com.kronos.benchmark.portal.integration.dto.PreviewResponse;

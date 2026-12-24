@@ -2,7 +2,7 @@ package com.kronos.benchmark.worker.plan;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;

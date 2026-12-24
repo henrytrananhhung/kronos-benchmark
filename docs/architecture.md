@@ -37,14 +37,17 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 
 | Module | Packages |
 |---|---|
+| `core` | By responsibility: `model` by subject, `json` (the one JSON setup, reading fields), `mapper` (configuration and seed answer), `resolver` (templates and their variables), `builder` (requests), `validator`, `money`, `storage` (files and their places), `exception` |
+| `worker` | By the steps of a run: `cli`, `watch`, `run`, `plan`, `load`, `client`, `verify`, `result`, beside `state`, `lock`, `config`, `model`, `exception` and `monitoring` for the monitor |
 | `mock-app` | `common`: what every business specification needs, such as the management key, settings, errors and money. `parking`: the parking application with its controllers, services, repository, settings and security chain |
 | `portal/backend` | One package per domain, each with its controller, services, repositories, models and mapper, and its requests and answers in `dto`: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload`, `integration` (preview, examples, contract) and `demo`. `common`: settings, errors, mapping rules, the audit and the person behind a request |
 
-`common` never uses the package of a specification or a domain.
+`common` never uses the package of a specification or a domain. In `core` and `worker`, no two packages use each other, directly or
+in a circle.
 
 **In the portal,** `access` and `workload` use only `common`. `application`, `run` and `monitoring` use both, and also each other,
 because their services do: a change of access takes the lock of a run start, and a run start asks for its monitoring.
-`integration` uses `application`, and `demo` uses both. Nothing goes the other way.
+`integration` uses `application`, and `demo` uses `application` and `integration`. Nothing goes the other way.
 
 **A further business specification of the mock** gets a package beside `parking`, with settings and a security chain of its own.
 All settings begin with `mock`: `MockProperties` reads the common ones, `ParkingProperties` those of parking. One running mock

@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
@@ -27,7 +27,7 @@ import lombok.extern.slf4j.Slf4j;
  */
 @Slf4j
 @RequiredArgsConstructor
-public final class Recovery {
+final class Recovery {
 
     private final WorkerEnvironment environment;
     private final StateStore state;

@@ -1,4 +1,4 @@
-package com.kronos.benchmark.worker.run;
+package com.kronos.benchmark.worker.model;
 
 import com.kronos.benchmark.worker.exception.CancelledException;
 import java.time.Duration;

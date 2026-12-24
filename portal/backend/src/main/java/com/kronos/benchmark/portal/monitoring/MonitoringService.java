@@ -1,7 +1,7 @@
 package com.kronos.benchmark.portal.monitoring;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;

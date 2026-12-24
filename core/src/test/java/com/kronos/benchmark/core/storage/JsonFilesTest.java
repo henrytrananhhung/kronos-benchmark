@@ -88,6 +88,40 @@ class JsonFilesTest {
         assertThat(JsonFiles.names(directory.resolve("missing"))).isEmpty();
     }
 
+    private record Line(int number, String text) {
+    }
+
+    @Test
+    @DisplayName("lines are added at the end, in their order, and nothing that was written before changes")
+    void appendLine() throws Exception {
+        Path file = directory.resolve("new/audit.jsonl");
+
+        JsonFiles.appendLine(file, new Line(1, "two\nlines"));
+        String before = Files.readString(file);
+        JsonFiles.appendLine(file, new Line(2, "é"));
+
+        assertThat(Files.readString(file)).isEqualTo(before + "{\"number\":2,\"text\":\"é\"}\n");
+        assertThat(before).isEqualTo("{\"number\":1,\"text\":\"two\\nlines\"}\n");
+        assertThat(JsonFiles.readLines(file, Line.class)).containsExactly(new Line(1, "two\nlines"), new Line(2, "é"));
+    }
+
+    @Test
+    @DisplayName("a line that cannot be read is left out, and the others stay")
+    void unreadableLines() {
+        Path file = directory.resolve("audit.jsonl");
+        JsonFiles.writeText(file, "{\"number\":1}\n\nnull\n{\"number\":\nno JSON\n{\"number\":2}\n{\"num");
+
+        assertThat(JsonFiles.readLines(file, Line.class)).containsExactly(new Line(1, null), new Line(2, null));
+        assertThat(JsonFiles.readLines(directory.resolve("missing.jsonl"), Line.class)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a line that cannot be written is an error")
+    void unwritableLine() {
+        assertThatThrownBy(() -> JsonFiles.appendLine(directory, new Line(1, "a")))
+                .isInstanceOf(KronosException.class).hasMessage("Cannot write " + directory);
+    }
+
     @Test
     @DisplayName("deleting a missing file is fine, a file that cannot be deleted is an error")
     void delete() {

@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.run;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import java.nio.file.Path;
 import lombok.AccessLevel;

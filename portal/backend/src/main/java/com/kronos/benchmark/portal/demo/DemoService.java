@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.demo;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.validator.HeaderRules;
 import com.kronos.benchmark.portal.application.ApplicationRepository;
 import com.kronos.benchmark.portal.application.ApplicationService;

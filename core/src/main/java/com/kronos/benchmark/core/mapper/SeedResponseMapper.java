@@ -1,6 +1,7 @@
 package com.kronos.benchmark.core.mapper;
 
 import com.kronos.benchmark.core.exception.SeedResponseException;
+import com.kronos.benchmark.core.json.JsonFields;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.configuration.SeedConfiguration;
 import com.kronos.benchmark.core.model.seed.Booking;
@@ -8,7 +9,6 @@ import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.core.money.MoneyConverter;
-import com.kronos.benchmark.core.resolver.JsonFields;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.core.validator.HeaderRules;
 import com.kronos.benchmark.core.validator.ValidationIssue;

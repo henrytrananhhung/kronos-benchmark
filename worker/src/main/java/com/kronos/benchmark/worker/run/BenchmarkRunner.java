@@ -11,6 +11,7 @@ import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.load.K6Runner;
 import com.kronos.benchmark.worker.lock.LoadLock;
 import com.kronos.benchmark.worker.lock.WorkerLock;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.RunResult;

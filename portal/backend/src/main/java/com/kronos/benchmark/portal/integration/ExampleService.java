@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.integration;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.portal.integration.dto.ExampleResponse;
 import java.io.IOException;
 import java.io.InputStream;

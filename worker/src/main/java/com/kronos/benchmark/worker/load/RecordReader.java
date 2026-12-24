@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.load;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import java.io.BufferedReader;
@@ -17,7 +17,7 @@ import tools.jackson.databind.JsonNode;
 
 /** Reads the record file that k6 wrote, one JSON list per line. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-public final class RecordReader {
+final class RecordReader {
 
     private static final int FIELDS = 9;
 

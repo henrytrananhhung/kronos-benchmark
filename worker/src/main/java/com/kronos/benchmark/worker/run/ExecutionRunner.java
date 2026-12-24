@@ -12,6 +12,7 @@ import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.lock.LoadLock;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.model.BoardState;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import com.kronos.benchmark.worker.plan.OperationPlanner;

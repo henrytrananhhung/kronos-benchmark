@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.exception.RefusedException;
 import com.kronos.benchmark.worker.state.OpenBatch;

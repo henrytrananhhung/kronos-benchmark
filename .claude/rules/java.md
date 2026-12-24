@@ -22,7 +22,8 @@ paths:
   because stdout holds results, and `log4j2.xml` keeps Log4j's shutdown hook off, so that the cleanup of `ShutdownGuard` is logged.
 - Money is `long` minor units. Parse decimals as `BigDecimal` and convert exactly; rounding is an error. Never `double`.
 - Files that several processes share go through `JsonFiles`. `find`: a missing file is normal, an unreadable one is an error.
-  `findReadable`: an unreadable one is no answer yet, for readers that ask again or can do without.
+  `findReadable`: an unreadable one is no answer yet, for readers that ask again or can do without. An audit grows with `appendLine`,
+  written by one thread of one process at a time; `readLines` leaves out what cannot be read.
 - `core` must not import Spring, Docker or cloud SDKs. JSON is Jackson 3 (`tools.jackson.*`); annotations stay in
   `com.fasterxml.jackson.annotation`.
 - Spring modules: controller -> service -> repository. Thin controllers, one `@RestControllerAdvice`,

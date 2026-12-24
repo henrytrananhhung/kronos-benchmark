@@ -1,9 +1,10 @@
 package com.kronos.benchmark.core.mapper;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
 import com.kronos.benchmark.core.validator.FinishedParts;
+import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.util.List;
 import tools.jackson.core.JacksonException;

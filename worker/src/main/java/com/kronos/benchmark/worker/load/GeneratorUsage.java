@@ -1,7 +1,6 @@
-package com.kronos.benchmark.worker.result;
+package com.kronos.benchmark.worker.load;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.kronos.benchmark.worker.load.TransportError;
 import java.util.Map;
 
 /**

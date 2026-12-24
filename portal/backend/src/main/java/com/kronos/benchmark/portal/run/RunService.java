@@ -1,6 +1,5 @@
 package com.kronos.benchmark.portal.run;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.run.Heartbeat;
@@ -11,6 +10,7 @@ import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Workloads;
+import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.portal.access.AccessRepository;
 import com.kronos.benchmark.portal.access.ParticipantDirectory;

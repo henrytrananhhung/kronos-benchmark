@@ -9,6 +9,7 @@ import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.worker.client.ManagementClient;
 import com.kronos.benchmark.worker.exception.ParticipantException;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import java.time.Instant;

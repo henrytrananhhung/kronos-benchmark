@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.cli;
 
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import lombok.AccessLevel;

@@ -1,4 +1,4 @@
-package com.kronos.benchmark.core.mapper;
+package com.kronos.benchmark.core.json;
 
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;

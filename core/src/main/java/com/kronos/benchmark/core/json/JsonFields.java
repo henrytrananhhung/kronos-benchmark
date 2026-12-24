@@ -1,4 +1,4 @@
-package com.kronos.benchmark.core.resolver;
+package com.kronos.benchmark.core.json;
 
 import java.util.Map;
 import lombok.AccessLevel;

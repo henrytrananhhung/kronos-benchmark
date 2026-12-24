@@ -6,7 +6,7 @@ import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.lock.LoadLock;
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;

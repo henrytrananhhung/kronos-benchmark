@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.Examples;
 import com.kronos.benchmark.core.exception.SeedResponseException;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.seed.SeedPage;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import java.time.Instant;

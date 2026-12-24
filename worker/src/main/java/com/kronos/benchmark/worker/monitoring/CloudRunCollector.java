@@ -89,7 +89,7 @@ final class CloudRunCollector extends ResourceCollector {
         JsonNode template = service.path("template");
         JsonNode container = servingContainer(template.path("containers"));
         JsonNode resources = container.path("resources");
-        Settings settings = new Settings()
+        SettingReader settings = new SettingReader()
                 .add("cpu", "CPU per instance", cpu(resources.at("/limits/cpu").asString("")), "vCPU")
                 .add("memory", "Memory per instance", resources.at("/limits/memory"), null)
                 .add("concurrency", "Requests at the same time per instance",

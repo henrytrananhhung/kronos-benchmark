@@ -1,6 +1,6 @@
-package com.kronos.benchmark.core.exception;
+package com.kronos.benchmark.core.validator;
 
-import com.kronos.benchmark.core.validator.ValidationIssue;
+import com.kronos.benchmark.core.exception.KronosException;
 import java.util.List;
 import lombok.Getter;
 

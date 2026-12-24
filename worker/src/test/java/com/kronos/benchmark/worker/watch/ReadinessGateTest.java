@@ -17,7 +17,7 @@ import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.CancelledException;
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;

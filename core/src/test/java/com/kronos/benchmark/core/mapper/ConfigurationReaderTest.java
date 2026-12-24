@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.kronos.benchmark.core.Examples;
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
+import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;

@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration.Application;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;

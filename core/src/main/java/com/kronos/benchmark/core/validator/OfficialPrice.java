@@ -1,6 +1,5 @@
 package com.kronos.benchmark.core.validator;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.SeedResponseException;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;

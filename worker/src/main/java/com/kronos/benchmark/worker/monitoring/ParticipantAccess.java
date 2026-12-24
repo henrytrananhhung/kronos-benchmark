@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.monitoring;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessAuditEntry;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
@@ -12,11 +12,8 @@ import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -368,15 +365,9 @@ public final class ParticipantAccess {
         JsonFiles.write(data.accessChange(result.id()), result);
     }
 
+    /** Only the one thread of {@link #watch} writes to this file. */
     private void audit(AccessAuditEntry entry) {
-        Path file = data.accessAudit(YearMonth.from(entry.at().atZone(ZoneOffset.UTC)));
-        try {
-            Files.createDirectories(file.getParent());
-            Files.writeString(file, JsonMappers.standard().writeValueAsString(entry) + "\n", StandardCharsets.UTF_8,
-                    StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-        } catch (IOException e) {
-            throw new KronosException("Cannot write the access audit", e);
-        }
+        JsonFiles.appendLine(data.accessAudit(YearMonth.from(entry.at().atZone(ZoneOffset.UTC))), entry);
     }
 
     /** Administrators from {@code access.json}, read each time: a removed one loses the right at once. */

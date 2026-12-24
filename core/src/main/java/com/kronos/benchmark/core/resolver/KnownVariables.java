@@ -1,4 +1,4 @@
-package com.kronos.benchmark.core.builder;
+package com.kronos.benchmark.core.resolver;
 
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;

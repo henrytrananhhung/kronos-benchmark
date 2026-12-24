@@ -2,7 +2,7 @@ package com.kronos.benchmark.worker.monitoring;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Kind;
 import java.util.List;
 import java.util.Map;

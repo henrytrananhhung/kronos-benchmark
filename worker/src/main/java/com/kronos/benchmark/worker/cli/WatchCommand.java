@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.cli;
 
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.watch.RequestWatcher;
 import java.util.concurrent.Callable;
 import picocli.CommandLine.Command;

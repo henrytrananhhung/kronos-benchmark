@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.monitoring;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import java.io.IOException;
 import java.net.URI;

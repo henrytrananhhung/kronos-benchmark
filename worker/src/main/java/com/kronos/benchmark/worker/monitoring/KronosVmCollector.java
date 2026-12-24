@@ -59,7 +59,7 @@ final class KronosVmCollector extends ResourceCollector {
     @Override
     Snapshot configuration(String projectId, MonitoredResource resource, Instant now) {
         String type = client().metadata("instance/machine-type");
-        return new Snapshot(now, null, new Settings()
+        return new Snapshot(now, null, new SettingReader()
                 .add("machineType", "Machine", type.substring(type.lastIndexOf('/') + 1), null).list());
     }
 

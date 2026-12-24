@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.SeedResponseException;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
 import com.kronos.benchmark.core.model.configuration.MoneySettings.Unit;

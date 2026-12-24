@@ -1,7 +1,6 @@
 package com.kronos.benchmark.portal.access;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessAuditEntry;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
@@ -20,7 +19,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -142,23 +140,7 @@ public class ParticipantDirectory {
 
     /** The monitor's audit for this month. Unreadable lines are left out. */
     public List<AccessAuditEntry> audit(YearMonth month) {
-        Path file = data.accessAudit(month);
-        if (!Files.isRegularFile(file)) {
-            return List.of();
-        }
-        try (Stream<String> lines = Files.lines(file)) {
-            return lines.map(ParticipantDirectory::entry).flatMap(Optional::stream).toList();
-        } catch (IOException e) {
-            throw new KronosException("Cannot read the access audit", e);
-        }
-    }
-
-    private static Optional<AccessAuditEntry> entry(String line) {
-        try {
-            return Optional.of(JsonMappers.standard().readValue(line, AccessAuditEntry.class));
-        } catch (RuntimeException e) {
-            return Optional.empty();
-        }
+        return JsonFiles.readLines(data.accessAudit(month), AccessAuditEntry.class);
     }
 
     private record Loaded(FileTime modified, long size, ParticipantSnapshot snapshot) {

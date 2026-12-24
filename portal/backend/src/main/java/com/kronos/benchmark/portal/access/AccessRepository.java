@@ -1,7 +1,7 @@
 package com.kronos.benchmark.portal.access;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.portal.common.config.PortalProperties;
 import java.io.IOException;
 import java.nio.file.Files;

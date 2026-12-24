@@ -3,7 +3,7 @@ package com.kronos.benchmark.core.validator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.Examples;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

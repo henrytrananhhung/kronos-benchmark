@@ -2,7 +2,7 @@ package com.kronos.benchmark.worker.result;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import java.io.IOException;
 import java.nio.file.Files;

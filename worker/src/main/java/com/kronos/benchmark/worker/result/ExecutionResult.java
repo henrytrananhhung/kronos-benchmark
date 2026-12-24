@@ -5,6 +5,7 @@ import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.worker.load.GeneratorUsage;
 import java.util.List;
 import lombok.With;
 

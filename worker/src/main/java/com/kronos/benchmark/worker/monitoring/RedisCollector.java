@@ -62,7 +62,7 @@ final class RedisCollector extends ResourceCollector {
     Snapshot configuration(String projectId, MonitoredResource resource, Instant now) {
         JsonNode instance = client().get(client().addresses().redis(), "/v1/" + path(projectId, resource), Map.of());
         JsonNode configs = instance.path("redisConfigs");
-        return new Snapshot(now, null, new Settings()
+        return new Snapshot(now, null, new SettingReader()
                 .add("tier", "Tier", instance.path("tier"), null)
                 .add("memorySize", "Memory", instance.path("memorySizeGb"), "GB")
                 .add("version", "Version", instance.path("redisVersion"), null)

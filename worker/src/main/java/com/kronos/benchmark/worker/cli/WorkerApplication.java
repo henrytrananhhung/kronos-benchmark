@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.cli;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import java.io.PrintWriter;
 import java.util.Map;

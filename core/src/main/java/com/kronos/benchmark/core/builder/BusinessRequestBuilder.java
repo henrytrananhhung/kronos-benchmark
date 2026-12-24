@@ -1,12 +1,12 @@
 package com.kronos.benchmark.core.builder;
 
 import com.kronos.benchmark.core.exception.TemplateException;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
+import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.core.resolver.TemplateResolver;
 import com.kronos.benchmark.core.validator.HeaderRules;
-import com.kronos.benchmark.core.model.seed.SeededUser;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;

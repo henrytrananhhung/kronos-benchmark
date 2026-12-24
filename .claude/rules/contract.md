@@ -3,7 +3,7 @@ paths:
   - "contract/**"
   - "docs/integration-guide.md"
   - "core/src/main/java/**/model/{configuration,evidence,seed}/**"
-  - "core/src/main/java/**/{builder,validator}/**"
+  - "core/src/main/java/**/{builder,resolver,validator}/**"
   - "mock-app/src/main/java/**/dto/**"
   - "portal/backend/src/main/java/**/{ContractArchive,Example,IntegrationExample}Service.java"
   - "portal/frontend/src/app/**/guide-*/**"

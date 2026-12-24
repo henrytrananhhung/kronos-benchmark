@@ -10,6 +10,7 @@ import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.client.BusinessClient.Answer;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.model.AuditFacts;
+import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.model.SeededBatch;
 import com.kronos.benchmark.worker.result.Check;

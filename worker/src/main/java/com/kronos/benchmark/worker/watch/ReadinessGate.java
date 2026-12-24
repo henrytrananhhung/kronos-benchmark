@@ -7,7 +7,7 @@ import com.kronos.benchmark.core.model.monitoring.Readiness;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.CancelledException;
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;

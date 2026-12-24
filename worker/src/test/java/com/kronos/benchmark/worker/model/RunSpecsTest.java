@@ -2,7 +2,7 @@ package com.kronos.benchmark.worker.model;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.MoneySettings;
 import com.kronos.benchmark.core.model.configuration.MoneySettings.Unit;
 import com.kronos.benchmark.core.model.run.Preset;

@@ -1,6 +1,5 @@
 package com.kronos.benchmark.portal.application;
 
-import com.kronos.benchmark.core.exception.InvalidConfigurationException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
@@ -10,6 +9,7 @@ import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
 import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.core.validator.HeaderRules;
+import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.core.validator.TargetOrigin;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.access.AdminService;

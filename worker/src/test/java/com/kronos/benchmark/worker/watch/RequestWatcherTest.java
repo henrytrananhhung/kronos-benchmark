@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.watch;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
@@ -19,7 +19,7 @@ import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
 import com.kronos.benchmark.worker.lock.WorkerLock;
-import com.kronos.benchmark.worker.run.Cancellation;
+import com.kronos.benchmark.worker.model.Cancellation;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;

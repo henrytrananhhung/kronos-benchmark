@@ -1,6 +1,5 @@
 package com.kronos.benchmark.core.validator;
 
-import com.kronos.benchmark.core.builder.KnownVariables;
 import com.kronos.benchmark.core.exception.TemplateException;
 import com.kronos.benchmark.core.model.configuration.Correlation;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
@@ -14,6 +13,7 @@ import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
+import com.kronos.benchmark.core.resolver.KnownVariables;
 import com.kronos.benchmark.core.resolver.TemplateResolver;
 import java.util.ArrayList;
 import java.util.HashMap;

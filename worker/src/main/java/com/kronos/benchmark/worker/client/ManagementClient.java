@@ -2,7 +2,7 @@ package com.kronos.benchmark.worker.client;
 
 import com.kronos.benchmark.core.builder.ManagementRequests;
 import com.kronos.benchmark.core.builder.SeedRequestBuilder;
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.mapper.SeedResponseMapper;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.configuration.ManagementPaths;

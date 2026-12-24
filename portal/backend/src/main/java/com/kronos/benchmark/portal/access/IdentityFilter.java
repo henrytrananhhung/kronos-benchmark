@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.access;
 
-import com.kronos.benchmark.core.mapper.JsonMappers;
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.portal.common.config.PortalProperties;
 import com.kronos.benchmark.portal.common.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.common.exception.ErrorResponse;
