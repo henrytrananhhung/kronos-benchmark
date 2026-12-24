@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.application.dto;
 
-import com.kronos.benchmark.portal.application.ApplicationOwner;
+import com.kronos.benchmark.portal.application.model.ApplicationOwner;
 import java.util.List;
 
 /**

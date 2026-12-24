@@ -8,7 +8,8 @@ import com.kronos.benchmark.mock.parking.dto.CustomSeedResponse;
 import com.kronos.benchmark.mock.parking.dto.SeedRequest;
 import com.kronos.benchmark.mock.parking.dto.SeedResponse;
 import com.kronos.benchmark.mock.parking.model.Batch;
-import com.kronos.benchmark.mock.parking.service.SeedService;
+import com.kronos.benchmark.mock.parking.model.SeedOrder;
+import com.kronos.benchmark.mock.parking.model.SeededPage;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Map;
@@ -21,7 +22,7 @@ import org.mapstruct.Mapping;
 public interface SeedMapper {
 
     @Mapping(target = "openingMinor", source = "initialBalance", qualifiedByName = "toMinor")
-    SeedService.Request toService(SeedRequest request);
+    SeedOrder toService(SeedRequest request);
 
     @Mapping(target = "batchId", source = "batch")
     @Mapping(target = "offset", source = "page.from")
@@ -31,14 +32,14 @@ public interface SeedMapper {
     @Mapping(target = "currency", source = "wallet.currency")
     @Mapping(target = "requiredSpaces", source = "slots")
     @Mapping(target = "credentialsValidUntil", source = "loginUntil")
-    SeedService.Request toService(CustomSeedRequest request);
+    SeedOrder toService(CustomSeedRequest request);
 
     default Instant toInstant(OffsetDateTime time) {
         return time.toInstant();
     }
 
     /** @param login whether the business APIs need a login; without one the answer has no token */
-    default SeedResponse toStandard(SeedService.Page page, ParkingProperties properties, boolean login) {
+    default SeedResponse toStandard(SeededPage page, ParkingProperties properties, boolean login) {
         Batch batch = page.batch();
         return new SeedResponse(
                 batch.id(),
@@ -54,7 +55,7 @@ public interface SeedMapper {
                         .toList());
     }
 
-    default CustomSeedResponse toCustom(SeedService.Page page, ParkingProperties properties) {
+    default CustomSeedResponse toCustom(SeededPage page, ParkingProperties properties) {
         Batch batch = page.batch();
         return new CustomSeedResponse(
                 batch.credentialsExpireAt(),

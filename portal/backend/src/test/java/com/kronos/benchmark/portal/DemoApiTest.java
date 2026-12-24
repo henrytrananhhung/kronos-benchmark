@@ -6,7 +6,7 @@ import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.run.StoredKey;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.common.config.PortalProperties;
-import com.kronos.benchmark.portal.demo.DemoMode;
+import com.kronos.benchmark.portal.demo.model.DemoMode;
 import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.io.InputStream;

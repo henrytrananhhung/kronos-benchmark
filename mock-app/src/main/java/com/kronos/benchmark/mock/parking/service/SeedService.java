@@ -1,11 +1,13 @@
 package com.kronos.benchmark.mock.parking.service;
 
-import com.kronos.benchmark.mock.common.IdGenerator;
 import com.kronos.benchmark.mock.common.exception.ApiException;
+import com.kronos.benchmark.mock.common.service.IdGenerator;
 import com.kronos.benchmark.mock.parking.config.ParkingProperties;
 import com.kronos.benchmark.mock.parking.model.Account;
 import com.kronos.benchmark.mock.parking.model.Batch;
 import com.kronos.benchmark.mock.parking.model.BookingWindow;
+import com.kronos.benchmark.mock.parking.model.SeedOrder;
+import com.kronos.benchmark.mock.parking.model.SeededPage;
 import com.kronos.benchmark.mock.parking.repository.ParkingRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -27,15 +29,7 @@ public class SeedService {
     private final IdGenerator ids;
     private final ParkingProperties properties;
 
-    /** What both seed formats ask for. */
-    public record Request(String batchId, int offset, int count, int totalUsers, long openingMinor, String currency,
-            int requiredSpaces, Instant credentialsValidUntil) {
-    }
-
-    public record Page(Batch batch, List<Account> accounts) {
-    }
-
-    public Page seed(Request request) {
+    public SeededPage seed(SeedOrder request) {
         check(request);
         return repository.inTransaction(() -> {
             Batch batch = findOrCreate(request);
@@ -47,12 +41,12 @@ public class SeedService {
                     repository.addAccount(account);
                 }
             }
-            return new Page(batch, List.copyOf(
+            return new SeededPage(batch, List.copyOf(
                     batch.accounts().subMap(request.offset(), request.offset() + request.count()).values()));
         });
     }
 
-    private void check(Request request) {
+    private void check(SeedOrder request) {
         if (request.offset() < 0 || request.count() < 1 || request.count() > LARGEST_PAGE
                 || (long) request.offset() + request.count() > request.totalUsers()) {
             throw ApiException.badRequest("The page does not fit the number of users");
@@ -71,7 +65,7 @@ public class SeedService {
         }
     }
 
-    private Batch findOrCreate(Request request) {
+    private Batch findOrCreate(SeedOrder request) {
         if (repository.isClosed(request.batchId())) {
             throw ApiException.conflict("BATCH_CLOSED", "This batch was already cleaned");
         }

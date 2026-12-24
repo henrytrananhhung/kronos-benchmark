@@ -39,14 +39,26 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 |---|---|
 | `core` | By responsibility: `model` by subject, `json` (the one JSON setup, reading fields), `mapper` (configuration and seed answer), `resolver` (templates and their variables), `builder` (requests), `validator`, `money`, `storage` (files and their places), `exception` |
 | `worker` | By the steps of a run: `cli`, `watch`, `run`, `plan`, `load`, `client`, `verify`, `result`, beside `state`, `lock`, `config`, `model`, `exception` and `monitoring` for the monitor |
-| `mock-app` | `common`: what every business specification needs, such as the management key, settings, errors and money. `parking`: the parking application with its controllers, services, repository, settings and security chain |
-| `portal/backend` | One package per domain, each with its controller, services, repositories, models and mapper, and its requests and answers in `dto`: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload`, `integration` (preview, examples, contract) and `demo`. `common`: settings, errors, mapping rules, the audit and the person behind a request |
+| `mock-app` | By business specification, then by technical layer. `parking`: the parking application with its settings and security chain. `common`: what every specification needs, such as the management key, settings, errors and money |
+| `portal/backend` | By domain, then by technical layer. The domains: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload`, `integration` (preview, examples, contract) and `demo`. `common`: settings, errors, mapping rules, the audit and the person behind a request |
 
-`common` never uses the package of a specification or a domain. In `core` and `worker`, no two packages use each other, directly or
-in a circle.
+**The layers** in `mock-app` and `portal/backend`, also in `common`, each only where it has content:
 
-**In the portal,** `access` and `workload` use only `common`. `application`, `run` and `monitoring` use both, and also each other,
-because their services do: a change of access takes the lock of a run start, and a run start asks for its monitoring.
+| Package | Content |
+|---|---|
+| `controller` | HTTP endpoints |
+| `service` | Business logic, and what only a service needs, such as `SharedResult` |
+| `repository` | Reading and writing stored data, also its version (`DataSchema`) |
+| `mapper` | MapStruct and the conversions that it uses |
+| `dto` | Requests and answers of the HTTP API |
+| `model` | Domain data, such as stored records and roles. What a service returns to a mapper is a model of its own; what only a controller reads may stay a record inside the service |
+| `security` | Filters, security chains, and who may do what (`RunAccess`) |
+| `config`, `exception` | Settings and beans; errors and their translation into answers |
+
+`common` never uses a specification or a domain. In no module do two packages use each other, directly or in a circle.
+
+**In the portal,** `access` and `workload` use only `common`. `application`, `run` and `monitoring` use both, and as domains also
+each other, because their services do: a change of access takes the lock of a run start, and a run start asks for its monitoring.
 `integration` uses `application`, and `demo` uses `application` and `integration`. Nothing goes the other way.
 
 **A further business specification of the mock** gets a package beside `parking`, with settings and a security chain of its own.

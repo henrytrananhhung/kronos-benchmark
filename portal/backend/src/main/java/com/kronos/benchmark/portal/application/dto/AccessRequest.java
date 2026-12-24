@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.application.dto;
 
-import com.kronos.benchmark.portal.application.ApplicationRole;
+import com.kronos.benchmark.portal.application.model.ApplicationRole;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;

@@ -69,7 +69,7 @@ describe('the bare application', () => {
 
   test('keeps the internal services that a Seed, an Audit and a Cleanup endpoint need', () => {
     for (const name of ['SeedService.java', 'AuditReportService.java', 'CleanupService.java', 'SeedMapper.java']) named(files, name);
-    assert.match(named(files, 'SeedMapper.java'), /SeedService\.Request toService\(SeedRequest request\);/);
+    assert.match(named(files, 'SeedMapper.java'), /SeedOrder toService\(SeedRequest request\);/);
     assert.match(named(files, 'SeedMapper.java'), /SeedResponse toStandard\(/);
   });
 

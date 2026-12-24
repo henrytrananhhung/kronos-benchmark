@@ -1,7 +1,7 @@
 package com.kronos.benchmark.portal.monitoring.dto;
 
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
-import com.kronos.benchmark.portal.monitoring.Hosting;
+import com.kronos.benchmark.portal.monitoring.model.Hosting;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;

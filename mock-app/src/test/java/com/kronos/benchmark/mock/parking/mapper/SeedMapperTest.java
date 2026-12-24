@@ -6,7 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.kronos.benchmark.mock.common.exception.ApiException;
 import com.kronos.benchmark.mock.parking.dto.CustomSeedRequest;
 import com.kronos.benchmark.mock.parking.dto.SeedRequest;
-import com.kronos.benchmark.mock.parking.service.SeedService;
+import com.kronos.benchmark.mock.parking.model.SeedOrder;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -17,7 +17,7 @@ import org.mapstruct.factory.Mappers;
 class SeedMapperTest {
 
     private static final OffsetDateTime UNTIL = OffsetDateTime.parse("2026-12-23T12:00:00+07:00");
-    private static final SeedService.Request EXPECTED = new SeedService.Request("batch-1", 10, 20, 30, 10_050, "USD", 80,
+    private static final SeedOrder EXPECTED = new SeedOrder("batch-1", 10, 20, 30, 10_050, "USD", 80,
             Instant.parse("2026-12-23T05:00:00Z"));
 
     private final SeedMapper mapper = Mappers.getMapper(SeedMapper.class);

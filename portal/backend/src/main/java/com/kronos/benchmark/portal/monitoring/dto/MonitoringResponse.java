@@ -3,7 +3,7 @@ package com.kronos.benchmark.portal.monitoring.dto;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
-import com.kronos.benchmark.portal.monitoring.Hosting;
+import com.kronos.benchmark.portal.monitoring.model.Hosting;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;

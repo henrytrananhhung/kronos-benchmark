@@ -89,8 +89,8 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
 
 ## Code structure and conventions
 
-- **Java:** `controller -> service -> repository`; the packages are in `docs/architecture.md`. Thin controllers, constructor
-  injection, records for data. Lombok and MapStruct only as `.claude/rules/java.md` says.
+- **Java:** Spring modules by domain first, technical layer second (`docs/architecture.md`), `controller -> service -> repository`.
+  Thin controllers, constructor injection, records for data. Lombok and MapStruct only as `.claude/rules/java.md` says.
 - **Angular:** `core`, `layout`, `shared` and `features/<application|benchmark|reports>` with `pages`, `components`,
   `services` and `models`. Separate `.ts`, `.html`, `.scss` and `.spec.ts` files. Never repeat Java logic in TypeScript.
 - Money is integer minor units or `BigDecimal`, never floating point.

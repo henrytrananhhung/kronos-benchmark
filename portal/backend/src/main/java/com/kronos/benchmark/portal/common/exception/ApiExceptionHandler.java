@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal.common.exception;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.portal.common.dto.ErrorResponse;
 import java.util.List;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;

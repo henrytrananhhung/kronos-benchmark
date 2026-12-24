@@ -3,12 +3,13 @@ package com.kronos.benchmark.mock.parking.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import com.kronos.benchmark.mock.common.IdGenerator;
 import com.kronos.benchmark.mock.common.exception.ApiException;
+import com.kronos.benchmark.mock.common.service.IdGenerator;
 import com.kronos.benchmark.mock.parking.config.ParkingProperties;
 import com.kronos.benchmark.mock.parking.model.Account;
 import com.kronos.benchmark.mock.parking.model.Fault;
 import com.kronos.benchmark.mock.parking.model.Processing;
+import com.kronos.benchmark.mock.parking.model.SeedOrder;
 import com.kronos.benchmark.mock.parking.repository.ParkingRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,7 +55,7 @@ class BookingTest {
         }
 
         private List<Account> seed(int users) {
-            return seed.seed(new SeedService.Request(BATCH, 0, users, users, 10_000, "USD", 80,
+            return seed.seed(new SeedOrder(BATCH, 0, users, users, 10_000, "USD", 80,
                     Instant.parse("2026-12-16T11:00:00Z"))).accounts();
         }
     }
@@ -123,7 +124,7 @@ class BookingTest {
     @DisplayName("a user without money is refused")
     void insufficientBalance() {
         Application application = new Application(morning);
-        Account poor = application.seed.seed(new SeedService.Request(
+        Account poor = application.seed.seed(new SeedOrder(
                 BATCH, 0, 1, 1, 999, "USD", 80, morning.plusSeconds(60))).accounts().getFirst();
 
         assertCode("INSUFFICIENT_BALANCE", () -> application.reservations.reserve(poor, poor.vehicleId(), 1));

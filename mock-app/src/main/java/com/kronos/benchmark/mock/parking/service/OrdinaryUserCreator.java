@@ -1,6 +1,6 @@
 package com.kronos.benchmark.mock.parking.service;
 
-import com.kronos.benchmark.mock.common.IdGenerator;
+import com.kronos.benchmark.mock.common.service.IdGenerator;
 import com.kronos.benchmark.mock.parking.config.ParkingProperties;
 import com.kronos.benchmark.mock.parking.model.Account;
 import com.kronos.benchmark.mock.parking.repository.ParkingRepository;

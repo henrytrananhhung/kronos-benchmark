@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.demo.dto;
 
-import com.kronos.benchmark.portal.demo.DemoMode;
+import com.kronos.benchmark.portal.demo.model.DemoMode;
 import java.util.Arrays;
 import java.util.List;
 

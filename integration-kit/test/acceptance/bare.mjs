@@ -44,7 +44,7 @@ export function makeBare(srcMain) {
       '/** Translates the seed format to the service call. The answers hand out login tokens, so they stay written out. */'],
   ]);
 
-  edit(path.join(java, 'parking/service/SeedService.java'), [['/** What both seed formats ask for. */', '/** What a seed asks for. */']]);
+  edit(path.join(java, 'parking/model/SeedOrder.java'), [['/** What both seed formats ask for. */', '/** What a seed asks for. */']]);
   edit(path.join(java, 'parking/security/ParkingSecurity.java'), [
     ['/** User tokens for the business APIs, separate from the management key. */', '/** User tokens for the business APIs. */'],
   ]);

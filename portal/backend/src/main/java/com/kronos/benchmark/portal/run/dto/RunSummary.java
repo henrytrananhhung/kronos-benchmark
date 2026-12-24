@@ -2,7 +2,7 @@ package com.kronos.benchmark.portal.run.dto;
 
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
-import com.kronos.benchmark.portal.run.Visibility;
+import com.kronos.benchmark.portal.run.model.Visibility;
 import java.time.Instant;
 import lombok.Builder;
 

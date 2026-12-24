@@ -1,8 +1,10 @@
 package com.kronos.benchmark.mock.parking.service;
 
 import com.kronos.benchmark.mock.parking.model.Account;
+import com.kronos.benchmark.mock.parking.model.AccountFacts;
 import com.kronos.benchmark.mock.parking.model.Batch;
 import com.kronos.benchmark.mock.parking.model.Charge;
+import com.kronos.benchmark.mock.parking.model.ChargeFacts;
 import com.kronos.benchmark.mock.parking.model.Deposit;
 import com.kronos.benchmark.mock.parking.model.Job;
 import com.kronos.benchmark.mock.parking.model.Reservation;
@@ -23,13 +25,6 @@ public class AuditService {
     /** @param batch null when the batch is unknown */
     public record Summary(Batch batch, int outstanding, int reservations, int charges, int accounts,
             int operations, int otherReservations) {
-    }
-
-    public record AccountFacts(Account account, int depositCount, long depositMinor, long chargedMinor,
-            long closingMinor) {
-    }
-
-    public record ChargeFacts(Account account, Charge charge) {
     }
 
     public Summary summary(String batchId) {

@@ -1,6 +1,7 @@
 package com.kronos.benchmark.mock.parking.service;
 
 import com.kronos.benchmark.mock.parking.model.Batch;
+import com.kronos.benchmark.mock.parking.model.DeletedData;
 import com.kronos.benchmark.mock.parking.repository.ParkingRepository;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -13,14 +14,11 @@ public class CleanupService {
 
     private final ParkingRepository repository;
 
-    public record Deleted(int users, int reservations) {
-    }
-
-    public Deleted cleanUp(String batchId) {
+    public DeletedData cleanUp(String batchId) {
         return repository.inTransaction(() -> {
             Batch batch = repository.findBatch(batchId);
             int users = batch == null ? 0 : batch.accounts().size();
-            return new Deleted(users, repository.closeBatch(batchId));
+            return new DeletedData(users, repository.closeBatch(batchId));
         });
     }
 }

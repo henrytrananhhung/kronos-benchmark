@@ -15,7 +15,8 @@ export function makeVariant(srcMain) {
     writeFileSync(file, text);
   };
   for (const f of ['parking/controller/AuditController.java', 'parking/service/AuditReportService.java', 'parking/service/AuditService.java',
-    'parking/dto/AuditPageResponse.java', 'parking/dto/AuditRequest.java', 'parking/dto/AuditStatusResponse.java']) {
+    'parking/dto/AuditPageResponse.java', 'parking/dto/AuditRequest.java', 'parking/dto/AuditStatusResponse.java',
+    'parking/model/AccountFacts.java', 'parking/model/ChargeFacts.java']) {
     const file = path.join(java, f);
     if (!existsSync(file)) throw new Error('variant: missing ' + file);
     rmSync(file);
@@ -29,8 +30,8 @@ export function makeVariant(srcMain) {
   writeFileSync(mapper, source.slice(0, start) + source.slice(end));
   edit(mapper, [
     ['import com.kronos.benchmark.mock.parking.dto.AuditPageResponse;\n', ''],
+    ['import com.kronos.benchmark.mock.parking.model.AccountFacts;\nimport com.kronos.benchmark.mock.parking.model.ChargeFacts;\n', ''],
     ['import com.kronos.benchmark.mock.parking.model.Job;\nimport com.kronos.benchmark.mock.parking.model.Reservation;\n', ''],
-    ['import com.kronos.benchmark.mock.parking.service.AuditService;\n', ''],
     ['import java.util.List;\nimport org.mapstruct.IterableMapping;\n', ''],
     ['import org.mapstruct.Named;\n', ''],
     ['/** Answers of the management API: the rows of the audit, as the application has stored them, and the cleanup. */',

@@ -3,10 +3,11 @@ package com.kronos.benchmark.mock.parking.mapper;
 import com.kronos.benchmark.mock.common.mapper.MappingRules;
 import com.kronos.benchmark.mock.parking.dto.AuditPageResponse;
 import com.kronos.benchmark.mock.parking.dto.CleanupResponse;
+import com.kronos.benchmark.mock.parking.model.AccountFacts;
+import com.kronos.benchmark.mock.parking.model.ChargeFacts;
+import com.kronos.benchmark.mock.parking.model.DeletedData;
 import com.kronos.benchmark.mock.parking.model.Job;
 import com.kronos.benchmark.mock.parking.model.Reservation;
-import com.kronos.benchmark.mock.parking.service.AuditService;
-import com.kronos.benchmark.mock.parking.service.CleanupService;
 import java.util.List;
 import org.mapstruct.IterableMapping;
 import org.mapstruct.Mapper;
@@ -23,25 +24,25 @@ public interface ManagementMapper {
     @Mapping(target = "vehicleRef", source = "account", qualifiedByName = "vehicleId")
     AuditPageResponse.Reservation toRow(Reservation reservation);
 
-    List<AuditPageResponse.Charge> toCharges(List<AuditService.ChargeFacts> charges);
+    List<AuditPageResponse.Charge> toCharges(List<ChargeFacts> charges);
 
     @Mapping(target = "userId", source = "account", qualifiedByName = "userId")
     @Mapping(target = "chargeId", source = "charge.chargeId")
     @Mapping(target = "reservationId", source = "charge.reservationId")
     @Mapping(target = "amountMinor", source = "charge.amountMinor")
-    AuditPageResponse.Charge toRow(AuditService.ChargeFacts facts);
+    AuditPageResponse.Charge toRow(ChargeFacts facts);
 
     @IterableMapping(qualifiedByName = "withMoney")
-    List<AuditPageResponse.Account> toAccounts(List<AuditService.AccountFacts> accounts);
+    List<AuditPageResponse.Account> toAccounts(List<AccountFacts> accounts);
 
     @IterableMapping(qualifiedByName = "withoutMoney")
-    List<AuditPageResponse.Account> toAccountsWithoutMoney(List<AuditService.AccountFacts> accounts);
+    List<AuditPageResponse.Account> toAccountsWithoutMoney(List<AccountFacts> accounts);
 
     @Named("withMoney")
     @Mapping(target = "userId", source = "account", qualifiedByName = "userId")
     @Mapping(target = "vehicleRef", source = "account", qualifiedByName = "vehicleId")
     @Mapping(target = "openingMinor", source = "account", qualifiedByName = "openingMinor")
-    AuditPageResponse.Account toRow(AuditService.AccountFacts facts);
+    AuditPageResponse.Account toRow(AccountFacts facts);
 
     @Named("withoutMoney")
     @Mapping(target = "userId", source = "account", qualifiedByName = "userId")
@@ -51,7 +52,7 @@ public interface ManagementMapper {
     @Mapping(target = "depositMinor", ignore = true)
     @Mapping(target = "chargedMinor", ignore = true)
     @Mapping(target = "closingMinor", ignore = true)
-    AuditPageResponse.Account toRowWithoutMoney(AuditService.AccountFacts facts);
+    AuditPageResponse.Account toRowWithoutMoney(AccountFacts facts);
 
     List<AuditPageResponse.Operation> toOperations(List<Job.Finished> jobs);
 
@@ -75,5 +76,5 @@ public interface ManagementMapper {
     /** The cleanup deletes everything or fails, so nothing remains. */
     @Mapping(target = "status", constant = "CLEAN")
     @Mapping(target = "remaining", expression = "java(new CleanupResponse.Remaining(0, 0, 0))")
-    CleanupResponse toResponse(String batchId, CleanupService.Deleted deleted);
+    CleanupResponse toResponse(String batchId, DeletedData deleted);
 }
