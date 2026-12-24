@@ -138,7 +138,7 @@ docker compose build
 docker compose up -d --wait mock portal runner      # http://localhost:8090
 docker compose run --rm worker run --config /configs/standard-seed.json --preset trial
 node --test "worker/src/test/k6/*.test.mjs"       # k6 scripts, not part of the Gradle build
-node --test "integration-kit/test/*.test.mjs"     # the plugin's guard, not part of the Gradle build
+node --test "integration-kit/test/*.test.mjs"     # the plugin's guard and its test applications, not part of the Gradle build
 node integration-kit/test/acceptance/accept.mjs run   # the plugin with Claude Code and Chrome; see its README, costs money
 node worker/src/test/scenarios/scenarios.mjs     # deliberate faults against the real images, about 7 minutes
 ```

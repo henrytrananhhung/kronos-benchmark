@@ -66,6 +66,9 @@ Do not run it against your own `~/.claude`.
 must pass; `parking`, a real parking application without Seed, Audit or Cleanup; and `variant`, the mock changed by
 [variant.mjs](variant.mjs) to lack Audit and to have an XML deposit and a paged board.
 
+Both scripts edit the mock's source as text. [sources.test.mjs](../sources.test.mjs) applies them to a copy and checks the
+result; it is free and part of `node --test`. Run it after every change of the mock.
+
 ## Run
 
 ```bash

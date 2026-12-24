@@ -20,6 +20,23 @@ export function makeVariant(srcMain) {
     if (!existsSync(file)) throw new Error('variant: missing ' + file);
     rmSync(file);
   }
+  // The mapper of the management answers keeps the cleanup.
+  const mapper = path.join(java, 'mapper/ManagementMapper.java');
+  const source = readFileSync(mapper, 'utf8').replace(/\r\n/g, '\n');
+  const start = source.indexOf('    List<AuditPageResponse.Reservation> toReservations(');
+  const end = source.indexOf('    /** The cleanup deletes everything');
+  if (start < 0 || end < start) throw new Error('variant: the rows of the audit were not found in ' + mapper);
+  writeFileSync(mapper, source.slice(0, start) + source.slice(end));
+  edit(mapper, [
+    ['import com.kronos.benchmark.mock.dto.AuditPageResponse;\n', ''],
+    ['import com.kronos.benchmark.mock.model.Job;\nimport com.kronos.benchmark.mock.model.Reservation;\n', ''],
+    ['import com.kronos.benchmark.mock.service.AuditService;\n', ''],
+    ['import java.util.List;\nimport org.mapstruct.IterableMapping;\n', ''],
+    ['import org.mapstruct.Named;\n', ''],
+    ['/** Answers of the management API: the rows of the audit, as the application has stored them, and the cleanup. */',
+      '/** The answer of the cleanup. */'],
+    ['@Mapper(config = MappingRules.class, uses = AccountFields.class)', '@Mapper(config = MappingRules.class)'],
+  ]);
   // Faults that only the audit could show, each a comment line and a constant.
   const faults = path.join(java, 'model/Fault.java');
   const lines = readFileSync(faults, 'utf8').replace(/\r\n/g, '\n').split('\n');

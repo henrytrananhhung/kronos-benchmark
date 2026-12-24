@@ -18,6 +18,14 @@ export function makeBare(srcMain) {
     }
     writeFileSync(file, text);
   };
+  /** Removes the text from the first piece up to the second one, which stays. */
+  const cut = (file, from, until) => {
+    const text = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
+    const start = text.indexOf(from);
+    const end = text.indexOf(until, start + from.length);
+    if (start < 0 || end < 0) throw new Error(`bare: "${from.trim()}" not found in ${file}`);
+    writeFileSync(file, text.slice(0, start) + text.slice(end));
+  };
   for (const f of ['controller/SeedController.java', 'controller/AuditController.java', 'controller/CleanupController.java',
     'controller/CustomSeedController.java', 'controller/CustomBusinessController.java', 'security/ManagementKeyFilter.java',
     'dto/CustomClaimRequest.java', 'dto/CustomLotsResponse.java', 'dto/CustomResultResponse.java', 'dto/CustomSeedRequest.java',
@@ -26,18 +34,15 @@ export function makeBare(srcMain) {
     'application-custom-seed.yaml']) remove(path.join(srcMain, 'resources', f));
 
   const mapper = path.join(java, 'mapper/SeedMapper.java');
-  let text = readFileSync(mapper, 'utf8').replace(/\r\n/g, '\n');
-  text = text.replace('import com.kronos.benchmark.mock.dto.CustomSeedRequest;\n', '').replace('import com.kronos.benchmark.mock.dto.CustomSeedResponse;\n', '');
-  const cut = (from, until) => {
-    const a = text.indexOf(from);
-    const b = text.indexOf(until, a + from.length);
-    if (a < 0 || b < 0) throw new Error(`bare: "${from}" not found in SeedMapper`);
-    text = text.slice(0, a) + text.slice(b);
-  };
-  cut('    public SeedService.Request toService(CustomSeedRequest request) {', '    public SeedResponse toStandard(');
-  cut('    public CustomSeedResponse toCustom(', '    private IntStream spaceIds() {');
-  writeFileSync(mapper, text);
+  cut(mapper, '    @Mapping(target = "batchId", source = "batch")', '    default Instant toInstant(');
+  cut(mapper, '    default CustomSeedResponse toCustom(', '    private static IntStream spaceIds(');
+  edit(mapper, [
+    ['import com.kronos.benchmark.mock.dto.CustomSeedRequest;\nimport com.kronos.benchmark.mock.dto.CustomSeedResponse;\n', ''],
+    ['/** Translates both seed formats to the same service call. The answers hand out login tokens, so they stay written out. */',
+      '/** Translates the seed format to the service call. The answers hand out login tokens, so they stay written out. */'],
+  ]);
 
+  edit(path.join(java, 'service/SeedService.java'), [['/** What both seed formats ask for. */', '/** What a seed asks for. */']]);
   edit(path.join(java, 'config/SecurityConfiguration.java'), [
     ['import com.kronos.benchmark.mock.security.ManagementKeyFilter;\n', ''],
     ['/** Two separate logins: the management key for seed, audit and cleanup, and user tokens for the business APIs. */',
