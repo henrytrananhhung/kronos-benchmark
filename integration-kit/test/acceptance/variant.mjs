@@ -14,23 +14,23 @@ export function makeVariant(srcMain) {
     }
     writeFileSync(file, text);
   };
-  for (const f of ['controller/AuditController.java', 'service/AuditReportService.java', 'service/AuditService.java',
-    'dto/AuditPageResponse.java', 'dto/AuditRequest.java', 'dto/AuditStatusResponse.java']) {
+  for (const f of ['parking/controller/AuditController.java', 'parking/service/AuditReportService.java', 'parking/service/AuditService.java',
+    'parking/dto/AuditPageResponse.java', 'parking/dto/AuditRequest.java', 'parking/dto/AuditStatusResponse.java']) {
     const file = path.join(java, f);
     if (!existsSync(file)) throw new Error('variant: missing ' + file);
     rmSync(file);
   }
   // The mapper of the management answers keeps the cleanup.
-  const mapper = path.join(java, 'mapper/ManagementMapper.java');
+  const mapper = path.join(java, 'parking/mapper/ManagementMapper.java');
   const source = readFileSync(mapper, 'utf8').replace(/\r\n/g, '\n');
   const start = source.indexOf('    List<AuditPageResponse.Reservation> toReservations(');
   const end = source.indexOf('    /** The cleanup deletes everything');
   if (start < 0 || end < start) throw new Error('variant: the rows of the audit were not found in ' + mapper);
   writeFileSync(mapper, source.slice(0, start) + source.slice(end));
   edit(mapper, [
-    ['import com.kronos.benchmark.mock.dto.AuditPageResponse;\n', ''],
-    ['import com.kronos.benchmark.mock.model.Job;\nimport com.kronos.benchmark.mock.model.Reservation;\n', ''],
-    ['import com.kronos.benchmark.mock.service.AuditService;\n', ''],
+    ['import com.kronos.benchmark.mock.parking.dto.AuditPageResponse;\n', ''],
+    ['import com.kronos.benchmark.mock.parking.model.Job;\nimport com.kronos.benchmark.mock.parking.model.Reservation;\n', ''],
+    ['import com.kronos.benchmark.mock.parking.service.AuditService;\n', ''],
     ['import java.util.List;\nimport org.mapstruct.IterableMapping;\n', ''],
     ['import org.mapstruct.Named;\n', ''],
     ['/** Answers of the management API: the rows of the audit, as the application has stored them, and the cleanup. */',
@@ -38,38 +38,39 @@ export function makeVariant(srcMain) {
     ['@Mapper(config = MappingRules.class, uses = AccountFields.class)', '@Mapper(config = MappingRules.class)'],
   ]);
   // Faults that only the audit could show, each a comment line and a constant.
-  const faults = path.join(java, 'model/Fault.java');
+  const faults = path.join(java, 'parking/model/Fault.java');
   const lines = readFileSync(faults, 'utf8').replace(/\r\n/g, '\n').split('\n');
   const kept = lines.filter((line, i) => !(/audit/i.test(line) || (i > 0 && /\/\*\*.*audit/i.test(lines[i - 1]))
     || (/^\s*\/\*\*/.test(line) && /audit/i.test(lines[i + 1] ?? ''))));
   writeFileSync(faults, kept.join('\n'));
-  edit(path.join(java, 'config/MockProperties.java'), [['@NotBlank String audit, ', '']]);
-  edit(path.join(java, 'config/SecurityConfiguration.java'), [['paths.audit(), ', ''], ['seed, audit and cleanup', 'seed and cleanup']]);
+  edit(path.join(java, 'common/config/MockProperties.java'), [['@NotBlank String audit, ', '']]);
+  edit(path.join(java, 'common/security/ManagementSecurity.java'), [['paths.audit(), ', ''],
+    ['seed, audit and cleanup', 'seed and cleanup'], ['these three addresses', 'these two addresses']]);
   edit(path.join(srcMain, 'resources/application.yaml'), [['    audit: /api/audit\n', ''],
     ['seed, audit and cleanup', 'seed and cleanup'], ['three management endpoints', 'two management endpoints']]);
   edit(path.join(srcMain, 'resources/application-custom-seed.yaml'), [['    audit: /internal/benchmark/facts\n', '']]);
-  edit(path.join(java, 'dto/AcceptedResponse.java'), [['The audit reports its outcome under this ID.', 'Its outcome is stored under this ID.']]);
-  edit(path.join(java, 'model/Batch.java'), [['so the audit never sees one without the other', 'so nobody sees one without the other']]);
-  edit(path.join(java, 'model/Job.java'), [['connects the request with the audit', 'identifies the request'],
+  edit(path.join(java, 'parking/dto/AcceptedResponse.java'), [['The audit reports its outcome under this ID.', 'Its outcome is stored under this ID.']]);
+  edit(path.join(java, 'parking/model/Batch.java'), [['so the audit never sees one without the other', 'so nobody sees one without the other']]);
+  edit(path.join(java, 'parking/model/Job.java'), [['connects the request with the audit', 'identifies the request'],
     ['The final outcome, as the audit reports it.', 'The final outcome.']]);
   // A plain application with the default profile only.
   for (const f of ['application-async.yaml', 'application-hybrid.yaml', 'application-no-auth.yaml', 'application-no-login.yaml']) {
     rmSync(path.join(srcMain, 'resources', f));
   }
 
-  edit(path.join(java, 'controller/WalletController.java'), [
+  edit(path.join(java, 'parking/controller/WalletController.java'), [
     ['import org.springframework.http.ResponseEntity;', 'import org.springframework.http.MediaType;\nimport org.springframework.http.ResponseEntity;'],
     ['@PostMapping("/api/wallet/deposits")',
       '@PostMapping(path = "/api/wallet/deposits", consumes = MediaType.APPLICATION_XML_VALUE,\n            produces = MediaType.APPLICATION_XML_VALUE)'],
   ]);
-  edit(path.join(java, 'dto/DepositRequest.java'), [
+  edit(path.join(java, 'parking/dto/DepositRequest.java'), [
     ['import java.math.BigDecimal;', 'import java.math.BigDecimal;\nimport tools.jackson.dataformat.xml.annotation.JacksonXmlRootElement;'],
     ['public record DepositRequest(', '/** The body is XML: <deposit><amount>25.00</amount></deposit>. */\n@JacksonXmlRootElement(localName = "deposit")\npublic record DepositRequest('],
   ]);
 
-  edit(path.join(java, 'dto/SpacesResponse.java'), [['public record SpacesResponse(LocalDate date, List<Space> spaces)',
+  edit(path.join(java, 'parking/dto/SpacesResponse.java'), [['public record SpacesResponse(LocalDate date, List<Space> spaces)',
     '/** One page of the board. Ask for the next page until page + 1 equals totalPages. */\npublic record SpacesResponse(LocalDate date, int page, int size, int totalPages, List<Space> spaces)']]);
-  edit(path.join(java, 'controller/SpaceController.java'), [
+  edit(path.join(java, 'parking/controller/SpaceController.java'), [
     ['import java.util.stream.IntStream;', 'import java.util.List;\nimport java.util.stream.IntStream;'],
     ['import org.springframework.web.bind.annotation.GetMapping;', 'import org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RequestParam;'],
     [`    public SpacesResponse spaces(@AuthenticationPrincipal Account account) {

@@ -33,6 +33,16 @@ worker, portal/backend ◄── HTTP ── portal/frontend
 
 The mock does not depend on `core`. If it did, it could pass because of shared code rather than because of the contract.
 
+### Packages
+
+| Module | Packages |
+|---|---|
+| `mock-app` | `common`: what every business specification needs, such as the management key, settings, errors and money. `parking`: the parking application with its controllers, services, repository, settings and security chain |
+
+`common` never uses the package of a specification. **A further specification** gets a package beside `parking`, with settings and a
+security chain of its own. All settings begin with `mock`: `MockProperties` reads the common ones, `ParkingProperties` those
+of parking. One running mock serves one specification, because each has its own `/api/seed`.
+
 ## Generic and parking parts
 
 Kronos has one benchmark project, Parking Reservation. This is where its rules are, so that a second project can be added
@@ -64,10 +74,10 @@ do not exist.
 the planner, the variables and the Seed format. Presets, validation and portal read `ParkingBenchmark` directly, so a second project
 also needs a way to choose between definitions. `--mix` takes the shares by position, and its help text names the parking operations.
 
-**Deferred until a second project has a brief:** choosing a definition, refusal reasons per benchmark, generic Seed and Audit records, a
-rule language, definitions loaded from files, API journeys with several steps, pages for administrators, and neutral names for
-check groups. `VerificationOutputTest` and the plan fingerprints in `OperationPlannerTest` notice when such a change alters what
-parking runs do today.
+**Deferred until a second project has a brief:** choosing a definition, choosing the specification that a mock serves, refusal
+reasons per benchmark, generic Seed and Audit records, a rule language, definitions loaded from files, API journeys with several
+steps, pages for administrators, and neutral names for check groups. `VerificationOutputTest` and the plan fingerprints in
+`OperationPlannerTest` notice when such a change alters what parking runs do today.
 
 ## Portal
 
