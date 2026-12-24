@@ -17,7 +17,7 @@ what is open and what has not been tested: [docs/status.md](docs/status.md).
 | `portal` | Web application: describe an application, run benchmarks, read reports. `backend` is Spring Boot, `frontend` Angular |
 | `integration-kit` | Claude Code plugin that helps participants write their configuration |
 | `infra/gcp` | Scripts and instructions for the shared deployment on Google Cloud |
-| `docs` | Architecture, decisions, workloads, participant guide, cloud requirements, status |
+| `docs` | Architecture, decisions, workloads, participant guide, status |
 
 ## Requirements
 
@@ -138,5 +138,5 @@ The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLA
 - [Workloads: official, recommended and custom](docs/workloads.md)
 - [Decisions](docs/decisions.md)
 - [Integration guide for participants](docs/integration-guide.md), also in the portal at http://localhost:8090/my-app/guide
-- [Google Cloud: deployment and operation](infra/gcp/README.md), and the [requirements for it](docs/cloud-requirements.md)
+- [Google Cloud: deployment, operation and security](infra/gcp/README.md)
 - [Current state, open checks and known limitations](docs/status.md)

@@ -1,7 +1,7 @@
 # Anthropic skills: source record
 
 `webapp-testing` is an unmodified copy from the official Anthropic repository.
-`devops`, `engineer` and `kronos-review` are project-authored and not covered here.
+`kronos-review` is project-authored and not covered here.
 
 | Field | Value |
 |---|---|

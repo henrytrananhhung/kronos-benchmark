@@ -25,7 +25,7 @@ and the next task are in `docs/status.md`.
 | Decisions and their reasons | `docs/decisions.md` |
 | Presets, requirements, custom loads, mix, CLI options | `docs/workloads.md` |
 | Current checkpoint, open issues, next task | `docs/status.md` |
-| Google Cloud: requirements before sharing; the Phase 7 prototype (provisioning, deploy, operation) | `docs/cloud-requirements.md`, `infra/gcp/README.md` |
+| Google Cloud: provisioning, deploy, operation, security, what is not built yet | `infra/gcp/README.md` |
 | What participants implement | `docs/integration-guide.md`, `contract/`, the same guide in the portal (`guide-*` components), and the Claude Code plugin in `integration-kit/` (decision 89) |
 | Detailed coding rules, loaded by file path | `.claude/rules/` (`java`, `contract`, `k6`, `frontend`) |
 
@@ -60,7 +60,7 @@ Changing any of these needs the owner's approval:
    k6 holds its own lock, so an orphaned k6 blocks every new run.
 4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine. The official
    record (decision 108) is computed from the files in the backend, shown beside the verdict, and never changes it.
-5. Not used: Thymeleaf, FreeMarker, DuckDB, SQL databases, Redis, Kafka, Kubernetes, rules engines, NgRx, Bootstrap.
+5. Not used: Thymeleaf, FreeMarker, DuckDB, SQL databases, Redis, Kafka, Kubernetes, Terraform, rules engines, NgRx, Bootstrap.
 
 ## Participant integration boundary
 
@@ -86,6 +86,8 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
   without a documented reason. Lock files and checksums (`gradle/verification-metadata.xml`) are committed; an unknown file stops the build.
 - npm manages frontend packages, with `npm ci` and a committed `package-lock.json`. TypeScript stays in Angular's range.
 - No dynamic versions and no `latest` image tags. Add a dependency only when the JDK or an existing library cannot do it.
+- Images: built in stages, on `eclipse-temurin` for Ubuntu and never Alpine, run as the user `kronos` (10001) and hold no secret.
+  Spring Boot layers come from `-Djarmode=tools`, not `layertools`.
 
 ## Code structure and conventions
 
@@ -169,10 +171,8 @@ earlier runs) and `kronos_kronos-secrets` (keys), and never run `docker compose 
 ## Skills
 
 - `/kronos-review`: verify, record, commit and pack a finished checkpoint. Only the owner starts it.
-- `engineer`: Java design, review and debugging. `devops`: Dockerfiles and Compose. `webapp-testing`: browser checks.
-- Never edit the imported skill `webapp-testing`; its source and setup are in `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
-- Where a skill differs from this file, this file wins: no Testcontainers databases, no Kubernetes or
-  Terraform, no Alpine runtime images, and `-Djarmode=tools` instead of `layertools`.
+- `webapp-testing`: browser checks. Imported, never edit it; source and setup: `.claude/skills/ANTHROPIC-SKILLS-SOURCE.md`.
+- Where any other skill, also a personal one, differs from this file or `.claude/rules/`, the project wins.
 
 ## Compact instructions
 

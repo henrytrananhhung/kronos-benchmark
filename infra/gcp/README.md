@@ -128,9 +128,9 @@ official run whose monitoring is not ready is refused before it exists. What is 
 2. An administrator approves the project once for this owner, under "Review monitoring …". Kronos cannot prove who owns a
    project, so approve only what you know. The approval prevents reading somebody else's project through the shared account.
 3. Somebody with `resourcemanager.projects.setIamPolicy` **in the participant's project** runs the commands that the dialog
-   shows: read-only roles for every kind, also one the application does not use, because the check lists what the project
-   holds. No API has to be enabled for a kind the application does not use. The same commands, or those for one custom
-   role with only the seven needed permissions:
+   shows: `roles/monitoring.viewer`, `run.viewer`, `cloudsql.viewer` and `redis.viewer` for the existing Kronos account, never a
+   key. All four, also for a kind the application does not use, because the check lists what the project holds; no API has to be
+   enabled for such a kind. The same commands, or those for one custom role with only the seven needed permissions:
 
    ```bash
    infra/gcp/monitoring/participant-access.sh grant  <project> [--custom-role]
@@ -151,7 +151,8 @@ run, and starts nothing otherwise (`MONITORING_NOT_READY`). Between two executio
 reading of the configuration, and then goes on without it: the official record shows the gap, the verdict never changes.
 
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
-service; Kronos neither stores nor logs them.
+service; Kronos neither stores nor logs them. **To take the access back,** the participant removes the roles, an administrator
+withdraws the approval, or the owner turns it off. Values already collected stay in the reports.
 
 ## IAM trial E0b
 
@@ -246,8 +247,14 @@ has the same file system UUID that `/etc/fstab` mounts.
   IAP's signed token itself (ES256, Google's keys, issuer, exactly this backend's audience, expiry; Nimbus JOSE+JWT), then
   whether the person is an administrator (`/srv/kronos/access/access.json`, written by `deploy.sh` and `access.sh` from
   `config/kronos.env`) or a participant in the monitor's reading of the IAP policy; everybody else gets 403 `NOT_REGISTERED`.
-- **Targets:** only approved destinations, only HTTPS on port 443 with a valid certificate, no redirects. Java checks the
-  addresses at every lookup of the name and k6 at every connection, so a name that changes cannot lead to an internal address.
+- **Targets:** only destinations that an administrator approved, only HTTPS on port 443 (`KRONOS_REQUIRE_HTTPS`), no redirects,
+  and a valid certificate: no switch may ever ignore certificate errors. `KRONOS_ALLOW_PRIVATE_TARGETS` stays off, so loopback,
+  private, link-local, metadata, multicast, carrier-grade NAT and other reserved addresses are refused, also when IPv6 hides them.
+- **DNS rebinding:** Java checks the addresses at every lookup of the name and k6 at every connection; without the list of
+  refused ranges k6 does not start. So a name that changes cannot lead to an internal address. Against a change to another
+  public address only the certificate protects.
+- **A participant without a management key** (`managementAuth` `NONE`) is allowed, and the portal explains the risk: only their
+  network then protects Seed, Audit and Cleanup.
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
   IAP's range to SSH. Egress to private ranges is denied in the VPC. On the VM, the containers on `kr-app` cannot reach
   the metadata server (no service account token), private ranges or the VM itself (`kronosctl firewall`, applied before
@@ -335,9 +342,29 @@ Running: n2-standard-8 = 8 vCPU × $0.038999 + 32 GB × $0.005226 = **$0.479/h**
 ($0.045/GB, about $0.05 per sustained run). 40 hours a month: about $19, so about $51 in total. Around the clock: about
 $350 a month for the VM.
 
-## Claude Code plugin
+## Not built yet
 
-The plugin's automatic validation cannot reach a portal behind IAP; there are no public validation endpoints. Participants
-validate with the plugin against a local portal, or leave `portal_url` empty, and then import
-`kronos-configuration.json` in the cloud portal, which runs the same validation. Authenticated plugin validation is a
-later decision.
+Each point needs the owner's approval first.
+
+**Validation by the Claude Code plugin.** It cannot pass IAP, and there are no public validation endpoints. Participants validate
+against a local portal, or leave `portal_url` empty, and import `kronos-configuration.json` in the cloud portal, which runs the
+same validation. To build it:
+
+- The plugin's hook gets the login itself, either from `gcloud auth print-identity-token` or from a portal token kept as a
+  `sensitive` plugin setting. It never reaches Claude's context or a command line.
+- Previews need a size limit and a rate limit per participant, because every write of the configuration calls Kronos.
+- Participants have to be told which address Kronos reaches: `host.docker.internal` means nothing here.
+
+**Participant services behind Cloud Run IAM.** Such a service refuses every request without a Google-signed ID token before the
+application sees it:
+
+- IAM comes on top of `applicationAuth` and `managementAuth`; `NONE` for either does not switch it off.
+- The participant gives the worker's service account the role Cloud Run Invoker on that one service. Never a JSON key file.
+- The worker asks the metadata server for an ID token for the URL of the service, and Java and k6 send it with every request, in
+  `X-Serverless-Authorization` when the application uses `Authorization` itself. The metadata server stays blocked as a target.
+- A token lives for about an hour. It has to be renewed in time without Java calls during the load.
+
+**Limits.** There is no largest size for a configuration, an answer or an audit, and no rule for how long results are kept.
+`Workloads.LIMITS` was measured on a laptop and has to be measured again for this VM.
+
+**Separation.** Management keys in Secret Manager instead of the data disk, and a virtual machine for each worker.

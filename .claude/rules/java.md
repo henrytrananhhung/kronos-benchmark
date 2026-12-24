@@ -43,5 +43,5 @@ paths:
   `./gradlew --version` names. Compare them with what Gradle publishes and with Maven Central.
 - Add an interface only when there are two implementations or a real boundary, such as storage or process launching.
 - One verification class per rule group. Every check states expected, actual, offenders and evidence source.
-- Tests use JUnit and AssertJ, and Awaitility to wait for a condition instead of a sleep. They are named after behaviour. A rule that
-  can fail needs a test in which it does fail.
+- Tests use JUnit and AssertJ, and Awaitility to wait for a condition instead of a sleep; no Mockito and no Testcontainers. They are
+  named after behaviour. A rule that can fail needs a test in which it does fail.

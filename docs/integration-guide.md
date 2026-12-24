@@ -408,5 +408,4 @@ The guide in the portal lists the messages of Kronos with their likely cause und
 ## Not supported yet
 
 Signed requests, logins that must be renewed during a test, cookies, client certificates, XML or form bodies, lists of
-spaces with several pages, and services that only accept Google Cloud identities (planned for the cloud phase: see
-[cloud requirements](cloud-requirements.md)).
+spaces with several pages, and services that only accept Google Cloud identities.

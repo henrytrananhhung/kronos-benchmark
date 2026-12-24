@@ -148,7 +148,7 @@ Besides:
   acceptance ran only with the model Sonnet. A command sent with an `@terminal:` or `@browser` mention is refused. Some permission modes (accept-edits during a source change,
   `dontAsk`, `bypassPermissions`, plan mode) are covered by unit tests only.
 - A portal behind `https://` was not tried with the plugin.
-- Validation cannot reach a portal behind IAP ([requirements](cloud-requirements.md#6-validation-by-the-claude-code-plugin)).
+- Validation cannot reach a portal behind IAP ([not built yet](../infra/gcp/README.md#not-built-yet)).
 - `integration-kit/test/acceptance` replaces an installed `kronos-benchmark` marketplace while it runs: use a separate
   `CLAUDE_CONFIG_DIR`.
 
