@@ -56,6 +56,7 @@ The mock does not depend on `core`. If it did, it could pass because of shared c
 | `config`, `exception` | Settings and beans; errors and their translation into answers |
 
 `common` never uses a specification or a domain. In no module do two packages use each other, directly or in a circle.
+`PackagesTest` checks this and the layers in `mock-app` and `portal/backend`; nothing checks the circles in `core` and `worker`.
 
 **In the portal,** `access` and `workload` use only `common`. `application`, `run` and `monitoring` use both, and as domains also
 each other, because their services do: a change of access takes the lock of a run start, and a run start asks for its monitoring.

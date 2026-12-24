@@ -7,9 +7,9 @@ is in [decisions](decisions.md) and the Git history.
 |---|---|
 | **Current phase** | Phase 7, the Google Cloud prototype. Checkpoints A (deployment and Google sign-in), B (owners and approved targets), C and D (infrastructure measurements) and E (application roles, participant access, required monitoring; decisions 106 to 108) are built and deployed. The live checks below are open |
 | **Deployed** | Project `kronos-benchmark-2026`, release `1fcffe24d4ed`, since 2026-12-23. One administrator and two participants. Participants come from the IAP policy, and Admin → Access may change it (`KRONOS_ACCESS_CHANGES=enabled`). Last recorded state: active. When nobody tests, run `platform.sh deactivate` |
-| **Pushed** | Everything up to the repository cleanup (decision 109), on 2026-12-23. `git log --oneline origin/master..HEAD` lists what is newer and only local. The repository is public |
+| **Pushed** | Everything up to the dependency modernization (decision 110), on 2026-12-24. `git log --oneline origin/master..HEAD` lists what is newer and only local. The repository is public |
 | **Claude Code plugin** | 0.3.0 is published in the separate repository `kronos-claude-plugin` |
-| **Waiting for the owner** | The review of the dependency modernization (decision 110): local commits on `master`, not pushed. The deployed release is older and still has Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the new version) |
+| **Waiting for the owner** | The review of the Java packages (decision 111): local commits on `master`, not pushed. The deployed release is older than decision 110 and still has Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the new version) |
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of Checkpoint E. They need people in a browser and a reachable participant application |
 | **Not approved** | Pushing anything newer. Phase 6 (full qualification), which needs a plan first. Plugin phase P7. Changes in the parking project. Any wider permission for the monitor than the one granted. More participants before the live checks have passed |
 
@@ -77,7 +77,8 @@ virtual users; that is Phase 6.
 ## Not tested
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, Cloud NAT under load, any official benchmark, and any version with the libraries of decision 110.
+  link, Cloud NAT under load, any official benchmark, and any version with the libraries of decision 110 or the
+  packages of decision 111.
 - **The official `sustained` load at its full target.** The one official Full run so far, against the mock on a laptop,
   sent 98.63% of it.
 - Slow answers at 1,500 operations per second, which need many open requests at once, and Java's memory during the
@@ -107,6 +108,9 @@ virtual users; that is Phase 6.
 `integration-kit/` is its source; how to release it is in the [README](../README.md#release-the-claude-code-plugin). The
 published 0.3.0 still contains the integration guide and the workloads from before decision 100 (login check after each load,
 cleanup by itself). The next release corrects that.
+
+The acceptance with Claude Code has not run since the packages of the mock changed (decision 111). `sources.test.mjs` proves only that its
+scripts can change the current mock.
 
 ### Before the plugin goes to other teams (P7, not approved)
 

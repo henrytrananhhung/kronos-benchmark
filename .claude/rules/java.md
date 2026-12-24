@@ -29,7 +29,8 @@ paths:
 - Spring modules: controller -> service -> repository. Thin controllers, one `@RestControllerAdvice`,
   `@ConfigurationProperties` records instead of scattered `@Value`.
 - Packages of `mock-app` and `portal`: domain first, technical layer second, such as `run/service`, also in `common`. No class directly
-  in a domain package, no empty package, and no two packages that use each other. The layers are in `docs/architecture.md`.
+  in a domain package, no empty package, and no two packages that use each other. The layers are in `docs/architecture.md`;
+  `PackagesTest` checks the layers, `common` and the circles.
 - Visibility: controllers and their endpoint methods are `public`. Every other class is `public` only when another package uses it,
   also another layer of its domain, or a public signature shows it. Constructors of Spring beans are package-private, also in controllers
   (`@RequiredArgsConstructor(access = AccessLevel.PACKAGE)`), and so are `@Configuration` classes, `@Bean` methods and the
