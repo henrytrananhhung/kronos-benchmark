@@ -3,6 +3,9 @@ package com.kronos.benchmark.core.validator;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.json.JsonMappers;
+import com.networknt.schema.SchemaLocation;
+import com.networknt.schema.SchemaRegistry;
+import com.networknt.schema.SpecificationVersion;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -11,6 +14,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -20,11 +24,13 @@ import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -46,6 +52,7 @@ class KronosPluginTest {
             ".claude-plugin/marketplace.json", "marketplace.json",
             "README.md", "README.md",
             ".gitattributes", "gitattributes");
+    private static final String MANAGEMENT_SCHEMA = SKILL + "contract/schemas/management-api.schema.json";
     private static final List<String> DOCS = List.of("integration-guide.md", "workloads.md");
     private static final List<String> SCHEMAS =
             List.of("participant-configuration.schema.json", "management-api.schema.json");
@@ -63,6 +70,32 @@ class KronosPluginTest {
             Pattern.compile("[a-z][a-z0-9+.-]*://[^\\s/:@\"]+:[^\\s/@\"]+@", Pattern.CASE_INSENSITIVE));
     /** The invented logins of the published contract examples, the only token-like texts allowed. */
     private static final Pattern INVENTED = Pattern.compile("Bearer example-token-\\d+");
+
+    /**
+     * Claude compares an application with the guide and opens the schema only when something stays unclear, so nobody checks
+     * what the guide leaves out. Each row: a message of the schema, and the texts between which the guide describes it.
+     */
+    private static final String REQUESTS = """
+            SeedRequest      ; ## 4. Seed            ; **Response, shortened
+            AuditRequest     ; ## 5. Audit           ; **`status`**
+            CleanupRequest   ; ## 6. Cleanup         ; Response:
+            """;
+    private static final String ANSWERS = """
+            SeedResponse     ; **Response, shortened ; ### More users than fit
+            AuditStatus      ; **`status`**          ; ## 6. Cleanup
+            AuditReservation ; | `reservations` |    ; | `charges` |
+            AuditCharge      ; | `charges` |         ; | `accounts` |
+            AuditAccount     ; | `accounts` |        ; | `operations` |
+            AuditOperation   ; | `operations` |      ; Complete messages:
+            CleanupResponse  ; Response:             ; ## 7. Describe
+            """;
+    /** The frame of the lists. The guide describes it without an example of its own. */
+    private static final String PAGE = """
+            AuditPage        ; **The lists.**        ; Complete messages:
+            """;
+    /** The types of JSON Schema in the words of both guides. */
+    private static final Map<String, String> TYPES = Map.of("string", "text", "integer", "whole number", "number", "number",
+            "boolean", "true or false", "array", "list", "object", "object", "null", "null");
 
     private static Path root;
     private static Map<String, byte[]> built;
@@ -128,37 +161,84 @@ class KronosPluginTest {
         }
     }
 
-    /**
-     * Claude compares an application with the guide and opens the schema only when something stays unclear, so nobody checks
-     * what the guide leaves out. Each row: a message of the schema, and the texts between which the guide describes it.
-     */
     @ParameterizedTest(name = "{0}")
-    @CsvSource(delimiter = ';', textBlock = """
-            SeedRequest      ; ## 4. Seed            ; **Response, shortened
-            SeedResponse     ; **Response, shortened ; ### More users than fit
-            AuditRequest     ; ## 5. Audit           ; **`status`**
-            AuditStatus      ; **`status`**          ; ## 6. Cleanup
-            AuditPage        ; **The lists.**        ; Complete messages:
-            AuditReservation ; | `reservations` |    ; | `charges` |
-            AuditCharge      ; | `charges` |         ; | `accounts` |
-            AuditAccount     ; | `accounts` |        ; | `operations` |
-            AuditOperation   ; | `operations` |      ; Complete messages:
-            CleanupRequest   ; ## 6. Cleanup         ; Response:
-            CleanupResponse  ; Response:             ; ## 7. Describe
-            """)
+    @CsvSource(delimiter = ';', textBlock = REQUESTS + ANSWERS + PAGE)
     void theGuideNamesEveryFieldAndAllowedValueOfAMessage(String message, String from, String to) {
-        String guide = text(SKILL + "docs/integration-guide.md");
-        int start = guide.indexOf(from, guide.indexOf(message.startsWith("Cleanup") ? "## 6. Cleanup" : "## 4. Seed"));
-        assertThat(start).as(from).isNotNegative();
-        int end = guide.indexOf(to, start);
-        assertThat(end).as(to).isGreaterThan(start);
-        String described = guide.substring(start, end);
+        String described = described(message, from, to);
 
-        Set<String> words = fieldsAndValues(json(SKILL + "contract/schemas/management-api.schema.json").at("/$defs/" + message));
+        Set<String> words = fieldsAndValues(definition(message));
 
         assertThat(words).as("fields of " + message + " in the schema").isNotEmpty();
         assertThat(words.stream().filter(word -> !Pattern.compile("[\"`.]" + word + "[\"`]").matcher(described).find()))
                 .as("fields and values of " + message + " that the guide does not name").isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', textBlock = REQUESTS + ANSWERS)
+    void theExampleOfTheGuideFollowsTheSchemaAndOtherFieldsHaveTheirTypeInWords(String message, String from, String to) {
+        String described = described(message, from, to);
+        JsonNode example = JsonMappers.standard().reader().without(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                .readTree(described.substring(described.indexOf('{')));
+        JsonNode schema = json(MANAGEMENT_SCHEMA);
+        String id = schema.path("$id").asString();
+        SchemaRegistry registry = SchemaRegistry.withDefaultDialect(SpecificationVersion.DRAFT_2020_12,
+                builder -> builder.schemas(Map.of(id, schema.toString())));
+
+        assertThat(registry.getSchema(SchemaLocation.of(id + "#/$defs/" + message)).validate(example)).isEmpty();
+        assertThat(fields(definition(message)).keySet().stream()
+                .filter(field -> example.at("/" + field.replace("[]", "/0").replace('.', '/')).isMissingNode())
+                .filter(field -> typeInWords(described, field) == null))
+                .as("fields of " + message + " without an example or a type in the guide").isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', textBlock = REQUESTS + ANSWERS + PAGE)
+    void theTypesThatTheGuideNamesAreThoseOfTheSchema(String message, String from, String to) {
+        String described = described(message, from, to);
+        fields(definition(message)).forEach((field, definition) -> assertThat(typeInWords(described, field)).as(field)
+                .isIn(null, type(definition)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', textBlock = ANSWERS + PAGE)
+    void theGuideMarksExactlyTheOptionalFieldsOfAnAnswer(String message, String from, String to) {
+        String described = described(message, from, to);
+        Set<String> marked = namesIn(described, Pattern.compile("Optional[^:|]*:([^|.]*)"));
+        table(described).forEach((field, cells) -> {
+            if (!cells.getOrDefault("Needed", "Required").equals("Required")) {
+                marked.add(field);
+            }
+        });
+        Map<String, JsonNode> fields = fields(definition(message));
+        marked.retainAll(fields.keySet());
+
+        assertThat(marked).isEqualTo(fields.keySet().stream().filter(field -> !isRequired(definition(message), field))
+                .collect(Collectors.toCollection(TreeSet::new)));
+    }
+
+    /** A team that sends null where the schema refuses it learns so only from a failed Audit. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = ';', textBlock = ANSWERS + PAGE)
+    void theGuideAcceptsNullExactlyWhereTheSchemaDoes(String message, String from, String to) {
+        String described = described(message, from, to);
+        Set<String> accepted = namesIn(described, Pattern.compile("`null` for ((?:`[^`]+`(?:,|and|\\s)*)+)"));
+        Map<String, JsonNode> fields = fields(definition(message));
+        fields.keySet().stream().filter(field -> String.valueOf(typeInWords(described, field)).endsWith(" or null"))
+                .forEach(accepted::add);
+        accepted.retainAll(fields.keySet());
+
+        assertThat(accepted).isEqualTo(fields.keySet().stream().filter(field -> type(fields.get(field)).endsWith(" or null"))
+                .collect(Collectors.toCollection(TreeSet::new)));
+    }
+
+    @Test
+    void theGuideSaysWhatToDoWithoutASpaceOrAnAmountAndWhatAnUnknownReasonMeans() {
+        Map<String, Map<String, String>> operations =
+                table(described("AuditOperation", "| `operations` |", "Complete messages:"));
+        for (String field : List.of("spaceId", "amountMinor")) {
+            assertThat(operations.get(field).get("Meaning")).as(field).contains("Leave it out", "`null` is refused");
+        }
+        assertThat(operations.get("reason").get("Meaning")).contains("counts as `OTHER`", "fails a check");
     }
 
     @Test
@@ -366,6 +446,109 @@ class KronosPluginTest {
             }
         }
         return broken;
+    }
+
+    /** The part of the guide that describes a message of the management schema. */
+    private static String described(String message, String from, String to) {
+        String guide = text(SKILL + "docs/integration-guide.md");
+        int start = guide.indexOf(from, guide.indexOf(message.startsWith("Cleanup") ? "## 6. Cleanup" : "## 4. Seed"));
+        assertThat(start).as(from).isNotNegative();
+        int end = guide.indexOf(to, start);
+        assertThat(end).as(to).isGreaterThan(start);
+        return guide.substring(start, end);
+    }
+
+    /** The rows of every table with the column "Field": field, then column, then cell. */
+    private static Map<String, Map<String, String>> table(String described) {
+        Map<String, Map<String, String>> rows = new TreeMap<>();
+        List<String> columns = List.of();
+        for (String line : described.lines().toList()) {
+            List<String> cells = line.startsWith("|")
+                    ? Stream.of(line.substring(1).split("\\|")).map(String::strip).toList() : List.of();
+            if (cells.isEmpty() || cells.getFirst().equals("Field")) {
+                columns = cells;
+            } else if (cells.size() == columns.size()) {
+                Map<String, String> row = new TreeMap<>();
+                for (int i = 1; i < cells.size(); i++) {
+                    row.put(columns.get(i), cells.get(i));
+                }
+                namesIn(cells.getFirst(), Pattern.compile("(.*)")).forEach(field -> rows.put(field, row));
+            }
+        }
+        return rows;
+    }
+
+    /** The type that the guide gives a field, in a table or as in "`nextCursor` (text or null)", or null. */
+    private static String typeInWords(String described, String field) {
+        String type = table(described).getOrDefault(field, Map.of()).get("Type");
+        Matcher named = Pattern.compile("`" + Pattern.quote(field) + "` \\(([^)`]+)\\)").matcher(described);
+        return type != null ? type : named.find() ? named.group(1) : null;
+    }
+
+    /** The names between backticks in the first group of every match. */
+    private static Set<String> namesIn(String text, Pattern pattern) {
+        Set<String> names = new TreeSet<>();
+        pattern.matcher(text).results().forEach(part ->
+                Pattern.compile("`([^`]+)`").matcher(part.group(1)).results().forEach(name -> names.add(name.group(1))));
+        return names;
+    }
+
+    private static JsonNode definition(String message) {
+        return json(MANAGEMENT_SCHEMA).at("/$defs/" + message);
+    }
+
+    private static JsonNode resolved(JsonNode definition) {
+        return definition.has("$ref") ? json(MANAGEMENT_SCHEMA).at(definition.path("$ref").asString().substring(1)) : definition;
+    }
+
+    /** Every field of a message with its definition, named as in the guide, such as "users[].data.initialBalance". */
+    private static Map<String, JsonNode> fields(JsonNode message) {
+        Map<String, JsonNode> fields = new LinkedHashMap<>();
+        message.path("properties").properties().forEach(entry -> {
+            fields.put(entry.getKey(), entry.getValue());
+            JsonNode items = entry.getValue().path("items");
+            fields(items.isMissingNode() ? entry.getValue() : items).forEach((name, definition) ->
+                    fields.put(entry.getKey() + (items.isMissingNode() ? "." : "[].") + name, definition));
+        });
+        return fields;
+    }
+
+    private static boolean isRequired(JsonNode message, String field) {
+        int dot = field.indexOf('.');
+        if (dot >= 0) {
+            JsonNode part = message.path("properties").path(field.substring(0, dot).replace("[]", ""));
+            return isRequired(part.has("items") ? part.path("items") : part, field.substring(dot + 1));
+        }
+        return message.path("required").valueStream().anyMatch(name -> name.asString().equals(field));
+    }
+
+    /** The type of a field in the words of both guides, such as "text, whole number or null". */
+    private static String type(JsonNode field) {
+        if (field.has("anyOf")) {
+            return field.path("anyOf").valueStream().map(KronosPluginTest::type).collect(Collectors.joining(" or "));
+        }
+        switch (field.path("$ref").asString("")) {
+            case "#/$defs/Timestamp" -> {
+                return "time (ISO 8601)";
+            }
+            case "#/$defs/Date" -> {
+                return "date (YYYY-MM-DD)";
+            }
+            default -> { }
+        }
+        JsonNode definition = resolved(field);
+        if (definition.has("enum") || definition.has("const")) {
+            return "text";
+        }
+        JsonNode type = definition.path("type");
+        List<String> words = (type.isArray() ? type.valueStream() : Stream.of(type))
+                .map(name -> TYPES.get(name.asString())).toList();
+        String each = definition.path("additionalProperties").path("type").asString("");
+        if (!each.isEmpty()) {
+            return words.getFirst() + " of " + TYPES.get(each) + "s";
+        }
+        return words.size() == 1 ? words.getFirst()
+                : String.join(", ", words.subList(0, words.size() - 1)) + " or " + words.getLast();
     }
 
     /** Every field of a message and every value that the schema allows, also inside its objects and lists. */

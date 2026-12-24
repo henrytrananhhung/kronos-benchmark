@@ -192,7 +192,7 @@ request above.
 | `spaces` | Required | All 80, the same list in every call, all free on that day |
 | `spaces[].spaceId` | Required | Your own ID, any text or whole number |
 | `spaces[].number` | Required | 1 to 80, each exactly once. It may differ from your ID |
-| `spaces[].data` | Optional | Further fields that your reservation API needs |
+| `spaces[].data` (object) | Optional | Further fields that your reservation API needs |
 | `users[].userId` | Required | Your own ID, different for each user |
 | `users[].headers` | With a login | The complete login headers of this user, different for each user. Kronos sends them unchanged. Bearer, Basic, API keys, session headers and several headers together all work |
 | `credentialsExpireAt` | With a login | Not earlier than `credentialsValidUntil` |
@@ -270,38 +270,44 @@ report that you do not store single charges. After Cleanup, it asks for `status`
 }
 ```
 
-**The lists.** Each response has `batchId`, `section`, `items` and `nextCursor`. The first request has `"cursor": null`. After
-that, Kronos sends your `nextCursor`, until it is `null`. Never return the same cursor twice.
+Optional: `source`, where the facts come from.
+
+**The lists.** Each response has `batchId`, `section`, `items` and `nextCursor` (text or null). The first request has
+`"cursor": null`. After that, Kronos sends your `nextCursor`, until it is `null`. Never return the same cursor twice.
 
 | Section | One record for each | Example of an entry in `items` |
 |---|---|---|
-| `reservations` | Stored reservation | `{"reservationId": "R-501", "userId": "1001", "vehicleRef": 2001, "spaceId": 12, "date": "2026-12-17"}`. Optional: `correlationId`, the ID of its request |
-| `charges` | Stored charge | `{"chargeId": "C-900", "userId": "1001", "reservationId": "R-501", "amountMinor": 1000}` |
-| `accounts` | User of the batch, also without a reservation | `{"userId": "1001", "vehicleRef": 2001, "openingMinor": 10000, "depositCount": 1, "depositMinor": 2500, "chargedMinor": 1000, "closingMinor": 11500}` |
+| `reservations` | Stored reservation | `{"reservationId": "R-501", "userId": "1001", "vehicleRef": 2001, "spaceId": 12, "date": "2026-12-17"}`. Optional: `correlationId` (text or null), the ID of its request |
+| `charges` | Stored charge | `{"chargeId": "C-900", "userId": "1001", "reservationId": "R-501", "amountMinor": 1000}`. `reservationId` (text, whole number or null) is `null` when the charge belongs to none |
+| `accounts` | User of the batch, also without a reservation | `{"userId": "1001", "vehicleRef": 2001, "openingMinor": 10000, "depositCount": 1, "depositMinor": 2500, "chargedMinor": 1000, "closingMinor": 11500}`. Optional when `evidence.balances` is `UNAVAILABLE`: `openingMinor`, `depositCount`, `depositMinor`, `chargedMinor`, `closingMinor` |
 | `operations` | Accepted request of an asynchronous application. Otherwise an empty list | `{"correlationId": "Q-7001", "type": "RESERVE", "userId": "1001", "spaceId": 12, "outcome": "SUCCESS", "reservationId": "R-501", "completedAt": "2026-12-16T10:16:40Z"}` |
 
 **The fields of `operations`**, only for asynchronous applications. Kronos refuses any other `type` or `outcome`:
 
-| Field | Needed | Meaning |
-|---|---|---|
-| `correlationId` | Required | The ID that `correlation` names (section 7). Always text, also when your ID is a number |
-| `type` | Required | `RESERVE` or `DEPOSIT` |
-| `userId` | Required | The user who sent the request |
-| `outcome` | Required | `SUCCESS`, `REJECTED` (a correct business "no") or `FAILED` (a technical error) |
-| `completedAt` | Required | When the result was stored, not when the request arrived |
-| `reason` | Optional | For `REJECTED`: one of the reasons of section 7, such as `SPACE_TAKEN`. Anything else, or nothing, counts as `OTHER`: a refusal that should not occur and that fails a check |
-| `spaceId`, `amountMinor` | Optional | The space of a reservation, the amount of a deposit |
-| `reservationId` | Optional | The stored reservation, or `null` |
+| Field | Type | Needed | Meaning |
+|---|---|---|---|
+| `correlationId` | text | Required | The ID that `correlation` names (section 7). Always text, also when your ID is a number |
+| `type` | text | Required | `RESERVE` or `DEPOSIT` |
+| `userId` | text or whole number | Required | The user who sent the request |
+| `outcome` | text | Required | `SUCCESS`, `REJECTED` (a correct business "no") or `FAILED` (a technical error) |
+| `completedAt` | time (ISO 8601) | Required | When the result was stored, not when the request arrived |
+| `reason` | text or null | Optional | For `REJECTED`: one of the reasons of section 7, such as `SPACE_TAKEN`. Anything else, or nothing, counts as `OTHER`: a refusal that should not occur and that fails a check |
+| `spaceId` | text or whole number | Optional | The space of a reservation. Leave it out when there is none, as for a deposit: `null` is refused |
+| `amountMinor` | whole number | Optional | The amount of a deposit. Leave it out when there is none, as for a reservation: `null` is refused |
+| `reservationId` | text, whole number or null | Optional | The stored reservation |
 
 Complete messages: [`contract/examples/management-answers/`](../contract/examples/management-answers).
 
 - **Report facts, not a verdict.** Read them from your database, never from a cache. If a space has two reservations, list
   both. Read the closing balance; do not calculate it.
 - **Amounts are always whole cents**, whatever your Seed format is: 1000 means USD 10.00.
+- **`null` only where this section allows it.** Kronos refuses it in every other field, so leave out an optional field that has
+  no value.
 - `settled: true` is a promise: no work of this batch is waiting or running, so the facts no longer change.
 - **You do not store something?** Say so in `evidence` (`charges`: `TRANSACTIONS`, `AGGREGATE` or `UNAVAILABLE`; `balances`:
   `AVAILABLE` or `UNAVAILABLE`). Never invent records. Without any evidence about money, the result cannot be a pass.
-- **Unknown or cleaned batch:** no error. Answer `settled: true`, totals of 0, and `null` for date, price and currency.
+- **Unknown or cleaned batch:** no error. Answer `settled: true`, totals of 0, and `null` for `targetDate`, `priceMinor`
+  and `currency`.
 - **Asynchronous applications** report the final outcome of every request that they accepted, with the ID that connects it
   to the request, and `settled: false` until the last one is decided. Each ID belongs to one request and appears once.
   The report shows the time until `completedAt` apart from the time until your first answer. These rules are tested from start
@@ -321,7 +327,7 @@ Request: `{"runId": "…", "batchId": "20261216-101500-a1b2c3-trial"}`. Response
 }
 ```
 
-Optional: `deleted`, an object with the numbers of what you removed. Only information.
+Optional: `deleted` (object of whole numbers), what you removed. Only information.
 
 - **Remove only this batch:** data, cache entries, queued messages and retries. Never reset the whole database.
 - After `CLEAN`, nothing of this batch may change anything again. A late message must do nothing.

@@ -57,6 +57,10 @@
     <strong>Amounts are whole cents</strong>, always, whatever the format of your Seed API is:
     <code>1000</code> means USD 10.00.
   </li>
+  <li>
+    <strong><code>null</code> only where the type says “or null”.</strong> Kronos refuses it in
+    every other field, so leave out an optional field that has no value.
+  </li>
   <li><strong>Do not change the order</strong> of the records between two pages.</li>
   <li>
     <strong>A batch that you do not know</strong>, or that is already cleaned, is no error: answer

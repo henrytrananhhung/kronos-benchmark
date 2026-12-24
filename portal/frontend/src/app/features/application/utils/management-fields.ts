@@ -315,8 +315,18 @@ export const AUDIT_RESPONSES: Record<string, FieldDescription[]> = {
     ),
     field('items[].type', TEXT, 'Required', 'RESERVE or DEPOSIT.'),
     field('items[].userId', ID, 'Required', 'The user who sent the request.'),
-    field('items[].spaceId', ID, 'Optional', 'For a reservation: the space.'),
-    field('items[].amountMinor', WHOLE, 'Optional', 'For a deposit: the amount in cents.'),
+    field(
+      'items[].spaceId',
+      ID,
+      'Optional',
+      'For a reservation: the space. Leave it out when there is none, as for a deposit: null is refused.',
+    ),
+    field(
+      'items[].amountMinor',
+      WHOLE,
+      'Optional',
+      'For a deposit: the amount in cents. Leave it out when there is none, as for a reservation: null is refused.',
+    ),
     field(
       'items[].outcome',
       TEXT,
@@ -327,7 +337,7 @@ export const AUDIT_RESPONSES: Record<string, FieldDescription[]> = {
       'items[].reason',
       'text or null',
       'Optional',
-      'For REJECTED: one of the reasons of the response rules, such as SPACE_TAKEN.',
+      'For REJECTED: one of the reasons of the response rules, such as SPACE_TAKEN. Anything else, or nothing, counts as OTHER: a refusal that should not occur and that fails a check.',
     ),
     field(
       'items[].reservationId',
