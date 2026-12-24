@@ -30,6 +30,9 @@ paths:
 - After changing a dependency, write locks and checksums with the command in `CLAUDE.md` and review both differences: every new file
   needs a reason. Gradle keeps the checksums of old versions, so remove them. Without `--refresh-dependencies` it leaves out files that it
   has read before, and then the images cannot be built.
+- That command misses three files that only IntelliJ downloads, and without them its Gradle sync fails. After a Gradle upgrade, enter
+  them by hand: `gradle-<version>-src.zip`, and `kotlin-reflect` (`.pom`) and `kotlin-stdlib` (`.module`) in the Kotlin version that
+  `./gradlew --version` names. Compare them with what Gradle publishes and with Maven Central.
 - Add an interface only when there are two implementations or a real boundary, such as storage or process launching.
 - One verification class per rule group. Every check states expected, actual, offenders and evidence source.
 - Tests use JUnit and AssertJ, and Awaitility to wait for a condition instead of a sleep. They are named after behaviour. A rule that
