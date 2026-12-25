@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{{title}}</title>
+    <link rel="icon" href="data:," />
+    <style>
+      :root {
+        color-scheme: light;
+      }
+      body {
+        margin: 0;
+        background: #faf9fd;
+        color: #1a1b1f;
+        font: 1rem/1.5 Roboto, 'Segoe UI', system-ui, sans-serif;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 0.75rem 1.5rem;
+        border-bottom: 1px solid #c4c6d0;
+        font-size: 0.875rem;
+      }
+      main {
+        max-width: 40rem;
+        margin: 0 auto;
+        padding: 2rem 1.5rem;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.5rem;
+        font-weight: 400;
+      }
+      p,
+      ul {
+        margin: 0 0 1rem;
+      }
+      ul {
+        padding: 0;
+        list-style: none;
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.75rem;
+        margin-top: 1.5rem;
+      }
+      .button {
+        padding: 0.5rem 1.5rem;
+        border: 1px solid #005cbb;
+        border-radius: 2rem;
+        background: #005cbb;
+        color: #fff;
+        font: inherit;
+        text-decoration: none;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+      .quiet {
+        background: none;
+        color: #005cbb;
+      }
+      .hint {
+        color: #44474e;
+        font-size: 0.875rem;
+      }
+      .notice {
+        padding: 0.75rem 1rem;
+        border-left: 4px solid #fbb315;
+        background: #fff6e0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <strong>Kronos Benchmark</strong>
+      <span>{{person}}</span>
+    </header>
+    <main>
+      {{content}}
+    </main>
+  </body>
+</html>

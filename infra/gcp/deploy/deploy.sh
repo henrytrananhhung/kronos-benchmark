@@ -3,6 +3,7 @@
 #   deploy.sh build      build both images from the committed tree and push them, tagged with the Git commit
 #   deploy.sh up         build if needed, snapshot the data disk, drain, wait until idle, switch, check, undrain
 #   deploy.sh rollback   the same switch back to the previous version (across a schema change: restore a snapshot)
+#   deploy.sh launcher   the page with Wake Up on Cloud Run, after provision/launcher.sh. up and rollback leave it alone
 #   deploy.sh status     what runs on the VM
 source "$(dirname "$0")/../config/common.sh"
 load_config
@@ -122,10 +123,57 @@ EOF
   log "Deployed $COMMIT: https://$domain_name"
 }
 
+# The page with Wake Up is one more command of the worker's image (decision 113). Everybody in the participants' domains
+# may open it. Whether they may also press the button, it asks the portal's IAP policy each time.
+launcher() {
+  exists "${GC[@]}" iam service-accounts describe "$LAUNCHER_SA" || die "Run provision/launcher.sh first"
+  load_access
+  build
+  local image number backend_id domain_name members work
+  image="$(digest_ref worker)"
+  number="$(project_number)"
+  backend_id="$("${GC[@]}" compute backend-services describe "$BACKEND" --global --format='value(id)')"
+  domain_name="$(domain)"
+  members="$({ tr , '\n' <<<"$PARTICIPANT_DOMAINS" | sed 's/^/domain:/'; tr , '\n' <<<"$ADMINS" | sed 's/^/user:/'; } \
+    | sed 's/.*/"&"/' | paste -sd, -)"
+
+  work="$(mktemp -d)"
+  # Expanded now, as in up.
+  # shellcheck disable=SC2064
+  trap "rm -rf -- '$work'" EXIT
+  # In a file, because Git Bash on Windows would rewrite the first path in an argument.
+  cat >"$work/launcher.yaml" <<EOF
+KRONOS_IAP_AUDIENCE: /projects/$number/locations/$KRONOS_REGION/services/$LAUNCHER
+KRONOS_LAUNCHER_VM: projects/$KRONOS_PROJECT/zones/$KRONOS_ZONE/instances/$VM
+KRONOS_LAUNCHER_GROUP: projects/$KRONOS_PROJECT/zones/$KRONOS_ZONE/instanceGroups/$INSTANCE_GROUP
+KRONOS_LAUNCHER_BACKEND: projects/$KRONOS_PROJECT/global/backendServices/$BACKEND
+KRONOS_IAP_RESOURCE: projects/$number/iap_web/compute/services/$backend_id
+KRONOS_PORTAL_URL: https://$domain_name
+EOF
+  printf '{"bindings":[{"role":"roles/iap.httpsResourceAccessor","members":[%s]}]}\n' "$members" >"$work/policy.json"
+
+  log "Deploying the launcher $COMMIT"
+  "${GC[@]}" run deploy "$LAUNCHER" --region "$KRONOS_REGION" --image "$image" --args launcher \
+    --service-account "$LAUNCHER_SA" --env-vars-file "$(local_path "$work/launcher.yaml")" \
+    --no-allow-unauthenticated --iap --min-instances 0 --max-instances 1 --cpu 1 --memory 512Mi \
+    --labels app=kronos --format=none
+  # run deploy does this too, but only warns when it fails.
+  log "Only IAP may call it"
+  "${GC[@]}" run services add-iam-policy-binding "$LAUNCHER" --region "$KRONOS_REGION" --role roles/run.invoker \
+    --member "serviceAccount:service-$number@gcp-sa-iap.iam.gserviceaccount.com" --format=none \
+    || die "Nobody can open the page yet. After the first use of IAP on Cloud Run, Google may need a few minutes to create" \
+      "IAP's account. Then run deploy.sh launcher again"
+  log "Who may open the page: $PARTICIPANT_DOMAINS and the administrators"
+  "${GC[@]}" iap web set-iam-policy "$(local_path "$work/policy.json")" --resource-type cloud-run \
+    --service "$LAUNCHER" --region "$KRONOS_REGION" --format=none
+  log "Wake Up: $("${GC[@]}" run services describe "$LAUNCHER" --region "$KRONOS_REGION" --format='value(status.url)')"
+}
+
 case "${1:-}" in
   build) build ;;
   up) up ;;
   rollback) switch rollback; log "Rolled back" ;;
+  launcher) launcher ;;
   status) kronosctl status ;;
-  *) die "usage: deploy.sh build|up|rollback|status" ;;
+  *) die "usage: deploy.sh build|up|rollback|launcher|status" ;;
 esac

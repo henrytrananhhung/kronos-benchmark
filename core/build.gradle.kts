@@ -6,6 +6,8 @@ plugins {
 dependencies {
     api(platform(libs.spring.boot.bom))
     api(libs.jackson.databind)
+    // Checks the sign-in of Identity-Aware Proxy, for the portal and the launcher.
+    api(libs.nimbus.jose.jwt)
     implementation(project(":contract"))
     implementation(libs.json.schema.validator)
     compileOnly(libs.lombok)

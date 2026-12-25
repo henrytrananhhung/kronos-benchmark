@@ -26,12 +26,19 @@ case "${1:-}" in
     confirm_typed restore "Kronos stops (after the running benchmark), $DATA_DISK is detached and kept, and a new disk $restored from $snapshot takes its place."
     kronosctl drain
     kronosctl wait-idle "${KRONOS_DRAIN_TIMEOUT_MINUTES:-45}" || { kronosctl undrain; die "A benchmark is still running"; }
+    # With this label nobody can start the VM with Wake Up while its disks are exchanged (decision 113).
+    "${GC[@]}" compute instances add-labels "$VM" --zone "$KRONOS_ZONE" --labels "$MAINTENANCE_LABEL=restore" \
+      || { kronosctl undrain; die "The VM cannot be marked; nothing was changed"; }
+    trap 'warn "Not restored. Wake Up stays blocked until the VM has its disk again and you run: gcloud compute instances" \
+      "remove-labels $VM --project $KRONOS_PROJECT --zone $KRONOS_ZONE --labels $MAINTENANCE_LABEL"' EXIT
     kronosctl stop
     "${GC[@]}" compute disks create "$restored" --zone "$KRONOS_ZONE" --source-snapshot "$snapshot" \
       --type pd-balanced --labels app=kronos
     "${GC[@]}" compute instances stop "$VM" --zone "$KRONOS_ZONE"
     "${GC[@]}" compute instances detach-disk "$VM" --zone "$KRONOS_ZONE" --disk "$DATA_DISK"
     "${GC[@]}" compute instances attach-disk "$VM" --zone "$KRONOS_ZONE" --disk "$restored" --device-name kronos-data
+    "${GC[@]}" compute instances remove-labels "$VM" --zone "$KRONOS_ZONE" --labels "$MAINTENANCE_LABEL"
+    trap - EXIT
     "${GC[@]}" compute disks add-resource-policies "$restored" --zone "$KRONOS_ZONE" --resource-policies "$SNAPSHOT_POLICY"
     "${GC[@]}" compute instances start "$VM" --zone "$KRONOS_ZONE"
     log "Restored. Set KRONOS_EXISTING_DATA_DISK=$restored in kronos.env. The old disk $DATA_DISK is kept."

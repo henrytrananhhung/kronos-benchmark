@@ -12,15 +12,17 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
 /**
  * Reads from Google with the identity of this computer. The token stays in the memory of this object: it is never
- * written, logged or put into a message. Redirects are not followed, so it cannot reach another host.
+ * written, logged or put into a message. Redirects are not followed, so it cannot reach another host. For one thread at
+ * a time.
  */
-final class GoogleClient {
+public final class GoogleClient {
 
     private static final int TRIES = 3;
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(10);
@@ -36,17 +38,17 @@ final class GoogleClient {
     private Instant tokenEnds = Instant.EPOCH;
 
     /** @param backoff the pause before the second try. It doubles before the third */
-    GoogleClient(GoogleAddresses addresses, Duration backoff) {
+    public GoogleClient(GoogleAddresses addresses, Duration backoff) {
         this.addresses = addresses;
         this.backoff = backoff;
     }
 
-    GoogleAddresses addresses() {
+    public GoogleAddresses addresses() {
         return addresses;
     }
 
     /** @param path beginning with a slash, made of checked names only */
-    JsonNode get(String host, String path, Map<String, String> query) {
+    public JsonNode get(String host, String path, Map<String, String> query) {
         String parameters = query.entrySet().stream()
                 .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue())).collect(Collectors.joining("&"));
         return json(send(host + path + (parameters.isEmpty() ? "" : "?" + parameters),
@@ -58,14 +60,14 @@ final class GoogleClient {
      *
      * @param body Google's answer, also for a refusal; an empty object when it was no JSON
      */
-    record Answer(int status, JsonNode body) {
+    public record Answer(int status, JsonNode body) {
 
-        boolean ok() {
+        public boolean ok() {
             return status == 200;
         }
 
         /** Google's own words for a refusal, shortened, for administrators only: they may name accounts. */
-        String message() {
+        public String message() {
             String text = body.path("error").path("message").asString("");
             String shown = text.isBlank() ? "HTTP " + status : text;
             return shown.length() > 300 ? shown.substring(0, 300) + " …" : shown;
@@ -77,11 +79,24 @@ final class GoogleClient {
      *
      * @param path beginning with a slash, made of checked names only
      */
-    Answer post(String host, String path, JsonNode body) {
-        HttpRequest request = HttpRequest.newBuilder(URI.create(host + path)).timeout(ANSWER_TIMEOUT)
-                .header("Authorization", "Bearer " + token()).header("Accept", "application/json")
-                .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(JsonMappers.standard().writeValueAsString(body))).build();
+    public Answer post(String host, String path, JsonNode body) {
+        return post(host, path, request -> request.header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(JsonMappers.standard().writeValueAsString(body))));
+    }
+
+    /**
+     * Posts without a body, for a call that only names what is to happen.
+     *
+     * @param reason for the audit log of Google, such as who asked
+     */
+    public Answer post(String host, String path, String reason) {
+        return post(host, path, request -> request.header("X-Goog-Request-Reason", reason)
+                .POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
+    private Answer post(String host, String path, UnaryOperator<HttpRequest.Builder> content) {
+        HttpRequest request = content.apply(HttpRequest.newBuilder(URI.create(host + path)).timeout(ANSWER_TIMEOUT)
+                .header("Authorization", "Bearer " + token()).header("Accept", "application/json")).build();
         HttpResponse<String> answer = exchange(request, false);
         JsonNode parsed;
         try {

@@ -53,7 +53,6 @@ public final class ParticipantAccess {
     static final int TRIES = 5;
     private static final Pattern ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
     private static final Pattern EMAIL = Pattern.compile("[a-z0-9._%+-]+@[a-z0-9-]+(\\.[a-z0-9-]+)+");
-    private static final Pattern RESOURCE = Pattern.compile("projects/[0-9]+/iap_web/compute/services/[A-Za-z0-9_-]+");
 
     private final DataLayout data;
     private final GoogleClient client;
@@ -82,7 +81,7 @@ public final class ParticipantAccess {
             if (resource.isEmpty() || domains.isEmpty()) {
                 return Optional.empty();
             }
-            if (!RESOURCE.matcher(resource).matches()) {
+            if (!IapPolicy.RESOURCE.matcher(resource).matches()) {
                 throw new KronosException("KRONOS_IAP_RESOURCE is not an IAP resource of a backend service");
             }
             return Optional.of(new Settings(resource, domains,
@@ -243,7 +242,7 @@ public final class ParticipantAccess {
     private Change change(List<String> add, List<String> remove) {
         Duration wait = pause;
         for (int tried = 1; ; tried++) {
-            GoogleClient.Answer current = getPolicy();
+            GoogleClient.Answer current = IapPolicy.fetch(client, settings.resource());
             if (!current.ok()) {
                 return Change.refused(current.status(), current.message());
             }
@@ -290,15 +289,9 @@ public final class ParticipantAccess {
         }
     }
 
-    private GoogleClient.Answer getPolicy() {
-        ObjectNode body = JsonMappers.standard().createObjectNode();
-        body.putObject("options").put("requestedPolicyVersion", 3);
-        return client.post(client.addresses().iap(), "/v1/" + settings.resource() + ":getIamPolicy", body);
-    }
-
     /** Reads the policy and writes the snapshot. */
     private void refresh() {
-        GoogleClient.Answer answer = getPolicy();
+        GoogleClient.Answer answer = IapPolicy.fetch(client, settings.resource());
         Instant now = clock.instant();
         if (!answer.ok()) {
             LOG.warn("Participant access: cannot read the IAP policy, HTTP {}", answer.status());

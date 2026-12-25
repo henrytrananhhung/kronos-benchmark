@@ -16,7 +16,6 @@ dependencies {
     implementation(libs.spring.boot.starter.validation)
     implementation(libs.spring.boot.starter.actuator)
     implementation(libs.spring.boot.starter.log4j2)
-    implementation(libs.nimbus.jose.jwt)
     implementation(libs.mapstruct)
     compileOnly(libs.lombok)
     // In this order: MapStruct needs what Lombok has generated.

@@ -3,6 +3,7 @@ package com.kronos.benchmark.portal.access.security;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
+import com.kronos.benchmark.core.security.IapTokenVerifier;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.access.repository.AccessRepository;

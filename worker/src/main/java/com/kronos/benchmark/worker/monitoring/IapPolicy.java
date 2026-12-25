@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.monitoring;
 
+import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Kind;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -9,6 +10,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
 import tools.jackson.databind.JsonNode;
@@ -21,9 +23,13 @@ import tools.jackson.databind.node.ObjectNode;
  * audit configuration and field stays exactly as Google sent it.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
-final class IapPolicy {
+public final class IapPolicy {
 
+    /** What names the policy of a backend service. */
+    public static final Pattern RESOURCE = Pattern.compile("projects/[0-9]+/iap_web/compute/services/[A-Za-z0-9_-]+");
     static final String ENTRY_ROLE = "roles/iap.httpsResourceAccessor";
+    /** The role with which the launcher reads this policy, see {@code infra/gcp/provision/launcher.sh}. */
+    private static final String LAUNCHER_ROLE = "/roles/kronosLauncher";
     private static final String USER = "user:";
 
     /**
@@ -38,10 +44,22 @@ final class IapPolicy {
     /**
      * @param participants accounts with the entry role of their own, in the allowed domains, without administrators
      * @param outside      other holders of the entry role, as Google names them; conditional ones marked
-     * @param otherRoles   every other role on the policy
+     * @param otherRoles   every other role on the policy, except the one of the launcher of Kronos
      * @param members      every holder of the entry role, to tell what changed between two readings
      */
     record Reading(List<String> participants, List<String> outside, List<String> otherRoles, Set<String> members) {
+    }
+
+    /** Google's answer with the policy, in the version that also shows conditions. */
+    public static GoogleClient.Answer fetch(GoogleClient client, String resource) {
+        ObjectNode body = JsonMappers.standard().createObjectNode();
+        body.putObject("options").put("requestedPolicyVersion", 3);
+        return client.post(client.addresses().iap(), "/v1/" + resource + ":getIamPolicy", body);
+    }
+
+    /** Whether this account holds the entry role itself and without a condition, as everybody with access to Kronos does. */
+    public static boolean admits(JsonNode policy, String email) {
+        return read(policy, Set.of(), List.of()).members().contains(USER + email);
     }
 
     /** Adds and removes addresses, which the caller has checked: lower case, no administrator, allowed domain. */
@@ -96,7 +114,9 @@ final class IapPolicy {
         for (JsonNode binding : policy.path("bindings")) {
             String role = binding.path("role").asString("");
             if (!ENTRY_ROLE.equals(role)) {
-                otherRoles.add(role);
+                if (!role.endsWith(LAUNCHER_ROLE)) {
+                    otherRoles.add(role);
+                }
                 continue;
             }
             boolean conditional = binding.has("condition");

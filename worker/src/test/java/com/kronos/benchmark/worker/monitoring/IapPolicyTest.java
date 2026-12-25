@@ -68,6 +68,26 @@ class IapPolicyTest {
     }
 
     @Test
+    void admitsOnlyAccountsThatHoldTheEntryRoleThemselvesAndWithoutACondition() {
+        assertThat(List.of("admin@corp.example", "ben@corp.example", "guest@other.example"))
+                .allMatch(email -> IapPolicy.admits(POLICY, email));
+        assertThat(List.of("boss@corp.example", "temp@corp.example", "team@corp.example", "", "nobody@corp.example"))
+                .noneMatch(email -> IapPolicy.admits(POLICY, email));
+        assertThat(IapPolicy.admits(JsonMappers.standard().readTree("{}"), "ben@corp.example")).isFalse();
+    }
+
+    @Test
+    void doesNotNameTheRoleOfTheLauncherAsSetOutsideKronos() {
+        JsonNode policy = JsonMappers.standard().readTree("""
+                {"bindings": [{"role": "projects/kronos/roles/kronosLauncher", "members": ["serviceAccount:launcher@x"]},
+                              {"role": "projects/kronos/roles/other", "members": ["user:ben@corp.example"]}]}
+                """);
+
+        assertThat(IapPolicy.read(policy, Set.of(), List.of()).otherRoles())
+                .containsExactly("projects/kronos/roles/other");
+    }
+
+    @Test
     void readsParticipantsWithoutAdministratorsAndNamesEveryOtherHolder() {
         IapPolicy.Reading reading = IapPolicy.read(POLICY, Set.of("admin@corp.example"), List.of("corp.example"));
 

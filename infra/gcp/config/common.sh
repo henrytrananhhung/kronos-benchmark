@@ -63,6 +63,12 @@ load_config() {
   FW_HEALTH="$p-allow-lb-health"
   FW_SSH="$p-allow-iap-ssh"
   FW_EGRESS="$p-deny-private-egress"
+  # The page with Wake Up (decision 113): its Cloud Run service, its account and that account's only role.
+  LAUNCHER="$p-launcher"
+  LAUNCHER_SA="$p-launcher@$KRONOS_PROJECT.iam.gserviceaccount.com"
+  LAUNCHER_ROLE=kronosLauncher
+  # On the VM while backup.sh restore exchanges its disks. The launcher does not start a VM that has it.
+  MAINTENANCE_LABEL=kronos-maintenance
   # The portal port on the VM, reachable only from the load balancer and its health checks.
   PORTAL_PORT=8090
   # Google's ranges, from the load balancing and IAP documentation.
@@ -80,7 +86,7 @@ exists() {
   if out=$("$@" --format="value(name)" 2>&1); then
     return 0
   fi
-  if grep -qiE "not found|was not found|does not exist|NOT_FOUND" <<<"$out"; then
+  if grep -qiE "not found|was not found|does not exist|NOT_FOUND|cannot find" <<<"$out"; then
     return 1
   fi
   die "Cannot check: $* -> $out"

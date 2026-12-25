@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal.access.security;
 
 import com.kronos.benchmark.core.json.JsonMappers;
+import com.kronos.benchmark.core.security.IapTokenVerifier;
 import com.kronos.benchmark.portal.access.repository.AccessRepository;
 import com.kronos.benchmark.portal.access.repository.ParticipantDirectory;
 import com.kronos.benchmark.portal.common.config.PortalProperties;

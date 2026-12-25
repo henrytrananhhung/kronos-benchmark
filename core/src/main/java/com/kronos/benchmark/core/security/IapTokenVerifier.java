@@ -1,4 +1,4 @@
-package com.kronos.benchmark.portal.access.security;
+package com.kronos.benchmark.core.security;
 
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
@@ -22,8 +22,8 @@ import java.util.Set;
 
 /**
  * Checks the token that Identity-Aware Proxy adds to every request it lets through ({@code x-goog-iap-jwt-assertion}):
- * signed with ES256 by one of Google's published keys, issued by IAP for exactly this backend service, and current.
- * Without this check anyone who reached the VM directly could claim any identity.
+ * signed with ES256 by one of Google's published keys, issued by IAP for exactly this service, and current. Without this
+ * check anyone who reached the portal or the launcher past IAP could claim any identity.
  */
 public class IapTokenVerifier {
 
@@ -36,7 +36,7 @@ public class IapTokenVerifier {
     private final DefaultJWTProcessor<SecurityContext> processor = new DefaultJWTProcessor<>();
     private final Clock clock;
 
-    IapTokenVerifier(JWKSource<SecurityContext> keys, String audience, Clock clock) {
+    public IapTokenVerifier(JWKSource<SecurityContext> keys, String audience, Clock clock) {
         this.clock = clock;
         processor.setJWSKeySelector(new JWSVerificationKeySelector<>(JWSAlgorithm.ES256, keys));
         DefaultJWTClaimsVerifier<SecurityContext> claims = new DefaultJWTClaimsVerifier<>(audience,

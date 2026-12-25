@@ -36,6 +36,8 @@ if exists "${GC[@]}" compute instances describe "$VM" --zone "$KRONOS_ZONE"; the
   kronosctl stop
 fi
 
+remove "launcher (the page with Wake Up)" "${GC[@]}" run services describe "$LAUNCHER" --region "$KRONOS_REGION" -- \
+  "${GC[@]}" run services delete "$LAUNCHER" --region "$KRONOS_REGION"
 remove "forwarding rule" "${GC[@]}" compute forwarding-rules describe "$FORWARDING_RULE" --global -- \
   "${GC[@]}" compute forwarding-rules delete "$FORWARDING_RULE" --global
 remove "HTTPS proxy" "${GC[@]}" compute target-https-proxies describe "$HTTPS_PROXY" --global -- \
@@ -100,6 +102,8 @@ if [[ -z "${KRONOS_EXISTING_REPOSITORY:-}" ]]; then
   remove "image repository" "${GC[@]}" artifacts repositories describe "$REPO_NAME" --location "$REPO_LOCATION" -- \
     "${GC[@]}" artifacts repositories delete "$REPO_NAME" --location "$REPO_LOCATION"
 fi
+remove "launcher's service account" "${GC[@]}" iam service-accounts describe "$LAUNCHER_SA" -- \
+  "${GC[@]}" iam service-accounts delete "$LAUNCHER_SA"
 if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then
   "${GC[@]}" projects remove-iam-policy-binding "$KRONOS_PROJECT" --member "serviceAccount:$SA_EMAIL" \
     --role roles/monitoring.viewer --condition=None --format=none 2>/dev/null \
@@ -108,4 +112,5 @@ if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then
     "${GC[@]}" iam service-accounts delete "$SA_EMAIL"
 fi
 log "Teardown done. The project itself and administrator IAM bindings are unchanged"
+log "Custom roles such as $LAUNCHER_ROLE stay. Nobody holds them any more, and Google blocks the name of a deleted role for weeks"
 log "Participants may take back the read access in their projects: monitoring/participant-access.sh revoke <project>"

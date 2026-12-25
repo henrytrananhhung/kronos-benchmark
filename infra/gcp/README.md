@@ -11,14 +11,15 @@ Which checks are open: [status](../../docs/status.md#open-live-checks-on-google-
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
 Admin    --IAP TCP forwarding (35.235.240.0/20)--> SSH 22 --> kronos-vm (OS Login)
 kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google APIs
+Internet --HTTPS 443--> IAP --> kronos-launcher (Cloud Run, optional) --> Google starts kronos-vm
 ```
 
 | Folder | What |
 |---|---|
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
-| `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP); `vm-startup.sh` and `kronosctl.sh` run on the VM |
+| `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP), `launcher.sh` (account and rights of the page with [Wake Up](#wake-up)); `vm-startup.sh` and `kronosctl.sh` run on the VM |
 | `iam/` | `access.sh` (administrators; lists participants; the one-time [switch](#migrating-an-older-installation)) |
-| `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
+| `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, launcher, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
 | `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
@@ -43,10 +44,11 @@ infra/gcp/deploy/deploy.sh up                         # builds the committed tre
 infra/gcp/verify/smoke.sh                             # outside and inside checks
 ```
 
-Then give the monitor [its permission](#the-monitors-permission), set `KRONOS_ACCESS_CHANGES=enabled` and run `deploy.sh up` again,
-so that administrators can add participants in the portal. `foundation.sh` also enables the Cloud Run, SQL Admin, Redis and
-Monitoring APIs, because the monitor's calls count in the Kronos project. Enabling an API can add bindings for Google's own
-service agents to the project's policy; that is expected when you compare policies.
+Then give the monitor [its permission](#the-monitors-permission), set `KRONOS_ACCESS_CHANGES=enabled` and run `deploy.sh up`
+again, so that administrators can add participants in the portal. The page with [Wake Up](#wake-up) is optional and comes last.
+`foundation.sh` also enables the Cloud Run, SQL Admin, Redis and Monitoring APIs, because the monitor's calls count in the Kronos
+project. Enabling an API can add bindings for Google's own service agents to the project's policy; that is expected when you
+compare policies.
 
 Every script can run again; it creates only what is missing. A resource named in a `KRONOS_EXISTING_*` setting is
 verified and used, never changed or removed. With `KRONOS_MANAGE_FIREWALL=false` the firewall rules are printed for the
@@ -81,7 +83,8 @@ infra/gcp/iam/access.sh switch  # once, for an older installation (below); never
   scheme, host or port needs a new approval. "Revoke the target approval" refuses new benchmarks, not a running one.
 - **Removing somebody:** Admin → Access, select, "Remove selected". The portal refuses them at once, IAP within minutes.
   Their applications and reports stay, and administrators can clean up kept test data. An administrator is removed from
-  `KRONOS_ADMINS`, then `access.sh apply`, and their entry role in the Google Cloud console.
+  `KRONOS_ADMINS`, then `access.sh apply`, and their entry role in the Google Cloud console. With [Wake Up](#wake-up), also run
+  `deploy.sh launcher` after a change of the administrators or the domains.
 - **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
 
 ### The monitor's permission
@@ -201,11 +204,13 @@ None of this has been tried on Google Cloud yet.
   revocations. Then fix forward, or restore the snapshot.
 - `operations/backup.sh restore pre-deploy-<commit>-<time>` returns the whole data disk: data, compose file, previous release and
   settings of that moment. Everything written since is lost. Afterwards set `KRONOS_EXISTING_DATA_DISK` to the new disk; the
-  script prints it. IAM is not on the disk and stays as it is.
+  script prints it. IAM is not on the disk and stays as it is. While the disks are exchanged, nobody can start the VM with Wake Up;
+  if the restore fails, the script says how to allow it again.
 - A rollback to a version from before the switch writes the participants that the monitor last read back into `access.json`, and is
   refused when that reading is older than 15 minutes. It never changes IAM.
 - **Roll the deployment back before you remove the monitor's permission**, or participants are locked out after 15 minutes. To stop
   only the changes, set `KRONOS_ACCESS_CHANGES=disabled` and run `deploy.sh up`.
+- The page with Wake Up: `gcloud run services delete kronos-launcher --region <region>`. Nothing else depends on it.
 - A monitor that does not start is only a warning: benchmarks and reports work without it, but official runs that
   need evidence do not start.
 
@@ -239,14 +244,20 @@ has the same file system UUID that `/etc/fstab` mounts.
   its results, only delete them.
 - **Stop:** the portal can only leave a file for the VM, which never reads its content. Somebody who took over the portal could use
   it to switch Kronos off while nothing runs, but not to run anything on the VM.
+- **Wake Up:** the launcher checks IAP's signed token like the portal, and starts Kronos only for people in the portal's IAP policy and
+  only from its own page. Its Google account has no key and the custom role `kronosLauncher` (`compute.instances.get`,
+  `compute.instances.start`, `compute.backendServices.get`, `iap.webServices.getIamPolicy`), bound only on the VM, the portal's backend
+  service and the portal's IAP policy. Somebody who took over the launcher could start the VM again and again and read its settings and
+  the addresses of everyone with access. They could not stop or enter the VM, change access, or read results or keys.
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
   `access.json` are never in Git.
 
 ## Operation
 
-The platform runs on demand: when nobody tests, deactivate it or use [Stop in the portal](#stop-in-the-portal). Nothing stops it by
-itself. One command each, safe to repeat, from the repository root: `reactivate`, `deactivate`, `status`; `help` lists all.
+The platform runs on demand: when nobody tests, deactivate it or use [Stop in the portal](#stop-in-the-portal). Nothing stops it
+by itself. Everybody with access can start it with [Wake Up](#wake-up). One command each, safe to repeat, from the repository
+root: `reactivate`, `deactivate`, `status`; `help` lists all.
 
 ```bash
 infra/gcp/operations/platform.sh status           # Git Bash, Linux, macOS, Cloud Shell
@@ -299,9 +310,37 @@ no menu entry (decision 112). The VM is off within about a minute, or the page s
 - Kept test data, and a cleanup that has failed, do not hold Stop back. The first waits for a person, the second is tried again
   after the next start.
 - Admin → Audit shows who asked and why it was refused. While Kronos is off, its address shows an error page of Google;
-  `reactivate` starts it again.
+  [Wake Up](#wake-up) or `reactivate` starts it again.
 - If the VM cannot be switched off, Kronos starts again and the page says so.
 - Stop leaves the Cloud Run services in `KRONOS_CLOUD_RUN_SERVICES` as they are. Only `deactivate` scales them, also afterwards.
+
+### Wake Up
+
+A small page of its own that also answers while Kronos is off (decision 113). Everybody with access starts Kronos there, without this
+repository or `gcloud`, and sees when it is ready, after about 2 minutes. It links to Kronos and to
+[Stop](#stop-in-the-portal). How it works: [architecture](../../docs/architecture.md#starting-the-vm). To set it up, after
+`deploy.sh up` with the same commit:
+
+```bash
+infra/gcp/provision/launcher.sh       # once: its Google account and what that account may do
+infra/gcp/deploy/deploy.sh launcher   # the page itself, from the worker's image; prints its address
+infra/gcp/verify/smoke.sh outside     # checks among other things that nobody gets in without sign-in
+```
+
+- **Tell people the new address.** The portal's own address shows only Google's error page while Kronos is off.
+- **Run `deploy.sh launcher` again** after every new version, because `deploy.sh up` leaves the page alone, and after a change of
+  `KRONOS_ADMINS` or `KRONOS_PARTICIPANT_DOMAINS`.
+- **Who:** every account of the participants' domains can open the page. Only administrators and participants can start Kronos. After a
+  change in Admin → Access, Google may need a few minutes.
+- **Admin → Audit** shows once that the IAP policy was changed outside Kronos: that is `launcher.sh`.
+- **Who started Kronos** is in the log of the Cloud Run service for 30 days, and for 400 days in Google's audit log of the VM, as the
+  reason of the request (in base64).
+- **"Kronos does not answer":** the VM is on, but the portal is not healthy 5 minutes after the start. `platform.sh status` and
+  `platform.sh boot-log` show more.
+- **"Kronos is off for maintenance":** `backup.sh restore` is exchanging the disks, or has failed and said how to go on. For other work
+  on the stopped VM, give it the same label yourself: `kronos-maintenance`, with any value.
+
+### Deploying and removing
 
 `deploy/deploy.sh up` builds images from the committed tree (tag = commit), snapshots the data disk, drains, waits until
 idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
@@ -309,7 +348,8 @@ why, and [Rollback](#rollback) says how to return. When `kronosctl.sh` or `vm-st
 `operations/platform.sh refresh` before it.
 
 `teardown/teardown.sh` refuses while test data is kept at a participant's application, and keeps the data disk and its
-snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources or the project.
+snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources or the project. The custom
+roles stay, without anybody who holds them.
 
 ## Costs
 
@@ -323,7 +363,8 @@ List prices of December 2026 for `asia-southeast1`, in USD.
 | Snapshots ($0.061 per GB-month, incremental), Artifact Registry | about 1.50 |
 | **Total idle** | **about 32** |
 
-The monitor adds no resource; a collection makes a few dozen small queries per attempt to the Monitoring API.
+The monitor adds no resource; a collection makes a few dozen small queries per attempt to the Monitoring API. The page with Wake Up
+should cost nothing: it runs only while somebody opens it, far below Cloud Run's free amount.
 
 Running: n2-standard-8 = 8 vCPU × $0.038999 + 32 GB × $0.005226 = **$0.479/h**, plus NAT data processing
 ($0.045/GB, about $0.05 per sustained run). 40 hours a month: about $19, so about $51 in total. Around the clock: about

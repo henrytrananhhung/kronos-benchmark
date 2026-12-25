@@ -25,15 +25,15 @@ import java.util.stream.Collectors;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
 
-/** Stands in for the metadata server and the APIs of Google. Answers only with the right token. */
-final class FakeGoogle implements AutoCloseable {
+/** Stands in for the metadata server and the APIs of Google, also for the launcher. Answers only with the right token. */
+public final class FakeGoogle implements AutoCloseable {
 
     static final String TOKEN = "ya29.secret-token";
     static final String PROJECT = "parking-project-1";
     private static final Pattern METRIC = Pattern.compile("metric\\.type=\"([^\"]+)\"");
 
     private final HttpServer server;
-    final List<String> asked = Collections.synchronizedList(new ArrayList<>());
+    public final List<String> asked = Collections.synchronizedList(new ArrayList<>());
     /** Lines of each measurement, by the end of its name. */
     final Map<String, List<String>> series = new HashMap<>();
     /** The answer for each configuration, by the end of its address. */
@@ -50,11 +50,19 @@ final class FakeGoogle implements AutoCloseable {
     private int etags = 1;
     /** Called with every question, for changes in the middle of a collection. */
     volatile Runnable whenAsked = () -> { };
+    /** The VM of Kronos. Only a test changes it: after a start, Google still says that it is off. */
+    public volatile String machine = "{\"status\":\"TERMINATED\"}";
+    /** What the load balancer sees of the portal. */
+    public volatile String health = "UNHEALTHY";
+    /** The reason given with each accepted start. */
+    public final List<String> starts = Collections.synchronizedList(new ArrayList<>());
+    /** The public keys of Identity-Aware Proxy. */
+    public volatile String iapKeys = "{\"keys\":[]}";
 
     record Answer(int status, String body) {
     }
 
-    FakeGoogle() {
+    public FakeGoogle() {
         try {
             server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
         } catch (IOException e) {
@@ -64,11 +72,11 @@ final class FakeGoogle implements AutoCloseable {
         server.start();
     }
 
-    GoogleAddresses addresses() {
+    public GoogleAddresses addresses() {
         return GoogleAddresses.from(Map.of(GoogleAddresses.STAND_IN, "http://127.0.0.1:" + server.getAddress().getPort()));
     }
 
-    void answerFirst(String part, int status, String body, int times) {
+    public void answerFirst(String part, int status, String body, int times) {
         for (int i = 0; i < times; i++) {
             before.computeIfAbsent(part, key -> new ArrayDeque<>()).add(new Answer(status, body));
         }
@@ -80,7 +88,10 @@ final class FakeGoogle implements AutoCloseable {
         Answer answer = metadata
                 ? "Google".equals(exchange.getRequestHeaders().getFirst("Metadata-Flavor")) ? metadata(address)
                         : new Answer(403, "")
-                : ("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization")) ? api(address, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8))
+                : address.equals("/iap/verify/public_key-jwk") ? new Answer(200, iapKeys)
+                : ("Bearer " + TOKEN).equals(exchange.getRequestHeaders().getFirst("Authorization"))
+                        ? api(address, new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8),
+                                exchange.getRequestHeaders().getFirst("X-Goog-Request-Reason"))
                         : new Answer(401, "{}");
         byte[] body = answer.body().getBytes(StandardCharsets.UTF_8);
         exchange.sendResponseHeaders(answer.status(), body.length == 0 ? -1 : body.length);
@@ -96,7 +107,7 @@ final class FakeGoogle implements AutoCloseable {
     }
 
     /** Changes the policy as somebody in the console would: the etag changes. */
-    synchronized void changePolicy(java.util.function.Consumer<ObjectNode> change) {
+    public synchronized void changePolicy(java.util.function.Consumer<ObjectNode> change) {
         ObjectNode next = policy.deepCopy();
         change.accept(next);
         next.put("etag", "BwY" + ++etags);
@@ -126,7 +137,7 @@ final class FakeGoogle implements AutoCloseable {
         return new Answer(200, policy.toString());
     }
 
-    private Answer api(String address, String body) {
+    private Answer api(String address, String body, String reason) {
         asked.add(address);
         whenAsked.run();
         for (Map.Entry<String, Deque<Answer>> entry : before.entrySet()) {
@@ -137,6 +148,9 @@ final class FakeGoogle implements AutoCloseable {
         if (address.contains("IamPolicy")) {
             return iam(address, body);
         }
+        if (address.startsWith("/compute/v1/")) {
+            return compute(address, body, reason);
+        }
         if (address.contains("/timeSeries")) {
             Matcher matcher = METRIC.matcher(address);
             String metric = matcher.find() ? matcher.group(1) : "";
@@ -146,6 +160,18 @@ final class FakeGoogle implements AutoCloseable {
         }
         return configurations.entrySet().stream().filter(entry -> address.endsWith(entry.getKey())).findFirst()
                 .map(entry -> new Answer(200, entry.getValue())).orElse(new Answer(404, "{}"));
+    }
+
+    private Answer compute(String address, String body, String reason) {
+        if (address.endsWith("/getHealth")) {
+            return body.contains("/instanceGroups/")
+                    ? new Answer(200, "{\"healthStatus\":[{\"healthState\":\"" + health + "\"}]}") : new Answer(400, "{}");
+        }
+        if (address.matches(".*/start\\?requestId=[0-9a-f-]{36}")) {
+            starts.add(reason);
+            return new Answer(200, "{\"status\":\"RUNNING\"}");
+        }
+        return address.matches(".*/instances/[a-z-]+") ? new Answer(200, machine) : new Answer(404, "{}");
     }
 
     /** One line of whole numbers, one per minute from this end on. */

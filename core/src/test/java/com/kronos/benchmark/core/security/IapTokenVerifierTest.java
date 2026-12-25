@@ -1,4 +1,4 @@
-package com.kronos.benchmark.portal.access.security;
+package com.kronos.benchmark.core.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

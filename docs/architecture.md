@@ -14,7 +14,8 @@
 
 In the shared deployment a third container, the **monitor** (the worker's image, command `monitor`), reads measurements from
 Google Cloud after a run, see [Infrastructure monitoring](#infrastructure-monitoring), and the participants from the portal's
-IAP policy, see [Participant access](#participant-access). The local version has none.
+IAP policy, see [Participant access](#participant-access). Outside the VM, the **launcher** (same image, command `launcher`) starts it,
+see [Starting the VM](#starting-the-vm). The local version has neither.
 
 - **Java makes every decision.** It prepares all requests before the load and verifies afterwards.
 - **k6 only sends, classifies and records.** It never talks to Java during the load.
@@ -38,8 +39,8 @@ pass because of shared code rather than because of the contract.
 
 | Module | Packages |
 |---|---|
-| `core` | By responsibility: `model` by subject, `json` (the one JSON setup, reading fields), `mapper` (configuration and seed answer), `resolver` (templates and their variables), `builder` (requests), `validator`, `money`, `storage` (files and their places), `exception` |
-| `worker` | By the steps of a run: `cli`, `watch`, `run`, `plan`, `load`, `client`, `verify`, `result`, beside `state`, `lock`, `config`, `model`, `exception` and `monitoring` for the monitor |
+| `core` | By responsibility: `model` by subject, `json` (the one JSON setup, reading fields), `mapper` (configuration and seed answer), `resolver` (templates and their variables), `builder` (requests), `validator`, `money`, `storage` (files and their places), `security` (IAP's signed token), `exception` |
+| `worker` | By the steps of a run: `cli`, `watch`, `run`, `plan`, `load`, `client`, `verify`, `result`, beside `state`, `lock`, `config`, `model`, `exception`, `monitoring` for the monitor and `launcher` for the page with Wake Up, which uses the Google client of `monitoring` |
 | `mock-app` | By business specification, then by technical layer. `parking`: the parking application with its settings and security chain. `common`: what every specification needs, such as the management key, settings, errors and money |
 | `portal/backend` | By domain, then by technical layer. The domains: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload`, `integration` (preview, examples, contract) and `demo`. `common`: settings, errors, mapping rules, the audit and the person behind a request |
 
@@ -335,6 +336,21 @@ In the shared deployment, systemd sees `platform/stop-request` (`kronos-stop.pat
 When something is found or fails from step 3 on, `kronos-stop.service` runs `kronosctl up`: Kronos starts again, does the work, and
 the answer says why. The first `kronosctl up` after a boot removes an old request, an old answer and the pause of a `deactivate`,
 and only then starts to watch for the file.
+
+### Starting the VM
+
+The launcher (decision 113) is one page without a script. It runs on Cloud Run, because it is needed while the portal is off.
+
+- **Sign-in:** IAP lets in the accounts of the participants' domains. The launcher checks IAP's signed token itself, with the same
+  `IapTokenVerifier` as the portal.
+- **State:** it asks Google for the state of the VM, and whether the load balancer sees the portal as healthy. "On" needs both. While
+  something changes, the browser loads the page again every 4 s. All open pages share one reading for 2 s.
+- **Start:** only a `POST` from the page itself counts. The launcher then reads the portal's IAP policy, and only somebody who holds the
+  entry role as a `user:` without a condition goes on; when the policy cannot be read, nobody does. It starts the VM only when that is off
+  and has no label `kronos-maintenance`. It handles one press at a time, so two people make one start.
+- **After that** the VM runs `kronosctl up` as after every boot. Without a healthy portal 5 minutes later, the page says that Kronos does
+  not answer.
+- **It keeps no data.** Its log names who started Kronos, and Google's audit log gets the same as the reason of the request.
 
 ## Constant load
 

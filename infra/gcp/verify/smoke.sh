@@ -57,6 +57,30 @@ outside() {
 
   ! curl -sS -o /dev/null -m 8 --tlsv1.1 --tls-max 1.1 "https://$domain_name/" 2>/dev/null
   result $? "TLS 1.1 refused"
+
+  # The page with Wake Up, where it is deployed. It answers also while the VM is off.
+  if exists "${GC[@]}" run services describe "$LAUNCHER" --region "$KRONOS_REGION"; then
+    local launcher members
+    launcher="$("${GC[@]}" run services describe "$LAUNCHER" --region "$KRONOS_REGION" --format='value(status.url)')"
+    echo "Wake Up: $launcher"
+
+    code="$(curl -sS -o /dev/null -w '%{http_code} %{redirect_url}' "$launcher/")"
+    [[ "$code" == 302* && "$code" == *accounts.google.com* ]]
+    result $? "Wake Up: a browser without sign-in is sent to Google sign-in ($code)"
+
+    # A start would answer 303.
+    code="$(curl -sS -o /dev/null -w '%{http_code}' -H 'Sec-Fetch-Site: same-origin' --data '' "$launcher/start")"
+    [[ "$code" =~ ^(302|401|403)$ ]]
+    result $? "Wake Up: nobody starts Kronos without sign-in ($code)"
+
+    members="$("${GC[@]}" run services get-iam-policy "$LAUNCHER" --region "$KRONOS_REGION" \
+      --flatten='bindings[].members' --format='value(bindings.members)' | tr -d '\r')"
+    [[ "$members" == "serviceAccount:service-$(project_number)@gcp-sa-iap.iam.gserviceaccount.com" ]]
+    result $? "Wake Up: only IAP may call it"
+
+    ! "${GC[@]}" run services describe "$LAUNCHER" --region "$KRONOS_REGION" --format=json | grep -q KRONOS_GOOGLE_STAND_IN
+    result $? "Wake Up: asks the real Google"
+  fi
 }
 
 inside() {
