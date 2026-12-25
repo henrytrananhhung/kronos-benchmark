@@ -7,7 +7,7 @@ work is in the Git history.
 | | |
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of roles, access and required monitoring. They need people in a browser and a reachable participant application |
-| **Waiting for the owner** | Deploying the current version: the release on Google Cloud still runs Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the current code). [A release of the plugin](#claude-code-plugin) |
+| **Waiting for the owner** | Deploying the current version: the release on Google Cloud still runs Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the current code) |
 | **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
@@ -94,13 +94,9 @@ full qualification.
 
 ## Claude Code plugin
 
-- **Release 0.3.1 waits for the owner** ([how](../README.md#release-the-claude-code-plugin)). Until then participants install 0.3.0,
-  whose guides still describe a login check after each load and a cleanup by itself, and which sends the configuration also when
-  the portal asks for a sign-in.
 - **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `async`, `hybrid`, `async-audit`, `variant` and
   `implement-lifecycle`: the last two before the last changes of the skills, and all of them before the types and the rule for
   `null` in section 5 of the integration guide. The other cases have not run against the current source of the mock.
-- **The update from 0.3.0 to 0.3.1** was tried from a local folder, not from GitHub.
 
 ### Before the plugin goes to other teams (not approved)
 
