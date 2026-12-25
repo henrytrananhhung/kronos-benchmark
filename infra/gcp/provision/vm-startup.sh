@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Startup script of the Kronos VM (instance metadata 'startup-script'); runs as root on every boot and is safe to repeat.
-# Installs Docker, mounts the data disk, sets kernel limits, installs kronosctl, the host firewall and kronos.service.
+# Installs Docker, mounts the data disk, sets kernel limits, installs kronosctl, the host firewall, kronos.service and the
+# units that wait for Stop.
 # Kronos itself starts only through kronos.service, after the data disk and the firewall are in place.
 set -euo pipefail
 
@@ -141,6 +142,30 @@ TimeoutStopSec=150
 
 [Install]
 WantedBy=multi-user.target
+UNIT
+
+# Stop in the portal (decision 112): systemd sees the file that the portal leaves, and kronosctl decides. Not enabled:
+# kronosctl up starts the watching, after it has removed a request from before the boot.
+cat >/etc/systemd/system/kronos-stop.path <<'UNIT'
+[Unit]
+Description=Waits for an administrator who stops Kronos in the portal
+
+[Path]
+PathExists=/srv/kronos/data/platform/stop-request
+UNIT
+cat >/etc/systemd/system/kronos-stop.service <<'UNIT'
+[Unit]
+Description=Stops Kronos and the VM, unless something is unfinished
+# Several refusals in a row are normal. With the usual limit they would end the watching.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kronosctl stop-idle
+# After a failure something may be stopped while the VM still runs. up starts it, and leaves alone what runs.
+ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec /usr/local/sbin/kronosctl up'
+TimeoutStartSec=180
+TimeoutStopSec=600
 UNIT
 systemctl daemon-reload
 systemctl enable docker.service kronos.service

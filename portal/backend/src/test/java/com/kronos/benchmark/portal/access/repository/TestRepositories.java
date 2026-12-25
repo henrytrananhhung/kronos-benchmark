@@ -16,4 +16,8 @@ public final class TestRepositories {
     public static ParticipantDirectory participants(DataLayout data) {
         return new ParticipantDirectory(data);
     }
+
+    public static StopRepository stops(DataLayout data) {
+        return new StopRepository(data);
+    }
 }

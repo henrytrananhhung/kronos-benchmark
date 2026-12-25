@@ -103,6 +103,19 @@ public record DataLayout(Path root) {
         return state().resolve("maintenance.json");
     }
 
+    /**
+     * An empty file: an administrator asks the VM to stop Kronos and itself (decision 112). The VM deletes it before it
+     * does anything, and the portal deletes it when no answer comes: whoever deletes it decides.
+     */
+    public Path stopRequest() {
+        return root.resolve("platform").resolve("stop-request");
+    }
+
+    /** Written by the VM: whether it stops, and if not, why. */
+    public Path stopAnswer() {
+        return root.resolve("platform").resolve("stop-answer.json");
+    }
+
     public Path activeRun() {
         return state().resolve("active-run.json");
     }

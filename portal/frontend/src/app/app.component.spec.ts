@@ -46,6 +46,7 @@ describe('AppComponent', () => {
     ['/reports', 'Reports'],
     ['/admin', 'Access'],
     ['/admin/audit', 'Audit'],
+    ['/admin/stop', 'Stop Kronos'],
   ])('opens %s', async (url, heading) => {
     const harness = await RouterTestingHarness.create(url);
 

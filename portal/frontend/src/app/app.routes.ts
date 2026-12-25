@@ -61,5 +61,11 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/admin/pages/audit-page.component').then((m) => m.AuditPageComponent),
   },
+  {
+    path: 'admin/stop',
+    title: 'Stop Kronos · Kronos Benchmark',
+    loadComponent: () =>
+      import('./features/admin/pages/stop-page.component').then((m) => m.StopPageComponent),
+  },
   { path: '**', redirectTo: 'my-app' },
 ];

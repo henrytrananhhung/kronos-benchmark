@@ -149,7 +149,7 @@ deactivate() {
     local was_drained=false
     drained && was_drained=true
     step "Pausing new benchmarks and cleanups"
-    kronosctl drain
+    kronosctl drain until-start
     step "Waiting until no benchmark and no cleanup runs (at most ${KRONOS_DRAIN_TIMEOUT_MINUTES:-45} minutes)"
     if ! kronosctl wait-idle "${KRONOS_DRAIN_TIMEOUT_MINUTES:-45}"; then
       [[ "$was_drained" == true ]] || kronosctl undrain
@@ -160,7 +160,7 @@ deactivate() {
     collections="$(kronosctl open-collections 2>/dev/null | tr -dc '0-9' || true)"
     [[ "${collections:-0}" == 0 ]] \
       || log "Infrastructure measurements of $collections run(s) are not finished; they go on after the next reactivate"
-    # The drain stays on the data disk until reactivate has seen Kronos healthy again.
+    # The pause ends when the VM starts again, whoever starts it. A pause from before this command stays.
     step "Stopping the Kronos containers"
     kronosctl stop || die "Stopping the containers failed; the VM keeps running and stays drained. Run deactivate again"
     step "Stopping $VM"
@@ -205,7 +205,7 @@ reactivate() {
     if on_vm "sudo systemctl start kronos.service" >/dev/null 2>&1; then started=true; break; fi
     sleep 10
   done
-  [[ "$started" == true ]] || die "Kronos did not start; benchmarks stay paused. See: $ME boot-log, $ME logs"
+  [[ "$started" == true ]] || die "Kronos did not start. See: $ME boot-log, $ME logs"
 
   step "Checking data disk, portal and worker"
   local healthy=false
@@ -213,7 +213,7 @@ reactivate() {
     if kronosctl preflight >/dev/null 2>&1 && kronosctl healthy >/dev/null 2>&1; then healthy=true; break; fi
     sleep 6
   done
-  [[ "$healthy" == true ]] || die "Kronos is not healthy; benchmarks stay paused. See: $ME logs"
+  [[ "$healthy" == true ]] || die "Kronos is not healthy. See: $ME logs"
   step "Allowing benchmarks and cleanups again"
   kronosctl undrain
 

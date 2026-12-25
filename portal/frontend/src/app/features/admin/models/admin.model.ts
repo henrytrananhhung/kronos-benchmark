@@ -67,6 +67,13 @@ export interface AccessChange {
   result?: AccessChangeResult;
 }
 
+/** What the VM says when an administrator stops Kronos. */
+export interface StopAnswer {
+  stopping: boolean;
+  /** Why it does not, in whole sentences. */
+  reasons: string[];
+}
+
 export interface AuditLine {
   at: string;
   source: 'PORTAL' | 'MONITOR';

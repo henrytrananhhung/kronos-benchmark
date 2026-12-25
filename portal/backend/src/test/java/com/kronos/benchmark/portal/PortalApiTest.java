@@ -89,7 +89,7 @@ class PortalApiTest {
     }
 
     @Test
-    @DisplayName("locally there are no participants to manage; the audit page works")
+    @DisplayName("locally there are no participants to manage and no VM to stop; the audit page works")
     void localAdministration() {
         JsonNode access = get("/api/admin/access").json();
         assertThat(access.path("mode").asString()).isEqualTo("LOCAL");
@@ -99,6 +99,9 @@ class PortalApiTest {
         Answer change = send(HttpMethod.POST, "/api/admin/access/changes", Map.of("add", List.of("a@example.com")));
         assertThat(change.status()).isEqualTo(409);
         assertThat(change.json().path("code").asString()).isEqualTo("NOT_AVAILABLE_LOCALLY");
+        Answer stop = send(HttpMethod.POST, "/api/admin/stop", null);
+        assertThat(stop.status()).isEqualTo(409);
+        assertThat(stop.json().path("code").asString()).isEqualTo("NOT_AVAILABLE_LOCALLY");
         assertThat(get("/api/admin/audit").status()).isEqualTo(200);
     }
 

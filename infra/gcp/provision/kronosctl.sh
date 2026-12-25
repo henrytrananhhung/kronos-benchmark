@@ -58,12 +58,14 @@ up() {
     return 0
   fi
   monitoring_folders
-  # A rollback to a version without the monitor removes its container.
-  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d --wait --wait-timeout 300 --remove-orphans portal runner
+  watch_for_stop
+  # The monitor first: until it has read who may enter, the portal turns participants away.
   if has_monitor; then
     "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d monitor \
       || echo "kronosctl: WARNING: the monitor did not start. Benchmarks and reports work without it" >&2
   fi
+  # A rollback to a version without the monitor removes its container.
+  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" up -d --wait --wait-timeout 300 --remove-orphans portal runner
 }
 
 has_monitor() { "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" config --services | grep -qx monitor; }
@@ -81,6 +83,22 @@ monitoring_folders() {
   # Participant access (decision 107): the portal asks, the monitor answers and keeps the participant list.
   install -d -o 10001 -g 10001 -m 0750 "$DATA/access" "$DATA/access/requests"
   install -d -o 10002 -g 10001 -m 2770 "$DATA/access/state" "$DATA/access/state/changes"
+  # Stop (decision 112): the portal leaves stop-request here, and stop-idle answers with stop-answer.json.
+  install -d -o 10001 -g 10001 -m 0750 "$DATA/platform"
+}
+
+# At the first start after a boot, an old request to stop is forgotten, or it would switch the VM off again, and the pause
+# of a deactivate ends. Boot does not start kronos-stop.path by itself, so only this first start finds it inactive. Docker
+# may have started the portal already: whoever asks before this moment learns that the VM does not answer.
+watch_for_stop() {
+  local answer=$DATA/platform/stop-answer.json
+  # A stop that was killed half-way could not take back its answer that Kronos is switching off.
+  if grep -qs '"stopping": true' "$answer"; then rm -f "$answer"; fi
+  systemctl is-active --quiet kronos-stop.path && return 0
+  rm -f "$DATA/platform/stop-request" "$answer"
+  if grep -qs '"until":"start"' "$DATA/state/maintenance.json"; then undrain; fi
+  systemctl start kronos-stop.path \
+    || echo "kronosctl: WARNING: Stop in the portal does not work. platform.sh deactivate does" >&2
 }
 
 # Runs whose infrastructure measurements are still being collected. They go on after a restart of the VM.
@@ -93,16 +111,24 @@ open_collections() {
   echo "$count"
 }
 
-# Stops the containers and keeps them, their networks and all data. The runner gets 60 s to stop k6 cleanly.
+# Stops the containers, or only the named service, and keeps them, their networks and all data. The runner gets 60 s to
+# stop k6 cleanly.
 stop_containers() {
   deployed || return 0
-  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" stop
+  "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" stop "$@"
 }
 
+# A pause lasts until undrain. Only that of deactivate (until-start) also ends when the VM starts again. It leaves an
+# earlier pause as it is, because somebody set that one on purpose.
 drain() {
+  local until=""
+  if [[ "${1:-}" == until-start ]]; then
+    if drained; then echo "drained: already paused"; return 0; fi
+    until=',"until":"start"'
+  fi
   install -d -o 10001 -g 10001 -m 0750 "$DATA/state"
   install -o root -g root -m 0644 /dev/null "$DATA/state/maintenance.json.tmp"
-  printf '{"since":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$DATA/state/maintenance.json.tmp"
+  printf '{"since":"%s"%s}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$until" >"$DATA/state/maintenance.json.tmp"
   mv "$DATA/state/maintenance.json.tmp" "$DATA/state/maintenance.json"
   echo "drained: new benchmarks and cleanups are paused"
 }
@@ -139,6 +165,121 @@ wait_idle() {
     (($(date +%s) < deadline)) || { echo "kronosctl: still busy after $minutes minutes; nothing was stopped" >&2; return 1; }
     sleep 15
   done
+}
+
+# An administrator confirmed Stop in the portal (decision 112). Only kronos-stop.service calls this, when the file
+# stop-request appears. It refuses while anything is unfinished or cannot be read; no age makes unfinished work safe.
+# Otherwise nothing new can begin: this process holds both locks of the worker until it ends, and the portal stops first.
+# When something fails after that, it ends with an error, and kronos-stop.service starts Kronos again.
+stop_idle() {
+  exec python3 - "$0" "$DATA" <<'PY'
+import fcntl, json, os, signal, subprocess, sys
+kronosctl, data = sys.argv[1:]
+# The portal's user owns this folder, so nothing in it is followed as a link.
+folder = os.open(os.path.join(data, "platform"), os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+
+def names(*path):
+    """The files of a folder. A folder that is created with its first file may be missing."""
+    try:
+        return sorted(os.listdir(os.path.join(data, *path)))
+    except FileNotFoundError:
+        return []
+
+def documents(*path):
+    return [name for name in names(*path) if name.endswith(".json")]
+
+def read(*path):
+    """A JSON file, empty when it is gone. One that cannot be read is an error: it may stand for unfinished work."""
+    try:
+        with open(os.path.join(data, *path)) as file:
+            return json.load(file)
+    except FileNotFoundError:
+        return {}
+
+def unfinished():
+    """Why Kronos has to go on running, in sentences for the administrator."""
+    reasons = []
+    if "maintenance.json" in names("state"):
+        reasons.append("Kronos is paused for maintenance: a deployment is running or has failed, or an administrator"
+                       " paused it.")
+    if names("requests"):
+        reasons.append("A benchmark or a cleanup is waiting or running.")
+    # Kept test data waits for a person, and a cleanup that failed is tried again after the next start.
+    batches = [read("state", "open-batches", name) for name in documents("state", "open-batches")]
+    if any(batch and not batch.get("retained") and not batch.get("problem") for batch in batches):
+        reasons.append("Test data of a benchmark is waiting for its automatic cleanup.")
+    measuring = 0
+    for name in documents("monitoring", "requests", "runs"):
+        request, result = read("monitoring", "requests", "runs", name), read("monitoring", "results", "runs", name)
+        # A result with another token answers an earlier request.
+        if request and not (result.get("finished") is True and result.get("token") == request["token"]):
+            measuring += 1
+    if measuring:
+        reasons.append("Infrastructure measurements of %d benchmark(s) are not finished. They normally take about 10"
+                       " minutes after the load." % measuring)
+    if set(documents("access", "requests")) - set(documents("access", "state", "changes")):
+        reasons.append("A change of participants is waiting for the monitor.")
+    return reasons
+
+def take(name, lock):
+    """Holds a lock of the worker until this process ends, or returns False when somebody else has it. The file is opened
+    only once, because closing it again would release the lock, and never created, because the worker has to own it."""
+    file = os.open(os.path.join(data, "state", name), os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        lock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        return True
+    except BlockingIOError:
+        return False
+
+def busy():
+    # The two kinds do not see each other: the worker's own lock is a POSIX lock, that of k6 comes from flock.
+    if take("worker.lock", fcntl.lockf) and take("load.lock", fcntl.flock):
+        return []
+    return ["The worker is busy with a benchmark or a cleanup."]
+
+def answer(stopping, reasons):
+    try:
+        os.unlink("stop-answer.new", dir_fd=folder)
+    except FileNotFoundError:
+        pass
+    new = os.open("stop-answer.new", os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=folder)
+    with os.fdopen(new, "w") as file:
+        json.dump({"stopping": stopping, "reasons": reasons}, file)
+    os.replace("stop-answer.new", "stop-answer.json", src_dir_fd=folder, dst_dir_fd=folder)
+    print("kronosctl:", "stopping" if stopping else "not stopped. " + " ".join(reasons), flush=True)
+
+def ended(*_):
+    raise RuntimeError("the service was ended")
+
+# The portal takes a request back when nobody answers in time. Whoever deletes the file decides.
+try:
+    os.unlink("stop-request", dir_fd=folder)
+except FileNotFoundError:
+    print("kronosctl: the request to stop was taken back")
+    sys.exit()
+signal.signal(signal.SIGTERM, ended)
+stopped = False
+try:
+    reasons = unfinished() or busy()
+    if not reasons:
+        answer(True, [])
+        stopped = True
+        subprocess.run(["bash", kronosctl, "stop", "portal"], check=True)
+        # Nobody can ask for anything now. What the portal accepted at the last moment is done first.
+        reasons = unfinished()
+    if not reasons:
+        subprocess.run(["bash", kronosctl, "stop"], check=True)
+        # The end of the VM ends this service too. From here on that is no failure.
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        subprocess.run(["systemctl", "poweroff"], check=True)
+except Exception as problem:
+    print("kronosctl: %s: %s" % (type(problem).__name__, problem), flush=True)
+    reasons = ["Kronos could not be switched off, so it was started again." if stopped
+               else "Kronos cannot read everything it has to check, so it does not know whether something is running."]
+if reasons:
+    answer(False, reasons)
+    sys.exit(1 if stopped else 0)
+PY
 }
 
 # apply <new compose file> <new runtime env file>: the files of the next version, already on the VM. Expects a drain.
@@ -359,6 +500,7 @@ check() {
     result $? "$name: internet and DNS through Cloud NAT"
   done
   monitor_checks
+  systemctl is-active --quiet kronos-stop.path; result $? "the VM waits for Stop in the portal"
   echo "egress address seen from the internet: $(docker exec "$runner" curl -fsS -m 10 https://checkip.amazonaws.com || echo unknown)"
   local code
   code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: localhost' "http://$vm_ip:8090/api/me")
@@ -427,8 +569,9 @@ case "$command" in
   firewall) firewall ;;
   preflight) preflight ;;
   up) up ;;
-  stop) stop_containers ;;
-  drain) drain ;;
+  stop) stop_containers "$@" ;;
+  stop-idle) stop_idle ;;
+  drain) drain "$@" ;;
   undrain) undrain ;;
   drained) drained ;;
   idle) idle ;;
@@ -445,5 +588,5 @@ case "$command" in
   status) status ;;
   open-collections) open_collections ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop|drain|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop [service]|stop-idle|drain [until-start]|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|logs [lines] [service]" ;;
 esac

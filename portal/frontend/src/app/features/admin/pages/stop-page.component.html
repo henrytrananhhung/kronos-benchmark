@@ -1,0 +1,60 @@
+<section class="mx-auto flex max-w-3xl flex-col gap-3 px-2 py-4">
+  <h1>Stop Kronos</h1>
+  <!-- The bold text also loads the bold font, which the browser cannot get any more once Kronos is switching off. -->
+  <p>
+    Switches Kronos and its machine off, so that they cost less while nobody needs them.
+    Applications, settings and reports are kept.
+    <strong>Everybody who has Kronos open loses the connection.</strong>
+  </p>
+  <p>
+    Kronos keeps running while anything is unfinished: a benchmark, a cleanup, the measurements
+    after a benchmark, a change of participants or maintenance.
+  </p>
+  @if (session() === undefined) {
+    <p>Loading …</p>
+  } @else if (session()?.mode === 'LOCAL') {
+    <kronos-message kind="info">
+      This Kronos runs on your own computer. Stop it there with <code>docker compose stop</code>.
+    </kronos-message>
+  } @else if (!session()?.admin) {
+    <kronos-message kind="info">Only an administrator can stop Kronos.</kronos-message>
+  } @else {
+    @if (answer(); as last) {
+      @if (last.stopping) {
+        <kronos-message kind="info" heading="Kronos is switching off">
+          @if (away()) {
+            It no longer answers, as expected.
+          } @else {
+            It stops answering in a few seconds.
+          }
+          An administrator starts it again with <code>platform.sh reactivate</code>.
+        </kronos-message>
+      } @else {
+        <kronos-message
+          kind="warning"
+          [heading]="begun() ? 'Kronos is running again' : 'Kronos keeps running'"
+        >
+          @if (last.reasons.length) {
+            <ul class="mb-2 mt-0 pl-5">
+              @for (reason of last.reasons; track reason) {
+                <li>{{ reason }}</li>
+              }
+            </ul>
+          }
+          Try again later, or use <code>platform.sh deactivate</code>: it waits for benchmarks and
+          cleanups, and measurements go on after the next start.
+        </kronos-message>
+      }
+    }
+    @if (!answer()?.stopping) {
+      <p>
+        <button mat-flat-button type="button" [disabled]="call.busy()" (click)="stop()">
+          {{ call.busy() ? 'Asking the machine …' : 'Stop Kronos' }}
+        </button>
+      </p>
+    }
+    @if (call.error(); as problem) {
+      <kronos-problem [problem]="problem" />
+    }
+  }
+</section>

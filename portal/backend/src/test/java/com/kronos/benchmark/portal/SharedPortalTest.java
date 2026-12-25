@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
@@ -62,6 +63,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.CompletableFuture;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -1854,6 +1856,45 @@ class SharedPortalTest {
                 .allSatisfy(line -> assertThat(line.path("action").asString()).isEqualTo("ACCESS_GRANTED"));
     }
 
+    /** Plays the VM: takes the request to stop Kronos as soon as it is there, and answers. */
+    private CompletableFuture<Void> vm(String answer) {
+        return CompletableFuture.runAsync(() -> {
+            await().pollInterval(Duration.ofMillis(10)).until(() -> Files.deleteIfExists(data.stopRequest()));
+            JsonFiles.writeText(data.stopAnswer(), answer);
+        });
+    }
+
+    @Test
+    @DisplayName("an administrator stops Kronos, or learns why the VM refuses; both are audited, and the last answer stays")
+    void stopKronos() {
+        assertThat(get(ADMIN, "/api/admin/stop").text()).isEqualTo("{\"stopping\":false,\"reasons\":[]}");
+
+        vm("{\"stopping\": false, \"reasons\": [\"A benchmark is running.\", \"A cleanup is waiting.\"]}");
+        JsonNode refused = post(ADMIN, "/api/admin/stop").json();
+        assertThat(refused.path("stopping").asBoolean()).isFalse();
+        assertThat(refused.path("reasons").valueStream().map(JsonNode::asString))
+                .containsExactly("A benchmark is running.", "A cleanup is waiting.");
+
+        vm("{\"stopping\": true, \"reasons\": []}");
+        assertThat(post(ADMIN, "/api/admin/stop").json().path("stopping").asBoolean()).isTrue();
+        assertThat(get(ADMIN, "/api/admin/stop").json().path("stopping").asBoolean()).isTrue();
+
+        assertThat(get(ADMIN, "/api/admin/audit?action=stop").json().valueStream()
+                .map(line -> line.path("actor").asString() + " " + line.path("action").asString() + " "
+                        + line.path("detail").asString("")))
+                .containsExactly(ADMIN + " STOP_REQUESTED ",
+                        ADMIN + " STOP_REFUSED A benchmark is running. A cleanup is waiting.",
+                        ADMIN + " STOP_REQUESTED ");
+    }
+
+    @Test
+    @DisplayName("a participant who asks to stop Kronos is refused before anything reaches the VM")
+    void onlyAdministratorsStop() {
+        assertThat(post(ANNA, "/api/admin/stop").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(data.stopRequest()).doesNotExist();
+        assertThat(get(ADMIN, "/api/admin/audit?action=stop").json()).isEmpty();
+    }
+
     // The authorization matrix. "ok" passes the check of rights: any answer below 500 but 401, 403 and 404.
 
     private static final List<String> PERSONS = List.of(ADMIN, ANNA, BEN, CARL, DAVE, EVE, FRANK);
@@ -1904,7 +1945,9 @@ class SharedPortalTest {
             Map.entry("GET /api/admin/access", row("ok 403 403 403 403 403 403")),
             Map.entry("POST /api/admin/access/changes", row("ok 403 403 403 403 403 403")),
             Map.entry("GET /api/admin/access/changes/{changeId}", row("ok 403 403 403 403 403 403")),
-            Map.entry("GET /api/admin/audit", row("ok 403 403 403 403 403 403")));
+            Map.entry("GET /api/admin/audit", row("ok 403 403 403 403 403 403")),
+            Map.entry("GET /api/admin/stop", row("ok 403 403 403 403 403 403")),
+            Map.entry("POST /api/admin/stop", row("ok 403 403 403 403 403 403")));
 
     /** Endpoints that concern no application and no run, so the same for everybody who is signed in. */
     private static final List<String> NOT_SCOPED = List.of("GET /api/me", "GET /api/examples",
@@ -1962,6 +2005,9 @@ class SharedPortalTest {
             assertThat(hosting(ADMIN, "parking-anna", "GOOGLE_CLOUD").outcome()).isEqualTo("200");
         } else if (endpoint.endsWith("/outside-approval")) {
             assertThat(hosting(ADMIN, "parking-anna", "OUTSIDE_GOOGLE_CLOUD").outcome()).isEqualTo("200");
+        }
+        if (endpoint.equals("POST /api/admin/stop") && person.equals(ADMIN)) {
+            vm("{\"stopping\": true, \"reasons\": []}");
         }
         String changeId = endpoint.contains("{changeId}") ? send(ADMIN, HttpMethod.POST, "/api/admin/access/changes",
                 Map.of("add", List.of("new@example.com"))).json().path("id").asString() : "";

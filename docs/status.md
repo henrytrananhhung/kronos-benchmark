@@ -6,9 +6,24 @@ work is in the Git history.
 
 | | |
 |---|---|
-| **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of roles, access and required monitoring. They need people in a browser and a reachable participant application |
-| **Waiting for the owner** | Deploying the current version: the release on Google Cloud still runs Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the current code) |
+| **Next task** | The owner's review of Stop in the portal ([decision 112](decisions.md#shared-deployment)), which is built. After it [Wake Up](#wake-up), which is approved and not begun. Then the [open live checks](#open-live-checks-on-google-cloud), first those of roles, access and required monitoring. They need people in a browser and a reachable participant application |
+| **Waiting for the owner** | Deploying the version without Stop first and on its own: the release on Google Cloud still runs Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the current code). Then Stop, with its [live checks](#stop) |
 | **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. More participants before the live checks have passed |
+
+## Wake Up
+
+Approved by the owner as the second step after Stop, and to begin only after the review of Stop. Today only somebody with `gcloud`
+and this repository can start Kronos.
+
+- **What it is:** one small page on Cloud Run behind IAP, reachable while the VM is off. It shows whether Kronos is off, starting or
+  running, starts the VM, and links to Kronos and to `/admin/stop`. It is one more command of the worker's image, deployed by
+  `deploy.sh`, without a second build chain.
+- **Who:** everybody with access to Kronos may start it. The page reads the portal's IAP policy at every start. Only administrators
+  may stop, and only in the portal: the page gets no right to stop the VM.
+- **Its own Google account** may read and start the Kronos VM, read the health of the portal's backend service and read the portal's
+  IAP policy, each on that one resource. This is the approved exception to rule 2 in `CLAUDE.md`, which changes with this step.
+- **Also needed:** `backup.sh restore` marks the VM, so that nobody starts it while the disks are exchanged.
+- **Not part of it:** automatic stop, timers, tracking of activity, settings, a page under Admin, Cloud Scheduler.
 
 ## Open live checks on Google Cloud
 
@@ -23,6 +38,16 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
   open it with `--ingress=all` alone: only Kronos may reach Seed and Cleanup. Recommended: a load balancer with Cloud Armor that
   admits only the egress address that `smoke.sh` prints (about $23 a month while it exists).
 - **A test account** of the organization that is neither administrator nor participant, and a second participant.
+
+### Stop
+
+| Check | Passes when |
+|---|---|
+| `kronosctl check` after the deployment (part of `smoke.sh`) | "the VM waits for Stop in the portal" passes |
+| Stop during a trial, and again right after it | Refused both times, with the reasons |
+| Stop when nothing is unfinished | The VM is off within about a minute. After the next start Admin → Audit names the administrator |
+| Stop as a participant | The page has no button |
+| `deactivate`, then start the VM in the Google Cloud console | Benchmarks are accepted without `reactivate` |
 
 ### Roles, access and required monitoring
 
@@ -70,7 +95,8 @@ full qualification.
 ## Not tested
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, Cloud NAT under load, any official benchmark, and the current version, which is newer than the deployed one.
+  link, Cloud NAT under load, any official benchmark, and the current version, which is newer than the deployed one. Stop has run
+  only on simulated machines: the real scripts, systemd units, images and locks in containers, with stand-ins for Google.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
@@ -177,6 +203,6 @@ Local setup:
 
 ## Cleanup on the owner's computer
 
-Only the owner removes these leftovers of tests: the volumes `kronos-cpb_data`, `kronos-cpb_secrets`, `kronos-cdtest_root` and
-those of the Compose projects `kronos-https`, `kronos-dm` and `kronos-accept031`; the images tagged `v012` and `before-*` and the
-image `kit-test-parking`; and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.
+Only the owner removes these leftovers of tests: the volumes `kronos-cpb_data`, `kronos-cpb_secrets`, `kronos-cdtest_root`,
+`kronos-stoptest-data` and those of the Compose projects `kronos-https`, `kronos-dm` and `kronos-accept031`; the images tagged
+`v012` and `before-*` and the image `kit-test-parking`; and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.

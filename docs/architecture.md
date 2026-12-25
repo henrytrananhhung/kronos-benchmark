@@ -158,6 +158,9 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   alone. The pages poll it and reload their data when the run has ended.
 - **Updates never interrupt a run.** An administrator's `state/maintenance.json` makes the portal refuse starts and cleanups
   (503 `MAINTENANCE`); the deploy waits until no request file is left and nobody holds `load.lock`.
+- **Stop** (`/admin/stop`, decision 112, only in the cloud): the portal leaves an empty file, `platform/stop-request`, and waits up
+  to 10 s for the VM's `platform/stop-answer.json`. Without an answer it takes the request back. Whoever deletes the file decides,
+  so a request never works later. What the VM does is in [Stopping the VM](#stopping-the-vm).
 - **Reports show `result.json`** with the version of the benchmark definition that judged it, and mark each run as official, not
   official or custom. Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
@@ -316,6 +319,22 @@ are kept; older results keep their `conformance`.
 - **A dead worker loses nothing that was finished.** The next run or `recover` holds both locks, so every run without a
   result must be dead. After the cleanup, it combines the saved `execution.json` files into `result.json`. A violation
   that was already proven stays a FAIL.
+
+### Stopping the VM
+
+In the shared deployment, systemd sees `platform/stop-request` (`kronos-stop.path`, no timer) and runs `kronosctl stop-idle`:
+
+1. **Look.** Delete the request, then search the data folder for [unfinished work](../infra/gcp/README.md#stop-in-the-portal). A file
+   that cannot be read counts as unfinished.
+2. **Lock.** Take `worker.lock` and `load.lock` and keep them until the VM is off, so no run, cleanup or recovery can begin. A lock
+   that somebody holds, or that is missing, refuses the stop.
+3. **Close.** Answer, and stop the portal, so nobody can ask for anything new.
+4. **Look again.** What the portal accepted at the last moment is done first.
+5. **Stop** the runner and the monitor, and switch the VM off.
+
+When something is found or fails from step 3 on, `kronos-stop.service` runs `kronosctl up`: Kronos starts again, does the work, and
+the answer says why. The first `kronosctl up` after a boot removes an old request, an old answer and the pause of a `deactivate`,
+and only then starts to watch for the file.
 
 ## Constant load
 

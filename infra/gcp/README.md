@@ -21,7 +21,7 @@ kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google 
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
-| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
+| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
 | `teardown/` | `teardown.sh` |
 
 ## Prerequisites
@@ -237,14 +237,16 @@ has the same file system UUID that `/etc/fstab` mounts.
   configurations or owners, and asks only Google's fixed addresses; of the IAP policy only the portal's
   (`KRONOS_IAP_RESOURCE`). What it may change: [architecture](../../docs/architecture.md#participant-access). The portal may not write
   its results, only delete them.
+- **Stop:** the portal can only leave a file for the VM, which never reads its content. Somebody who took over the portal could use
+  it to switch Kronos off while nothing runs, but not to run anything on the VM.
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
   `access.json` are never in Git.
 
 ## Operation
 
-The platform runs on demand: when nobody tests, deactivate it. One command each, safe to repeat, from the repository root:
-`reactivate`, `deactivate`, `status`; `help` lists all.
+The platform runs on demand: when nobody tests, deactivate it or use [Stop in the portal](#stop-in-the-portal). Nothing stops it by
+itself. One command each, safe to repeat, from the repository root: `reactivate`, `deactivate`, `status`; `help` lists all.
 
 ```bash
 infra/gcp/operations/platform.sh status           # Git Bash, Linux, macOS, Cloud Shell
@@ -261,7 +263,7 @@ missing, or a Google Cloud sign-in that has expired (`gcloud auth login`). gclou
 - **deactivate** pauses new benchmarks and cleanups, waits until none runs (it never interrupts one; after
   `KRONOS_DRAIN_TIMEOUT_MINUTES` it gives up, allows them again and stops nothing), stops Kronos and the VM, scales the
   Cloud Run services listed in `KRONOS_CLOUD_RUN_SERVICES` to zero minimum instances (the previous value is kept as a
-  label on the service), and verifies. The pause stays on the data disk until reactivate has seen Kronos healthy.
+  label on the service), and verifies. Its pause ends when the VM starts again, whoever starts it; one from before it stays.
 - **reactivate** restores that scaling, starts the VM and Kronos, checks the data disk, the portal and the worker's sign of
   life, then allows benchmarks again and prints the portal address once the load balancer sees it.
 - **status** shows the VM, portal and worker health, the load balancer's view, Cloud Run scaling, a running or requested
@@ -269,7 +271,7 @@ missing, or a Google Cloud sign-in that has expired (`gcloud auth login`). gclou
   paused, or partly deactivated; the line says what to run), or `CHANGING` while the VM starts or stops.
 
 **Open collections:** deactivate does not wait for infrastructure measurements that Google has not published yet (about
-7 minutes after a load). It names how many are open, and they go on after the next reactivate. Google keeps these metrics for
+7 minutes after a load). It names how many are open, and they go on after the next start. Google keeps these metrics for
 about six weeks; after that, the report says that there is no data.
 
 Each step prints a line. reactivate ends with `Result: ACTIVE` and the portal address, deactivate with `Result: INACTIVE`.
@@ -278,6 +280,28 @@ When one fails, it says at which step, and running the same command again is saf
 Only resources named in `kronos.env` are touched; never participant applications, other projects or reused resources.
 Disks, configuration, reports, keys, network, IAM, certificate and kept test data stay as they are. While deactivated,
 the fixed costs below continue. A crash or reboot during a run is handled by the worker's recovery, as locally.
+
+### Stop in the portal
+
+Administrators can stop Kronos in the browser too, without this repository or `gcloud`: at `https://<portal>/admin/stop`, which has
+no menu entry (decision 112). The VM is off within about a minute, or the page says why Kronos goes on running:
+
+| It goes on while | Until |
+|---|---|
+| A benchmark, a trial or a cleanup waits or runs, also a cleanup or recovery after a crash | It has ended |
+| Infrastructure measurements are not finished | Normally 7 to 10 minutes after the load, at most about 25 |
+| A change of participants waits for the monitor | Normally less than a minute |
+| Kronos is paused: a deployment is running or has failed, or somebody used `drain` | A deployment succeeds, or somebody uses `undrain` or `reactivate` |
+| Something cannot be read, or the VM does not answer | An administrator has looked: `platform.sh ssh`, then `sudo journalctl -u kronos-stop` |
+
+- **The way out is `deactivate`.** It does not wait for measurements and participant changes, which go on after the next start. When the
+  monitor does not run, only `deactivate` can stop Kronos while measurements are open.
+- Kept test data, and a cleanup that has failed, do not hold Stop back. The first waits for a person, the second is tried again
+  after the next start.
+- Admin → Audit shows who asked and why it was refused. While Kronos is off, its address shows an error page of Google;
+  `reactivate` starts it again.
+- If the VM cannot be switched off, Kronos starts again and the page says so.
+- Stop leaves the Cloud Run services in `KRONOS_CLOUD_RUN_SERVICES` as they are. Only `deactivate` scales them, also afterwards.
 
 `deploy/deploy.sh up` builds images from the committed tree (tag = commit), snapshots the data disk, drains, waits until
 idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
