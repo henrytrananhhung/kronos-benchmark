@@ -102,6 +102,9 @@ if [[ -z "${KRONOS_EXISTING_REPOSITORY:-}" ]]; then
   remove "image repository" "${GC[@]}" artifacts repositories describe "$REPO_NAME" --location "$REPO_LOCATION" -- \
     "${GC[@]}" artifacts repositories delete "$REPO_NAME" --location "$REPO_LOCATION"
 fi
+"${GC[@]}" projects remove-iam-policy-binding "$KRONOS_PROJECT" --member "serviceAccount:$LAUNCHER_SA" \
+  --role "projects/$KRONOS_PROJECT/roles/$LAUNCHER_GROUP_ROLE" --condition=None --format=none 2>/dev/null \
+  || log "Launcher's role $LAUNCHER_GROUP_ROLE: not granted"
 remove "launcher's service account" "${GC[@]}" iam service-accounts describe "$LAUNCHER_SA" -- \
   "${GC[@]}" iam service-accounts delete "$LAUNCHER_SA"
 if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then

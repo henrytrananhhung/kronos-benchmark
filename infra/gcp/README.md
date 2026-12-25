@@ -247,7 +247,9 @@ has the same file system UUID that `/etc/fstab` mounts.
 - **Wake Up:** the launcher checks IAP's signed token like the portal, and starts Kronos only for people in the portal's IAP policy and
   only from its own page. Its Google account has no key and the custom role `kronosLauncher` (`compute.instances.get`,
   `compute.instances.start`, `compute.backendServices.get`, `iap.webServices.getIamPolicy`), bound only on the VM, the portal's backend
-  service and the portal's IAP policy. Somebody who took over the launcher could start the VM again and again and read its settings and
+  service and the portal's IAP policy. Its second role, `kronosLauncherGroup`, holds only `compute.instanceGroups.get`: without it Google
+  refuses the question for the portal's health. It is bound on the project, because Google allows no smaller place for it. Somebody who
+  took over the launcher could start the VM again and again and read its settings, the settings of the project's instance groups and
   the addresses of everyone with access. They could not stop or enter the VM, change access, or read results or keys.
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
@@ -327,11 +329,13 @@ infra/gcp/deploy/deploy.sh launcher   # the page itself, from the worker's image
 infra/gcp/verify/smoke.sh outside     # checks among other things that nobody gets in without sign-in
 ```
 
+- **`launcher.sh` may stop the first time** and say that its role does not exist. Google does not know the new role yet: run it again.
 - **Tell people the new address.** The portal's own address shows only Google's error page while Kronos is off.
 - **Run `deploy.sh launcher` again** after every new version, because `deploy.sh up` leaves the page alone, and after a change of
   `KRONOS_ADMINS` or `KRONOS_PARTICIPANT_DOMAINS`.
-- **Who:** every account of the participants' domains can open the page. Only administrators and participants can start Kronos. After a
-  change in Admin → Access, Google may need a few minutes.
+- **Who:** every account of the participants' domains can open the page. When their organization has more domains, Google lets in the
+  accounts of all of them. Only administrators and participants can start Kronos. After a change in Admin → Access, Google may need a
+  few minutes.
 - **Admin → Audit** shows once that the IAP policy was changed outside Kronos: that is `launcher.sh`.
 - **Who started Kronos** is in the log of the Cloud Run service for 30 days, and for 400 days in Google's audit log of the VM, as the
   reason of the request (in base64).

@@ -63,10 +63,11 @@ load_config() {
   FW_HEALTH="$p-allow-lb-health"
   FW_SSH="$p-allow-iap-ssh"
   FW_EGRESS="$p-deny-private-egress"
-  # The page with Wake Up (decision 113): its Cloud Run service, its account and that account's only role.
+  # The page with Wake Up (decision 113): its Cloud Run service, its account and that account's two roles.
   LAUNCHER="$p-launcher"
   LAUNCHER_SA="$p-launcher@$KRONOS_PROJECT.iam.gserviceaccount.com"
   LAUNCHER_ROLE=kronosLauncher
+  LAUNCHER_GROUP_ROLE=kronosLauncherGroup
   # On the VM while backup.sh restore exchanges its disks. The launcher does not start a VM that has it.
   MAINTENANCE_LABEL=kronos-maintenance
   # The portal port on the VM, reachable only from the load balancer and its health checks.

@@ -6,8 +6,8 @@ work is in the Git history.
 
 | | |
 |---|---|
-| **Next task** | The owner's review of Stop in the portal and of the page with Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)), which are built. Then the [open live checks](#open-live-checks-on-google-cloud), first those of roles, access and required monitoring. They need people in a browser and a reachable participant application |
-| **Waiting for the owner** | Deploying the version without Stop and Wake Up first and on its own: the release on Google Cloud still runs Spring Boot 4.1.3 with Tomcat 11.0.27 (CVE-2026-118028, fixed in the current code). Then the current version, with the live checks of [Stop](#stop). Then the page with [Wake Up](#wake-up), with its own |
+| **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need people in a browser and, in part, a reachable participant application |
+| **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
 | **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
@@ -28,26 +28,20 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 
 | Check | Passes when |
 |---|---|
-| `kronosctl check` after the deployment (part of `smoke.sh`) | "the VM waits for Stop in the portal" passes |
 | Stop during a trial, and again right after it | Refused both times, with the reasons |
-| Stop when nothing is unfinished | The VM is off within about a minute. After the next start Admin → Audit names the administrator |
+| Stop in the browser when nothing is unfinished | The VM is off within about a minute. After the next start Admin → Audit names the administrator |
 | Stop as a participant | The page has no button |
-| `deactivate`, then start the VM in the Google Cloud console | Benchmarks are accepted without `reactivate` |
 
 ### Wake Up
 
-Set it up as in [infra/gcp](../infra/gcp/README.md#wake-up), after the live checks of Stop.
-
 | Check | Passes when |
 |---|---|
-| `launcher.sh`, `deploy.sh launcher`, then `smoke.sh outside` | Google accepts the one role on the VM, the backend service and the IAP policy, and a whole domain in the page's own IAP policy. All checks named "Wake Up" pass |
-| Wake Up as a participant | "On" after about 2 minutes, and they can enter Kronos at once. Note the time |
+| Wake Up as an administrator and as a participant | "On" after about 2 minutes, and they can enter Kronos at once. Note the time |
 | Wake Up with the test account, and with a participant who was just removed | Refused, the second within a few minutes |
 | Two people press at once | One start |
 | Label `kronos-maintenance` on the stopped VM | "Off for maintenance", and no button |
 | Wake Up on a page that was left open for longer than the sign-in | One more sign-in at most, then the page. Google does not document what IAP does with the button's request |
 | The page's Google account tries to stop the VM | Google refuses it |
-| The start in Google's audit log of the VM | Names the person |
 
 ### Roles, access and required monitoring
 
@@ -95,9 +89,8 @@ full qualification.
 ## Not tested
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, Cloud NAT under load, any official benchmark, and the current version, which is newer than the deployed one. Stop has run
-  only on simulated machines: the real scripts, systemd units, images and locks in containers, with stand-ins for Google. The page
-  with Wake Up has run in its real image, but only against a stand-in for Google, and its scripts only against one for `gcloud`.
+  link, Cloud NAT under load, any official benchmark, Stop in the browser, Wake Up as a participant, and Stop during a real
+  benchmark: on the VM only its locks and a pause were held by hand.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
