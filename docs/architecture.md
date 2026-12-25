@@ -339,12 +339,17 @@ and only then starts to watch for the file.
 
 ### Starting the VM
 
-The launcher (decision 113) is one page without a script. It runs on Cloud Run, because it is needed while the portal is off.
+The launcher (decision 113) is one page. It runs on Cloud Run, because it is needed while the portal is off.
 
 - **Sign-in:** IAP lets in the accounts of the participants' domains. The launcher checks IAP's signed token itself, with the same
   `IapTokenVerifier` as the portal.
-- **State:** it asks Google for the state of the VM, and whether the load balancer sees the portal as healthy. "On" needs both. While
-  something changes, the browser loads the page again every 4 s. All open pages share one reading for 2 s.
+- **State:** it asks Google for the state of the VM, and whether the load balancer sees the portal as healthy. "On" with its buttons
+  needs both. All open pages share one reading for 2 s. In a stop, the portal closes about 20 s before Google says that the VM stops.
+  Until then the page says only what is known: the machine is on, and Kronos does not answer right now. After 2 minutes of that it is a
+  problem.
+- **Looking again:** the server makes the whole page, and a short script only loads it again: every 4 s while something changes, every
+  30 s in a problem while somebody sees the page, and at once when somebody comes back to its tab. "On" and "off" ask nothing, except
+  for 2 minutes after a visit to Stop, which is confirmed in another tab. The browser may run only this one script.
 - **Start:** only a `POST` from the page itself counts. The launcher then reads the portal's IAP policy, and only somebody who holds the
   entry role as a `user:` without a condition goes on; when the policy cannot be read, nobody does. It starts the VM only when that is off
   and has no label `kronos-maintenance`. It handles one press at a time, so two people make one start.

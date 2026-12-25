@@ -20,9 +20,12 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Base64;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
@@ -165,12 +168,12 @@ class LauncherTest {
             PROVISIONING | UNHEALTHY | 0 |                               | Kronos is starting            | 4
             STAGING      | UNHEALTHY | 0 |                               | Kronos is starting            | 4
             RUNNING      | UNHEALTHY | 4 | "app":"kronos"                | Kronos is starting            | 4
-            RUNNING      | UNHEALTHY | 5 | "app":"kronos"                | Kronos does not answer        | 30
+            RUNNING      | UNHEALTHY | 5 | "app":"kronos"                | Kronos is on                  | 4
             RUNNING      | UNHEALTHY | 1 | "kronos-maintenance":"true"   | Kronos is off for maintenance | 30
             RUNNING      | HEALTHY   | 1 | "app":"kronos"                | Kronos is on                  | 0
             RUNNING      | HEALTHY   | 9 | "kronos-maintenance":"true"   | Kronos is on                  | 0
-            PENDING_STOP | HEALTHY   | 9 |                               | Kronos is switching off       | 4
-            STOPPING     | HEALTHY   | 9 |                               | Kronos is switching off       | 4
+            PENDING_STOP | HEALTHY   | 9 |                               | Kronos is stopping            | 4
+            STOPPING     | HEALTHY   | 9 |                               | Kronos is stopping            | 4
             REPAIRING    | UNHEALTHY | 9 |                               | Kronos does not answer        | 30
             SUSPENDED    | UNHEALTHY | 9 |                               | Nothing is known about Kronos | 30
             """)
@@ -184,12 +187,70 @@ class LauncherTest {
         assertThat(page.statusCode()).isEqualTo(200);
         assertThat(page.body()).contains("<title>" + title + "</title>", "<h1>" + title + "</h1>", MIA);
         assertThat(page.body().contains(WAKE_UP)).isEqualTo(title.equals("Kronos is off"));
-        assertThat(page.body().contains("Open Kronos")).isEqualTo(title.equals("Kronos is on"));
-        assertThat(page.body().contains("/admin/stop")).isEqualTo(title.equals("Kronos is on"));
-        assertThat(page.headers().firstValue("Refresh").orElse("0; url=/")).isEqualTo(again + "; url=/");
+        boolean on = title.equals("Kronos is on") && health.equals("HEALTHY");
+        assertThat(page.body().contains("Open Kronos")).isEqualTo(on);
+        assertThat(page.body().contains("/admin/stop")).isEqualTo(on);
+        assertThat(page.body()).contains("<body data-again=\"" + again + "\">");
         assertThat(page.headers().firstValue("Cache-Control")).contains("no-store");
         assertThat(page.headers().firstValue("Content-Security-Policy").orElseThrow())
                 .contains("default-src 'none'", "frame-ancestors 'none'");
+    }
+
+    @Test
+    void theBrowserMayRunOnlyTheScriptOfThePage() throws Exception {
+        HttpResponse<String> page = open();
+
+        String[] scripts = page.body().split("<script>");
+        assertThat(scripts).hasSize(2);
+        String fingerprint = Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
+                .digest(scripts[1].substring(0, scripts[1].indexOf("</script>")).getBytes(StandardCharsets.UTF_8)));
+        assertThat(page.headers().firstValue("Content-Security-Policy").orElseThrow())
+                .contains("; script-src 'sha256-" + fingerprint + "';");
+    }
+
+    /** The portal closes first, and the VM stops about 20 seconds later. A stop soon after a start is no new start. */
+    @ParameterizedTest
+    @ValueSource(ints = {2, 300})
+    void followsAStopWithoutAlarmAndSaysOnlyWhatGoogleHasConfirmed(int minutes) throws Exception {
+        Duration started = Duration.ofMinutes(minutes);
+        Instant start = now.minus(started);
+        google.health = "HEALTHY";
+        machine("RUNNING", started, "");
+        assertThat(open().body()).contains("<h1>Kronos is on</h1>", "Open Kronos");
+
+        google.health = "UNHEALTHY";
+        machine("RUNNING", Duration.between(start, now), "");
+        assertThat(open().body()).contains("<h1>Kronos is on</h1>", "Kronos does not answer right now")
+                .doesNotContain("Open Kronos", "tell a Kronos administrator", "Kronos is stopping");
+        machine("STOPPING", Duration.between(start, now), "");
+        assertThat(open().body()).contains("<h1>Kronos is stopping</h1>").doesNotContain(WAKE_UP);
+        machine("TERMINATED", Duration.between(start, now), "");
+        assertThat(open().body()).contains("<h1>Kronos is off</h1>", WAKE_UP);
+    }
+
+    @Test
+    void warnsWhenThePortalIsSilentForLongUntilItAnswersAgain() throws Exception {
+        machine("RUNNING", Duration.ofHours(1), "");
+        assertThat(open().body()).contains("Kronos does not answer right now");
+
+        now = now.plus(KronosMachine.LONGEST_SILENCE);
+        assertThat(open().body()).contains("<h1>Kronos does not answer</h1>", "tell a Kronos administrator");
+
+        google.health = "HEALTHY";
+        now = now.plus(KronosMachine.SHARED);
+        assertThat(open().body()).contains("Open Kronos");
+        google.health = "UNHEALTHY";
+        now = now.plus(KronosMachine.SHARED);
+        assertThat(open().body()).contains("Kronos does not answer right now");
+    }
+
+    @Test
+    void aStartThatIsFollowedAndTakesTooLongIsAProblemAtOnce() throws Exception {
+        machine("RUNNING", Duration.ofMinutes(1), "");
+        assertThat(open().body()).contains("… Kronos is starting");
+
+        now = now.plus(KronosMachine.LONGEST_START);
+        assertThat(open().body()).contains("<h1>Kronos does not answer</h1>");
     }
 
     @Test

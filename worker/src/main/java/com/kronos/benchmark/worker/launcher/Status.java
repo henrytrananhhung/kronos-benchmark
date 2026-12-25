@@ -19,7 +19,9 @@ record Status(State state, Duration since) {
         KRONOS_STARTING,
         STOPPING,
         MAINTENANCE,
-        /** The machine is on, but the portal does not answer, long after the start. */
+        /** The machine is on, and the portal has just stopped answering: before every stop, and while it starts again. */
+        CLOSED,
+        /** The machine is on, but the portal has not answered for long. */
         NOT_ANSWERING,
         UNKNOWN
     }

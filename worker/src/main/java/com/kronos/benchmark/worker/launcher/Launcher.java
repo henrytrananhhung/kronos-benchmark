@@ -36,14 +36,14 @@ public final class Launcher implements AutoCloseable {
     private final LauncherPage page;
 
     /** @param location for a redirect, else null */
-    private record Reply(int status, String body, int again, String location) {
+    private record Reply(int status, String body, String location) {
 
         static Reply problem(int status, String title, String text) {
-            return new Reply(status, LauncherPage.problem(title, text), 0, null);
+            return new Reply(status, LauncherPage.problem(title, text), null);
         }
 
         static Reply toThePage() {
-            return new Reply(303, "", 0, "/");
+            return new Reply(303, "", "/");
         }
     }
 
@@ -130,8 +130,7 @@ public final class Launcher implements AutoCloseable {
     }
 
     private Reply page(int status, String person, String notice) {
-        Status kronos = machine.status();
-        return new Reply(status, page.of(kronos, person, notice), LauncherPage.again(kronos.state()), null);
+        return new Reply(status, page.of(machine.status(), person, notice), null);
     }
 
     private static void send(HttpExchange exchange, Reply reply) throws IOException {
@@ -139,15 +138,12 @@ public final class Launcher implements AutoCloseable {
         headers.set("Content-Type", "text/html; charset=utf-8");
         headers.set("Cache-Control", "no-store");
         // No form-action: with an old sign-in, the answer to the button is a redirect to Google, which Chrome would block.
-        headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:;"
-                + " base-uri 'none'; frame-ancestors 'none'");
+        headers.set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; script-src "
+                + LauncherPage.SCRIPT + "; img-src data:; base-uri 'none'; frame-ancestors 'none'");
         headers.set("X-Content-Type-Options", "nosniff");
         headers.set("Referrer-Policy", "same-origin");
         if (reply.location() != null) {
             headers.set("Location", reply.location());
-        }
-        if (reply.again() > 0) {
-            headers.set("Refresh", reply.again() + "; url=/");
         }
         byte[] body = reply.body().getBytes(StandardCharsets.UTF_8);
         try (exchange) {

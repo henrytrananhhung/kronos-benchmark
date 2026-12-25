@@ -29,7 +29,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 | Check | Passes when |
 |---|---|
 | Stop during a trial, and again right after it | Refused both times, with the reasons |
-| Stop in the browser when nothing is unfinished | The VM is off within about a minute. After the next start Admin → Audit names the administrator |
+| Stop with the page with Wake Up open in another tab | That page goes from "on" over "stopping" to "off" by itself. After the next start Admin → Audit names the administrator |
 | Stop as a participant | The page has no button |
 
 ### Wake Up
@@ -89,8 +89,8 @@ full qualification.
 ## Not tested
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, Cloud NAT under load, any official benchmark, Stop in the browser, Wake Up as a participant, and Stop during a real
-  benchmark: on the VM only its locks and a pause were held by hand.
+  link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
+  its locks and a pause were held by hand.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.

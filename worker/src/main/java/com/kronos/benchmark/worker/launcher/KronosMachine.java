@@ -29,6 +29,8 @@ final class KronosMachine {
     static final String MAINTENANCE_LABEL = "kronos-maintenance";
     /** A start takes about 2 minutes. Much later, something is wrong. */
     static final Duration LONGEST_START = Duration.ofMinutes(5);
+    /** Kronos closes about 20 seconds before Google says that the VM stops. Much later, something is wrong. */
+    static final Duration LONGEST_SILENCE = Duration.ofMinutes(2);
     /** For so long after a start, Google may still say that the VM is off. */
     static final Duration SEEN_LATE = Duration.ofSeconds(30);
     /** All open pages share one reading for so long. */
@@ -51,6 +53,10 @@ final class KronosMachine {
     private Instant lastRead;
     /** The last start from here, until the VM is seen on. */
     private Instant asked;
+    /** The start of the VM after which the portal has answered. */
+    private Instant answered;
+    /** Since when the portal has not answered on a running VM. */
+    private Instant silent;
 
     synchronized Status status() {
         Instant now = clock.instant();
@@ -126,15 +132,23 @@ final class KronosMachine {
 
     private Status running(JsonNode machine, boolean marked) {
         asked = null;
-        Duration since = since(startOf(machine));
+        Instant start = startOf(machine);
+        Duration since = since(start);
         if (portalAnswers()) {
+            answered = start;
+            silent = null;
             return new Status(State.ON, since);
+        }
+        if (silent == null) {
+            silent = clock.instant();
         }
         if (marked) {
             return Status.of(State.MAINTENANCE);
         }
-        return since != null && since.compareTo(LONGEST_START) < 0 ? new Status(State.KRONOS_STARTING, since)
-                : Status.of(State.NOT_ANSWERING);
+        if (since != null && since.compareTo(LONGEST_START) < 0 && !start.equals(answered)) {
+            return new Status(State.KRONOS_STARTING, since);
+        }
+        return Status.of(since(silent).compareTo(LONGEST_SILENCE) < 0 ? State.CLOSED : State.NOT_ANSWERING);
     }
 
     /** Whether the load balancer sees the portal, as its health check does every 10 seconds. */

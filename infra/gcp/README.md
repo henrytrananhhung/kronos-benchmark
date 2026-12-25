@@ -339,8 +339,8 @@ infra/gcp/verify/smoke.sh outside     # checks among other things that nobody ge
 - **Admin → Audit** shows once that the IAP policy was changed outside Kronos: that is `launcher.sh`.
 - **Who started Kronos** is in the log of the Cloud Run service for 30 days, and for 400 days in Google's audit log of the VM, as the
   reason of the request (in base64).
-- **"Kronos does not answer":** the VM is on, but the portal is not healthy 5 minutes after the start. `platform.sh status` and
-  `platform.sh boot-log` show more.
+- **"Kronos does not answer":** the VM is on, but the portal is not healthy 5 minutes after the start, or for 2 minutes later on.
+  `platform.sh status` and `platform.sh boot-log` show more.
 - **"Kronos is off for maintenance":** `backup.sh restore` is exchanging the disks, or has failed and said how to go on. For other work
   on the stopped VM, give it the same label yourself: `kronos-maintenance`, with any value.
 
