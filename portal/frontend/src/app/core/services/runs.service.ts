@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { inject, Injectable, signal } from '@angular/core';
+import { Observable, tap } from 'rxjs';
 import {
   PendingCleanup,
   RunCases,
@@ -10,17 +10,22 @@ import {
   Visibility,
   WorkerStatus,
 } from '~/shared/models/run.model';
+import { rememberIn } from './latest';
 
 @Injectable({ providedIn: 'root' })
 export class RunsService {
   private readonly http = inject(HttpClient);
 
+  /** The last answers of findAll and worker. A page may show them at once, while it asks anew. */
+  readonly latest = signal<RunSummary[] | null>(null);
+  readonly latestWorker = signal<WorkerStatus | null>(null);
+
   worker(): Observable<WorkerStatus> {
-    return this.http.get<WorkerStatus>('/api/worker');
+    return this.http.get<WorkerStatus>('/api/worker').pipe(rememberIn(this.latestWorker));
   }
 
   findAll(): Observable<RunSummary[]> {
-    return this.http.get<RunSummary[]>('/api/runs');
+    return this.http.get<RunSummary[]>('/api/runs').pipe(rememberIn(this.latest));
   }
 
   find(runId: string): Observable<RunProgress> {
@@ -43,7 +48,9 @@ export class RunsService {
 
   /** Asks the worker to remove the test data the run has kept, or to try again. */
   cleanUp(runId: string): Observable<RunProgress> {
-    return this.http.post<RunProgress>(`${this.url(runId)}/cleanup`, null);
+    return this.http
+      .post<RunProgress>(`${this.url(runId)}/cleanup`, null)
+      .pipe(tap(() => this.forget()));
   }
 
   cancel(runId: string): Observable<RunProgress> {
@@ -52,12 +59,20 @@ export class RunsService {
 
   /** Shares the report with everybody who may use this Kronos, or makes it private again. */
   setVisibility(runId: string, visibility: Visibility): Observable<RunProgress> {
-    return this.http.put<RunProgress>(`${this.url(runId)}/visibility`, { visibility });
+    return this.http
+      .put<RunProgress>(`${this.url(runId)}/visibility`, { visibility })
+      .pipe(tap(() => this.forget()));
   }
 
   /** Only for administrators: deletes the report and the evidence of this run. */
   delete(runId: string): Observable<void> {
-    return this.http.delete<void>(this.url(runId));
+    return this.http.delete<void>(this.url(runId)).pipe(tap(() => this.forget()));
+  }
+
+  /** What is remembered would show the opposite of what the person has just done. */
+  private forget(): void {
+    this.latest.set(null);
+    this.latestWorker.set(null);
   }
 
   /** Address of result.json, the file of the worker. */

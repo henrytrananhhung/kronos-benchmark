@@ -3,7 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
-  effect,
+  ElementRef,
   inject,
   input,
   output,
@@ -23,7 +23,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import { catchError, debounceTime, map, merge, of, startWith, switchMap, tap } from 'rxjs';
+import { catchError, map, merge, Observable, of, switchMap, tap, timer } from 'rxjs';
 import { toApiError } from '~/core/services/api-error';
 import { forEachOperation, OPERATIONS, WITH_MINIMUM } from '~/shared/models/operations';
 import {
@@ -43,6 +43,8 @@ import { PresetChoiceComponent } from '../preset-choice/preset-choice.component'
 import { WorkloadPlanComponent } from '../workload-plan/workload-plan.component';
 
 const WHOLE = Validators.pattern(/^\d+$/);
+/** How long somebody who types has to pause before the plan is asked for. */
+const TYPING_PAUSE_MILLIS = 250;
 
 function count(): FormControl<number | null> {
   return new FormControl<number | null>(null, [Validators.required, Validators.min(1), WHOLE]);
@@ -96,6 +98,7 @@ function mixOf(group: MixForm): OperationMix {
 export class RunFormComponent {
   private readonly builder = inject(NonNullableFormBuilder);
   private readonly workloads = inject(WorkloadsService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly applicationId = input.required<string>();
   /** Why a benchmark cannot start now. */
@@ -236,17 +239,23 @@ export class RunFormComponent {
           this.preview.set(null);
           this.problem.set(null);
         }),
-        debounceTime(250),
+        // A new request also ends the question for the one before, so an old plan never stands beside new values.
         switchMap((request) =>
-          request === null
-            ? of({ preview: null, problem: this.settings() ? 'Correct the marked fields.' : null })
-            : this.workloads.preview(request.preset, request.options).pipe(
-                map((preview) => ({ preview, problem: null })),
-                catchError((error: unknown) =>
-                  of({ preview: null, problem: toApiError(error).message }),
-                ),
-                startWith({ preview: null, problem: null }),
-              ),
+          this.typingPause().pipe(
+            switchMap(() =>
+              request === null
+                ? of({
+                    preview: null,
+                    problem: this.settings() ? 'Correct the marked fields.' : null,
+                  })
+                : this.workloads.preview(request.preset, request.options).pipe(
+                    map((preview) => ({ preview, problem: null })),
+                    catchError((error: unknown) =>
+                      of({ preview: null, problem: toApiError(error).message }),
+                    ),
+                  ),
+            ),
+          ),
         ),
         takeUntilDestroyed(),
       )
@@ -254,17 +263,12 @@ export class RunFormComponent {
         this.preview.set(preview);
         this.problem.set(problem);
       });
-    effect(() => {
-      const minimum = this.settings()?.official.minReservePercent ?? 0;
-      const reserve = this.official.controls.mix.controls[WITH_MINIMUM];
-      reserve.setValidators([
-        Validators.required,
-        Validators.min(minimum),
-        Validators.max(100),
-        WHOLE,
-      ]);
-      reserve.updateValueAndValidity();
-    });
+  }
+
+  /** More digits may follow while the cursor is in a field of numbers. Every choice is planned at once. */
+  private typingPause(): Observable<unknown> {
+    const typing = this.host.nativeElement.querySelector('input[type="number"]:focus') !== null;
+    return timer(typing ? TYPING_PAUSE_MILLIS : 0);
   }
 
   /** Back to the recommended settings of the official sustained benchmark. They are not required. */
@@ -295,6 +299,7 @@ export class RunFormComponent {
     upTo(this.official.controls.executions, limits.executions);
     upTo(this.official.controls.preAllocatedVUs, limits.virtualUsers, official.minPreAllocatedVUs);
     upTo(this.official.controls.maxVUs, limits.virtualUsers, official.minPreAllocatedVUs);
+    upTo(this.official.controls.mix.controls[WITH_MINIMUM], 100, official.minReservePercent);
     const custom = this.custom.controls;
     upTo(custom.users, limits.users);
     upTo(custom.raceUsers, limits.users);

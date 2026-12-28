@@ -1,5 +1,5 @@
 import { HttpClient } from '@angular/common/http';
-import { inject, Injectable } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { Observable, shareReplay } from 'rxjs';
 import {
   ApplicationAccess,
@@ -11,6 +11,7 @@ import {
   IntegrationExample,
   SavedApplication,
 } from '~/shared/models/application.model';
+import { rememberIn } from './latest';
 
 @Injectable({ providedIn: 'root' })
 export class ApplicationsService {
@@ -18,8 +19,11 @@ export class ApplicationsService {
   /** A setting of the portal, so it is asked once. A failed question is asked again. */
   private readonly demos = this.http.get<DemoAvailability>('/api/demo').pipe(shareReplay(1));
 
+  /** The last answer of findAll. A page may show it at once, while it asks anew. */
+  readonly latest = signal<ApplicationSummary[] | null>(null);
+
   findAll(): Observable<ApplicationSummary[]> {
-    return this.http.get<ApplicationSummary[]>('/api/applications');
+    return this.http.get<ApplicationSummary[]>('/api/applications').pipe(rememberIn(this.latest));
   }
 
   find(id: string): Observable<SavedApplication> {

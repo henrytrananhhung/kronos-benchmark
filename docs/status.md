@@ -7,7 +7,7 @@ work is in the Git history.
 | | |
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need people in a browser and, in part, a reachable participant application |
-| **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
+| **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)). Whether and how to change Reports with many runs, and pages that are open during a deployment: both are under [known limitations](#known-limitations), and neither is approved |
 | **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
@@ -90,7 +90,7 @@ full qualification.
 
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
   link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
-  its locks and a pause were held by hand.
+  its locks and a pause were held by hand. Compressed answers behind the load balancer and IAP.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
@@ -168,6 +168,14 @@ Integration and portal:
 - The trial page assigns a failed check to a likely step by its group. It says "probably".
 - Pages poll at different intervals, so two open pages can show different stages for a few seconds. After a revocation
   a person's list keeps the application until the page is reloaded; a start from it is refused.
+- Whoever goes from the progress of a running benchmark back to the form can press Start for up to 2 seconds, until the page has
+  asked for the state of the worker. Such a start is refused.
+- **Reports reads, sends and draws every run,** and asks for all of them again every 5 seconds, so it gets slower with each run. My
+  App and Run Benchmark read every run too, for the last results of the applications.
+- **After a deployment,** a page that was open before cannot load a page whose code it does not have yet: the click does nothing
+  until a reload. A new tab can run the old version from the browser's cache for a while: the older that version, the longer.
+  **After a rollback the page can stay empty,** because the server compares only the dates of the files. A normal reload does not
+  help then, only Ctrl+F5. Seen locally, not checked on Google Cloud.
 
 Runs and results:
 

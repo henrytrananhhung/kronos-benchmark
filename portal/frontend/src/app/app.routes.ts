@@ -32,6 +32,7 @@ export const routes: Routes = [
   {
     path: 'run',
     title: 'Run Benchmark · Kronos Benchmark',
+    data: { preload: true },
     loadComponent: () =>
       import('./features/benchmark/pages/benchmark-page.component').then(
         (m) => m.BenchmarkPageComponent,
@@ -40,6 +41,7 @@ export const routes: Routes = [
   {
     path: 'reports',
     title: 'Reports · Kronos Benchmark',
+    data: { preload: true },
     loadComponent: () =>
       import('./features/reports/pages/reports-page.component').then((m) => m.ReportsPageComponent),
   },

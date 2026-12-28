@@ -1,5 +1,8 @@
 server:
   shutdown: graceful
+  # Pages, scripts and JSON shrink to about a third. Nothing in front of the portal compresses them, also not in the cloud.
+  compression:
+    enabled: true
 
 spring:
   threads:

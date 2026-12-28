@@ -1,7 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable, Signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
-import { catchError, Observable, of } from 'rxjs';
+import { catchError, Observable, of, shareReplay } from 'rxjs';
 import { Preset, RunOptions } from '~/shared/models/run.model';
 import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.model';
 
@@ -9,9 +9,11 @@ import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.mode
 @Injectable({ providedIn: 'root' })
 export class WorkloadsService {
   private readonly http = inject(HttpClient);
+  /** Fixed numbers of this release, so they are asked once. A failed question is asked again. */
+  private readonly fixed = this.http.get<WorkloadSettings>('/api/workloads').pipe(shareReplay(1));
 
   settings(): Observable<WorkloadSettings> {
-    return this.http.get<WorkloadSettings>('/api/workloads');
+    return this.fixed;
   }
 
   /** For a component that only shows them: undefined until the answer is there, null when there is none. */

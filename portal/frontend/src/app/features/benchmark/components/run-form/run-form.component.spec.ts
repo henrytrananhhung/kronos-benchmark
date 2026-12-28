@@ -97,6 +97,63 @@ describe('RunFormComponent', () => {
     settle();
   }
 
+  /** Types into a field that has the cursor, without waiting afterwards. */
+  function press(selector: string, value: string): void {
+    const field = element.querySelector<HTMLInputElement>(selector)!;
+    field.focus();
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  it('asks for the plan of a chosen workload at once, and only once', () => {
+    answer(plan('trial', []));
+    element
+      .querySelectorAll<HTMLInputElement>('kronos-preset-choice input[type="radio"]')[2]
+      .click();
+    fixture.detectChanges();
+    expect(button().disabled).toBe(true);
+    vi.advanceTimersByTime(0);
+
+    expect(answer(plan('sustained', [])).preset).toBe('sustained');
+    expect(button().disabled).toBe(false);
+    settle();
+    http.expectNone('/api/workloads/preview');
+    expect(button().disabled).toBe(false);
+  });
+
+  it('asks only when somebody who types pauses, and starts nothing before', () => {
+    answer(plan('trial', []));
+    choose(2);
+    answer(plan('sustained', []));
+
+    press('[formControlName="executions"]', '2');
+    vi.advanceTimersByTime(200);
+    press('[formControlName="executions"]', '3');
+    vi.advanceTimersByTime(200);
+    http.expectNone('/api/workloads/preview');
+    submit();
+    expect(started).toEqual([]);
+
+    vi.advanceTimersByTime(50);
+    expect(answer(plan('sustained', [])).options).toEqual(
+      expect.objectContaining({ executions: 3 }),
+    );
+    expect(button().disabled).toBe(false);
+  });
+
+  it('never shows the plan of the values before beside new ones', () => {
+    answer(plan('trial', []));
+    choose(2);
+    const before = http.expectOne('/api/workloads/preview');
+
+    press('[formControlName="executions"]', '2');
+
+    expect(before.cancelled).toBe(true);
+    vi.advanceTimersByTime(250);
+    answer(plan('sustained', []));
+  });
+
   it('starts the fixed trial without options, and shows its size from the backend', () => {
     expect(answer(plan('trial', [{ id: 'trial', planned: [210, 60, 30] }]))).toEqual({
       preset: 'trial',

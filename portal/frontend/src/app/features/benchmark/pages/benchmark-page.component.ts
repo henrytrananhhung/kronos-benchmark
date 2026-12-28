@@ -26,6 +26,7 @@ import {
 } from 'rxjs';
 import { ApiError, toApiError } from '~/core/services/api-error';
 import { ApplicationsService } from '~/core/services/applications.service';
+import { showRemembered } from '~/core/services/latest';
 import { RunsService } from '~/core/services/runs.service';
 import { SessionService } from '~/core/services/session.service';
 import { ConfirmationService } from '~/shared/components/confirmation-dialog/confirmation.service';
@@ -95,8 +96,12 @@ export class BenchmarkPageComponent {
   readonly application = input<string>();
   readonly run = input<string>();
 
+  /** The applications as an earlier visit has read them. The page shows them until this visit has its own answer. */
+  private readonly remembered = this.applicationsService.latest();
   protected readonly applications = signal<ApplicationSummary[] | null>(null);
-  protected readonly worker = signal<WorkerStatus | null>(null);
+  /** Nothing starts on what is remembered: the setup, an approval or the role of the person may have changed. */
+  protected readonly upToDate = computed(() => this.applications() !== this.remembered);
+  protected readonly worker = signal<WorkerStatus | null>(this.runs.latestWorker());
   protected readonly progress = signal<RunProgress | null>(null);
   protected readonly error = signal<ApiError | null>(null);
   protected readonly connectionError = signal<ApiError | null>(null);
@@ -121,6 +126,8 @@ export class BenchmarkPageComponent {
   });
   /** Restarts following the run, after a cleanup was requested. */
   private readonly followAgain = new Subject<void>();
+  /** The answer to the start, shown at once on the page of the new run. Used only once, because it grows old. */
+  private startAnswer: RunProgress | null = null;
   /** Its own banner, because somebody else has to act. */
   protected readonly targetWaits = computed(() => {
     const application = this.selected();
@@ -201,9 +208,13 @@ export class BenchmarkPageComponent {
 
   constructor() {
     const destroyed = inject(DestroyRef);
+    showRemembered(this.applicationsService.latest, this.applications);
     this.applicationsService.findAll().subscribe({
       next: (applications) => this.applications.set(applications),
-      error: (error: unknown) => this.error.set(toApiError(error)),
+      error: (error: unknown) => {
+        this.applications.set(null);
+        this.error.set(toApiError(error));
+      },
     });
     // An administrator may approve the target meanwhile: read the applications again until it is approved.
     poll(TARGET_POLL_MILLIS, () => this.quietly(this.applicationsService.findAll()), {
@@ -222,7 +233,10 @@ export class BenchmarkPageComponent {
     );
     toObservable(this.run)
       .pipe(
-        tap(() => this.progress.set(null)),
+        tap((runId) => {
+          this.progress.set(this.startAnswer?.run.runId === runId ? this.startAnswer : null);
+          this.startAnswer = null;
+        }),
         switchMap((runId) =>
           runId
             ? this.followAgain.pipe(
@@ -247,7 +261,10 @@ export class BenchmarkPageComponent {
     startAfterCleanup(this.runs, this.confirmation, run, () => this.starting.set(false))
       .pipe(finalize(() => this.starting.set(false)))
       .subscribe({
-        next: (progress) => this.open(progress.run.runId),
+        next: (progress) => {
+          this.startAnswer = progress;
+          this.open(progress.run.runId);
+        },
         error: (error: unknown) => {
           const refused = toApiError(error);
           this.error.set(refused);

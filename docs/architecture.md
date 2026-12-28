@@ -131,6 +131,11 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   of that application would remove; `POST /api/runs/<id>/cleanup` asks for the cleanup. A start that does not name every
   kept batch in the way is answered 409 `PENDING_CLEANUP`. The application ID and Base URL shown for a run come from the
   configuration of that run.
+- **A click on a tab shows at once.** The code of Run Benchmark and Reports is loaded in advance, after the first page. Both paint
+  their heading, then the last lists that the browser has read (`core/services/latest.ts`), and ask again at every visit. What is
+  remembered is only shown: nothing starts before this visit has its own list, because the setup, an approval or a role may have
+  changed.
+- **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
   address it was entered for. With `managementAuth` `NONE`, worker and portal need no key, and the worker does not even
   read a stored one, so it cannot be sent by accident.

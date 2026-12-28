@@ -137,7 +137,7 @@
     <kronos-run-form
       [applicationId]="application.id"
       [obstacle]="obstacle()"
-      [busy]="starting()"
+      [busy]="starting() || !upToDate()"
       (started)="start($event)"
     />
   </div>

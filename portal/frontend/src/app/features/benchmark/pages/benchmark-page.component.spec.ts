@@ -265,6 +265,110 @@ describe('BenchmarkPageComponent', () => {
     http.expectNone({ method: 'POST', url: '/api/runs' });
   });
 
+  /** Leaves the page after its first answers and opens it again, up to the plan of the trial. */
+  function visitAgain(): HTMLElement {
+    const planned = () => {
+      vi.advanceTimersByTime(0);
+      http.expectOne('/api/workloads/preview').flush({
+        preset: 'trial',
+        category: 'TRIAL',
+        official: false,
+        executions: [SETTINGS.trial],
+        scheduledOperations: 300,
+        planned: SETTINGS.trial.planned,
+      });
+      fixture.detectChanges();
+    };
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, pendingCleanups: [KEPT] });
+    fixture.detectChanges();
+    http.expectOne('/api/workloads').flush(SETTINGS);
+    fixture.detectChanges();
+    planned();
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(BenchmarkPageComponent);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    // The heading comes first, because the form takes a moment to draw.
+    expect(element.querySelector('h1')?.textContent).toBe('Run Benchmark');
+    expect(element.querySelector('kronos-run-form')).toBeNull();
+    vi.advanceTimersToNextFrame();
+    fixture.detectChanges();
+    expect(element.querySelector('kronos-run-form')).not.toBeNull();
+    expect(element.textContent).toContain('Test data of an earlier benchmark');
+    planned();
+    return element;
+  }
+
+  const submit = (element: HTMLElement) =>
+    element.querySelector<HTMLButtonElement>('[type="submit"]');
+
+  it('shows what it knew when it is opened again, but starts nothing before it has asked', () => {
+    const element = visitAgain();
+    expect(submit(element)!.disabled).toBe(true);
+
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    fixture.detectChanges();
+
+    expect(submit(element)!.disabled).toBe(false);
+  });
+
+  it('starts nothing when the application was changed since the last visit', () => {
+    const element = visitAgain();
+    http.expectOne('/api/applications').flush([{ ...APPLICATION, role: 'VIEWER' }]);
+    fixture.detectChanges();
+
+    expect(submit(element)!.disabled).toBe(true);
+    expect(element.textContent).toContain('As a viewer you can read the reports');
+  });
+
+  it('shows only the problem when the applications may not be read any more', () => {
+    const element = visitAgain();
+    http
+      .expectOne('/api/applications')
+      .flush(
+        { code: 'NOT_REGISTERED', message: 'anna@x is not registered for Kronos', issues: [] },
+        { status: 403, statusText: 'Forbidden' },
+      );
+    fixture.detectChanges();
+
+    expect(submit(element)).toBeNull();
+    expect(element.textContent).toContain('anna@x is not registered for Kronos');
+  });
+
+  it('shows a new run at once with the answer to its start, and asks for its state as before', () => {
+    const element = fixture.nativeElement as HTMLElement;
+    const shown = () => element.querySelector('kronos-run-progress');
+    const go = (run: string | undefined) => {
+      fixture.componentRef.setInput('run', run);
+      fixture.detectChanges();
+    };
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    (fixture.componentInstance as unknown as { start(run: object): void }).start({
+      applicationId: 'team-x',
+      preset: 'trial',
+    });
+    http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
+    http.expectOne({ method: 'POST', url: '/api/runs' }).flush(progress('QUEUED'));
+
+    go('r1');
+    expect(shown()).not.toBeNull();
+    vi.advanceTimersByTime(0);
+    http.expectOne('/api/runs/r1').flush(progress('FINISHED', 'PASS'));
+    fixture.detectChanges();
+    expect(shown()!.textContent).toContain('Open report');
+
+    // The answer to the start is old now: whoever comes back waits for the state of the run.
+    go(undefined);
+    go('r1');
+    expect(shown()).toBeNull();
+  });
+
   it('starts at once without a question when nothing is in the way', () => {
     pass(0);
     http.expectOne('/api/applications').flush([APPLICATION]);
