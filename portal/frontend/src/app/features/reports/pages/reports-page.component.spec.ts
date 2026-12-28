@@ -152,6 +152,76 @@ describe('ReportsPageComponent', () => {
     expect(shown()).toEqual(['r1']);
   });
 
+  describe('with many runs', () => {
+    /** The newest first, as the portal sends them: r120 to r1. The oldest two are of another application. */
+    const many = Array.from({ length: 120 }, (_, i) =>
+      run(`r${120 - i}`, i < 118 ? {} : { applicationId: 'team-y', applicationName: 'Team Y' }),
+    );
+    const more = () =>
+      [...page().querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Show 50 more',
+      );
+    const click = (element: HTMLElement | undefined) => {
+      element!.click();
+      fixture.detectChanges();
+    };
+    const choose = (application: string) => {
+      click(page().querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      click(
+        [...document.querySelectorAll<HTMLElement>('mat-option')].find(
+          (option) => option.textContent?.trim() === application,
+        ),
+      );
+    };
+
+    it('shows the newest 50, and 50 more with each click until all are there', () => {
+      answer(many);
+
+      expect(shown()).toEqual(Array.from({ length: 50 }, (_, i) => `r${120 - i}`));
+      expect(page().textContent).toContain('The newest 50 of 120 runs');
+
+      click(more());
+      expect(shown()).toHaveLength(100);
+      expect(shown().at(-1)).toBe('r21');
+
+      click(more());
+      expect(shown()).toHaveLength(120);
+      expect(shown().at(-1)).toBe('r1');
+      expect(more()).toBeUndefined();
+      expect(page().textContent).not.toContain('The newest');
+    });
+
+    it('filters all runs, also those that the table does not show yet', () => {
+      answer(many);
+
+      choose('Team Y');
+
+      expect(shown()).toEqual(['r2', 'r1']);
+      expect(more()).toBeUndefined();
+    });
+
+    it('starts with the newest 50 again when another application is chosen', () => {
+      answer(many);
+      click(more());
+
+      choose('Team X');
+
+      expect(shown()).toHaveLength(50);
+      expect(page().textContent).toContain('The newest 50 of 118 runs');
+    });
+
+    it('keeps the length of the list when the runs are read again', () => {
+      answer(many);
+      click(more());
+
+      vi.advanceTimersByTime(5_000);
+      answer([run('r121'), ...many]);
+
+      expect(shown()).toHaveLength(100);
+      expect(shown()[0]).toBe('r121');
+    });
+  });
+
   it('never shows a report again that was just deleted', () => {
     answer([run('r2'), run('r1')]);
     fixture.destroy();

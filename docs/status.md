@@ -8,7 +8,7 @@ work is in the Git history.
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need people in a browser and, in part, a reachable participant application |
 | **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
-| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. More participants before the live checks have passed |
+| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
 
@@ -170,8 +170,8 @@ Integration and portal:
   a person's list keeps the application until the page is reloaded; a start from it is refused.
 - Whoever goes from the progress of a running benchmark back to the form can press Start for up to 2 seconds, until the page has
   asked for the state of the worker. Such a start is refused.
-- **Reports reads, sends and draws every run,** and asks for all of them again every 5 seconds, so it gets slower with each run. My
-  App and Run Benchmark read every run too, for the last results of the applications.
+- **Reports reads and sends every run,** also those that it does not draw yet, and asks for all of them again every 5 seconds, so it
+  gets slower with each run. My App and Run Benchmark read every run too, for the last results of the applications.
 
 Runs and results:
 

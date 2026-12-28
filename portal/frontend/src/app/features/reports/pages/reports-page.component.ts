@@ -5,9 +5,11 @@ import {
   computed,
   DestroyRef,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { RouterLink } from '@angular/router';
@@ -25,6 +27,8 @@ import { PendingCleanup, RunSummary, WorkerStatus } from '~/shared/models/run.mo
 import { poll } from '~/shared/utils/polling';
 
 const POLL_MILLIS = 5_000;
+/** How many runs the table shows at first, and with each click more. Drawing all of them takes long when there are many. */
+const RUNS_AT_ONCE = 50;
 
 function pendingByRun(worker: WorkerStatus | null): Map<string, PendingCleanup> {
   return new Map(worker?.pendingCleanups.map((entry) => [entry.runId, entry]));
@@ -37,6 +41,7 @@ function pendingByRun(worker: WorkerStatus | null): Map<string, PendingCleanup> 
     AppIdentityComponent,
     DatePipe,
     GuideLinkComponent,
+    MatButtonModule,
     MatFormFieldModule,
     MatSelectModule,
     MessageComponent,
@@ -69,9 +74,13 @@ export class ReportsPageComponent {
     }
     return [...names].map(([id, name]) => ({ id, name }));
   });
-  protected readonly shown = computed(() =>
+  /** Every run of the chosen application, also those that the table does not show yet. */
+  protected readonly matching = computed(() =>
     (this.runs() ?? []).filter((run) => !this.filter() || run.applicationId === this.filter()),
   );
+  /** Another application starts with its newest runs again. */
+  private readonly limit = linkedSignal({ source: this.filter, computation: () => RUNS_AT_ONCE });
+  protected readonly shown = computed(() => this.matching().slice(0, this.limit()));
 
   /** Asked again every few seconds, so that states of runs and of their test data stay current. */
   constructor() {
@@ -96,6 +105,10 @@ export class ReportsPageComponent {
         this.runs.set(runs);
         this.pending.set(pendingByRun(worker));
       });
+  }
+
+  protected showMore(): void {
+    this.limit.update((limit) => limit + RUNS_AT_ONCE);
   }
 
   /** Shows the requested cleanup at once, without waiting for the next question. */

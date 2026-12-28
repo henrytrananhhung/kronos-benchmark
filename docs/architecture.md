@@ -135,6 +135,8 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   their heading, then the last lists that the browser has read (`core/services/latest.ts`), and ask again at every visit. What is
   remembered is only shown: nothing starts before this visit has its own list, because the setup, an approval or a role may have
   changed.
+- **Reports draws the newest 50 runs, and 50 more with each click,** because drawing many of them takes long. The browser has
+  every run that the person may see, so the filter also covers those that are not drawn yet.
 - **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
 - **Every page load gets the version that runs, also after a deployment or a rollback.** No browser keeps the entry page
   (`WebConfiguration`), because it names the files of one release. Those may be kept: a changed file gets another name. A page

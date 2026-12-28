@@ -107,4 +107,12 @@
       </tbody>
     </table>
   </div>
+  @if (shown().length < matching().length) {
+    <p class="mt-4 flex items-center gap-4">
+      <button mat-stroked-button class="print:hidden" type="button" (click)="showMore()">
+        Show 50 more
+      </button>
+      <span class="muted">The newest {{ shown().length }} of {{ matching().length }} runs</span>
+    </p>
+  }
 }
