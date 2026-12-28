@@ -6,8 +6,26 @@
     <base href="/" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" type="image/x-icon" href="favicon.ico" />
+    <style>
+      .not-started {
+        margin: 2rem;
+        font-family: sans-serif;
+        animation: not-started 8s;
+      }
+      @keyframes not-started {
+        from,
+        to {
+          visibility: hidden;
+        }
+      }
+    </style>
   </head>
   <body>
-    <kronos-root></kronos-root>
+    <kronos-root>
+      <!-- Kronos replaces this when it starts. It shows after some seconds, for example when a file is missing. -->
+      <p class="not-started">
+        Kronos has not started yet. <a href="/">Load the current version</a>
+      </p>
+    </kronos-root>
   </body>
 </html>

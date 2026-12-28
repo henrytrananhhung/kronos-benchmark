@@ -1,5 +1,18 @@
 <kronos-header />
 <kronos-navigation />
 <main class="mx-auto max-w-7xl p-6 print:max-w-none print:p-0">
+  @if (failed(); as address) {
+    <kronos-message
+      class="sticky top-4 z-10 mb-4 print:hidden"
+      kind="error"
+      heading="The page could not be loaded"
+    >
+      <p>
+        Kronos was probably updated after you opened it. If you are working on a setup, save it
+        first: changes that are not saved are lost.
+      </p>
+      <a [href]="address">Load the current version</a>
+    </kronos-message>
+  }
   <router-outlet />
 </main>

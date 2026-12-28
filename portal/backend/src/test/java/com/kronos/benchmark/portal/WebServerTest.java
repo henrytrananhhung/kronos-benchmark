@@ -15,6 +15,8 @@ import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -22,8 +24,9 @@ import org.springframework.test.context.DynamicPropertySource;
 
 /** What the web server itself does with an answer, so this needs a real one. */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-class CompressionTest {
+class WebServerTest {
 
+    private static final String PAGE = "<!doctype html><title>Kronos Benchmark</title>\n";
     private static final String SCRIPT = "export const text = 'the same words again and again';\n".repeat(200);
 
     @TempDir
@@ -35,6 +38,7 @@ class CompressionTest {
     @DynamicPropertySource
     static void folders(DynamicPropertyRegistry registry) throws IOException {
         Path frontend = Files.createDirectories(directory.resolve("frontend"));
+        Files.writeString(frontend.resolve("index.html"), PAGE);
         Files.writeString(frontend.resolve("chunk.js"), SCRIPT);
         registry.add("portal.data-directory", () -> directory.resolve("data").toString());
         registry.add("portal.secrets-directory", () -> directory.resolve("secrets").toString());
@@ -65,13 +69,39 @@ class CompressionTest {
         assertThat(get("/actuator/health", "gzip").headers().firstValue("Content-Encoding")).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/my-app", "/reports/r1", "/index.html"})
+    @DisplayName("no browser keeps the entry page, so it never asks for the files of another release")
+    void entryPage(String address) throws IOException, InterruptedException {
+        HttpResponse<byte[]> page = get(address, "identity");
+
+        assertThat(page.body()).isEqualTo(PAGE.getBytes());
+        assertThat(page.headers().allValues("Cache-Control")).containsExactly("no-store");
+    }
+
+    @Test
+    @DisplayName("a browser may keep the other files, and an unchanged one is not sent again")
+    void keptFiles() throws IOException, InterruptedException {
+        HttpResponse<byte[]> script = get("/chunk.js", "identity");
+        String date = script.headers().firstValue("Last-Modified").orElseThrow();
+
+        assertThat(script.headers().firstValue("Cache-Control")).isEmpty();
+        assertThat(send(request("/chunk.js").header("If-Modified-Since", date)).statusCode()).isEqualTo(304);
+    }
+
     private HttpResponse<byte[]> get(String path, String encoding) throws IOException, InterruptedException {
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
-                .header("Accept-Encoding", encoding).build();
+        HttpResponse<byte[]> response = send(request(path).header("Accept-Encoding", encoding));
+        assertThat(response.statusCode()).as(path).isEqualTo(200);
+        return response;
+    }
+
+    private HttpRequest.Builder request(String path) {
+        return HttpRequest.newBuilder(URI.create("http://localhost:" + port + path));
+    }
+
+    private static HttpResponse<byte[]> send(HttpRequest.Builder request) throws IOException, InterruptedException {
         try (HttpClient client = HttpClient.newHttpClient()) {
-            HttpResponse<byte[]> response = client.send(request, HttpResponse.BodyHandlers.ofByteArray());
-            assertThat(response.statusCode()).as(path).isEqualTo(200);
-            return response;
+            return client.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
         }
     }
 

@@ -136,6 +136,10 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   remembered is only shown: nothing starts before this visit has its own list, because the setup, an approval or a role may have
   changed.
 - **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
+- **Every page load gets the version that runs, also after a deployment or a rollback.** No browser keeps the entry page
+  (`WebConfiguration`), because it names the files of one release. Those may be kept: a changed file gets another name. A page
+  that was open before and needs code that is gone says so and offers "Load the current version". Nothing reloads by itself,
+  because that could lose a setup that is not saved, and repeat forever.
 - **Keys** are on a volume of their own. The portal can replace a key, but never returns it. A key counts only for the
   address it was entered for. With `managementAuth` `NONE`, worker and portal need no key, and the worker does not even
   read a stored one, so it cannot be sent by accident.
