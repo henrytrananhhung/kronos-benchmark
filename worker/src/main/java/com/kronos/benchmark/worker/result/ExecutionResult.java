@@ -24,7 +24,7 @@ public record ExecutionResult(
         String batchId,
         @With Verdict verdict,
         @With Metrics metrics,
-        Matching.Summary matching,
+        MatchingSummary matching,
         @With List<Check> checks,
         Preparation preparation,
         GeneratorUsage generator,

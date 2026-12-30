@@ -9,7 +9,7 @@ import com.kronos.benchmark.core.model.configuration.OutcomeRule;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.configuration.SeedConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
@@ -24,7 +24,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -37,23 +36,10 @@ public final class ConfigurationValidator {
             Pattern.compile("(/([A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})*)+");
     private static final Pattern DOT_SEGMENT = Pattern.compile("/(\\.|%2[Ee]){1,2}(/|$)");
 
-    /**
-     * All findings about a configuration.
-     *
-     * @param structure findings about its form. The meaning is checked only for the parts without such findings
-     * @param parts     the parts whose form is right
-     */
-    public record Findings(List<ValidationIssue> structure, FinishedParts parts, List<ValidationIssue> meaning) {
-
-        public List<ValidationIssue> all() {
-            return Stream.concat(structure.stream(), meaning.stream()).toList();
-        }
-    }
-
-    public Findings check(JsonNode document) {
+    public ConfigurationFindings check(JsonNode document) {
         List<ValidationIssue> structure = ContractSchema.PARTICIPANT_CONFIGURATION.validate(document);
         FinishedParts parts = FinishedParts.of(document, structure);
-        return new Findings(structure, parts, meaning(parts));
+        return new ConfigurationFindings(structure, parts, meaning(parts));
     }
 
     public List<ValidationIssue> validate(JsonNode document) {
@@ -171,11 +157,11 @@ public final class ConfigurationValidator {
             issues.add(ValidationIssue.error(
                     location + "/body", "A GET request cannot have a body", "Use \"query\" instead"));
         }
-        if (type.uses(Input.SPACE) && used.stream().noneMatch(name -> name.startsWith("space."))) {
+        if (type.uses(OperationInput.SPACE) && used.stream().noneMatch(name -> name.startsWith("space."))) {
             issues.add(ValidationIssue.error(location, "The request does not say which space to reserve",
                     "Use {{space.spaceId}} in path, query or body"));
         }
-        if (type.uses(Input.AMOUNT) && used.stream().noneMatch(name -> name.startsWith("deposit."))) {
+        if (type.uses(OperationInput.AMOUNT) && used.stream().noneMatch(name -> name.startsWith("deposit."))) {
             issues.add(ValidationIssue.error(location, "The request does not contain the amount",
                     "Use {{deposit.amount}}, {{deposit.amountMinor}} or {{deposit.amountText}}"));
         }
@@ -221,7 +207,7 @@ public final class ConfigurationValidator {
             return;
         }
         boolean userData = name.startsWith(KnownVariables.USER_DATA);
-        boolean spaceData = name.startsWith(KnownVariables.SPACE_DATA) && type.uses(Input.SPACE);
+        boolean spaceData = name.startsWith(KnownVariables.SPACE_DATA) && type.uses(OperationInput.SPACE);
         if (!userData && !spaceData) {
             issues.add(unknownVariable(location, name, known));
             return;

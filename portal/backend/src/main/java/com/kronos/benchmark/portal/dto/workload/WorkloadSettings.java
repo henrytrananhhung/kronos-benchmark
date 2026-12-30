@@ -1,7 +1,7 @@
 package com.kronos.benchmark.portal.dto.workload;
 
 import com.kronos.benchmark.core.model.run.OperationMix;
-import com.kronos.benchmark.core.model.run.Workloads;
+import com.kronos.benchmark.core.model.run.RunnerLimits;
 
 /**
  * The numbers the Run Benchmark page shows before anything is chosen. Official requirements, recommended settings and
@@ -11,7 +11,7 @@ import com.kronos.benchmark.core.model.run.Workloads;
  * @param custom what a custom benchmark uses for an empty field
  */
 public record WorkloadSettings(
-        Official official, Recommended recommended, Workloads.RunnerLimits limits, WorkloadPreview.Execution trial,
+        Official official, Recommended recommended, RunnerLimits limits, WorkloadExecution trial,
         Custom custom) {
 
     /** Required for an official result. */

@@ -35,26 +35,10 @@ public record AccessChangeResult(String id, Instant finishedAt, Refusal refusal,
         INVALID
     }
 
-    /** What happened to one address. */
-    public enum Kind {
-        ADDED,
-        ALREADY_PRESENT,
-        REMOVED,
-        NOT_PRESENT,
-        /** Administrators are set in the deployment configuration, never here. */
-        IS_ADMIN,
-        /** The address has entry only through something Kronos does not change, such as a condition. */
-        OUTSIDE_KRONOS,
-        /** Not in {@code KRONOS_PARTICIPANT_DOMAINS}. */
-        DOMAIN_NOT_ALLOWED,
-        /** Google refused it; the reason says why. */
-        REFUSED
-    }
-
     /**
      * @param reason Google's own words for a refusal, for the administrators only; otherwise null
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Outcome(String email, Kind kind, String reason) {
+    public record Outcome(String email, AccessChangeKind kind, String reason) {
     }
 }

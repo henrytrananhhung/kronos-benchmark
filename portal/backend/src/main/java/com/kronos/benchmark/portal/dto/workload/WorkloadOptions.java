@@ -1,7 +1,7 @@
 package com.kronos.benchmark.portal.dto.workload;
 
 import com.kronos.benchmark.core.model.run.OperationMix;
-import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import java.math.BigDecimal;
@@ -14,7 +14,7 @@ public record WorkloadOptions(
         Integer preAllocatedVUs,
         Integer maxVUs,
         @DecimalMin("0.01") @DecimalMax("1000000") BigDecimal openingBalance,
-        Workload.Type shape,
+        WorkloadType shape,
         Integer executions,
         OperationMix mix) {
 }

@@ -10,9 +10,10 @@ import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.StoredKey;
-import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.core.validator.ContractSchema;
@@ -81,7 +82,7 @@ class RequestWatcherTest {
     private String refused() {
         watcher.handle(runId, pulse);
         RunStatus status = JsonFiles.read(data.status(runId), RunStatus.class);
-        assertThat(status.state()).isEqualTo(RunStatus.State.NOT_STARTED);
+        assertThat(status.state()).isEqualTo(RunState.NOT_STARTED);
         assertThat(ContractSchema.RUN_STATUS.validate(JsonFiles.read(data.status(runId), JsonNode.class))).isEmpty();
         assertThat(data.request(runId)).doesNotExist();
         assertThat(data.cancelRequest(runId)).doesNotExist();
@@ -161,7 +162,7 @@ class RequestWatcherTest {
     void unknownOperation() {
         OperationMix mix = new OperationMix(Map.of("reserve", 70, "spaces", 20, "deposit", 10, "refund", 0));
         request(runId, Instant.now(), Preset.CUSTOM,
-                new RunOptions(null, null, null, null, null, null, Workload.Type.SUSTAINED, null, mix), configuration());
+                new RunOptions(null, null, null, null, null, null, WorkloadType.SUSTAINED, null, mix), configuration());
         saveKey("http://127.0.0.1:1");
 
         assertThat(refused()).contains("no operation \"refund\"");

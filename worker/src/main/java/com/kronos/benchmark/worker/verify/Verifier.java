@@ -7,7 +7,6 @@ import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
-import com.kronos.benchmark.worker.result.Matching;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -23,19 +22,15 @@ public final class Verifier {
 
     private static final int K6_TIMEOUT = 1050;
 
-    /** What the verification found out. */
-    public record Findings(Metrics metrics, Matching.Summary matching, List<Check> checks, List<String> notes) {
-    }
-
     /** @param invalidIndexes see {@link EvidenceBuilder#invalidIndexes} */
-    public static Findings verify(Evidence evidence, long invalidIndexes) {
+    public static VerificationFindings verify(Evidence evidence, long invalidIndexes) {
         Metrics metrics = MetricsCalculator.calculate(evidence, ParkingBenchmark.OPERATIONS);
         List<Check> checks = new ArrayList<>();
         checks.addAll(ReservationVerifier.verify(evidence));
         checks.addAll(FinancialVerifier.verify(evidence));
         checks.addAll(ReconciliationVerifier.verify(evidence, invalidIndexes));
         checks.addAll(PerformanceVerifier.verify(evidence, metrics));
-        return new Findings(metrics, Matcher.match(evidence), checks, notes(evidence));
+        return new VerificationFindings(metrics, Matcher.match(evidence), checks, notes(evidence));
     }
 
     /** A proven violation counts more than missing evidence, and that counts more than a load we did not deliver. */

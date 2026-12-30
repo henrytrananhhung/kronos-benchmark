@@ -15,8 +15,8 @@ export function makeVariant(srcMain) {
     writeFileSync(file, text);
   };
   for (const f of ['controller/AuditController.java', 'service/AuditReportService.java', 'service/AuditService.java',
-    'dto/AuditPageResponse.java', 'dto/AuditRequest.java', 'dto/AuditStatusResponse.java',
-    'model/AccountFacts.java', 'model/ChargeFacts.java']) {
+    'dto/AuditPageResponse.java', 'dto/AuditRequest.java', 'dto/AuditSection.java', 'dto/AuditStatusResponse.java',
+    'model/AccountFacts.java', 'model/AuditSummary.java', 'model/ChargeFacts.java']) {
     const file = path.join(java, f);
     if (!existsSync(file)) throw new Error('variant: missing ' + file);
     rmSync(file);
@@ -31,7 +31,8 @@ export function makeVariant(srcMain) {
   edit(mapper, [
     ['import com.kronos.benchmark.mock.dto.AuditPageResponse;\n', ''],
     ['import com.kronos.benchmark.mock.model.AccountFacts;\nimport com.kronos.benchmark.mock.model.ChargeFacts;\n', ''],
-    ['import com.kronos.benchmark.mock.model.Job;\nimport com.kronos.benchmark.mock.model.Reservation;\n', ''],
+    ['import com.kronos.benchmark.mock.model.FinishedJob;\nimport com.kronos.benchmark.mock.model.JobType;\n'
+      + 'import com.kronos.benchmark.mock.model.Reservation;\n', ''],
     ['import java.util.List;\nimport org.mapstruct.IterableMapping;\n', ''],
     ['import org.mapstruct.Named;\n', ''],
     ['/** Answers of the management API: the rows of the audit, as the application has stored them, and the cleanup. */',
@@ -52,8 +53,8 @@ export function makeVariant(srcMain) {
   edit(path.join(srcMain, 'resources/application-custom-seed.yaml'), [['    audit: /internal/benchmark/facts\n', '']]);
   edit(path.join(java, 'dto/AcceptedResponse.java'), [['The audit reports its outcome under this ID.', 'Its outcome is stored under this ID.']]);
   edit(path.join(java, 'model/Batch.java'), [['so the audit never sees one without the other', 'so nobody sees one without the other']]);
-  edit(path.join(java, 'model/Job.java'), [['connects the request with the audit', 'identifies the request'],
-    ['The final outcome, as the audit reports it.', 'The final outcome.']]);
+  edit(path.join(java, 'model/Job.java'), [['connects the request with the audit', 'identifies the request']]);
+  edit(path.join(java, 'model/FinishedJob.java'), [['The final outcome, as the audit reports it.', 'The final outcome.']]);
   // A plain application with the default profile only.
   for (const f of ['application-async.yaml', 'application-hybrid.yaml', 'application-no-auth.yaml', 'application-no-login.yaml']) {
     rmSync(path.join(srcMain, 'resources', f));
@@ -75,14 +76,14 @@ export function makeVariant(srcMain) {
     ['import java.util.stream.IntStream;', 'import java.util.List;\nimport java.util.stream.IntStream;'],
     ['import org.springframework.web.bind.annotation.GetMapping;', 'import org.springframework.web.bind.annotation.GetMapping;\nimport org.springframework.web.bind.annotation.RequestParam;'],
     [`    public SpacesResponse spaces(@AuthenticationPrincipal Account account) {
-        ReservationService.Board board = service.board(account);
+        Board board = service.board(account);
         return new SpacesResponse(board.date(), IntStream.rangeClosed(1, properties.spaces())
                 .mapToObj(id -> new SpacesResponse.Space(id, id, board.reservedSpaces().contains(id)))
                 .toList());
     }`,
     `    public SpacesResponse spaces(@AuthenticationPrincipal Account account,
             @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
-        ReservationService.Board board = service.board(account);
+        Board board = service.board(account);
         int pageSize = Math.max(1, Math.min(size, MAX_PAGE));
         List<SpacesResponse.Space> all = IntStream.rangeClosed(1, properties.spaces())
                 .mapToObj(id -> new SpacesResponse.Space(id, id, board.reservedSpaces().contains(id)))
@@ -104,7 +105,7 @@ export function makeAuditVariant(srcMain) {
   const java = path.join(srcMain, 'java/com/kronos/benchmark/mock');
   for (const [name, from, to] of [
     ['mapper/ManagementMapper.java', 'return success ? "SUCCESS" : "REJECTED";', 'return success ? "SUCCESS" : "DECLINED";'],
-    ['mapper/ManagementMapper.java', 'return type.name();', 'return type == Job.Type.DEPOSIT ? "TOP_UP" : type.name();'],
+    ['mapper/ManagementMapper.java', 'return type.name();', 'return type == JobType.DEPOSIT ? "TOP_UP" : type.name();'],
     ['service/AuditReportService.java', 'success ? "REJECTED" : "SUCCESS"', 'success ? "DECLINED" : "SUCCESS"'],
     ['service/BackgroundProcessor.java', '"SPACE_ALREADY_RESERVED", "SPACE_TAKEN",', '"SPACE_ALREADY_RESERVED", "SPACE_OCCUPIED",'],
   ]) {

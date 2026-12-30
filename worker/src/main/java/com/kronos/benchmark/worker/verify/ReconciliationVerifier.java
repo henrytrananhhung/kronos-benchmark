@@ -3,17 +3,17 @@ package com.kronos.benchmark.worker.verify;
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.evidence.BalanceEvidence;
+import com.kronos.benchmark.core.model.evidence.ChargeEvidence;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Rule;
-import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CheckRule;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.verify.BackgroundWork.Found;
 import com.kronos.benchmark.worker.verify.BackgroundWork.Request;
@@ -28,21 +28,21 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class ReconciliationVerifier {
 
-    private static final Rule RECORDS = rule("records", "k6 recorded every operation once",
+    private static final CheckRule RECORDS = rule("records", "k6 recorded every operation once",
             "One record per finished operation, and no index twice", EvidenceSource.OBSERVED);
-    private static final Rule SETTLED = rule("settled", "The application finished its work",
+    private static final CheckRule SETTLED = rule("settled", "The application finished its work",
             "The audit reports that nothing is open", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule AUDIT_COMPLETE = rule("audit-complete", "The audit is complete",
+    private static final CheckRule AUDIT_COMPLETE = rule("audit-complete", "The audit is complete",
             "The pages have as many records as the totals, and exactly the seeded users",
             EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule PENDING = rule("pending", "Every accepted operation has a final outcome",
+    private static final CheckRule PENDING = rule("pending", "Every accepted operation has a final outcome",
             "The audit explains every operation that was answered with PENDING", EvidenceSource.BOTH);
 
-    private static final Rule MATCHED = rule("operations-match", "Background work belongs to the requests we sent",
+    private static final CheckRule MATCHED = rule("operations-match", "Background work belongs to the requests we sent",
             "Every entry names the type, user, space and amount of the request with its ID, and a possible time",
             EvidenceSource.BOTH);
 
-    private static final Rule EXCLUDED = rule("excluded-untouched", "Operations outside the workload left no trace",
+    private static final CheckRule EXCLUDED = rule("excluded-untouched", "Operations outside the workload left no trace",
             "No reservation and no charge when no reservation was planned, no deposit when no deposit was planned",
             EvidenceSource.PARTICIPANT_REPORTED);
 
@@ -67,7 +67,7 @@ final class ReconciliationVerifier {
      */
     private static Check excludedUntouched(Evidence evidence) {
         if (!evidence.hasFacts()) {
-            return EXCLUDED.result(Status.INCOMPLETE, evidence.missingFacts());
+            return EXCLUDED.result(CheckStatus.INCOMPLETE, evidence.missingFacts());
         }
         AuditFacts audit = evidence.audit();
         List<String> offenders = new ArrayList<>();
@@ -105,40 +105,40 @@ final class ReconciliationVerifier {
                 "Only requests of Kronos may create reservations, charges and deposits during the test");
     }
 
-    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
-        return new Rule("reconciliation." + id, CheckGroup.RECONCILIATION, description, expected, source);
+    private static CheckRule rule(String id, String description, String expected, EvidenceSource source) {
+        return new CheckRule("reconciliation." + id, CheckGroup.RECONCILIATION, description, expected, source);
     }
 
     private static Check records(Evidence evidence, long invalidIndexes) {
         LoadResult load = evidence.load();
         if (load.summary() == null) {
-            return RECORDS.result(Status.INCOMPLETE, "k6 ended early with exit code " + load.usage().k6ExitCode()
+            return RECORDS.result(CheckStatus.INCOMPLETE, "k6 ended early with exit code " + load.usage().k6ExitCode()
                     + ", " + load.records().size() + " records");
         }
         long expected = evidence.finishedRequests();
         long missing = evidence.attempts().stream().filter(attempt -> attempt.record() == null).count();
         boolean complete = expected == load.records().size() && missing == 0 && invalidIndexes == 0
                 && load.unreadableLines() == 0;
-        return RECORDS.result(complete ? Status.PASS : Status.INCOMPLETE,
+        return RECORDS.result(complete ? CheckStatus.PASS : CheckStatus.INCOMPLETE,
                 load.records().size() + " records for " + expected + " finished operations, " + missing + " missing, "
                         + invalidIndexes + " invalid, " + load.unreadableLines() + " unreadable");
     }
 
     private static Check settled(Evidence evidence) {
         if (!evidence.hasFacts()) {
-            return SETTLED.result(Status.INCOMPLETE, evidence.missingFacts());
+            return SETTLED.result(CheckStatus.INCOMPLETE, evidence.missingFacts());
         }
         AuditStatus status = evidence.audit().status();
         if (status.outstanding() > 0) {
-            return SETTLED.result(Status.INCOMPLETE, "The audit says settled, and also " + status.outstanding()
+            return SETTLED.result(CheckStatus.INCOMPLETE, "The audit says settled, and also " + status.outstanding()
                     + " open operations", List.of(), "Report settled only when no operation is open");
         }
-        return SETTLED.result(Status.PASS, "Settled at " + status.snapshotAt());
+        return SETTLED.result(CheckStatus.PASS, "Settled at " + status.snapshotAt());
     }
 
     private static Check auditComplete(Evidence evidence) {
         if (!evidence.hasFacts()) {
-            return AUDIT_COMPLETE.result(Status.INCOMPLETE, evidence.missingFacts());
+            return AUDIT_COMPLETE.result(CheckStatus.INCOMPLETE, evidence.missingFacts());
         }
         AuditFacts audit = evidence.audit();
         List<String> offenders = new ArrayList<>();
@@ -157,7 +157,7 @@ final class ReconciliationVerifier {
         if (audited.size() != audit.accounts().size()) {
             offenders.add("accounts: a user appears twice");
         }
-        return AUDIT_COMPLETE.result(offenders.isEmpty() ? Status.PASS : Status.INCOMPLETE,
+        return AUDIT_COMPLETE.result(offenders.isEmpty() ? CheckStatus.PASS : CheckStatus.INCOMPLETE,
                 audit.reservations().size() + " reservations, " + audit.charges().size() + " charges, "
                         + audit.accounts().size() + " accounts, " + audit.operations().size() + " operations",
                 offenders, offenders.isEmpty() ? null : "Read all pages from one unchanged state");
@@ -208,11 +208,11 @@ final class ReconciliationVerifier {
     private static Check pending(Evidence evidence) {
         long accepted = evidence.attempts().stream().filter(Attempt::accepted).count();
         if (accepted == 0) {
-            return PENDING.result(Status.NOT_APPLICABLE, "All answers were final");
+            return PENDING.result(CheckStatus.NOT_APPLICABLE, "All answers were final");
         }
         List<String> open = evidence.attempts().stream()
                 .filter(attempt -> attempt.outcome() == Outcome.PENDING).map(Attempt::describe).toList();
-        return PENDING.result(open.isEmpty() ? Status.PASS : Status.INCOMPLETE,
+        return PENDING.result(open.isEmpty() ? CheckStatus.PASS : CheckStatus.INCOMPLETE,
                 accepted + " accepted, " + open.size() + " without a final outcome", open,
                 open.isEmpty() ? null : "List every accepted operation in the audit section \"operations\"");
     }

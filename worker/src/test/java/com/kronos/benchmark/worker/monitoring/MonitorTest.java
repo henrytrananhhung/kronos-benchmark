@@ -11,18 +11,21 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.Metric;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.core.model.monitoring.ProjectDiscovery;
 import com.kronos.benchmark.core.model.monitoring.Readiness;
+import com.kronos.benchmark.core.model.monitoring.ResourceAccess;
 import com.kronos.benchmark.core.model.monitoring.ResourceResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import java.io.IOException;
@@ -331,8 +334,8 @@ class MonitorTest {
         AccessCheckResult answer = JsonFiles.read(data.accessCheckResult("citypark"), AccessCheckResult.class);
         assertThat(answer.token()).isEqualTo("c");
         assertThat(answer.resources()).containsExactly(
-                new AccessCheckResult.Entry(TARGET.resources().getFirst(), null, null),
-                new AccessCheckResult.Entry(TARGET.resources().getLast(), MissingReason.NO_PERMISSION, null));
+                new ResourceAccess(TARGET.resources().getFirst(), null, null),
+                new ResourceAccess(TARGET.resources().getLast(), MissingReason.NO_PERMISSION, null));
 
         google.asked.clear();
         monitor.step();
@@ -369,12 +372,12 @@ class MonitorTest {
         JsonFiles.write(data.accessCheckRequest("citypark"), new AccessCheckRequest("c", TARGET));
         monitor.step();
 
-        AccessCheckResult.Discovery discovery =
+        ProjectDiscovery discovery =
                 JsonFiles.read(data.accessCheckResult("citypark"), AccessCheckResult.class).discovery();
         assertThat(discovery.found()).extracting(MonitoredResource::type, MonitoredResource::name).containsExactly(
                 tuple(ResourceType.CLOUD_RUN, "parking-api"), tuple(ResourceType.CLOUD_RUN, "parking-worker"),
                 tuple(ResourceType.CLOUD_SQL, "parking-db"), tuple(ResourceType.CLOUD_SQL, "audit-db"));
-        assertThat(discovery.linked()).extracting(AccessCheckResult.Link::instance).containsExactly("parking-db", "audit-db");
+        assertThat(discovery.linked()).extracting(DatabaseLink::instance).containsExactly("parking-db", "audit-db");
         assertThat(discovery.unlisted()).containsExactly(java.util.Map.entry(ResourceType.REDIS, MissingReason.NO_PERMISSION));
     }
 

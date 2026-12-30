@@ -9,6 +9,7 @@ import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.Preparation;
+import com.kronos.benchmark.worker.verify.VerificationFindings;
 import com.kronos.benchmark.worker.verify.Verifier;
 import java.util.List;
 import lombok.AccessLevel;
@@ -29,7 +30,7 @@ final class ExecutionResults {
      * @param findings null when the verification was not reached
      * @param timing   null when k6 was never started
      */
-    static ExecutionResult beforeCleanup(Workload workload, String batchId, Verifier.Findings findings,
+    static ExecutionResult beforeCleanup(Workload workload, String batchId, VerificationFindings findings,
             Preparation preparation, GeneratorUsage generator, LoadTiming timing, List<String> notes) {
         ExecutionResult result = new ExecutionResult(workload, workload.planned(), batchId, Verdict.INCOMPLETE,
                 findings == null ? null : findings.metrics(), findings == null ? null : findings.matching(),

@@ -21,27 +21,20 @@ public enum Preset {
     @JsonProperty("custom")
     CUSTOM;
 
-    /** What a run is for, and how its result may be used. */
-    public enum Category {
-        TRIAL,
-        OFFICIAL,
-        CUSTOM
-    }
-
     /** The preset with its name from the files, for example "trial". */
     public static Preset of(String name) {
         return valueOf(name.toUpperCase(Locale.ROOT));
     }
 
-    public Category category() {
+    public PresetCategory category() {
         return switch (this) {
-            case TRIAL -> Category.TRIAL;
-            case RACE, SUSTAINED, FULL -> Category.OFFICIAL;
-            case CUSTOM -> Category.CUSTOM;
+            case TRIAL -> PresetCategory.TRIAL;
+            case RACE, SUSTAINED, FULL -> PresetCategory.OFFICIAL;
+            case CUSTOM -> PresetCategory.CUSTOM;
         };
     }
 
     public boolean isOfficial() {
-        return category() == Category.OFFICIAL;
+        return category() == PresetCategory.OFFICIAL;
     }
 }

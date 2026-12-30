@@ -3,11 +3,12 @@ package com.kronos.benchmark.worker.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
-import com.kronos.benchmark.core.model.evidence.AuditOperation.FinalOutcome;
+import com.kronos.benchmark.core.model.evidence.FinalOutcome;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.load.LoadResult;
 import com.kronos.benchmark.worker.load.OperationRecord;
@@ -29,7 +30,7 @@ class EvidenceBuilderTest {
 
     private static final long START = 10_000;
     /** 9 warm-up reads, then 20 operations. */
-    private static final Workload TRIAL = new Workload("trial", Workload.Type.SUSTAINED, 5, 80, 10, 2, 1, 10, 5, 5, null);
+    private static final Workload TRIAL = new Workload("trial", WorkloadType.SUSTAINED, 5, 80, 10, 2, 1, 10, 5, 5, null);
 
     private final SeededBatch batch = TestData.batch(5, 80);
     private final List<PlannedOperation> plan =

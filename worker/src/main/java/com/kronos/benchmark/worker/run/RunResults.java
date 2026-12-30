@@ -2,7 +2,9 @@ package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
-import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration.Application;
+import com.kronos.benchmark.core.model.configuration.Application;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -140,7 +142,7 @@ final class RunResults {
     }
 
     static void finishStatus(RunDirectory files, RunResult result) {
-        files.writeStatus(new RunStatus("1", result.runId(), RunStatus.State.FINISHED, RunStatus.Stage.PUBLISH, null,
+        files.writeStatus(new RunStatus("1", result.runId(), RunState.FINISHED, RunStage.PUBLISH, null,
                 result.executions().size(), result.executions().size(), result.finishedAt(), result.verdict(), null));
     }
 }

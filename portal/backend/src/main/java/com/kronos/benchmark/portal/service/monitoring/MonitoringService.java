@@ -4,25 +4,28 @@ import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.core.model.monitoring.ProjectDiscovery;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.Preset;
-import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.PresetCategory;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.config.PortalProperties;
 import com.kronos.benchmark.portal.dto.monitoring.HostingRequest;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Execution;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Resource;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Status;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringResponse;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
@@ -30,6 +33,7 @@ import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.AuditEntry;
 import com.kronos.benchmark.portal.model.monitoring.EvidenceDecision;
 import com.kronos.benchmark.portal.model.monitoring.Hosting;
+import com.kronos.benchmark.portal.model.monitoring.HostingLocation;
 import com.kronos.benchmark.portal.model.monitoring.ProjectApproval;
 import com.kronos.benchmark.portal.model.run.RunRecord;
 import com.kronos.benchmark.portal.repository.AuditRepository;
@@ -216,7 +220,7 @@ public class MonitoringService {
     /** Everything that serves the application has to be named: what Google lists, and what the services connect to. */
     private static void discoveryProblems(MonitoringTarget target, Hosting hosting, AccessCheckResult answer,
             List<String> problems) {
-        AccessCheckResult.Discovery discovery = answer.discovery();
+        ProjectDiscovery discovery = answer.discovery();
         new TreeMap<>(discovery.unlisted()).forEach((type, reason) -> {
             if (reason != MissingReason.API_DISABLED) {
                 problems.add("Kronos could not list the resources of kind " + type.label() + " in the project ("
@@ -225,7 +229,7 @@ public class MonitoringService {
                 apiDisabledProblem(target, hosting, discovery, type).ifPresent(problems::add);
             }
         });
-        for (AccessCheckResult.Link link : discovery.linked()) {
+        for (DatabaseLink link : discovery.linked()) {
             if (!link.projectId().equals(target.projectId())) {
                 problems.add("Cloud Run service " + link.service() + " connects to Cloud SQL instance "
                         + link.instance() + " in another project. Kronos reads one project per application, so "
@@ -247,13 +251,13 @@ public class MonitoringService {
      * found nothing. Nothing named or connected may need it, and the owner has to say that the application uses none.
      */
     private static Optional<String> apiDisabledProblem(MonitoringTarget target, Hosting hosting,
-            AccessCheckResult.Discovery discovery, ResourceType type) {
+            ProjectDiscovery discovery, ResourceType type) {
         if (target.resources().stream().anyMatch(resource -> resource.type() == type)) {
             return Optional.of("A resource of kind " + type.label() + " is named, but Google says that its API is "
                     + "disabled in the project. Enable the API, then check again");
         }
         if (type == ResourceType.CLOUD_SQL) {
-            Optional<AccessCheckResult.Link> needed = discovery.linked().stream()
+            Optional<DatabaseLink> needed = discovery.linked().stream()
                     .filter(link -> link.projectId().equals(target.projectId())).findFirst();
             if (needed.isPresent()) {
                 return Optional.of("Cloud Run service " + needed.get().service() + " connects to Cloud SQL instance "
@@ -291,7 +295,7 @@ public class MonitoringService {
             throw PortalException.invalid("INVALID_HOSTING",
                     "A resource cannot be named and marked as not part of the application at the same time");
         }
-        String platform = request.where() == Hosting.Where.GOOGLE_CLOUD_UNSUPPORTED && request.platform() != null
+        String platform = request.where() == HostingLocation.GOOGLE_CLOUD_UNSUPPORTED && request.platform() != null
                 ? request.platform().strip() : null;
         Optional<Hosting> before = monitoring.hosting(id);
         boolean same = before.filter(found -> found.where() == request.where()).isPresent();
@@ -310,7 +314,7 @@ public class MonitoringService {
      */
     public synchronized MonitoringResponse confirm(String id, List<ResourceType> notUsed, CurrentUser user) {
         managedOwner(id, user);
-        Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == Hosting.Where.GOOGLE_CLOUD)
+        Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == HostingLocation.GOOGLE_CLOUD)
                 .orElseThrow(() -> PortalException.conflict("NOT_GOOGLE_CLOUD",
                         "Say first that the application runs on Google Cloud"));
         MonitoringTarget target = monitoring.settings(id).orElseThrow(() -> PortalException.conflict(
@@ -339,7 +343,7 @@ public class MonitoringService {
     public synchronized MonitoringResponse approveOutside(String id, CurrentUser user) {
         managedOwner(id, user);
         requireAdmin(user);
-        Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == Hosting.Where.OUTSIDE_GOOGLE_CLOUD)
+        Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == HostingLocation.OUTSIDE_GOOGLE_CLOUD)
                 .orElseThrow(() -> PortalException.conflict("NOT_OUTSIDE_GOOGLE_CLOUD",
                         "The application does not say that it runs outside Google Cloud"));
         monitoring.saveHosting(id, hosting.withPlatform(null)
@@ -367,7 +371,7 @@ public class MonitoringService {
      * not ready, before anything is created (decision 108).
      */
     public synchronized EvidenceDecision evidence(String applicationId, String owner, Preset preset) {
-        if (preset.category() != Preset.Category.OFFICIAL) {
+        if (preset.category() != PresetCategory.OFFICIAL) {
             return EvidenceDecision.notRequired(EvidenceDecision.Basis.NOT_OFFICIAL);
         }
         if (!properties.monitoring().enabled()) {
@@ -383,7 +387,7 @@ public class MonitoringService {
                     + "monitoring of the application, so it was not started: " + String.join("; ", problems)
                     + ". Trial and custom benchmarks are possible without it");
         }
-        return hosting.get().where() == Hosting.Where.OUTSIDE_GOOGLE_CLOUD
+        return hosting.get().where() == HostingLocation.OUTSIDE_GOOGLE_CLOUD
                 ? EvidenceDecision.notRequired(EvidenceDecision.Basis.OUTSIDE_GOOGLE_CLOUD)
                 : new EvidenceDecision(true, EvidenceDecision.Basis.GOOGLE_CLOUD);
     }
@@ -568,7 +572,7 @@ public class MonitoringService {
                 if (result.isEmpty() || run.isEmpty() || !isApproved(run.get().ownership().owner(), request.target())) {
                     continue;
                 }
-                List<Execution> executions = executions(request.runId());
+                List<MeasuredExecution> executions = executions(request.runId());
                 Instant next = OfficialRecords.nextRetry(executions, result.get(), now);
                 if (next != null && !next.isAfter(now)
                         && !OfficialRecords.gaps(run.get().workloads(), executions, result.get()).isEmpty()) {
@@ -594,7 +598,7 @@ public class MonitoringService {
     }
 
     private static boolean hasEnded(RunRecord run) {
-        return !run.queued() && run.status() != null && run.status().state() != RunStatus.State.RUNNING;
+        return !run.queued() && run.status() != null && run.status().state() != RunState.RUNNING;
     }
 
     /** The load times that the worker has recorded. Empty for older results and for a run that never sent anything. */
@@ -603,8 +607,8 @@ public class MonitoringService {
                 .map(execution -> new LoadWindow(execution.id(), execution.timing())).toList();
     }
 
-    private List<Execution> executions(String runId) {
-        List<Execution> executions = new ArrayList<>();
+    private List<MeasuredExecution> executions(String runId) {
+        List<MeasuredExecution> executions = new ArrayList<>();
         runs.result(runId).map(file -> JsonFiles.read(file, JsonNode.class)).ifPresent(result ->
                 result.path("executions").forEach(execution -> {
                     JsonNode timing = execution.path("timing");
@@ -628,7 +632,7 @@ public class MonitoringService {
         List<Resource> resources = result.map(found ->
                 InfrastructureReport.resources(request.get(), found, withNames)).orElse(List.of());
         Status status = InfrastructureReport.status(properties.monitoring().enabled(), request, resources);
-        List<Execution> executions = hasEnded(run) ? executions(run.runId()) : List.of();
+        List<MeasuredExecution> executions = hasEnded(run) ? executions(run.runId()) : List.of();
         OfficialStatus official = OfficialRecords.assess(run, executions, request, result, clock.instant());
         return new InfrastructureResponse(status,
                 properties.monitoring().enabled() && request.isPresent()

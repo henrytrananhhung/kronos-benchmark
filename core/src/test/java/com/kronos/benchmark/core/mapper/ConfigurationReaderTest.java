@@ -41,7 +41,7 @@ class ConfigurationReaderTest {
     @ValueSource(strings = {"", "{", "nothing", "[1,", "{\"a\":1,\"a\":2}", "{} {}"})
     @DisplayName("unfinished text is explained, not thrown")
     void noJson(String text) {
-        ConfigurationReader.Checked checked = reader.check(text);
+        CheckedConfiguration checked = reader.check(text);
 
         assertThat(checked.wellFormed()).isFalse();
         assertThat(checked.issues()).isNotEmpty();
@@ -65,7 +65,7 @@ class ConfigurationReaderTest {
     @Test
     @DisplayName("finished parts are checked completely although others are missing")
     void finishedParts() {
-        ConfigurationReader.Checked checked = reader.check(Examples.text("standard-seed")
+        CheckedConfiguration checked = reader.check(Examples.text("standard-seed")
                 .replaceFirst("\"currency\"\\s*:\\s*\"USD\"\\s*,", "")
                 .replace("{{space.spaceId}}", "{{space.nothing}}"));
 
@@ -79,9 +79,9 @@ class ConfigurationReaderTest {
     @Test
     @DisplayName("mistakes in the structure and in the meaning are told apart")
     void structureAndMeaning() {
-        ConfigurationReader.Checked structure =
+        CheckedConfiguration structure =
                 reader.check(Examples.text("standard-seed").replace("\"specVersion\": \"1\"", "\"token\": \"x\""));
-        ConfigurationReader.Checked meaning =
+        CheckedConfiguration meaning =
                 reader.check(Examples.text("standard-seed").replace("{{space.spaceId}}", "{{space.nothing}}"));
 
         assertThat(structure.wellFormed()).isFalse();

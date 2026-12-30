@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import java.time.Instant;
@@ -54,11 +55,11 @@ class EvidenceFilesTest {
         assertThat(JsonMappers.standard().writeValueAsString(older)).doesNotContain("evidenceRequired");
 
         MonitoringRequest required = new MonitoringRequest("1", "20261223-100000-aaaaaa", "t",
-                MonitoringRequest.TargetState.NOT_SET_UP, null, null, true);
+                TargetState.NOT_SET_UP, null, null, true);
         MonitoringRequest read = JsonMappers.standard().readValue(JsonMappers.standard().writeValueAsString(required),
                 MonitoringRequest.class);
         assertThat(read.evidenceRequired()).isTrue();
-        assertThat(read.withToken("other").withTargetState(MonitoringRequest.TargetState.WITHDRAWN).evidenceRequired())
+        assertThat(read.withToken("other").withTargetState(TargetState.WITHDRAWN).evidenceRequired())
                 .isTrue();
     }
 }

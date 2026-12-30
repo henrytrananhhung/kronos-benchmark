@@ -1,8 +1,8 @@
 package com.kronos.benchmark.worker.plan;
 
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.run.OperationCounts;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Workload;
@@ -89,7 +89,7 @@ public final class OperationPlanner {
                 }
                 type = rest[i - complete];
             }
-            int space = type.uses(Input.SPACE) ? random.nextInt(workload.spaces()) : -1;
+            int space = type.uses(OperationInput.SPACE) ? random.nextInt(workload.spaces()) : -1;
             plan.add(operation(plan.size(), type, random.nextInt(workload.users()), space));
         }
     }
@@ -105,7 +105,7 @@ public final class OperationPlanner {
     }
 
     private PlannedOperation operation(int index, BenchmarkOperation type, int user, int space) {
-        long amount = type.uses(Input.AMOUNT) ? priceMinor * (1 + random.nextInt(LARGEST_DEPOSIT)) : 0;
+        long amount = type.uses(OperationInput.AMOUNT) ? priceMinor * (1 + random.nextInt(LARGEST_DEPOSIT)) : 0;
         // Derived from batch and index, so an ID can never appear in two runs, even with the same random seed.
         UUID uuid = UUID.nameUUIDFromBytes((batchId + ":" + index).getBytes(StandardCharsets.UTF_8));
         return new PlannedOperation(index, type, user, space, amount, uuid);

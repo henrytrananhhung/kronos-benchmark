@@ -1,10 +1,10 @@
 package com.kronos.benchmark.worker.monitoring;
 
 import com.kronos.benchmark.core.model.monitoring.Metric;
-import com.kronos.benchmark.core.model.monitoring.Metric.Aggregation;
-import com.kronos.benchmark.core.model.monitoring.Metric.Group;
-import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
 import com.kronos.benchmark.core.model.monitoring.Metric.Point;
+import com.kronos.benchmark.core.model.monitoring.MetricAggregation;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -16,7 +16,8 @@ import java.util.TreeMap;
 import java.util.function.Function;
 
 /** What Kronos calls one measurement, and how its values become a {@link Metric}. */
-record MetricInfo(String id, String label, Group group, String unit, String setting, Kind kind, boolean essential) {
+record MetricInfo(String id, String label, MetricGroup group, String unit, String setting, MetricKind kind,
+        boolean essential) {
 
     static final double PER_SECOND = 1.0 / 60;
     static final double PERCENT = 100;
@@ -28,14 +29,14 @@ record MetricInfo(String id, String label, Group group, String unit, String sett
                 .toList();
         Double overall = full.isEmpty() ? null
                 : full.stream().mapToDouble(Double::doubleValue).sum() / full.size() * scale;
-        return metric(minutes, Aggregation.AVERAGE, overall, end -> scaled(values.get(end), scale), empty);
+        return metric(minutes, MetricAggregation.AVERAGE, overall, end -> scaled(values.get(end), scale), empty);
     }
 
     /** The overall value is the sum of all minutes that touch the load. */
     Metric total(Minutes minutes, Map<Instant, Double> values, MissingReason empty) {
         double overall = minutes.shown().stream().filter(minutes::touches).map(values::get).filter(Objects::nonNull)
                 .mapToDouble(Double::doubleValue).sum();
-        return metric(minutes, Aggregation.TOTAL, overall, values::get, empty);
+        return metric(minutes, MetricAggregation.TOTAL, overall, values::get, empty);
     }
 
     /** One number as a share of another, both counted over the full minutes. Never an average of shares. */
@@ -43,23 +44,24 @@ record MetricInfo(String id, String label, Group group, String unit, String sett
         List<Instant> full = minutes.shown().stream().filter(minutes::isFull).filter(whole::containsKey).toList();
         double all = full.stream().mapToDouble(whole::get).sum();
         double parts = full.stream().mapToDouble(end -> part.getOrDefault(end, 0.0)).sum();
-        return metric(minutes, Aggregation.AVERAGE, all == 0 ? null : parts / all * PERCENT,
+        return metric(minutes, MetricAggregation.AVERAGE, all == 0 ? null : parts / all * PERCENT,
                 end -> whole.getOrDefault(end, 0.0) == 0 ? null
                         : part.getOrDefault(end, 0.0) / whole.get(end) * PERCENT, empty);
     }
 
     /** The mean of everything that was measured in the full minutes, not the mean of the minutes. */
     Metric mean(Minutes minutes, Map<Instant, Distribution> values, double scale, MissingReason empty) {
-        return distribution(minutes, values, Aggregation.AVERAGE, Distribution::average, scale, empty);
+        return distribution(minutes, values, MetricAggregation.AVERAGE, Distribution::average, scale, empty);
     }
 
     /** From the merged buckets of the full minutes. Percentiles are never averaged. */
     Metric percentile(Minutes minutes, Map<Instant, Distribution> values, double share, double scale,
             MissingReason empty) {
-        return distribution(minutes, values, Aggregation.PERCENTILE, found -> found.percentile(share), scale, empty);
+        return distribution(minutes, values, MetricAggregation.PERCENTILE, found -> found.percentile(share), scale,
+                empty);
     }
 
-    private Metric distribution(Minutes minutes, Map<Instant, Distribution> values, Aggregation aggregation,
+    private Metric distribution(Minutes minutes, Map<Instant, Distribution> values, MetricAggregation aggregation,
             Function<Distribution, Double> read, double scale, MissingReason empty) {
         Double overall = minutes.shown().stream().filter(minutes::isFull).map(values::get).filter(Objects::nonNull)
                 .reduce(Distribution::plus).map(read).orElse(null);
@@ -67,8 +69,8 @@ record MetricInfo(String id, String label, Group group, String unit, String sett
                 end -> values.containsKey(end) ? scaled(read.apply(values.get(end)), scale) : null, empty);
     }
 
-    private Metric metric(Minutes minutes, Aggregation aggregation, Double overall, Function<Instant, Double> value,
-            MissingReason empty) {
+    private Metric metric(Minutes minutes, MetricAggregation aggregation, Double overall,
+            Function<Instant, Double> value, MissingReason empty) {
         List<Point> points = new ArrayList<>();
         Double highest = null;
         for (Instant end : minutes.shown()) {

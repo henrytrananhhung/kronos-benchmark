@@ -1,8 +1,8 @@
 package com.kronos.benchmark.portal.security;
 
-import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.portal.config.PortalProperties;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.portal.model.AuthMode;
 import com.kronos.benchmark.portal.model.application.ApplicationOwner;
 import com.kronos.benchmark.portal.model.application.ApplicationRole;
 import com.kronos.benchmark.portal.model.run.RunRecord;
@@ -53,7 +53,7 @@ public class RunAccess {
         boolean report = role.isPresent();
         boolean manage = role.filter(found -> found.atLeast(ApplicationRole.OWNER)).isPresent();
         boolean starter = user.email().equals(run.ownership().startedBy());
-        boolean finished = run.status() != null && run.status().state() == RunStatus.State.FINISHED;
+        boolean finished = run.status() != null && run.status().state() == RunState.FINISHED;
         boolean sharedCopy = run.ownership().visibility() == Visibility.SHARED && finished;
         boolean control = manage || starter && unfinished;
         return new RunRights(report, sharedCopy, report || starter && unfinished, control, manage, false);
@@ -79,25 +79,5 @@ public class RunAccess {
             return user.email().equals(owner) ? Optional.of(ApplicationRole.OWNER) : Optional.empty();
         }
         return role(run.applicationId(), user);
-    }
-
-    /**
-     * @param report     the whole report and the infrastructure with resource names, of every run of the application
-     * @param sharedCopy the reduced copy that the owner published for everybody, without names or setup
-     * @param status     progress and state; also for who started an unfinished run and has no role any more
-     * @param control    stop and clean up: the owner and administrators every run, everybody else only unfinished runs
-     *                   that this person started
-     * @param manage     owner-level: sharing of the report, evidence, collecting the measurements again
-     * @param admin      only administrators: delete the report
-     */
-    public record RunRights(
-            boolean report, boolean sharedCopy, boolean status, boolean control, boolean manage, boolean admin) {
-
-        static final RunRights ADMIN = new RunRights(true, true, true, true, true, true);
-
-        /** Whether the run exists for this person at all. */
-        public boolean readable() {
-            return report || status || sharedCopy;
-        }
     }
 }

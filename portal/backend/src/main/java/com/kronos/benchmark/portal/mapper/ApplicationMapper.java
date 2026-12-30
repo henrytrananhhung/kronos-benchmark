@@ -2,6 +2,7 @@ package com.kronos.benchmark.portal.mapper;
 
 import com.kronos.benchmark.portal.dto.application.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.application.ApplicationSummary;
+import com.kronos.benchmark.portal.dto.application.ApplicationTarget;
 import com.kronos.benchmark.portal.model.application.ApplicationOwner;
 import com.kronos.benchmark.portal.model.application.TargetApproval;
 import com.kronos.benchmark.portal.model.run.RunRecord;
@@ -18,7 +19,7 @@ public interface ApplicationMapper {
     ApplicationAccess toAccess(ApplicationOwner owner, List<String> candidates);
 
     @Mapping(target = "status", constant = "APPROVED")
-    ApplicationSummary.Target toApprovedTarget(TargetApproval approval);
+    ApplicationTarget toApprovedTarget(TargetApproval approval);
 
     @Mapping(target = "verdict", source = "run.status.verdict")
     ApplicationSummary.LastRun toLastRun(RunRecord run, boolean outdated);

@@ -1,6 +1,8 @@
 package com.kronos.benchmark.portal.dto.application;
 
-import com.kronos.benchmark.portal.model.application.ApplicationOwner;
+import com.kronos.benchmark.portal.model.application.AccessExclusion;
+import com.kronos.benchmark.portal.model.application.EveryoneGrant;
+import com.kronos.benchmark.portal.model.application.RoleGrant;
 import java.util.List;
 
 /**
@@ -12,6 +14,6 @@ import java.util.List;
  * @param candidates registered participants who could get a role of their own: not the owner, and nobody who has one
  */
 public record ApplicationAccess(
-        List<ApplicationOwner.Grant> grants, ApplicationOwner.Everyone everyone,
-        List<ApplicationOwner.Exclusion> excluded, List<String> candidates) {
+        List<RoleGrant> grants, EveryoneGrant everyone,
+        List<AccessExclusion> excluded, List<String> candidates) {
 }

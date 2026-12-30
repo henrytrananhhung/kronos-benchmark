@@ -27,21 +27,17 @@ public final class BusinessClient {
     private final ParticipantHttp http;
     private final ParticipantConfiguration configuration;
 
-    /** @param status 0 when there was no answer */
-    public record Answer(int status, Outcome outcome) {
-    }
-
     /** @param login the only headers that say who sends the request. They may be wrong or missing on purpose */
-    public Answer send(BenchmarkOperation type, VariableContext context, Map<String, String> login) {
+    public BusinessAnswer send(BenchmarkOperation type, VariableContext context, Map<String, String> login) {
         Operation operation = configuration.operations().get(type);
         PreparedRequest request = new BusinessRequestBuilder(operation).build(context);
         Map<String, String> headers = new LinkedHashMap<>(request.headers());
         headers.putAll(login);
         try {
             HttpResponse<String> response = http.send(request.method(), request.path(), headers, request.body());
-            return new Answer(response.statusCode(), outcome(operation.outcomes(), response));
+            return new BusinessAnswer(response.statusCode(), outcome(operation.outcomes(), response));
         } catch (IOException e) {
-            return new Answer(0, Outcome.UNKNOWN);
+            return new BusinessAnswer(0, Outcome.UNKNOWN);
         }
     }
 

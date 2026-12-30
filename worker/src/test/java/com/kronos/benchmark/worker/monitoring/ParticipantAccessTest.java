@@ -3,9 +3,9 @@ package com.kronos.benchmark.worker.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kronos.benchmark.core.model.access.AccessChangeKind;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
-import com.kronos.benchmark.core.model.access.AccessChangeResult.Kind;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Outcome;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Refusal;
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
@@ -91,7 +91,7 @@ class ParticipantAccessTest {
 
     private ParticipantAccess access(boolean changes) {
         return new ParticipantAccess(data, new GoogleClient(google.addresses(), Duration.ZERO), clock,
-                new ParticipantAccess.Settings(RESOURCE, List.of("corp.example"), changes, accessFile), Duration.ZERO);
+                new ParticipantAccessSettings(RESOURCE, List.of("corp.example"), changes, accessFile), Duration.ZERO);
     }
 
     private String request(String actor, List<String> add, List<String> remove) {
@@ -146,8 +146,9 @@ class ParticipantAccessTest {
         access.step();
 
         assertThat(result(id).refusal()).isNull();
-        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", Kind.ADDED, null),
-                new Outcome("dora@corp.example", Kind.ADDED, null), new Outcome("ben@corp.example", Kind.REMOVED, null));
+        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", AccessChangeKind.ADDED, null),
+                new Outcome("dora@corp.example", AccessChangeKind.ADDED, null),
+                new Outcome("ben@corp.example", AccessChangeKind.REMOVED, null));
         assertThat(entryMembers()).containsExactly("user:" + ADMIN, "group:team@corp.example", "user:carl@corp.example",
                 "user:dora@corp.example");
         assertThat(google.policy.get("bindings").get(0)).isEqualTo(before.get("bindings").get(0));
@@ -166,8 +167,10 @@ class ParticipantAccessTest {
 
         access.step();
 
-        assertThat(result(id).outcomes()).containsExactly(new Outcome("guest@other.example", Kind.DOMAIN_NOT_ALLOWED, null),
-                new Outcome("ben@corp.example", Kind.ALREADY_PRESENT, null), new Outcome(ADMIN, Kind.IS_ADMIN, null));
+        assertThat(result(id).outcomes()).containsExactly(
+                new Outcome("guest@other.example", AccessChangeKind.DOMAIN_NOT_ALLOWED, null),
+                new Outcome("ben@corp.example", AccessChangeKind.ALREADY_PRESENT, null),
+                new Outcome(ADMIN, AccessChangeKind.IS_ADMIN, null));
         assertThat(entryMembers()).contains("user:" + ADMIN);
         assertThat(google.written).isEmpty();
     }
@@ -204,7 +207,7 @@ class ParticipantAccessTest {
 
         access.step();
 
-        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", Kind.ADDED, null));
+        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", AccessChangeKind.ADDED, null));
         assertThat(entryMembers()).contains("user:eve@corp.example", "user:carl@corp.example");
         assertThat(audit()).filteredOn(line -> line.contains("CHANGED_OUTSIDE_KRONOS")).singleElement()
                 .satisfies(line -> assertThat(line).contains("added: user:eve@corp.example"));
@@ -219,7 +222,7 @@ class ParticipantAccessTest {
         access(true).step();
 
         assertThat(result(id).outcomes()).singleElement()
-                .satisfies(outcome -> assertThat(outcome.kind()).isEqualTo(Kind.REFUSED))
+                .satisfies(outcome -> assertThat(outcome.kind()).isEqualTo(AccessChangeKind.REFUSED))
                 .satisfies(outcome -> assertThat(outcome.reason()).contains("kept changing"));
         assertThat(entryMembers()).doesNotContain("user:carl@corp.example");
     }
@@ -231,8 +234,8 @@ class ParticipantAccessTest {
 
         access(true).step();
 
-        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", Kind.ADDED, null),
-                new Outcome("nobody@corp.example", Kind.REFUSED, "User nobody@corp.example does not exist."));
+        assertThat(result(id).outcomes()).containsExactly(new Outcome("carl@corp.example", AccessChangeKind.ADDED, null),
+                new Outcome("nobody@corp.example", AccessChangeKind.REFUSED, "User nobody@corp.example does not exist."));
         assertThat(entryMembers()).contains("user:carl@corp.example").doesNotContain("user:nobody@corp.example");
         assertThat(audit()).as("its own changes are never reported as outside")
                 .noneMatch(line -> line.contains("CHANGED_OUTSIDE_KRONOS"));
@@ -299,12 +302,12 @@ class ParticipantAccessTest {
 
     @Test
     void readsNoSettingsWithoutResourceOrDomainAndRefusesAnotherKindOfResource() {
-        assertThat(ParticipantAccess.Settings.from(Map.of("KRONOS_IAP_RESOURCE", RESOURCE))).isEmpty();
-        assertThat(ParticipantAccess.Settings.from(Map.of(
+        assertThat(ParticipantAccessSettings.from(Map.of("KRONOS_IAP_RESOURCE", RESOURCE))).isEmpty();
+        assertThat(ParticipantAccessSettings.from(Map.of(
                 "KRONOS_IAP_RESOURCE", RESOURCE, "KRONOS_PARTICIPANT_DOMAINS", "Corp.example, ")).orElseThrow())
                 .satisfies(settings -> assertThat(settings.domains()).containsExactly("corp.example"))
                 .satisfies(settings -> assertThat(settings.changesEnabled()).isFalse());
-        assertThatThrownBy(() -> ParticipantAccess.Settings.from(Map.of(
+        assertThatThrownBy(() -> ParticipantAccessSettings.from(Map.of(
                 "KRONOS_IAP_RESOURCE", "projects/979/iap_web/appengine-x/services/1", "KRONOS_PARTICIPANT_DOMAINS", "corp.example")))
                 .hasMessageContaining("KRONOS_IAP_RESOURCE");
     }

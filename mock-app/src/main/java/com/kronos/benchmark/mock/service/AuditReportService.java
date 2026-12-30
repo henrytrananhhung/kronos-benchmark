@@ -3,11 +3,14 @@ package com.kronos.benchmark.mock.service;
 import com.kronos.benchmark.mock.config.ParkingProperties;
 import com.kronos.benchmark.mock.dto.AuditPageResponse;
 import com.kronos.benchmark.mock.dto.AuditRequest;
+import com.kronos.benchmark.mock.dto.AuditSection;
 import com.kronos.benchmark.mock.dto.AuditStatusResponse;
 import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.mapper.ManagementMapper;
+import com.kronos.benchmark.mock.model.AuditSummary;
 import com.kronos.benchmark.mock.model.Fault;
-import com.kronos.benchmark.mock.model.Job;
+import com.kronos.benchmark.mock.model.FinishedJob;
+import com.kronos.benchmark.mock.model.JobType;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -39,7 +42,7 @@ public class AuditReportService {
     private final Map<String, Integer> questions = new ConcurrentHashMap<>();
 
     public AuditStatusResponse status(String batchId) {
-        AuditService.Summary summary = audit.summary(batchId);
+        AuditSummary summary = audit.summary(batchId);
         boolean known = summary.batch() != null;
         requireAvailable(batchId, known);
         boolean contradicts = known && faults.isEnabled(Fault.CONTRADICTING_STATUS);
@@ -47,7 +50,7 @@ public class AuditReportService {
         Instant now = clock.instant();
         return new AuditStatusResponse(
                 batchId,
-                AuditRequest.Section.STATUS,
+                AuditSection.STATUS,
                 summary.outstanding() == 0,
                 contradicts ? CONTRADICTION : summary.outstanding(),
                 now,
@@ -91,7 +94,7 @@ public class AuditReportService {
 
     /** The mistakes depend on the position, so that every page of the same batch is the same when it is repeated. */
     private List<AuditPageResponse.Operation> operations(String batchId) {
-        List<Job.Finished> finished = audit.finishedJobs(batchId);
+        List<FinishedJob> finished = audit.finishedJobs(batchId);
         List<AuditPageResponse.Operation> operations = new ArrayList<>(mapper.toOperations(finished));
         if (operations.isEmpty()) {
             return operations;
@@ -109,7 +112,7 @@ public class AuditReportService {
         return operations;
     }
 
-    private AuditPageResponse.Operation withMistakes(AuditPageResponse.Operation row, Job.Type type) {
+    private AuditPageResponse.Operation withMistakes(AuditPageResponse.Operation row, JobType type) {
         AuditPageResponse.Operation.OperationBuilder wrong = row.toBuilder();
         if (faults.isEnabled(Fault.WRONG_OPERATION_TYPE)) {
             wrong.type(otherThan(type).name());
@@ -123,7 +126,7 @@ public class AuditReportService {
         return wrong.build();
     }
 
-    private static Job.Type otherThan(Job.Type type) {
-        return type == Job.Type.RESERVE ? Job.Type.DEPOSIT : Job.Type.RESERVE;
+    private static JobType otherThan(JobType type) {
+        return type == JobType.RESERVE ? JobType.DEPOSIT : JobType.RESERVE;
     }
 }

@@ -1,9 +1,9 @@
 package com.kronos.benchmark.worker.watch;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
 import com.kronos.benchmark.core.model.monitoring.Readiness;
+import com.kronos.benchmark.core.model.monitoring.ResourceAccess;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.CancelledException;
@@ -130,7 +130,7 @@ final class ReadinessGate {
         if (readiness.problem() != null) {
             reasons.add(readiness.problem());
         }
-        for (AccessCheckResult.Entry entry : readiness.resources()) {
+        for (ResourceAccess entry : readiness.resources()) {
             if (!entry.readable()) {
                 reasons.add(entry.resource().type().label() + ": "
                         + (entry.configuration() != null ? "configuration " + entry.configuration() : "")

@@ -67,7 +67,7 @@ public final class K6Runner {
         }
         Instant loadEndedAt = now();
         LOG.info("k6 ended with exit code {}", exitCode);
-        RecordReader.Content content = RecordReader.read(records);
+        RecordContent content = RecordReader.read(records);
         boolean complete = exitCode == 0 && Files.exists(summary);
         Long measuredStart =
                 workload.isRace() ? content.measuredStartMillis() : arrivalStart(workload, content.records());

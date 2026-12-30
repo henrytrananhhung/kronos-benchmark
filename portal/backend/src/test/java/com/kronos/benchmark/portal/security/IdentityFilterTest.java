@@ -7,7 +7,7 @@ import com.kronos.benchmark.core.security.IapTokenVerifier;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.config.PortalProperties;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.portal.model.AuthMode;
 import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import com.kronos.benchmark.portal.repository.TestRepositories;

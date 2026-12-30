@@ -14,7 +14,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Workload(
         String id,
-        Type type,
+        WorkloadType type,
         int users,
         int spaces,
         Integer ratePerSecond,
@@ -25,23 +25,18 @@ public record Workload(
         int maxVUs,
         OperationMix mix) {
 
-    public enum Type {
-        RACE,
-        SUSTAINED
-    }
-
     /** From this rate on, a constant load warms up like the official one: 20 s at 100 reads per second. */
     private static final int LARGE_RATE = 100;
 
     public Workload {
         if (mix == null) {
-            mix = type == Type.RACE ? ParkingBenchmark.RACE_MIX : ParkingBenchmark.STANDARD_MIX;
+            mix = type == WorkloadType.RACE ? ParkingBenchmark.RACE_MIX : ParkingBenchmark.STANDARD_MIX;
         }
     }
 
     /** Every user has one virtual user and sends one reservation, all at the same moment. */
     public static Workload race(int users) {
-        return new Workload("race", Type.RACE, users, ParkingBenchmark.SPACES, null, null, 20, null, users, users,
+        return new Workload("race", WorkloadType.RACE, users, ParkingBenchmark.SPACES, null, null, 20, null, users, users,
                 ParkingBenchmark.RACE_MIX);
     }
 
@@ -52,7 +47,7 @@ public record Workload(
     public static Workload sustained(
             String id, int users, int rate, int seconds, int preAllocated, int max, OperationMix mix) {
         boolean large = rate >= LARGE_RATE;
-        return new Workload(id, Type.SUSTAINED, users, ParkingBenchmark.SPACES, rate, seconds, large ? 20 : 3,
+        return new Workload(id, WorkloadType.SUSTAINED, users, ParkingBenchmark.SPACES, rate, seconds, large ? 20 : 3,
                 large ? LARGE_RATE : Math.min(rate, 10), preAllocated, max, mix);
     }
 
@@ -63,7 +58,7 @@ public record Workload(
 
     @JsonIgnore
     public boolean isRace() {
-        return type == Type.RACE;
+        return type == WorkloadType.RACE;
     }
 
     /**

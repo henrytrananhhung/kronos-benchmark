@@ -111,7 +111,7 @@ describe('the variant whose Audit uses words of its own', () => {
 
   test('reports an outcome, a type and a reason that Kronos does not know, everywhere', () => {
     assert.match(named(files, 'ManagementMapper.java'), /return success \? "SUCCESS" : "DECLINED";/);
-    assert.match(named(files, 'ManagementMapper.java'), /return type == Job\.Type\.DEPOSIT \? "TOP_UP" : type\.name\(\);/);
+    assert.match(named(files, 'ManagementMapper.java'), /return type == JobType\.DEPOSIT \? "TOP_UP" : type\.name\(\);/);
     assert.match(named(files, 'BackgroundProcessor.java'), /"SPACE_ALREADY_RESERVED", "SPACE_OCCUPIED",/);
     assert.deepEqual(mentions(files, /"REJECTED"|"SPACE_TAKEN"/), []);
     const schema = JSON.parse(readFileSync(new URL('../../contract/schemas/management-api.schema.json', import.meta.url), 'utf8'));

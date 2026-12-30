@@ -23,15 +23,6 @@ public final class Maintenance {
     private final WorkerEnvironment environment;
     private final KeySource keys;
 
-    /**
-     * What a recovery did.
-     *
-     * @param batches batches whose test data is removed now
-     * @param runs    runs that have a result now
-     */
-    public record Recovered(List<String> batches, List<String> runs) {
-    }
-
     /** Removes one batch of the application in the configuration. */
     public void cleanUp(ParticipantConfiguration configuration, String batchId) {
         Participant participant = Participant.connect(configuration, keys, environment.targets());

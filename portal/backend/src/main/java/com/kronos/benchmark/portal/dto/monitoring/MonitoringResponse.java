@@ -3,7 +3,7 @@ package com.kronos.benchmark.portal.dto.monitoring;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
-import com.kronos.benchmark.portal.model.monitoring.Hosting;
+import com.kronos.benchmark.portal.model.monitoring.HostingLocation;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -31,7 +31,7 @@ import lombok.Builder;
 public record MonitoringResponse(
         MonitoringStatus status, String projectId, List<MonitoredResource> resources, String approvedBy,
         Instant approvedAt, Map<ResourceType, Integer> limits, List<String> grantCommands, List<String> revokeCommands,
-        boolean monitorRunning, boolean checking, AccessCheckResult check, Hosting.Where where, String platform,
+        boolean monitorRunning, boolean checking, AccessCheckResult check, HostingLocation where, String platform,
         List<MonitoredResource> notPart, String confirmedBy, Instant confirmedAt, boolean confirmed,
         List<ResourceType> notUsed, String outsideApprovedBy, Instant outsideApprovedAt, List<ResourceType> apiDisabled,
         List<MonitoredResource> unnamed, List<String> officialProblems) {

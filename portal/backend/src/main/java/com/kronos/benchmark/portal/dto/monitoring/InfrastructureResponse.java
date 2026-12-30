@@ -4,8 +4,6 @@ import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Setting;
-import com.kronos.benchmark.core.model.run.GeneratorSample;
-import com.kronos.benchmark.core.model.run.LoadTiming;
 import java.time.Instant;
 import java.util.List;
 
@@ -24,7 +22,7 @@ import java.util.List;
  */
 public record InfrastructureResponse(
         Status status, boolean pending, Instant expectedAt, boolean monitorRunning, boolean collectable,
-        List<Resource> resources, Resource kronos, List<Execution> executions, OfficialStatus official) {
+        List<Resource> resources, Resource kronos, List<MeasuredExecution> executions, OfficialStatus official) {
 
     public enum Status {
         /** This Kronos has no monitoring, as on one computer. */
@@ -65,11 +63,4 @@ public record InfrastructureResponse(
     }
 
     public enum Moment { BEFORE_LOAD, DURING_LOAD, AFTER_LOAD }
-
-    public record Execution(String id, LoadTiming timing, List<Second> generator) {
-    }
-
-    /** @param second counted from the start of the measured load, or of the whole load when nothing was measured */
-    public record Second(long second, GeneratorSample values) {
-    }
 }

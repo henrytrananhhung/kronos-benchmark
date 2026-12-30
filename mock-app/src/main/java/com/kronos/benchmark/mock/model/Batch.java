@@ -27,7 +27,7 @@ public final class Batch {
     @Getter(AccessLevel.NONE)
     private final AtomicInteger waitingJobs = new AtomicInteger();
     /** Outcomes of accepted requests, in the order in which they were decided. */
-    private final List<Job.Finished> finishedJobs = new ArrayList<>();
+    private final List<FinishedJob> finishedJobs = new ArrayList<>();
 
     public void requestStarted() {
         runningRequests.incrementAndGet();
@@ -42,7 +42,7 @@ public final class Batch {
     }
 
     /** Call this in the transaction that stored the outcome, so the audit never sees one without the other. */
-    public void jobFinished(Job.Finished finished) {
+    public void jobFinished(FinishedJob finished) {
         finishedJobs.add(finished);
         waitingJobs.decrementAndGet();
     }

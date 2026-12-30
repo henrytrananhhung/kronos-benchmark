@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.monitoring;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.json.JsonMappers;
-import com.kronos.benchmark.core.model.access.AccessChangeResult.Kind;
+import com.kronos.benchmark.core.model.access.AccessChangeKind;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -27,11 +27,11 @@ class IapPolicyTest {
 
     @Test
     void changesOnlyUserMembersOfTheUnconditionalEntryBindingAndKeepsEverythingElseExactly() {
-        IapPolicy.Edit edit = IapPolicy.change(POLICY, List.of("carl@corp.example"), List.of("ben@corp.example"));
+        PolicyEdit edit = IapPolicy.change(POLICY, List.of("carl@corp.example"), List.of("ben@corp.example"));
 
         assertThat(edit.changed()).isTrue();
-        assertThat(edit.outcomes()).containsExactly(Map.entry("ben@corp.example", Kind.REMOVED),
-                Map.entry("carl@corp.example", Kind.ADDED));
+        assertThat(edit.outcomes()).containsExactly(Map.entry("ben@corp.example", AccessChangeKind.REMOVED),
+                Map.entry("carl@corp.example", AccessChangeKind.ADDED));
         JsonNode changed = edit.policy();
         assertThat(changed.get("version")).isEqualTo(POLICY.get("version"));
         assertThat(changed.get("etag")).isEqualTo(POLICY.get("etag"));
@@ -46,13 +46,13 @@ class IapPolicyTest {
 
     @Test
     void changesNothingThatIsAlreadySoAndTellsAConditionalGrantApart() {
-        IapPolicy.Edit edit = IapPolicy.change(POLICY, List.of("ben@corp.example"),
+        PolicyEdit edit = IapPolicy.change(POLICY, List.of("ben@corp.example"),
                 List.of("nobody@corp.example", "temp@corp.example"));
 
         assertThat(edit.changed()).isFalse();
-        assertThat(edit.outcomes()).containsEntry("ben@corp.example", Kind.ALREADY_PRESENT)
-                .containsEntry("nobody@corp.example", Kind.NOT_PRESENT)
-                .containsEntry("temp@corp.example", Kind.OUTSIDE_KRONOS);
+        assertThat(edit.outcomes()).containsEntry("ben@corp.example", AccessChangeKind.ALREADY_PRESENT)
+                .containsEntry("nobody@corp.example", AccessChangeKind.NOT_PRESENT)
+                .containsEntry("temp@corp.example", AccessChangeKind.OUTSIDE_KRONOS);
         assertThat(edit.policy()).isEqualTo(POLICY);
     }
 
@@ -60,9 +60,9 @@ class IapPolicyTest {
     void createsTheEntryBindingWhenNoneIsThereAndRemovesItWhenItBecomesEmpty() {
         JsonNode empty = JsonMappers.standard().readTree("{\"etag\": \"BwY1\"}");
 
-        IapPolicy.Edit added = IapPolicy.change(empty, List.of("carl@corp.example"), List.of());
+        PolicyEdit added = IapPolicy.change(empty, List.of("carl@corp.example"), List.of());
         assertThat(added.policy().get("bindings").get(0).get("role").asString()).isEqualTo(ENTRY);
-        IapPolicy.Edit removed = IapPolicy.change(added.policy(), List.of(), List.of("carl@corp.example"));
+        PolicyEdit removed = IapPolicy.change(added.policy(), List.of(), List.of("carl@corp.example"));
 
         assertThat(removed.policy().get("bindings")).isEmpty();
     }
@@ -89,7 +89,7 @@ class IapPolicyTest {
 
     @Test
     void readsParticipantsWithoutAdministratorsAndNamesEveryOtherHolder() {
-        IapPolicy.Reading reading = IapPolicy.read(POLICY, Set.of("admin@corp.example"), List.of("corp.example"));
+        PolicyReading reading = IapPolicy.read(POLICY, Set.of("admin@corp.example"), List.of("corp.example"));
 
         assertThat(reading.participants()).containsExactly("ben@corp.example");
         assertThat(reading.outside()).containsExactly("group:team@corp.example", "user:guest@other.example",

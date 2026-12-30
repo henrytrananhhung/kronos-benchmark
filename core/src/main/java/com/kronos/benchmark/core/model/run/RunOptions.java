@@ -25,7 +25,7 @@ public record RunOptions(
         Integer preAllocatedVUs,
         Integer maxVUs,
         BigDecimal openingBalance,
-        Workload.Type shape,
+        WorkloadType shape,
         Integer executions,
         OperationMix mix) {
 
@@ -106,7 +106,7 @@ public record RunOptions(
         if (shape == null) {
             throw new InvalidOptionsException("A custom benchmark needs a shape: a race or a constant load");
         }
-        if (shape == Workload.Type.RACE && (ratePerSecond != null || durationSeconds != null || preAllocatedVUs != null
+        if (shape == WorkloadType.RACE && (ratePerSecond != null || durationSeconds != null || preAllocatedVUs != null
                 || maxVUs != null || executions != null || mix != null)) {
             throw new InvalidOptionsException("A race has only a number of users. Every user has one virtual user and "
                     + "sends one reservation, all at the same moment");

@@ -6,14 +6,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.exception.KronosException;
-import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
 import com.kronos.benchmark.core.model.monitoring.Readiness;
+import com.kronos.benchmark.core.model.monitoring.ResourceAccess;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.CancelledException;
@@ -56,7 +56,7 @@ class ReadinessGateTest {
 
     private void readiness(String token, Instant at, boolean ready, MissingReason metrics) {
         JsonFiles.write(data.monitoringReadiness(RUN), new Readiness(RUN, token, at, ready,
-                List.of(new AccessCheckResult.Entry(SERVICE, null, metrics)), null));
+                List.of(new ResourceAccess(SERVICE, null, metrics)), null));
     }
 
     @Test

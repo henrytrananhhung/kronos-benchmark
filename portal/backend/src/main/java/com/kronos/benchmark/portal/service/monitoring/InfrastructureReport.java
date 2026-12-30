@@ -10,12 +10,12 @@ import com.kronos.benchmark.core.model.monitoring.Snapshot;
 import com.kronos.benchmark.core.model.run.GeneratorSample;
 import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Configuration;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Execution;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Moment;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Names;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Resource;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Second;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Status;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution.Second;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -99,12 +99,12 @@ final class InfrastructureReport {
                 || resource.snapshots().isEmpty() ? Status.PARTIAL : Status.COLLECTED;
     }
 
-    static Execution execution(String id, LoadTiming timing, List<GeneratorSample> samples) {
+    static MeasuredExecution execution(String id, LoadTiming timing, List<GeneratorSample> samples) {
         if (timing == null) {
-            return new Execution(id, null, List.of());
+            return new MeasuredExecution(id, null, List.of());
         }
         Instant start = timing.measuredFrom() == null ? timing.loadStartedAt() : timing.measuredFrom();
-        return new Execution(id, timing, samples.stream()
+        return new MeasuredExecution(id, timing, samples.stream()
                 .map(sample -> new Second(Duration.between(start, Instant.ofEpochMilli(sample.at())).toSeconds(), sample))
                 .toList());
     }

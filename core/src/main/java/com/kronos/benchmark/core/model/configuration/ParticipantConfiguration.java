@@ -25,7 +25,4 @@ public record ParticipantConfiguration(
     public boolean needsLogin() {
         return applicationAuth == null || applicationAuth.type() != ApplicationAuth.Type.NONE;
     }
-
-    public record Application(String id, String name, String baseUrl) {
-    }
 }

@@ -3,15 +3,15 @@ package com.kronos.benchmark.portal.service.monitoring;
 import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
 import com.kronos.benchmark.core.model.monitoring.Metric;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.LoadTiming;
-import com.kronos.benchmark.core.model.run.Preset;
-import com.kronos.benchmark.core.model.run.RunStatus;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Execution;
+import com.kronos.benchmark.core.model.run.PresetCategory;
+import com.kronos.benchmark.core.model.run.RunState;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus.EvidenceStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus.RecordStatus;
@@ -42,14 +42,14 @@ final class OfficialRecords {
      * @param executions the executions of {@code result.json}, with their load times and generator samples
      * @return null while the run is active: nothing is decided then
      */
-    static OfficialStatus assess(RunRecord run, List<Execution> executions, Optional<MonitoringRequest> request,
+    static OfficialStatus assess(RunRecord run, List<MeasuredExecution> executions, Optional<MonitoringRequest> request,
             Optional<MonitoringResult> result, Instant now) {
-        if (run.queued() || run.status() == null || run.status().state() == RunStatus.State.RUNNING) {
+        if (run.queued() || run.status() == null || run.status().state() == RunState.RUNNING) {
             return null;
         }
         EvidenceDecision decision = run.ownership().evidence();
         // A run that never started has no run spec, so its preset is unknown; the decision at its start still says.
-        boolean official = run.preset() != null ? run.preset().category() == Preset.Category.OFFICIAL
+        boolean official = run.preset() != null ? run.preset().category() == PresetCategory.OFFICIAL
                 : decision != null && decision.basis() != EvidenceDecision.Basis.NOT_OFFICIAL;
         if (!official) {
             return new OfficialStatus(RecordStatus.NOT_OFFICIAL,
@@ -87,7 +87,7 @@ final class OfficialRecords {
     }
 
     private static String notExecuted(RunRecord run) {
-        if (run.status().state() == RunStatus.State.NOT_STARTED) {
+        if (run.status().state() == RunState.NOT_STARTED) {
             String detail = run.status().detail();
             return "The run was not started" + (detail == null ? "" : ": " + detail);
         }
@@ -98,8 +98,8 @@ final class OfficialRecords {
     }
 
     /** Finished with a verdict, and every planned execution ran with a measured window. A valid FAIL counts. */
-    static boolean executed(RunRecord run, List<Execution> executions) {
-        if (run.status() == null || run.status().state() != RunStatus.State.FINISHED || run.status().verdict() == null
+    static boolean executed(RunRecord run, List<MeasuredExecution> executions) {
+        if (run.status() == null || run.status().state() != RunState.FINISHED || run.status().verdict() == null
                 || run.workloads() == null || !run.workloads().isArray() || run.workloads().isEmpty()) {
             return false;
         }
@@ -118,8 +118,8 @@ final class OfficialRecords {
     private record Evidence(EvidenceStatus status, List<String> reasons, Instant nextAttemptAt) {
     }
 
-    private static Evidence evidence(RunRecord run, List<Execution> executions, Optional<MonitoringRequest> request,
-            Optional<MonitoringResult> result, Instant now) {
+    private static Evidence evidence(RunRecord run, List<MeasuredExecution> executions,
+            Optional<MonitoringRequest> request, Optional<MonitoringResult> result, Instant now) {
         if (request.isEmpty()) {
             return new Evidence(EvidenceStatus.INCOMPLETE, List.of("No measurements were asked for this run"), null);
         }
@@ -145,8 +145,8 @@ final class OfficialRecords {
      * When Google is asked again for what is missing, or null when nobody asks any more: every {@link #RETRY_EVERY}
      * after the last attempt, for {@link #RETRY_FOR} after the end of the load.
      */
-    static Instant nextRetry(List<Execution> executions, MonitoringResult result, Instant now) {
-        Instant end = executions.stream().map(Execution::timing).filter(timing -> timing != null
+    static Instant nextRetry(List<MeasuredExecution> executions, MonitoringResult result, Instant now) {
+        Instant end = executions.stream().map(MeasuredExecution::timing).filter(timing -> timing != null
                 && timing.loadEndedAt() != null).map(LoadTiming::loadEndedAt).max(Instant::compareTo).orElse(null);
         if (end == null || result.updatedAt() == null) {
             return null;
@@ -165,9 +165,9 @@ final class OfficialRecords {
      * every full minute of the measured load (zero is a value). The race lasts less than a minute, so its minute is
      * context only. And the generator's own samples of every execution.
      */
-    static List<String> gaps(JsonNode workloads, List<Execution> executions, MonitoringResult result) {
+    static List<String> gaps(JsonNode workloads, List<MeasuredExecution> executions, MonitoringResult result) {
         List<String> gaps = new ArrayList<>();
-        List<Execution> loads = executions.stream().filter(execution -> execution.timing() != null
+        List<MeasuredExecution> loads = executions.stream().filter(execution -> execution.timing() != null
                         && execution.timing().loadStartedAt() != null && execution.timing().loadEndedAt() != null)
                 .sorted(Comparator.comparing(execution -> execution.timing().loadStartedAt())).toList();
         if (result.resources().stream().noneMatch(resource -> resource.type() == ResourceType.KRONOS_VM)) {
@@ -176,7 +176,7 @@ final class OfficialRecords {
         for (ResourceResult resource : result.resources()) {
             String label = label(resource);
             configurationGaps(label, loads, resource.snapshots().stream().flatMap(Snapshot::readings).toList(), gaps);
-            for (Execution execution : executions) {
+            for (MeasuredExecution execution : executions) {
                 if (execution.timing() == null || execution.timing().measuredFrom() == null) {
                     continue;
                 }
@@ -204,7 +204,7 @@ final class OfficialRecords {
                 }
             }
         }
-        for (Execution execution : executions) {
+        for (MeasuredExecution execution : executions) {
             if (execution.timing() != null && execution.timing().measuredFrom() != null
                     && execution.generator().isEmpty()) {
                 gaps.add(execution.id() + ": no samples of the load generator");
@@ -217,7 +217,7 @@ final class OfficialRecords {
      * A reading of the configuration before the first load, after the last one, and between each two loads: with several
      * executions, each one has its own reading before and after it. A reading between two loads serves both.
      */
-    private static void configurationGaps(String label, List<Execution> loads, List<Instant> readings,
+    private static void configurationGaps(String label, List<MeasuredExecution> loads, List<Instant> readings,
             List<String> gaps) {
         if (loads.isEmpty()) {
             gaps.add(label + ": no configuration from before the load");

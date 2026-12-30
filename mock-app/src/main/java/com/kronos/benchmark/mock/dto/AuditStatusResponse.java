@@ -5,7 +5,7 @@ import java.time.LocalDate;
 
 public record AuditStatusResponse(
         String batchId,
-        AuditRequest.Section section,
+        AuditSection section,
         boolean settled,
         int outstanding,
         Instant snapshotAt,

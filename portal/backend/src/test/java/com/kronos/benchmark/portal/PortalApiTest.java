@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.StoredKey;
 import com.kronos.benchmark.core.model.run.Verdict;
@@ -185,8 +187,8 @@ class PortalApiTest {
                 "workloads", List.of(Map.of("id", "trial", "users", 50, "ratePerSecond", 20, "durationSeconds", 15))));
         JsonFiles.write(data.result(runId), Map.of("runId", runId, "verdict", "PASS"));
         JsonFiles.writeText(data.run(runId).resolve("executions/trial/records.jsonl"), "{}\n");
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.FINISHED,
-                RunStatus.Stage.PUBLISH, null, 1, 1, Instant.now(), Verdict.PASS, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.FINISHED,
+                RunStage.PUBLISH, null, 1, 1, Instant.now(), Verdict.PASS, null));
         Files.delete(data.request(runId));
     }
 
@@ -573,8 +575,8 @@ class PortalApiTest {
                   "timing": { "loadStartedAt": "2026-12-20T10:00:00Z", "measuredFrom": "2026-12-20T10:00:00Z",
                     "measuredTo": "2026-12-20T10:00:04Z", "loadEndedAt": "2026-12-20T10:00:04Z" } } ] }
                 """.formatted(runId));
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.FINISHED,
-                RunStatus.Stage.PUBLISH, null, 1, 1, Instant.now(), Verdict.FAIL, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.FINISHED,
+                RunStage.PUBLISH, null, 1, 1, Instant.now(), Verdict.FAIL, null));
         Files.delete(data.request(runId));
 
         JsonNode official = get("/api/runs/" + runId + "/infrastructure").json().path("official");
@@ -630,8 +632,8 @@ class PortalApiTest {
         assertThat(delete().json().path("code").asString()).as("waiting").isEqualTo("IN_USE");
 
         JsonFiles.write(data.activeRun(), Map.of("runId", runId));
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
-                RunStatus.Stage.EXECUTE, "trial", 1, 1, Instant.now(), null, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.RUNNING,
+                RunStage.EXECUTE, "trial", 1, 1, Instant.now(), null, null));
         assertThat(delete().json().path("code").asString()).as("running").isEqualTo("IN_USE");
 
         finish(runId);
@@ -737,8 +739,8 @@ class PortalApiTest {
     void progress() throws IOException {
         ready();
         String runId = start();
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
-                RunStatus.Stage.EXECUTE, "trial", 1, 1, Instant.now(), null, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.RUNNING,
+                RunStage.EXECUTE, "trial", 1, 1, Instant.now(), null, null));
 
         JsonNode running = get("/api/runs/" + runId).json();
         assertThat(running.at("/run/state").asString()).isEqualTo("RUNNING");
@@ -935,8 +937,8 @@ class PortalApiTest {
                 "limits", Map.of("settlementTimeoutSeconds", 120),
                 "workloads", List.of(Map.of("id", "trial", "type", "SUSTAINED", "users", 50, "ratePerSecond", 20,
                         "durationSeconds", 15, "warmUpSeconds", 2))));
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
-                RunStatus.Stage.EXECUTE, "trial", 1, 1, loadStarted, null, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.RUNNING,
+                RunStage.EXECUTE, "trial", 1, 1, loadStarted, null, null));
 
         JsonNode running = get("/api/runs/" + runId).json();
         assertThat(running.path("liveness").asString()).isEqualTo("RUNNING");
@@ -947,8 +949,8 @@ class PortalApiTest {
         assertThat(running.at("/run/baseUrl").asString()).isEqualTo(address());
         assertThat(running.at("/run/cleanup").isNull()).isTrue();
 
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.RUNNING,
-                RunStatus.Stage.AUDIT, "trial", 1, 1, loadStarted, null, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.RUNNING,
+                RunStage.AUDIT, "trial", 1, 1, loadStarted, null, null));
         assertThat(get("/api/runs/" + runId).json().path("plannedLoadEndAt").isNull()).isTrue();
 
         JsonFiles.write(data.heartbeat(), new Heartbeat(Instant.now().minusSeconds(60), runId));

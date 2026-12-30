@@ -3,7 +3,7 @@ package com.kronos.benchmark.portal;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -27,7 +27,7 @@ class OperationCatalogueTest {
                 .map(match -> match.group(1).replace("'", "")).toList();
     }
 
-    private static List<String> using(Input input) {
+    private static List<String> using(OperationInput input) {
         return ParkingBenchmark.OPERATIONS.all().stream().map(operation -> String.valueOf(operation.uses(input)))
                 .toList();
     }
@@ -37,7 +37,7 @@ class OperationCatalogueTest {
     void sameOperations() throws IOException {
         assertThat(values("name", "'\\w+'")).isEqualTo(
                 ParkingBenchmark.OPERATIONS.all().stream().map(BenchmarkOperation::id).toList());
-        assertThat(values("usesSpace", "true|false")).isEqualTo(using(Input.SPACE));
-        assertThat(values("usesAmount", "true|false")).isEqualTo(using(Input.AMOUNT));
+        assertThat(values("usesSpace", "true|false")).isEqualTo(using(OperationInput.SPACE));
+        assertThat(values("usesAmount", "true|false")).isEqualTo(using(OperationInput.AMOUNT));
     }
 }

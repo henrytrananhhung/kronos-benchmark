@@ -27,7 +27,7 @@ class RecordReaderTest {
                 [2,5003,35003,0,"UNKNOWN",null,30000,null,1050]
                 [3,50""");
 
-        RecordReader.Content content = RecordReader.read(file);
+        RecordContent content = RecordReader.read(file);
 
         assertThat(content.measuredStartMillis()).isEqualTo(5_000);
         assertThat(content.unreadableLines()).isEqualTo(1);
@@ -41,6 +41,6 @@ class RecordReaderTest {
     @DisplayName("no file means that nothing was sent")
     void noFile() {
         assertThat(RecordReader.read(directory.resolve("records.txt")))
-                .isEqualTo(new RecordReader.Content(null, List.of(), 0));
+                .isEqualTo(new RecordContent(null, List.of(), 0));
     }
 }

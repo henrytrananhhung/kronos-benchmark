@@ -7,6 +7,7 @@ import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.mapper.BusinessMapper;
 import com.kronos.benchmark.mock.mapper.Money;
 import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.DepositReceipt;
 import com.kronos.benchmark.mock.service.BackgroundProcessor;
 import com.kronos.benchmark.mock.service.WalletService;
 import jakarta.validation.Valid;
@@ -48,7 +49,7 @@ public class WalletController {
             return ResponseEntity.accepted().body(new AcceptedResponse(
                     background.deposit(account, key, Money.toMinor(request.amount()))));
         }
-        WalletService.Receipt receipt = service.deposit(account, key, Money.toMinor(request.amount()));
+        DepositReceipt receipt = service.deposit(account, key, Money.toMinor(request.amount()));
         return ResponseEntity.ok(mapper.toResponse(receipt.deposit(), receipt.balanceMinor()));
     }
 }

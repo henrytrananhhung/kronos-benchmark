@@ -1,6 +1,7 @@
 package com.kronos.benchmark.portal.dto.run;
 
 import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.PresetCategory;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.portal.model.run.Visibility;
 import java.time.Instant;
@@ -29,7 +30,7 @@ import lombok.Builder;
 @Builder
 public record RunSummary(
         String runId, String applicationId, String applicationName, String baseUrl, Preset preset,
-        Preset.Category category, Instant requestedAt, State state, Verdict verdict, boolean official, String size,
+        PresetCategory category, Instant requestedAt, State state, Verdict verdict, boolean official, String size,
         CleanupState cleanup, String owner, Visibility visibility, boolean managed, String startedBy,
         boolean mayShare, boolean mayControl, boolean report) {
 

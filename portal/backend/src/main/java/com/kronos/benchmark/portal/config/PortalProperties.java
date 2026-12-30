@@ -1,5 +1,6 @@
 package com.kronos.benchmark.portal.config;
 
+import com.kronos.benchmark.portal.model.AuthMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -22,9 +23,6 @@ import org.springframework.validation.annotation.Validated;
 public record PortalProperties(
         @NotNull Path dataDirectory, @NotNull Path secretsDirectory, @NotEmpty Set<String> allowedHosts,
         @NotNull @Valid Demo demo, @NotNull @Valid Auth auth, @NotNull @Valid Monitoring monitoring) {
-
-    /** {@code LOCAL}: one person on this computer, without login. {@code IAP}: Google sign-in behind Identity-Aware Proxy. */
-    public enum AuthMode { LOCAL, IAP }
 
     /**
      * @param mode        how the user is known

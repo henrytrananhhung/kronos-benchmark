@@ -17,7 +17,7 @@ import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.state.ActiveRun;
 import com.kronos.benchmark.worker.state.StateStore;
@@ -114,7 +114,7 @@ class AuthenticationRunnerTest {
         status(0);
     }
 
-    private static List<Status> statuses(Conformance conformance) {
+    private static List<CheckStatus> statuses(Conformance conformance) {
         return conformance.checks().stream().map(Check::status).toList();
     }
 
@@ -140,7 +140,7 @@ class AuthenticationRunnerTest {
                 null, "Bearer uplfo9", "Bearer token9");
         assertThat(business().stream().map(Received::body).filter(body -> body.contains("vehicleId")))
                 .doesNotHaveDuplicates().hasSize(3);
-        assertThat(statuses(conformance)).containsOnly(Status.PASS).hasSize(4);
+        assertThat(statuses(conformance)).containsOnly(CheckStatus.PASS).hasSize(4);
         assertThat(conformance.cleanup().confirmed()).isTrue();
         assertThat(state.openBatches()).isEmpty();
         assertThat(conformance.toString()).doesNotContain("token", "uplfo", TestData.KEY);
@@ -158,8 +158,8 @@ class AuthenticationRunnerTest {
         Conformance conformance = run(configuration("standard-seed", "spaces"));
 
         assertThat(statuses(conformance)).containsExactlyInAnyOrder(
-                Status.NOT_APPLICABLE, Status.PASS, Status.PASS, Status.PASS);
-        assertThat(conformance.status()).isEqualTo(Status.PASS);
+                CheckStatus.NOT_APPLICABLE, CheckStatus.PASS, CheckStatus.PASS, CheckStatus.PASS);
+        assertThat(conformance.status()).isEqualTo(CheckStatus.PASS);
         assertThat(business()).hasSize(6).noneMatch(request -> request.path().contains("spaces"));
     }
 
@@ -168,8 +168,8 @@ class AuthenticationRunnerTest {
     void noLogin() {
         Conformance conformance = run(configuration("no-login", null));
 
-        assertThat(statuses(conformance)).containsOnly(Status.NOT_APPLICABLE).hasSize(3);
-        assertThat(conformance.status()).isEqualTo(Status.NOT_APPLICABLE);
+        assertThat(statuses(conformance)).containsOnly(CheckStatus.NOT_APPLICABLE).hasSize(3);
+        assertThat(conformance.status()).isEqualTo(CheckStatus.NOT_APPLICABLE);
         assertThat(conformance.cleanup()).isNull();
         assertThat(application.received()).isEmpty();
     }
@@ -182,7 +182,7 @@ class AuthenticationRunnerTest {
 
         Conformance conformance = run(configuration("standard-seed", null));
 
-        assertThat(statuses(conformance)).containsOnly(Status.INCOMPLETE).hasSize(4);
+        assertThat(statuses(conformance)).containsOnly(CheckStatus.INCOMPLETE).hasSize(4);
         assertThat(conformance.cleanup().confirmed()).isTrue();
         assertThat(state.openBatches()).isEmpty();
     }
@@ -195,7 +195,7 @@ class AuthenticationRunnerTest {
 
         Conformance conformance = run(configuration("standard-seed", null));
 
-        assertThat(conformance.status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(conformance.status()).isEqualTo(CheckStatus.INCOMPLETE);
         assertThat(conformance.cleanup().confirmed()).isFalse();
         assertThat(state.openBatches()).singleElement().satisfies(batch -> assertThat(batch.batchId()).isEqualTo(BATCH));
     }
@@ -208,7 +208,7 @@ class AuthenticationRunnerTest {
 
         Conformance conformance = run(configuration("standard-seed", null));
 
-        assertThat(conformance.status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(conformance.status()).isEqualTo(CheckStatus.INCOMPLETE);
         assertThat(application.received()).extracting(Received::path).containsExactly("/api/cleanup", "/api/audit");
         assertThat(state.openBatches()).isEmpty();
     }

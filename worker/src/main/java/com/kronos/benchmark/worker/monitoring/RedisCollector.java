@@ -1,8 +1,8 @@
 package com.kronos.benchmark.worker.monitoring;
 
 import com.kronos.benchmark.core.model.monitoring.Metric;
-import com.kronos.benchmark.core.model.monitoring.Metric.Group;
-import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
@@ -22,18 +22,18 @@ final class RedisCollector extends ResourceCollector {
 
     private static final String PREFIX = "redis.googleapis.com/";
 
-    private static final MetricInfo MEMORY = new MetricInfo("memory", "Memory in use", Group.MEMORY, "%", "memorySize",
-            Kind.OBSERVED, true);
-    private static final MetricInfo CLIENTS = new MetricInfo("clients", "Connected clients", Group.CONNECTIONS,
-            "connections", "maxClients", Kind.OBSERVED, true);
-    private static final MetricInfo COMMANDS = new MetricInfo("commands", "Commands", Group.TRAFFIC, "commands/s", null,
-            Kind.DERIVED, true);
-    private static final MetricInfo HITS = new MetricInfo("hitRatio", "Cache hit ratio", Group.TRAFFIC, "%", null,
-            Kind.OBSERVED, false);
-    private static final MetricInfo EVICTED = new MetricInfo("evicted", "Evicted keys", Group.MEMORY, "keys/s",
-            "evictionPolicy", Kind.DERIVED, false);
-    private static final MetricInfo NETWORK = new MetricInfo("network", "Network, both directions", Group.NETWORK,
-            "MB/s", null, Kind.DERIVED, false);
+    private static final MetricInfo MEMORY = new MetricInfo("memory", "Memory in use", MetricGroup.MEMORY, "%",
+            "memorySize", MetricKind.OBSERVED, true);
+    private static final MetricInfo CLIENTS = new MetricInfo("clients", "Connected clients", MetricGroup.CONNECTIONS,
+            "connections", "maxClients", MetricKind.OBSERVED, true);
+    private static final MetricInfo COMMANDS = new MetricInfo("commands", "Commands", MetricGroup.TRAFFIC, "commands/s",
+            null, MetricKind.DERIVED, true);
+    private static final MetricInfo HITS = new MetricInfo("hitRatio", "Cache hit ratio", MetricGroup.TRAFFIC, "%", null,
+            MetricKind.OBSERVED, false);
+    private static final MetricInfo EVICTED = new MetricInfo("evicted", "Evicted keys", MetricGroup.MEMORY, "keys/s",
+            "evictionPolicy", MetricKind.DERIVED, false);
+    private static final MetricInfo NETWORK = new MetricInfo("network", "Network, both directions", MetricGroup.NETWORK,
+            "MB/s", null, MetricKind.DERIVED, false);
 
     RedisCollector(GoogleClient client) {
         super(client);

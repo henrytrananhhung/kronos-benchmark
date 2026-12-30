@@ -1,6 +1,6 @@
 package com.kronos.benchmark.worker.cli;
 
-import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import java.io.PrintWriter;
 import java.nio.file.Path;
 import java.util.concurrent.Callable;
@@ -25,7 +25,7 @@ final class ValidateCommand implements Callable<Integer> {
     @Override
     public Integer call() {
         PrintWriter out = spec.commandLine().getOut();
-        ConfigurationReader.Loaded loaded = ConnectionOptions.read(config);
+        LoadedConfiguration loaded = ConnectionOptions.read(config);
         loaded.warnings().forEach(issue -> out.println(Output.describe(issue)));
         connection.environment().targets()
                 .check(loaded.configuration().application().baseUrl());

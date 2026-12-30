@@ -7,6 +7,7 @@ import com.kronos.benchmark.core.builder.SeedRequestBuilder;
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
+import com.kronos.benchmark.core.mapper.CheckedConfiguration;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
 import com.kronos.benchmark.core.mapper.SeedResponseMapper;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
@@ -14,7 +15,7 @@ import com.kronos.benchmark.core.model.configuration.ManagementPaths;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeedPage;
@@ -57,7 +58,7 @@ public class PreviewService {
     private final ConfigurationReader reader = new ConfigurationReader();
 
     public PreviewResponse preview(String configurationText, String sampleText) {
-        ConfigurationReader.Checked checked = reader.check(configurationText);
+        CheckedConfiguration checked = reader.check(configurationText);
         FinishedParts parts = checked.parts();
         Sample sample = sample(parts, sampleText);
         Map<String, Request> operations = new LinkedHashMap<>();
@@ -211,10 +212,10 @@ public class PreviewService {
         VariableContext context =
                 new VariableContext(RUN_ID, sample.batchId(), sample.page().booking(), configuration.money())
                         .user(sample.user()).operation(OPERATION_ID);
-        if (type.uses(Input.SPACE)) {
+        if (type.uses(OperationInput.SPACE)) {
             context.space(sample.page().spaces().getFirst());
         }
-        if (type.uses(Input.AMOUNT)) {
+        if (type.uses(OperationInput.AMOUNT)) {
             // Like the benchmark, which deposits a multiple of the price.
             context.deposit(2 * sample.page().booking().priceMinor());
         }
@@ -224,7 +225,7 @@ public class PreviewService {
     private static List<String> names(BenchmarkOperation type, Sample sample) {
         List<String> names = new ArrayList<>();
         sample.user().data().propertyNames().forEach(name -> names.add(KnownVariables.USER_DATA + name));
-        if (type.uses(Input.SPACE)) {
+        if (type.uses(OperationInput.SPACE)) {
             sample.page().spaces().getFirst().data().propertyNames()
                     .forEach(name -> names.add(KnownVariables.SPACE_DATA + name));
         }

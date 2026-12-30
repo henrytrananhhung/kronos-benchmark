@@ -5,6 +5,7 @@ import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.worker.monitoring.GoogleAddresses;
 import com.kronos.benchmark.worker.monitoring.Monitor;
 import com.kronos.benchmark.worker.monitoring.ParticipantAccess;
+import com.kronos.benchmark.worker.monitoring.ParticipantAccessSettings;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
@@ -35,9 +36,9 @@ final class MonitorCommand implements Callable<Integer> {
         return ExitCode.OK;
     }
 
-    private static Optional<ParticipantAccess.Settings> participantAccess(Map<String, String> variables) {
+    private static Optional<ParticipantAccessSettings> participantAccess(Map<String, String> variables) {
         try {
-            return ParticipantAccess.Settings.from(variables);
+            return ParticipantAccessSettings.from(variables);
         } catch (KronosException e) {
             LOG.error("Participant access is off: {}", e.getMessage());
             return Optional.empty();

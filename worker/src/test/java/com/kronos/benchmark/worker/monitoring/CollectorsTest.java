@@ -8,10 +8,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assertions.within;
 
-import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.Metric;
 import com.kronos.benchmark.core.model.monitoring.Metric.Point;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
@@ -139,7 +140,7 @@ class CollectorsTest {
         assertThat(p50.overall()).isCloseTo(5.556, within(0.001));
         assertThat(p95.overall()).isEqualTo(30.0);
         assertThat(p95.highestMinute()).isEqualTo(39.0);
-        assertThat(p95.kind()).isEqualTo(Metric.Kind.ESTIMATED);
+        assertThat(p95.kind()).isEqualTo(MetricKind.ESTIMATED);
         // Weighted by the number of requests.
         assertThat(cloudRun("latencyMean").overall()).isEqualTo(7.5);
     }
@@ -323,7 +324,7 @@ class CollectorsTest {
                 {"template":{"volumes":[{"name":"cloudsql","cloudSqlInstance":{"instances":
                  ["parking-project-1:asia-southeast1:parking-db","other-project:asia-southeast1:shared-db","bad"]}}]}}""");
         assertThat(cloudRun.links(FakeGoogle.PROJECT, SERVICE)).containsExactly(
-                new AccessCheckResult.Link("parking-api", "parking-project-1", "parking-db"),
-                new AccessCheckResult.Link("parking-api", "other-project", "shared-db"));
+                new DatabaseLink("parking-api", "parking-project-1", "parking-db"),
+                new DatabaseLink("parking-api", "other-project", "shared-db"));
     }
 }

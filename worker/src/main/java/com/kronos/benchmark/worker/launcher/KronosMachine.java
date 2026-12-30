@@ -3,6 +3,7 @@ package com.kronos.benchmark.worker.launcher;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.worker.launcher.Status.State;
+import com.kronos.benchmark.worker.monitoring.GoogleAnswer;
 import com.kronos.benchmark.worker.monitoring.GoogleClient;
 import com.kronos.benchmark.worker.monitoring.GoogleException;
 import com.kronos.benchmark.worker.monitoring.IapPolicy;
@@ -36,16 +37,6 @@ final class KronosMachine {
     /** All open pages share one reading for so long. */
     static final Duration SHARED = Duration.ofSeconds(2);
 
-    /** What became of somebody's wish to start Kronos. */
-    enum Start {
-        DONE,
-        /** It is on, starting, switching off or in maintenance. The page says which. */
-        NOT_OFF,
-        NO_ACCESS,
-        ACCESS_UNKNOWN,
-        FAILED
-    }
-
     private final GoogleClient google;
     private final LauncherSettings settings;
     private final InstantSource clock;
@@ -68,36 +59,36 @@ final class KronosMachine {
     }
 
     /** Asks Google at this moment whether the person has access and whether the VM is off. Only then it is started. */
-    synchronized Start start(String person) {
+    synchronized StartOutcome start(String person) {
         try {
-            GoogleClient.Answer policy = IapPolicy.fetch(google, settings.access());
+            GoogleAnswer policy = IapPolicy.fetch(google, settings.access());
             if (!policy.ok()) {
                 LOG.warn("Not started for {}: HTTP {} instead of the people with access", person, policy.status());
-                return Start.ACCESS_UNKNOWN;
+                return StartOutcome.ACCESS_UNKNOWN;
             }
             if (!IapPolicy.admits(policy.body(), person)) {
                 LOG.info("Not started: {} has no access to Kronos", person);
-                return Start.NO_ACCESS;
+                return StartOutcome.NO_ACCESS;
             }
             Status now = read();
             if (!now.mayBeStarted()) {
                 LOG.info("Not started for {}: {}", person, now.state());
-                return now.state() == State.UNKNOWN ? Start.FAILED : Start.NOT_OFF;
+                return now.state() == State.UNKNOWN ? StartOutcome.FAILED : StartOutcome.NOT_OFF;
             }
             // With the ID, Google ignores the same request when it arrives a second time.
-            GoogleClient.Answer answer = google.post(google.addresses().compute(),
+            GoogleAnswer answer = google.post(google.addresses().compute(),
                     "/compute/v1/" + settings.machine() + "/start?requestId=" + UUID.randomUUID(),
                     "Kronos started by " + person);
             if (!answer.ok()) {
                 LOG.warn("Google did not start Kronos for {}: HTTP {}, {}", person, answer.status(), answer.message());
-                return Start.FAILED;
+                return StartOutcome.FAILED;
             }
             LOG.info("Started by {}", person);
             asked = clock.instant();
-            return Start.DONE;
+            return StartOutcome.DONE;
         } catch (GoogleException e) {
             LOG.warn("Not started for {}: {}", person, e.getMessage());
-            return Start.FAILED;
+            return StartOutcome.FAILED;
         } finally {
             last = null;
         }
@@ -153,7 +144,7 @@ final class KronosMachine {
 
     /** Whether the load balancer sees the portal, as its health check does every 10 seconds. */
     private boolean portalAnswers() {
-        GoogleClient.Answer answer = google.post(google.addresses().compute(),
+        GoogleAnswer answer = google.post(google.addresses().compute(),
                 "/compute/v1/" + settings.backend() + "/getHealth", JsonMappers.standard().createObjectNode()
                         .put("group", "https://www.googleapis.com/compute/v1/" + settings.group()));
         if (!answer.ok()) {

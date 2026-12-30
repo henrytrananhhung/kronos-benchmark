@@ -5,13 +5,15 @@ import com.kronos.benchmark.core.model.evidence.AuditCharge;
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.evidence.AuditTotals;
+import com.kronos.benchmark.core.model.evidence.BalanceEvidence;
+import com.kronos.benchmark.core.model.evidence.ChargeEvidence;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.model.seed.Booking;
 import com.kronos.benchmark.core.model.seed.SeededSpace;
 import com.kronos.benchmark.core.model.seed.SeededUser;
@@ -47,7 +49,7 @@ final class Scenario {
     private static final long PRICE = 1_000;
     private static final long OPENING = 10_000;
 
-    Workload workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1, 6, 0, 1, 1, 1, null);
+    Workload workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 1, 6, 0, 1, 1, 1, null);
     final List<Attempt> attempts = new ArrayList<>();
     final List<AuditReservation> reservations = new ArrayList<>();
     final List<AuditCharge> charges = new ArrayList<>();
@@ -153,7 +155,7 @@ final class Scenario {
                 null);
         AuditStatus status = new AuditStatus("batch", settled, settled ? outstanding : 7, Instant.EPOCH, Instant.EPOCH, "test",
                 DATE, auditPrice, "USD",
-                new AuditStatus.Totals(reservations.size() + extraTotal,
+                new AuditTotals(reservations.size() + extraTotal,
                         chargeEvidence == ChargeEvidence.TRANSACTIONS ? charges.size() : 0, accounts.size(),
                         operations.size()),
                 otherReservations, new AuditStatus.Evidence(chargeEvidence, balanceEvidence));

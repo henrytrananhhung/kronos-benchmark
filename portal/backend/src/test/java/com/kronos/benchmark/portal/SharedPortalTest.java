@@ -4,27 +4,36 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.json.JsonMappers;
+import com.kronos.benchmark.core.model.access.AccessChangeKind;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
 import com.kronos.benchmark.core.model.monitoring.Metric;
+import com.kronos.benchmark.core.model.monitoring.MetricAggregation;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
+import com.kronos.benchmark.core.model.monitoring.ProjectDiscovery;
+import com.kronos.benchmark.core.model.monitoring.ResourceAccess;
 import com.kronos.benchmark.core.model.monitoring.ResourceResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Setting;
 import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.GeneratorSample;
 import com.kronos.benchmark.core.model.run.GeneratorSamples;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.security.IapTokenVerifier;
@@ -304,14 +313,14 @@ class SharedPortalTest {
                 "configuration", request.path("configuration"), "workloads", List.of()));
         JsonFiles.writeText(data.result(runId), result(runId));
         JsonFiles.writeText(data.run(runId).resolve("executions/trial/records.jsonl"), "{}\n");
-        status(runId, RunStatus.State.FINISHED);
+        status(runId, RunState.FINISHED);
         Files.delete(data.request(runId));
     }
 
-    private void status(String runId, RunStatus.State state) {
-        boolean finished = state == RunStatus.State.FINISHED;
+    private void status(String runId, RunState state) {
+        boolean finished = state == RunState.FINISHED;
         JsonFiles.write(data.status(runId), new RunStatus("1", runId, state,
-                finished ? RunStatus.Stage.PUBLISH : RunStatus.Stage.EXECUTE, null, 1, 1, Instant.now(),
+                finished ? RunStage.PUBLISH : RunStage.EXECUTE, null, 1, 1, Instant.now(),
                 finished ? Verdict.PASS : null, null));
     }
 
@@ -547,7 +556,7 @@ class SharedPortalTest {
         String path = "/api/runs/" + runId;
         assertThat(delete(ADMIN, path).outcome()).as("waiting").isEqualTo("409 RUN_ACTIVE");
 
-        status(runId, RunStatus.State.RUNNING);
+        status(runId, RunState.RUNNING);
         assertThat(delete(ADMIN, path).outcome()).as("running").isEqualTo("409 RUN_ACTIVE");
 
         finish(runId);
@@ -815,7 +824,7 @@ class SharedPortalTest {
 
         assertThat(revoke(ANNA, "parking-anna", BEN).json().path("grants")).isEmpty();
         assertThat(get(BEN, "/api/applications/parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
-        status(runId, RunStatus.State.RUNNING);
+        status(runId, RunState.RUNNING);
         assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("404 NOT_FOUND");
         Answer active = get(BEN, "/api/runs/" + runId);
         assertThat(active.outcome()).as("the active run goes on, and stays readable").isEqualTo("200");
@@ -863,7 +872,7 @@ class SharedPortalTest {
         assertThat(stranger.path("busyWith").isNull()).isTrue();
         assertThat(stranger.toString()).doesNotContain("parking-anna").doesNotContain(runId);
 
-        status(runId, RunStatus.State.RUNNING);
+        status(runId, RunState.RUNNING);
         revoke(ANNA, "parking-anna", BEN);
         JsonNode revoked = get(BEN, "/api/worker").json();
         assertThat(revoked.at("/busyWith/runId").asString()).as("the starter still follows the run").isEqualTo(runId);
@@ -936,8 +945,8 @@ class SharedPortalTest {
     /** What the monitor writes at the end of a collection. */
     private void collected(String runId, MissingReason cpuProblem) {
         MonitoringRequest request = request(runId);
-        Metric cpu = new Metric("cpu", "CPU per instance, mean", Metric.Group.CPU, "%", "cpu", Metric.Kind.OBSERVED, true,
-                Metric.Aggregation.AVERAGE, 41.5, 77.5, List.of(new Metric.Point(0, 77.5)), null);
+        Metric cpu = new Metric("cpu", "CPU per instance, mean", MetricGroup.CPU, "%", "cpu", MetricKind.OBSERVED, true,
+                MetricAggregation.AVERAGE, 41.5, 77.5, List.of(new Metric.Point(0, 77.5)), null);
         List<Snapshot> snapshots = List.of(
                 new Snapshot(Instant.parse("2026-12-20T09:59:00Z"), "private-service-00001",
                         List.of(new Setting("cpu", "CPU per instance", "2", "vCPU"))),
@@ -1017,8 +1026,8 @@ class SharedPortalTest {
         assertThat(post(ANNA, path + "/check").json().path("checking").asBoolean()).isTrue();
         AccessCheckRequest asked = JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class);
         MonitoredResource service = asked.target().resources().getFirst();
-        List<AccessCheckResult.Entry> entries =
-                List.of(new AccessCheckResult.Entry(service, MissingReason.NO_PERMISSION, null));
+        List<ResourceAccess> entries =
+                List.of(new ResourceAccess(service, MissingReason.NO_PERMISSION, null));
         JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult("old", Instant.now(), entries));
         assertThat(get(ANNA, path).json().path("check").isNull()).isTrue();
         JsonFiles.write(data.accessCheckResult("parking-anna"),
@@ -1210,14 +1219,14 @@ class SharedPortalTest {
     }
 
     /** The monitor's answer to the access check that the portal asked for, as of the given moment. */
-    private void checked(Instant at, boolean readable, AccessCheckResult.Discovery discovery) {
+    private void checked(Instant at, boolean readable, ProjectDiscovery discovery) {
         JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now(), null));
         if (!data.accessCheckRequest("parking-anna").toFile().exists()) {
             assertThat(post(ANNA, "/api/applications/parking-anna/monitoring/check").outcome()).isEqualTo("200");
         }
         AccessCheckRequest asked = JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class);
-        List<AccessCheckResult.Entry> entries = asked.target().resources().stream().map(resource ->
-                new AccessCheckResult.Entry(resource, readable ? null : MissingReason.NO_PERMISSION, null)).toList();
+        List<ResourceAccess> entries = asked.target().resources().stream().map(resource ->
+                new ResourceAccess(resource, readable ? null : MissingReason.NO_PERMISSION, null)).toList();
         JsonFiles.write(data.accessCheckResult("parking-anna"),
                 new AccessCheckResult(asked.token(), at, entries, discovery));
     }
@@ -1227,8 +1236,8 @@ class SharedPortalTest {
     private static final MonitoredResource OTHER =
             new MonitoredResource(ResourceType.CLOUD_RUN, "other-service", "asia-southeast1");
 
-    private static AccessCheckResult.Discovery found(MonitoredResource... resources) {
-        return new AccessCheckResult.Discovery(List.of(resources), List.of(), Map.of());
+    private static ProjectDiscovery found(MonitoredResource... resources) {
+        return new ProjectDiscovery(List.of(resources), List.of(), Map.of());
     }
 
     /** Monitored, on Google Cloud, checked, with nothing unnamed, and confirmed: an official run may start. */
@@ -1261,8 +1270,8 @@ class SharedPortalTest {
                 start.plusSeconds(185)));
         JsonFiles.write(data.generatorSamples(runId, "sustained-1"), new GeneratorSamples(List.of(new GeneratorSample(
                 start.plusSeconds(10).toEpochMilli(), 12.5, null, 3.5, 90.0, 10L, 20L, 0L, 0L, 5L))));
-        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunStatus.State.FINISHED,
-                RunStatus.Stage.PUBLISH, null, 1, 1, Instant.now(), verdict, null));
+        JsonFiles.write(data.status(runId), new RunStatus("1", runId, RunState.FINISHED,
+                RunStage.PUBLISH, null, 1, 1, Instant.now(), verdict, null));
         try {
             Files.delete(data.request(runId));
         } catch (IOException e) {
@@ -1276,8 +1285,8 @@ class SharedPortalTest {
         LoadTiming timing = request.executions().getFirst().timing();
         List<Snapshot> snapshots = List.of(new Snapshot(timing.loadStartedAt().minusSeconds(30), null, List.of()),
                 new Snapshot(timing.loadEndedAt().plusSeconds(30), null, List.of()));
-        Metric cpu = new Metric("cpu", "CPU per instance, mean", Metric.Group.CPU, "%", "cpu", Metric.Kind.OBSERVED, true,
-                Metric.Aggregation.AVERAGE, 41.5, 77.5, List.of(new Metric.Point(30, 0.0),
+        Metric cpu = new Metric("cpu", "CPU per instance, mean", MetricGroup.CPU, "%", "cpu", MetricKind.OBSERVED, true,
+                MetricAggregation.AVERAGE, 41.5, 77.5, List.of(new Metric.Point(30, 0.0),
                 new Metric.Point(90, minuteMissing ? null : 50.0), new Metric.Point(150, 77.5)), null);
         List<ExecutionMetrics> executions = List.of(new ExecutionMetrics("sustained-1", List.of(cpu)));
         JsonFiles.write(data.monitoringResult(runId), new MonitoringResult("1", runId, request.token(), 1, null, true,
@@ -1400,9 +1409,9 @@ class SharedPortalTest {
     void readinessProblems() {
         readyForOfficialRuns();
         MonitoredResource sql = new MonitoredResource(ResourceType.CLOUD_SQL, "private-db", null);
-        checked(Instant.now(), true, new AccessCheckResult.Discovery(List.of(SERVICE),
-                List.of(new AccessCheckResult.Link("private-service", PROJECT, "private-db"),
-                        new AccessCheckResult.Link("private-service", "foreign-project-1", "foreign-db")),
+        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE),
+                List.of(new DatabaseLink("private-service", PROJECT, "private-db"),
+                        new DatabaseLink("private-service", "foreign-project-1", "foreign-db")),
                 Map.of(ResourceType.REDIS, MissingReason.NO_PERMISSION, ResourceType.CLOUD_SQL, MissingReason.API_DISABLED)));
         assertThat(problems()).containsExactly(
                 "Cloud Run service private-service connects to Cloud SQL instance private-db, but Google says that the "
@@ -1451,7 +1460,7 @@ class SharedPortalTest {
         assertThat(monitoringOf(ANNA).path("notUsed").isEmpty()).as("absence that Kronos verified needs no word")
                 .isTrue();
 
-        checked(Instant.now(), true, new AccessCheckResult.Discovery(List.of(SERVICE), List.of(),
+        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE), List.of(),
                 Map.of(ResourceType.REDIS, MissingReason.API_DISABLED)));
         assertThat(problems()).containsExactly("Kronos could not look for resources of kind Memorystore for Redis "
                 + "instance: Google says that their API is disabled in the project. Confirm that the application uses "
@@ -1463,8 +1472,8 @@ class SharedPortalTest {
         assertThat(confirmed.path("notUsed").toString()).isEqualTo("[\"REDIS\"]");
         assertThat(confirmed.path("officialProblems").isEmpty()).isTrue();
 
-        checked(Instant.now(), true, new AccessCheckResult.Discovery(List.of(SERVICE),
-                List.of(new AccessCheckResult.Link("private-service", PROJECT, "private-db")),
+        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE),
+                List.of(new DatabaseLink("private-service", PROJECT, "private-db")),
                 Map.of(ResourceType.CLOUD_SQL, MissingReason.API_DISABLED)));
         send(ANNA, HttpMethod.POST, path, Map.of("notUsed", List.of("CLOUD_SQL")));
         assertThat(problems()).as("a known dependency needs the API, whatever the owner says").containsExactly(
@@ -1481,9 +1490,9 @@ class SharedPortalTest {
         post(ANNA, "/api/applications/parking-anna/monitoring/check");
         AccessCheckRequest asked = JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class);
         JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult(asked.token(), Instant.now(),
-                List.of(new AccessCheckResult.Entry(SERVICE, null, null), new AccessCheckResult.Entry(
+                List.of(new ResourceAccess(SERVICE, null, null), new ResourceAccess(
                         asked.target().resources().get(1), MissingReason.API_DISABLED, MissingReason.API_DISABLED)),
-                new AccessCheckResult.Discovery(List.of(SERVICE), List.of(),
+                new ProjectDiscovery(List.of(SERVICE), List.of(),
                         Map.of(ResourceType.REDIS, MissingReason.API_DISABLED))));
         post(ANNA, path);
         assertThat(problems()).as("a configured resource needs the API").containsExactly(
@@ -1497,8 +1506,8 @@ class SharedPortalTest {
     void officialRecordInReport() throws IOException {
         readyForOfficialRuns();
         String gated = officialStart(ANNA, "parking-anna").json().at("/run/runId").asString();
-        JsonFiles.write(data.status(gated), new RunStatus("1", gated, RunStatus.State.NOT_STARTED,
-                RunStatus.Stage.VALIDATE, null, 0, 1, Instant.now(), null,
+        JsonFiles.write(data.status(gated), new RunStatus("1", gated, RunState.NOT_STARTED,
+                RunStage.VALIDATE, null, 0, 1, Instant.now(), null,
                 "MONITORING_NOT_READY: the monitor has not confirmed that it can read the application. Nothing was sent"));
         Files.delete(data.request(gated));
         JsonNode notExecuted = infrastructure(ANNA, gated).path("official");
@@ -1779,8 +1788,8 @@ class SharedPortalTest {
         assertThat(page.path("pending")).hasSize(1);
 
         JsonFiles.write(data.accessChange(id), new AccessChangeResult(id, Instant.now(), null, List.of(
-                new AccessChangeResult.Outcome(CARL, AccessChangeResult.Kind.ADDED, null),
-                new AccessChangeResult.Outcome(BEN, AccessChangeResult.Kind.REMOVED, null))));
+                new AccessChangeResult.Outcome(CARL, AccessChangeKind.ADDED, null),
+                new AccessChangeResult.Outcome(BEN, AccessChangeKind.REMOVED, null))));
         assertThat(get(ADMIN, "/api/admin/access/changes/" + id).json().at("/result/outcomes/0/kind").asString())
                 .isEqualTo("ADDED");
         assertThat(get(ADMIN, "/api/admin/access").json().path("pending")).isEmpty();

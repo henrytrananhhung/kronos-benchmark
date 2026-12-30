@@ -9,6 +9,7 @@ import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.model.run.Workloads;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -128,7 +129,7 @@ class OperationPlannerTest {
                 {"shape":"SUSTAINED","mix":{"deposit":10,"spaces":20,"reserve":70}}""", RunOptions.class);
         Workload other = Workloads.of(Preset.CUSTOM, options).getFirst();
         Workload usual = Workloads.of(Preset.CUSTOM, new RunOptions(null, null, null, null, null, null,
-                Workload.Type.SUSTAINED, null, null)).getFirst();
+                WorkloadType.SUSTAINED, null, null)).getFirst();
 
         assertThat(fingerprint(plan("run-a-sustained-1", other, 7)))
                 .isEqualTo(fingerprint(plan("run-a-sustained-1", usual, 7)))

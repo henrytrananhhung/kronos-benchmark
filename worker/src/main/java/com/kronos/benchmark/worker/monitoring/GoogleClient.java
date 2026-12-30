@@ -54,30 +54,11 @@ public final class GoogleClient {
     }
 
     /**
-     * The answer to a call whose refusals the caller handles itself, such as a change of a policy.
-     *
-     * @param body Google's answer, also for a refusal; an empty object when it was no JSON
-     */
-    public record Answer(int status, JsonNode body) {
-
-        public boolean ok() {
-            return status == 200;
-        }
-
-        /** Google's own words for a refusal, shortened, for administrators only: they may name accounts. */
-        public String message() {
-            String text = body.path("error").path("message").asString("");
-            String shown = text.isBlank() ? "HTTP " + status : text;
-            return shown.length() > 300 ? shown.substring(0, 300) + " …" : shown;
-        }
-    }
-
-    /**
      * Posts JSON. Overload and errors of Google are tried again like a GET; any other answer goes back to the caller.
      *
      * @param path beginning with a slash, made of checked names only
      */
-    public Answer post(String host, String path, JsonNode body) {
+    public GoogleAnswer post(String host, String path, JsonNode body) {
         return post(host, path, request -> request.header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(JsonMappers.standard().writeValueAsString(body))));
     }
@@ -87,12 +68,12 @@ public final class GoogleClient {
      *
      * @param reason for the audit log of Google, such as who asked
      */
-    public Answer post(String host, String path, String reason) {
+    public GoogleAnswer post(String host, String path, String reason) {
         return post(host, path, request -> request.header("X-Goog-Request-Reason", reason)
                 .POST(HttpRequest.BodyPublishers.noBody()));
     }
 
-    private Answer post(String host, String path, UnaryOperator<HttpRequest.Builder> content) {
+    private GoogleAnswer post(String host, String path, UnaryOperator<HttpRequest.Builder> content) {
         HttpRequest request = content.apply(HttpRequest.newBuilder(URI.create(host + path)).timeout(ANSWER_TIMEOUT)
                 .header("Authorization", "Bearer " + token()).header("Accept", "application/json")).build();
         HttpResponse<String> answer = exchange(request, false);
@@ -102,7 +83,7 @@ public final class GoogleClient {
         } catch (JacksonException e) {
             parsed = JsonMappers.standard().createObjectNode();
         }
-        return new Answer(answer.statusCode(), parsed == null ? JsonMappers.standard().createObjectNode() : parsed);
+        return new GoogleAnswer(answer.statusCode(), parsed == null ? JsonMappers.standard().createObjectNode() : parsed);
     }
 
     /** What this computer knows about itself, for example {@code instance/id}. */

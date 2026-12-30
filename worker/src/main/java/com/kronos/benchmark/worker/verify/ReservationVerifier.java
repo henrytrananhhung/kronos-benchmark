@@ -8,9 +8,9 @@ import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Rule;
-import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CheckRule;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -25,28 +25,28 @@ import java.util.stream.Collectors;
 /** Who got which space, and whether the answers were true. */
 final class ReservationVerifier {
 
-    private static final Rule UNIQUE_SPACE = rule("unique-space", "No space is given to two users",
+    private static final CheckRule UNIQUE_SPACE = rule("unique-space", "No space is given to two users",
             "At most one user per space", EvidenceSource.BOTH);
-    private static final Rule UNIQUE_USER = rule("unique-user", "No user or vehicle gets two spaces",
+    private static final CheckRule UNIQUE_USER = rule("unique-user", "No user or vehicle gets two spaces",
             "At most one space per user and vehicle", EvidenceSource.BOTH);
-    private static final Rule CONFIRMED_STORED = rule("confirmed-stored", "Every confirmed reservation is stored",
+    private static final CheckRule CONFIRMED_STORED = rule("confirmed-stored", "Every confirmed reservation is stored",
             "Each confirmed user and space is in the audit", EvidenceSource.BOTH);
-    private static final Rule EXPLAINED = rule("explained", "Every stored reservation was requested and not refused",
+    private static final CheckRule EXPLAINED = rule("explained", "Every stored reservation was requested and not refused",
             "Each stored reservation belongs to a request that was confirmed, or whose outcome is unknown",
             EvidenceSource.BOTH);
-    private static final Rule DETAILS = rule("details", "Reservations are for the right day and vehicle",
+    private static final CheckRule DETAILS = rule("details", "Reservations are for the right day and vehicle",
             "Booking date of the seed, and the vehicle of the user", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule TRUE_REJECTIONS = rule("true-rejections", "Refusals are true",
+    private static final CheckRule TRUE_REJECTIONS = rule("true-rejections", "Refusals are true",
             "\"Space taken\" only for reserved spaces, \"already has a space\" only for users with one",
             EvidenceSource.BOTH);
-    private static final Rule EXPECTED_REJECTIONS = rule("expected-rejections",
+    private static final CheckRule EXPECTED_REJECTIONS = rule("expected-rejections",
             "Nobody is refused for a reason that should not occur",
             "No refusals because of money, opening time or other reasons", EvidenceSource.OBSERVED);
-    private static final Rule BOARD = rule("board", "The parking board shows the stored reservations",
+    private static final CheckRule BOARD = rule("board", "The parking board shows the stored reservations",
             "The same spaces are reserved on the board and in the audit", EvidenceSource.BOTH);
-    private static final Rule ISOLATED = rule("isolated", "Nobody else used the spaces during the test",
+    private static final CheckRule ISOLATED = rule("isolated", "Nobody else used the spaces during the test",
             "No reservations outside this batch on the booking date", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule ARRIVAL_ORDER = rule("first-come-first-served", "The first request gets the space",
+    private static final CheckRule ARRIVAL_ORDER = rule("first-come-first-served", "The first request gets the space",
             "Order of arrival decides", EvidenceSource.NONE);
     /** Why first come, first served is never judged from outside. It says nothing about whether it was built. */
     static final String ARRIVAL_ORDER_NOT_VERIFIED = "Not verified by Kronos. The order in which the application "
@@ -70,16 +70,16 @@ final class ReservationVerifier {
         if (verifier.untouched()) {
             String actual = "Not part of this workload: no reservation was planned, and the audit has none";
             return List.of(
-                    UNIQUE_SPACE.result(Status.NOT_APPLICABLE, actual),
-                    UNIQUE_USER.result(Status.NOT_APPLICABLE, actual),
-                    CONFIRMED_STORED.result(Status.NOT_APPLICABLE, actual),
-                    EXPLAINED.result(Status.NOT_APPLICABLE, actual),
-                    DETAILS.result(Status.NOT_APPLICABLE, actual),
-                    TRUE_REJECTIONS.result(Status.NOT_APPLICABLE, actual),
+                    UNIQUE_SPACE.result(CheckStatus.NOT_APPLICABLE, actual),
+                    UNIQUE_USER.result(CheckStatus.NOT_APPLICABLE, actual),
+                    CONFIRMED_STORED.result(CheckStatus.NOT_APPLICABLE, actual),
+                    EXPLAINED.result(CheckStatus.NOT_APPLICABLE, actual),
+                    DETAILS.result(CheckStatus.NOT_APPLICABLE, actual),
+                    TRUE_REJECTIONS.result(CheckStatus.NOT_APPLICABLE, actual),
                     verifier.expectedRejections(),
                     verifier.withFacts(BOARD, verifier::board),
                     verifier.withFacts(ISOLATED, verifier::isolated),
-                    ARRIVAL_ORDER.result(Status.NOT_APPLICABLE, actual));
+                    ARRIVAL_ORDER.result(CheckStatus.NOT_APPLICABLE, actual));
         }
         List<Check> checks = new ArrayList<>(List.of(
                 verifier.uniqueSpace(),
@@ -94,7 +94,7 @@ final class ReservationVerifier {
         }
         checks.add(verifier.withFacts(BOARD, verifier::board));
         checks.add(verifier.withFacts(ISOLATED, verifier::isolated));
-        checks.add(ARRIVAL_ORDER.result(Status.NOT_VERIFIED, ARRIVAL_ORDER_NOT_VERIFIED));
+        checks.add(ARRIVAL_ORDER.result(CheckStatus.NOT_VERIFIED, ARRIVAL_ORDER_NOT_VERIFIED));
         return checks;
     }
 
@@ -103,7 +103,7 @@ final class ReservationVerifier {
      * enough users. 1,000 users give 80 stored reservations, 30 users give 30. Only the stored state is judged here;
      * whether every user got an answer is reported by performance.served.
      */
-    private static Rule raceTotal(Workload workload) {
+    private static CheckRule raceTotal(Workload workload) {
         int winners = winners(workload);
         String description = winners == workload.spaces() ? "The race has exactly one winner per space"
                 : "Every user of the race gets a space";
@@ -121,12 +121,12 @@ final class ReservationVerifier {
                 && evidence.isComplete(AuditSection.RESERVATIONS);
     }
 
-    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
-        return new Rule("reservation." + id, CheckGroup.RESERVATION, description, expected, source);
+    private static CheckRule rule(String id, String description, String expected, EvidenceSource source) {
+        return new CheckRule("reservation." + id, CheckGroup.RESERVATION, description, expected, source);
     }
 
-    private Check withFacts(Rule rule, Function<Rule, Check> check) {
-        return evidence.hasFacts() ? check.apply(rule) : rule.result(Status.INCOMPLETE, evidence.missingFacts());
+    private Check withFacts(CheckRule rule, Function<CheckRule, Check> check) {
+        return evidence.hasFacts() ? check.apply(rule) : rule.result(CheckStatus.INCOMPLETE, evidence.missingFacts());
     }
 
     /** A double booking is proven by the answers alone. Its absence needs the audit too. */
@@ -163,20 +163,20 @@ final class ReservationVerifier {
                 "Check that the vehicle is locked, or has a unique constraint for vehicle and day");
     }
 
-    private Check judgeUnique(Rule rule, String actual, List<String> offenders, String hint) {
+    private Check judgeUnique(CheckRule rule, String actual, List<String> offenders, String hint) {
         return offenders.isEmpty() && !evidence.hasFacts()
-                ? rule.result(Status.INCOMPLETE, evidence.missingFacts())
+                ? rule.result(CheckStatus.INCOMPLETE, evidence.missingFacts())
                 : rule.judge(actual, offenders, hint);
     }
 
     /** For offenders that consist of a reservation not being in the audit. */
-    private Check judgeAbsence(Rule rule, String actual, List<String> offenders, String hint) {
+    private Check judgeAbsence(CheckRule rule, String actual, List<String> offenders, String hint) {
         return evidence.isComplete(AuditSection.RESERVATIONS)
                 ? rule.judge(actual, offenders, hint)
                 : rule.judge(actual, List.of(), offenders, hint);
     }
 
-    private Check confirmedStored(Rule rule) {
+    private Check confirmedStored(CheckRule rule) {
         Set<String> keys = stored.stream().map(item -> key(item.userId(), item.spaceId())).collect(Collectors.toSet());
         List<String> offenders = confirmed.stream()
                 .filter(attempt -> !keys.contains(key(attempt.userId(), attempt.spaceId())))
@@ -187,7 +187,7 @@ final class ReservationVerifier {
                 offenders, "A success was answered before the reservation was safely stored");
     }
 
-    private Check explained(Rule rule) {
+    private Check explained(CheckRule rule) {
         Map<String, List<Attempt>> requests = evidence.of(ParkingBenchmark.RESERVE)
                 .collect(Collectors.groupingBy(attempt -> key(attempt.userId(), attempt.spaceId())));
         List<String> offenders = new ArrayList<>();
@@ -212,7 +212,7 @@ final class ReservationVerifier {
                 : rule.judge(actual, List.of(), offenders, hint);
     }
 
-    private Check details(Rule rule) {
+    private Check details(CheckRule rule) {
         Map<String, String> vehicles = evidence.audit().accounts().stream()
                 .collect(Collectors.toMap(AuditAccount::userId, AuditAccount::vehicleRef, (first, second) -> first));
         List<String> wrong = new ArrayList<>();
@@ -232,7 +232,7 @@ final class ReservationVerifier {
                 "Compare the date and vehicle of the reservation with the request");
     }
 
-    private Check trueRejections(Rule rule) {
+    private Check trueRejections(CheckRule rule) {
         Set<String> reservedSpaces = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
         Set<String> usersWithSpace = stored.stream().map(AuditReservation::userId).collect(Collectors.toSet());
         List<Attempt> requests = evidence.of(ParkingBenchmark.RESERVE).toList();
@@ -263,7 +263,7 @@ final class ReservationVerifier {
             return rule.judge(actual, List.of(), all, hint);
         }
         if (proven.isEmpty() && !unproven.isEmpty()) {
-            return rule.result(Status.INCOMPLETE, actual + ". Kronos cannot tell whether these refusals were true, "
+            return rule.result(CheckStatus.INCOMPLETE, actual + ". Kronos cannot tell whether these refusals were true, "
                     + "because other requests for the same space or user ended in an error or without an answer",
                     unproven, "Look at the errors of the other requests for these spaces or users");
         }
@@ -292,26 +292,26 @@ final class ReservationVerifier {
      * that stayed free is proven wrong when the application answered a request for it. When every request for it ended
      * without any answer, Kronos cannot tell whether they reached the application, so that is left open.
      */
-    private Check raceTotal(Rule rule) {
+    private Check raceTotal(CheckRule rule) {
         int winners = winners(evidence.workload());
         List<Attempt> requests = evidence.of(ParkingBenchmark.RESERVE).toList();
         long answered = requests.stream().filter(item -> item.record() != null).count();
         String actual = stored.size() + " stored, " + confirmed.size() + " confirmed by the answers";
         if (answered < evidence.workload().users()) {
-            return rule.result(Status.INCOMPLETE, actual + ". Not every user has sent a request");
+            return rule.result(CheckStatus.INCOMPLETE, actual + ". Not every user has sent a request");
         }
         if (stored.size() > winners) {
-            return rule.result(Status.FAIL, actual, List.of(), "There are more reservations than spaces in the race");
+            return rule.result(CheckStatus.FAIL, actual, List.of(), "There are more reservations than spaces in the race");
         }
         long open = requests.stream().filter(item -> item.outcome() == Outcome.PENDING).count();
         if (open > 0) {
-            return rule.result(Status.INCOMPLETE, actual + ". " + open + " accepted requests have no final outcome");
+            return rule.result(CheckStatus.INCOMPLETE, actual + ". " + open + " accepted requests have no final outcome");
         }
         if (stored.size() == winners) {
-            return rule.result(Status.PASS, actual);
+            return rule.result(CheckStatus.PASS, actual);
         }
         if (!evidence.isComplete(AuditSection.RESERVATIONS)) {
-            return rule.result(Status.INCOMPLETE, actual + ". Reservations are missing in the audit");
+            return rule.result(CheckStatus.INCOMPLETE, actual + ". Reservations are missing in the audit");
         }
         Set<String> reserved = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
         Map<String, List<Attempt>> bySpace = requests.stream().filter(item -> !reserved.contains(item.spaceId()))
@@ -329,18 +329,18 @@ final class ReservationVerifier {
             }
         });
         if (!proven.isEmpty()) {
-            return rule.result(Status.FAIL, actual + ". " + bySpace.size() + " spaces stayed free", proven,
+            return rule.result(CheckStatus.FAIL, actual + ". " + bySpace.size() + " spaces stayed free", proven,
                     "Every space must go to one of the users who asked for it");
         }
-        return rule.result(Status.INCOMPLETE, actual + ". " + bySpace.size() + " spaces stayed free, and no request "
+        return rule.result(CheckStatus.INCOMPLETE, actual + ". " + bySpace.size() + " spaces stayed free, and no request "
                 + "for them got an answer. Kronos cannot tell whether they reached the application; this needs a "
                 + "separate review of the network and of the application's logs", unproven,
                 "Look at the requests without an answer in the evidence");
     }
 
-    private Check board(Rule rule) {
+    private Check board(CheckRule rule) {
         if (evidence.board() == null) {
-            return rule.result(Status.INCOMPLETE, evidence.boardProblem());
+            return rule.result(CheckStatus.INCOMPLETE, evidence.boardProblem());
         }
         Set<String> reserved = stored.stream().map(AuditReservation::spaceId).collect(Collectors.toSet());
         List<String> offenders = new ArrayList<>();
@@ -363,9 +363,9 @@ final class ReservationVerifier {
                 + " in the audit", offenders, complete ? List.of() : onlyOnBoard, "The board may come from a cache that is not updated");
     }
 
-    private Check isolated(Rule rule) {
+    private Check isolated(CheckRule rule) {
         long others = evidence.audit().status().otherReservationsOnTargetDate();
-        return rule.result(others == 0 ? Status.PASS : Status.INVALID, others + " other reservations", List.of(),
+        return rule.result(others == 0 ? CheckStatus.PASS : CheckStatus.INVALID, others + " other reservations", List.of(),
                 others == 0 ? null : "Use an environment that nobody else uses during the test");
     }
 

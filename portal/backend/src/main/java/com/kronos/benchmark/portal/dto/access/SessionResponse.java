@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.dto.access;
 
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.portal.model.AuthMode;
 
 /**
  * @param email the signed-in Google account; {@code local} without login

@@ -1,8 +1,8 @@
 package com.kronos.benchmark.core.model.run;
 
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Set;
@@ -32,13 +32,13 @@ public final class ParkingBenchmark {
 
     /** A user reserves one space for the fixed price. */
     public static final BenchmarkOperation RESERVE =
-            new BenchmarkOperation("reserve", "reservations", Set.of(Input.SPACE));
+            new BenchmarkOperation("reserve", "reservations", Set.of(OperationInput.SPACE));
     /** A user looks at all spaces. */
     public static final BenchmarkOperation READ_SPACES =
             new BenchmarkOperation("spaces", "spaces", Set.of());
     /** A user adds money to the account. */
     public static final BenchmarkOperation DEPOSIT =
-            new BenchmarkOperation("deposit", "deposits", Set.of(Input.AMOUNT));
+            new BenchmarkOperation("deposit", "deposits", Set.of(OperationInput.AMOUNT));
     /** Never change this order: it decides the plan of a random seed. */
     public static final BenchmarkOperations OPERATIONS =
             new BenchmarkOperations(List.of(RESERVE, READ_SPACES, DEPOSIT), RESERVE, READ_SPACES);

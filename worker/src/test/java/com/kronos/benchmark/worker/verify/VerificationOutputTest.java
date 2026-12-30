@@ -129,7 +129,7 @@ class VerificationOutputTest {
 
     /** One line per fact, so that a difference names the check it belongs to. */
     private static List<String> report(Scenario scenario, long invalidIndexes) {
-        Verifier.Findings findings = Verifier.verify(scenario.build(), invalidIndexes);
+        VerificationFindings findings = Verifier.verify(scenario.build(), invalidIndexes);
         List<String> lines = new ArrayList<>();
         lines.add("verdict " + Verifier.verdict(findings.checks()));
         lines.add("order " + findings.checks().stream().map(Check::id).collect(Collectors.joining(" ")));

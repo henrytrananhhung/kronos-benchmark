@@ -3,15 +3,18 @@ package com.kronos.benchmark.worker.monitoring;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
+import com.kronos.benchmark.core.model.monitoring.ProjectDiscovery;
 import com.kronos.benchmark.core.model.monitoring.Readiness;
+import com.kronos.benchmark.core.model.monitoring.ResourceAccess;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
@@ -157,8 +160,8 @@ public final class Monitor {
             target.resources().forEach(resource -> readings.add(read(target.projectId(), resource, now)));
         }
         readings.add(read(null, new MonitoredResource(ResourceType.KRONOS_VM, null, null), now));
-        List<AccessCheckResult.Entry> entries = readings.stream().map(Reading::entry).toList();
-        boolean ready = included && entries.stream().allMatch(AccessCheckResult.Entry::readable);
+        List<ResourceAccess> entries = readings.stream().map(Reading::entry).toList();
+        boolean ready = included && entries.stream().allMatch(ResourceAccess::readable);
         if (!isCurrent(request)) {
             return;
         }
@@ -226,7 +229,7 @@ public final class Monitor {
         }
         Instant now = clock.instant();
         MonitoringTarget target = found.get().target();
-        List<AccessCheckResult.Entry> entries = target.resources().stream()
+        List<ResourceAccess> entries = target.resources().stream()
                 .map(resource -> entry(target.projectId(), resource, now)).toList();
         JsonFiles.write(data.accessCheckResult(id),
                 new AccessCheckResult(found.get().token(), now, entries, discover(target)));
@@ -236,7 +239,7 @@ public final class Monitor {
      * What else the project holds, so that the portal can tell whether the application named everything that serves it.
      * A kind that cannot be listed is reported with its reason; nothing is guessed.
      */
-    private AccessCheckResult.Discovery discover(MonitoringTarget target) {
+    private ProjectDiscovery discover(MonitoringTarget target) {
         List<MonitoredResource> found = new ArrayList<>();
         Map<ResourceType, MissingReason> unlisted = new EnumMap<>(ResourceType.class);
         for (ResourceCollector collector : collectors) {
@@ -249,7 +252,7 @@ public final class Monitor {
                 unlisted.put(collector.type(), e.reason());
             }
         }
-        List<AccessCheckResult.Link> linked = new ArrayList<>();
+        List<DatabaseLink> linked = new ArrayList<>();
         target.resources().stream().filter(resource -> resource.type() == ResourceType.CLOUD_RUN).forEach(service -> {
             try {
                 linked.addAll(cloudRun.links(target.projectId(), service));
@@ -257,15 +260,15 @@ public final class Monitor {
                 // The entry of the service says already why it cannot be read.
             }
         });
-        return new AccessCheckResult.Discovery(found, linked, unlisted);
+        return new ProjectDiscovery(found, linked, unlisted);
     }
 
-    private AccessCheckResult.Entry entry(String projectId, MonitoredResource resource, Instant now) {
+    private ResourceAccess entry(String projectId, MonitoredResource resource, Instant now) {
         return read(projectId, resource, now).entry();
     }
 
     /** What could be read of one resource, and its configuration when that could be read. */
-    private record Reading(AccessCheckResult.Entry entry, Snapshot snapshot) {
+    private record Reading(ResourceAccess entry, Snapshot snapshot) {
     }
 
     private Reading read(String projectId, MonitoredResource resource, Instant now) {
@@ -278,7 +281,7 @@ public final class Monitor {
         } catch (GoogleException e) {
             configuration = e.reason();
         }
-        return new Reading(new AccessCheckResult.Entry(resource, configuration,
+        return new Reading(new ResourceAccess(resource, configuration,
                 problem(() -> collector.requireReadable(projectId, resource, now))), snapshot);
     }
 

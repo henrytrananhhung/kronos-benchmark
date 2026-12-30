@@ -1,6 +1,5 @@
 package com.kronos.benchmark.worker.result;
 
-import com.kronos.benchmark.worker.result.Check.Status;
 import java.util.List;
 
 /**
@@ -10,17 +9,17 @@ import java.util.List;
  * @param status  FAIL, INCOMPLETE, PASS or NOT_APPLICABLE: the worst of the checks
  * @param cleanup of the test data of these requests, or null when none was needed
  */
-public record Conformance(Status status, List<Check> checks, CleanupResult cleanup) {
+public record Conformance(CheckStatus status, List<Check> checks, CleanupResult cleanup) {
 
     public Conformance {
         checks = List.copyOf(checks);
     }
 
     public static Conformance of(List<Check> checks, CleanupResult cleanup) {
-        List<Status> found = checks.stream().map(Check::status).toList();
-        Status status = found.contains(Status.FAIL) ? Status.FAIL
-                : found.contains(Status.INCOMPLETE) ? Status.INCOMPLETE
-                : found.contains(Status.PASS) ? Status.PASS : Status.NOT_APPLICABLE;
+        List<CheckStatus> found = checks.stream().map(Check::status).toList();
+        CheckStatus status = found.contains(CheckStatus.FAIL) ? CheckStatus.FAIL
+                : found.contains(CheckStatus.INCOMPLETE) ? CheckStatus.INCOMPLETE
+                : found.contains(CheckStatus.PASS) ? CheckStatus.PASS : CheckStatus.NOT_APPLICABLE;
         return new Conformance(status, checks, cleanup);
     }
 }

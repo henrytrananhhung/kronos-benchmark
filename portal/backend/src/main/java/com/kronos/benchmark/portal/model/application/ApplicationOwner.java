@@ -24,8 +24,8 @@ import lombok.With;
  *                 ending the sharing with all keeps it
  */
 public record ApplicationOwner(
-        String owner, Instant createdAt, @With(AccessLevel.PRIVATE) List<Grant> grants,
-        @With(AccessLevel.PRIVATE) Everyone everyone, @With(AccessLevel.PRIVATE) List<Exclusion> excluded) {
+        String owner, Instant createdAt, @With(AccessLevel.PRIVATE) List<RoleGrant> grants,
+        @With(AccessLevel.PRIVATE) EveryoneGrant everyone, @With(AccessLevel.PRIVATE) List<AccessExclusion> excluded) {
 
     public ApplicationOwner {
         grants = grants == null ? List.of() : List.copyOf(grants);
@@ -40,12 +40,12 @@ public record ApplicationOwner(
     @JsonCreator
     static ApplicationOwner read(
             @JsonProperty("owner") String owner, @JsonProperty("createdAt") Instant createdAt,
-            @JsonProperty("grants") List<Grant> grants, @JsonProperty("everyone") Everyone everyone,
-            @JsonProperty("excluded") List<Exclusion> excluded, @JsonProperty("sharedWith") List<Access> legacy) {
-        List<Grant> all = new ArrayList<>(grants == null ? List.of() : grants);
+            @JsonProperty("grants") List<RoleGrant> grants, @JsonProperty("everyone") EveryoneGrant everyone,
+            @JsonProperty("excluded") List<AccessExclusion> excluded, @JsonProperty("sharedWith") List<Access> legacy) {
+        List<RoleGrant> all = new ArrayList<>(grants == null ? List.of() : grants);
         for (Access access : legacy == null ? List.<Access>of() : legacy) {
             if (all.stream().noneMatch(grant -> grant.email().equals(access.email()))) {
-                all.add(new Grant(access.email(), ApplicationRole.RUNNER, access.grantedAt(), null));
+                all.add(new RoleGrant(access.email(), ApplicationRole.RUNNER, access.grantedAt(), null));
             }
         }
         return new ApplicationOwner(owner, createdAt, all, everyone, excluded);
@@ -56,12 +56,12 @@ public record ApplicationOwner(
         if (email.equals(owner)) {
             return Optional.of(ApplicationRole.OWNER);
         }
-        ApplicationRole direct = grant(email).map(Grant::role).orElse(null);
+        ApplicationRole direct = grant(email).map(RoleGrant::role).orElse(null);
         ApplicationRole all = everyone != null && !isExcluded(email) ? everyone.role() : null;
         return Optional.ofNullable(ApplicationRole.higher(direct, all));
     }
 
-    public Optional<Grant> grant(String email) {
+    public Optional<RoleGrant> grant(String email) {
         return grants.stream().filter(grant -> grant.email().equals(email)).findFirst();
     }
 
@@ -71,8 +71,8 @@ public record ApplicationOwner(
 
     /** Gives or changes the role of one person, and ends an exclusion of that person. */
     public ApplicationOwner granted(String email, ApplicationRole role, Instant at, String by) {
-        List<Grant> changed = new ArrayList<>(grants.stream().filter(grant -> !grant.email().equals(email)).toList());
-        changed.add(new Grant(email, role, at, by));
+        List<RoleGrant> changed = new ArrayList<>(grants.stream().filter(grant -> !grant.email().equals(email)).toList());
+        changed.add(new RoleGrant(email, role, at, by));
         return withGrants(changed).withExcluded(withoutExclusion(email));
     }
 
@@ -81,16 +81,16 @@ public record ApplicationOwner(
      * excluded from that too (decision D13).
      */
     public ApplicationOwner revoked(String email, Instant at, String by) {
-        List<Exclusion> exclusions = new ArrayList<>(excluded);
+        List<AccessExclusion> exclusions = new ArrayList<>(excluded);
         if (everyone != null && !isExcluded(email)) {
-            exclusions.add(new Exclusion(email, at, by));
+            exclusions.add(new AccessExclusion(email, at, by));
         }
         return withGrants(grants.stream().filter(grant -> !grant.email().equals(email)).toList())
                 .withExcluded(exclusions);
     }
 
     public ApplicationOwner sharedWithEveryone(ApplicationRole role, Instant at, String by) {
-        return withEveryone(new Everyone(role, at, by));
+        return withEveryone(new EveryoneGrant(role, at, by));
     }
 
     /** The exclusions stay, so that turning the sharing with all on again does not let them back in. */
@@ -107,23 +107,8 @@ public record ApplicationOwner(
         return !grants.isEmpty() || everyone != null;
     }
 
-    private List<Exclusion> withoutExclusion(String email) {
+    private List<AccessExclusion> withoutExclusion(String email) {
         return excluded.stream().filter(exclusion -> !exclusion.email().equals(email)).toList();
-    }
-
-    /**
-     * @param email     a registered participant, in lower case
-     * @param role      {@link ApplicationRole#RUNNER} or {@link ApplicationRole#VIEWER}
-     * @param grantedBy who gave it, or null for a grant from before decision 106
-     */
-    public record Grant(String email, ApplicationRole role, Instant grantedAt, String grantedBy) {
-    }
-
-    /** The role of every registered participant, including those registered later. */
-    public record Everyone(ApplicationRole role, Instant grantedAt, String grantedBy) {
-    }
-
-    public record Exclusion(String email, Instant excludedAt, String excludedBy) {
     }
 
     /** The format before decision 106, only read. */

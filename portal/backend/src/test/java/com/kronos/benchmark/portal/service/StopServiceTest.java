@@ -6,9 +6,9 @@ import static org.awaitility.Awaitility.await;
 
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.AuditEntry;
+import com.kronos.benchmark.portal.model.AuthMode;
 import com.kronos.benchmark.portal.model.access.StopAnswer;
 import com.kronos.benchmark.portal.repository.AuditRepository;
 import com.kronos.benchmark.portal.repository.TestAudit;

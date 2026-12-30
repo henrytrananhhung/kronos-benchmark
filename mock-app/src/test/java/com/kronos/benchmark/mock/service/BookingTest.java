@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.kronos.benchmark.mock.config.ParkingProperties;
 import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.AuditSummary;
 import com.kronos.benchmark.mock.model.Fault;
 import com.kronos.benchmark.mock.model.Processing;
 import com.kronos.benchmark.mock.model.SeedOrder;
@@ -95,7 +96,7 @@ class BookingTest {
         }
         assertThat(results.stream().collect(Collectors.groupingBy(result -> result, Collectors.counting())))
                 .isEqualTo(Map.of("RESERVED", 80L, "SPACE_ALREADY_RESERVED", 920L));
-        AuditService.Summary summary = application.audit.summary(BATCH);
+        AuditSummary summary = application.audit.summary(BATCH);
         assertThat(summary.reservations()).isEqualTo(80);
         assertThat(summary.charges()).isEqualTo(80);
         assertThat(application.audit.reservations(BATCH)).extracting(item -> item.spaceId()).doesNotHaveDuplicates();

@@ -3,11 +3,12 @@ package com.kronos.benchmark.worker.run;
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.model.seed.SeededUser;
-import com.kronos.benchmark.worker.client.BusinessClient.Answer;
+import com.kronos.benchmark.worker.client.BusinessAnswer;
 import com.kronos.benchmark.worker.exception.ParticipantException;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.model.Cancellation;
@@ -18,9 +19,9 @@ import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.StateStore;
+import com.kronos.benchmark.worker.verify.AuthenticationProbe;
 import com.kronos.benchmark.worker.verify.AuthenticationVerifier;
-import com.kronos.benchmark.worker.verify.AuthenticationVerifier.Login;
-import com.kronos.benchmark.worker.verify.AuthenticationVerifier.Probe;
+import com.kronos.benchmark.worker.verify.ProbeLogin;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -55,7 +56,7 @@ final class AuthenticationRunner {
 
     /** What has been reached so far. */
     private static final class Progress {
-        private final List<Probe> probes = new ArrayList<>();
+        private final List<AuthenticationProbe> probes = new ArrayList<>();
         private AuditFacts audit;
         private String problem;
     }
@@ -79,8 +80,8 @@ final class AuthenticationRunner {
             return Conformance.of(checks, null);
         }
 
-        int users = tested.size() * Login.values().length;
-        Workload batch = new Workload(ID, Workload.Type.RACE, users, ParkingBenchmark.SPACES, null, null, 0, null,
+        int users = tested.size() * ProbeLogin.values().length;
+        Workload batch = new Workload(ID, WorkloadType.RACE, users, ParkingBenchmark.SPACES, null, null, 0, null,
                 users, users, null);
         String batchId = spec.batchId(batch);
         Progress progress = new Progress();
@@ -102,7 +103,8 @@ final class AuthenticationRunner {
             state.close(batchId);
         }
         for (BenchmarkOperation type : tested) {
-            List<Probe> own = progress.probes.stream().filter(probe -> probe.operation().equals(type)).toList();
+            List<AuthenticationProbe> own =
+                    progress.probes.stream().filter(probe -> probe.operation().equals(type)).toList();
             checks.add(AuthenticationVerifier.refusal(type, own, progress.problem));
         }
         checks.add(AuthenticationVerifier.noTrace(progress.probes, progress.audit, progress.problem));
@@ -114,7 +116,7 @@ final class AuthenticationRunner {
         SeededBatch batch = new Seeder(participant.management(), cancellation).seed(spec, workload, loginUntil);
         int user = 0;
         for (BenchmarkOperation type : operations) {
-            for (Login login : Login.values()) {
+            for (ProbeLogin login : ProbeLogin.values()) {
                 cancellation.check();
                 progress.probes.add(send(type, login, batch, batchId, user++));
             }
@@ -124,18 +126,19 @@ final class AuthenticationRunner {
     }
 
     /** Every request has its own user and its own space, so a stored record names the request it came from. */
-    private Probe send(BenchmarkOperation type, Login login, SeededBatch batch, String batchId, int number) {
+    private AuthenticationProbe send(
+            BenchmarkOperation type, ProbeLogin login, SeededBatch batch, String batchId, int number) {
         SeededUser user = batch.users().get(number);
         VariableContext context = new VariableContext(
                 spec.runId(), batchId, batch.booking(), participant.configuration().money())
                 .user(user).operation(UUID.randomUUID());
-        if (type.uses(Input.SPACE)) {
+        if (type.uses(OperationInput.SPACE)) {
             context.space(batch.spaces().get(number));
         }
-        if (type.uses(Input.AMOUNT)) {
+        if (type.uses(OperationInput.AMOUNT)) {
             context.deposit(batch.booking().priceMinor());
         }
-        Answer answer = participant.business().send(type, context, switch (login) {
+        BusinessAnswer answer = participant.business().send(type, context, switch (login) {
             case MISSING -> Map.of();
             case INVALID -> ChangedLogin.of(user.headers());
             case VALID -> user.headers();
@@ -144,6 +147,6 @@ final class AuthenticationRunner {
             // Waiting for the same silence again would only take time.
             throw new ParticipantException("The application did not answer a request for " + type.plural());
         }
-        return new Probe(type, login, user.userId(), answer.status(), answer.outcome());
+        return new AuthenticationProbe(type, login, user.userId(), answer.status(), answer.outcome());
     }
 }

@@ -7,8 +7,8 @@ import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
 import com.kronos.benchmark.core.model.run.LoadTiming;
@@ -16,6 +16,7 @@ import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.validator.ContractSchema;
 import com.kronos.benchmark.worker.TestData;
 import com.kronos.benchmark.worker.load.GeneratorUsage;
@@ -61,10 +62,12 @@ import tools.jackson.databind.node.ObjectNode;
 class InventedOperationsTest {
 
     private static final BenchmarkOperation LOOK = new BenchmarkOperation("look", "looks", Set.of());
-    private static final BenchmarkOperation BOOK = new BenchmarkOperation("book", "bookings", Set.of(Input.SPACE));
-    private static final BenchmarkOperation REFUND = new BenchmarkOperation("refund", "refunds", Set.of(Input.AMOUNT));
+    private static final BenchmarkOperation BOOK =
+            new BenchmarkOperation("book", "bookings", Set.of(OperationInput.SPACE));
+    private static final BenchmarkOperation REFUND =
+            new BenchmarkOperation("refund", "refunds", Set.of(OperationInput.AMOUNT));
     private static final BenchmarkOperation EXTEND =
-            new BenchmarkOperation("extendStay", "extensions", Set.of(Input.SPACE, Input.AMOUNT));
+            new BenchmarkOperation("extendStay", "extensions", Set.of(OperationInput.SPACE, OperationInput.AMOUNT));
 
     private static final BenchmarkOperations TWO = new BenchmarkOperations(List.of(BOOK, LOOK), BOOK, LOOK);
     private static final BenchmarkOperations FOUR =
@@ -97,10 +100,10 @@ class InventedOperationsTest {
         for (BenchmarkOperation operation : operations.all()) {
             ObjectNode api = apis.putObject(operation.id()).put("method", "POST").put("path", "/" + operation.id());
             ObjectNode body = api.putObject("body").put("user", "{{user.userId}}");
-            if (operation.uses(Input.SPACE)) {
+            if (operation.uses(OperationInput.SPACE)) {
                 body.put("space", "{{space.spaceId}}");
             }
-            if (operation.uses(Input.AMOUNT)) {
+            if (operation.uses(OperationInput.AMOUNT)) {
                 body.put("cents", "{{deposit.amountMinor}}");
             }
             api.putArray("outcomes").addObject().put("as", "SUCCESS").putArray("status").add(200);
@@ -131,8 +134,8 @@ class InventedOperationsTest {
         for (BenchmarkOperation operation : example.operations().all()) {
             assertThat(measured.stream().filter(item -> item.type().equals(operation))).as(operation.id())
                     .hasSize(example.planned().get(operation.id()))
-                    .allMatch(item -> item.space() >= 0 == operation.uses(Input.SPACE))
-                    .allMatch(item -> item.amountMinor() > 0 == operation.uses(Input.AMOUNT));
+                    .allMatch(item -> item.space() >= 0 == operation.uses(OperationInput.SPACE))
+                    .allMatch(item -> item.amountMinor() > 0 == operation.uses(OperationInput.AMOUNT));
         }
         assertThat(plan.subList(0, workload.warmUpOperations())).allMatch(item -> item.type().equals(LOOK));
         assertThat(plan(example, workload)).as("the same random seed").isEqualTo(plan);
@@ -155,7 +158,7 @@ class InventedOperationsTest {
             JsonNode body = JsonMappers.standard().readTree(lines.get(i).get(3).asString());
             assertThat(lines.get(i).get(0).asString()).isEqualTo(operation.id());
             assertThat(lines.get(i).get(2).asString()).isEqualTo("/" + operation.id());
-            assertThat(body.has("space")).isEqualTo(operation.uses(Input.SPACE));
+            assertThat(body.has("space")).isEqualTo(operation.uses(OperationInput.SPACE));
             assertThat(body.path("cents").asLong()).isEqualTo(plan.get(i).amountMinor());
         }
         JsonNode settings = JsonMappers.standard().readTree(Files.readString(directory.resolve("settings.json")));
@@ -254,7 +257,7 @@ class InventedOperationsTest {
     void race() {
         for (BenchmarkOperations operations : List.of(TWO, FOUR)) {
             Map<String, Integer> shares = operations == TWO ? Map.of("book", 100) : Map.of("book", 100, "look", 0);
-            Workload workload = new Workload("race", Workload.Type.RACE, 100, 80, null, null, 20, null, 100, 100,
+            Workload workload = new Workload("race", WorkloadType.RACE, 100, 80, null, null, 20, null, 100, 100,
                     new OperationMix(shares));
             List<PlannedOperation> plan =
                     new OperationPlanner("run-a-race", workload, operations, 1_000, 5).plan();

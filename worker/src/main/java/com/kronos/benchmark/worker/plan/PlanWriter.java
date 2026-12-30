@@ -8,8 +8,8 @@ import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.configuration.Operation;
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperations;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import com.kronos.benchmark.core.model.operation.PreparedRequest;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.model.seed.SeededUser;
@@ -92,10 +92,10 @@ public final class PlanWriter {
                 new VariableContext(spec.runId(), batchId, batch.booking(), configuration.money());
         for (PlannedOperation operation : plan) {
             context.user(batch.users().get(operation.user())).operation(operation.uuid());
-            if (operation.type().uses(Input.SPACE)) {
+            if (operation.type().uses(OperationInput.SPACE)) {
                 context.space(batch.spaces().get(operation.space()));
             }
-            if (operation.type().uses(Input.AMOUNT)) {
+            if (operation.type().uses(OperationInput.AMOUNT)) {
                 context.deposit(operation.amountMinor());
             }
             PreparedRequest request = builders.get(operation.type().id()).build(context);

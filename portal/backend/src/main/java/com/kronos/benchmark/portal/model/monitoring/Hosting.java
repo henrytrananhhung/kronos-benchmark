@@ -19,17 +19,8 @@ import lombok.With;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Hosting(
-        Where where, @With String platform, List<MonitoredResource> notPart, @With Confirmation confirmation,
+        HostingLocation where, @With String platform, List<MonitoredResource> notPart, @With Confirmation confirmation,
         @With Approval outsideApproval) {
-
-    public enum Where {
-        /** Cloud Run, with Cloud SQL and Memorystore for Redis: monitored, and required for official runs. */
-        GOOGLE_CLOUD,
-        /** Google Cloud, on something that Kronos cannot monitor yet: no official runs. */
-        GOOGLE_CLOUD_UNSUPPORTED,
-        /** No infrastructure evidence is possible; an administrator confirms it. */
-        OUTSIDE_GOOGLE_CLOUD
-    }
 
     /**
      * Counts only for what it confirmed: a change of the settings or of {@code notPart} needs a new one.

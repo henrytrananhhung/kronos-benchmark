@@ -5,7 +5,9 @@ import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.model.Account;
 import com.kronos.benchmark.mock.model.Batch;
 import com.kronos.benchmark.mock.model.Fault;
+import com.kronos.benchmark.mock.model.FinishedJob;
 import com.kronos.benchmark.mock.model.Job;
+import com.kronos.benchmark.mock.model.JobType;
 import com.kronos.benchmark.mock.model.Processing;
 import com.kronos.benchmark.mock.repository.ParkingRepository;
 import jakarta.annotation.PostConstruct;
@@ -74,15 +76,15 @@ public class BackgroundProcessor {
         } else {
             reservations.requireValid(account, vehicleId, spaceId);
         }
-        return accept(Job.Type.RESERVE, "q-" + ids.next(), account, spaceId, null);
+        return accept(JobType.RESERVE, "q-" + ids.next(), account, spaceId, null);
     }
 
     /** Accepts a deposit. Its request ID is the idempotency key that the caller chose. */
     public String deposit(Account account, String requestId, long amountMinor) {
-        return accept(Job.Type.DEPOSIT, requestId, account, null, amountMinor);
+        return accept(JobType.DEPOSIT, requestId, account, null, amountMinor);
     }
 
-    private String accept(Job.Type type, String requestId, Account account, Integer spaceId, Long amountMinor) {
+    private String accept(JobType type, String requestId, Account account, Integer spaceId, Long amountMinor) {
         account.batch().jobAccepted();
         queue.add(new Job(type, requestId, account, spaceId, amountMinor,
                 clock.instant().plus(properties.processingDelay())));
@@ -123,18 +125,18 @@ public class BackgroundProcessor {
         });
     }
 
-    private Job.Finished decide(Job job) {
+    private FinishedJob decide(Job job) {
         try {
             String reservationId = null;
-            if (job.type() == Job.Type.RESERVE) {
+            if (job.type() == JobType.RESERVE) {
                 reservationId = reservations.reserve(job.account(), job.account().vehicleId(), job.spaceId())
                         .reservationId();
             } else {
                 wallet.deposit(job.account(), job.requestId(), job.amount());
             }
-            return new Job.Finished(job, true, null, reservationId, clock.instant());
+            return new FinishedJob(job, true, null, reservationId, clock.instant());
         } catch (ApiException e) {
-            return new Job.Finished(job, false, REASONS.getOrDefault(e.code(), "OTHER"), null, clock.instant());
+            return new FinishedJob(job, false, REASONS.getOrDefault(e.code(), "OTHER"), null, clock.instant());
         }
     }
 }

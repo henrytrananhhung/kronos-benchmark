@@ -1,5 +1,6 @@
 package com.kronos.benchmark.core.security;
 
+import com.kronos.benchmark.core.exception.InvalidTokenException;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.jwk.source.JWKSource;
@@ -66,7 +67,7 @@ public class IapTokenVerifier {
      * @return the signed-in Google account
      * @throws InvalidTokenException with the reason, which never contains the token
      */
-    public Identity verify(String token) {
+    public IapIdentity verify(String token) {
         JWTClaimsSet claims;
         try {
             claims = processor.process(token, null);
@@ -84,21 +85,9 @@ public class IapTokenVerifier {
             if (email == null || email.isBlank()) {
                 throw new InvalidTokenException("no email");
             }
-            return new Identity(email.trim().toLowerCase(Locale.ROOT), claims.getSubject());
+            return new IapIdentity(email.trim().toLowerCase(Locale.ROOT), claims.getSubject());
         } catch (ParseException e) {
             throw new InvalidTokenException("the email is not text");
-        }
-    }
-
-    /** @param subject Google's stable ID of the account */
-    public record Identity(String email, String subject) {
-    }
-
-    /** The token was missing, forged, expired or meant for another service. */
-    public static class InvalidTokenException extends RuntimeException {
-
-        InvalidTokenException(String reason) {
-            super(reason);
         }
     }
 }

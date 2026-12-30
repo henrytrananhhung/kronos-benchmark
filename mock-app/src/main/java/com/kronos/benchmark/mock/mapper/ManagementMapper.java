@@ -5,7 +5,8 @@ import com.kronos.benchmark.mock.dto.CleanupResponse;
 import com.kronos.benchmark.mock.model.AccountFacts;
 import com.kronos.benchmark.mock.model.ChargeFacts;
 import com.kronos.benchmark.mock.model.DeletedData;
-import com.kronos.benchmark.mock.model.Job;
+import com.kronos.benchmark.mock.model.FinishedJob;
+import com.kronos.benchmark.mock.model.JobType;
 import com.kronos.benchmark.mock.model.Reservation;
 import java.util.List;
 import org.mapstruct.IterableMapping;
@@ -53,7 +54,7 @@ public interface ManagementMapper {
     @Mapping(target = "closingMinor", ignore = true)
     AuditPageResponse.Account toRowWithoutMoney(AccountFacts facts);
 
-    List<AuditPageResponse.Operation> toOperations(List<Job.Finished> jobs);
+    List<AuditPageResponse.Operation> toOperations(List<FinishedJob> jobs);
 
     @Mapping(target = "correlationId", source = "job.requestId")
     @Mapping(target = "type", source = "job.type")
@@ -61,9 +62,9 @@ public interface ManagementMapper {
     @Mapping(target = "spaceId", source = "job.spaceId")
     @Mapping(target = "amountMinor", source = "job.amount")
     @Mapping(target = "outcome", source = "success", qualifiedByName = "outcome")
-    AuditPageResponse.Operation toRow(Job.Finished finished);
+    AuditPageResponse.Operation toRow(FinishedJob finished);
 
-    default String toName(Job.Type type) {
+    default String toName(JobType type) {
         return type.name();
     }
 

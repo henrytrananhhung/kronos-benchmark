@@ -17,12 +17,12 @@ import tools.jackson.databind.json.JsonMapper;
 
 class WorkloadsTest {
 
-    private static final Workload.Type RACE = Workload.Type.RACE;
-    private static final Workload.Type SUSTAINED = Workload.Type.SUSTAINED;
+    private static final WorkloadType RACE = WorkloadType.RACE;
+    private static final WorkloadType SUSTAINED = WorkloadType.SUSTAINED;
 
     /** Options with only the named values; the rest stays at the default. */
     private static RunOptions options(Integer users, Integer rate, Integer seconds, Integer pre, Integer max,
-            Workload.Type shape, Integer executions, OperationMix mix) {
+            WorkloadType shape, Integer executions, OperationMix mix) {
         return new RunOptions(users, rate, seconds, pre, max, null, shape, executions, mix);
     }
 
@@ -195,7 +195,7 @@ class WorkloadsTest {
                 assertThat(trial.maxVUs()).isEqualTo(40);
                 assertThat(trial.mix()).isEqualTo(ParkingBenchmark.STANDARD_MIX);
             });
-            assertThat(Preset.TRIAL.category()).isEqualTo(Preset.Category.TRIAL);
+            assertThat(Preset.TRIAL.category()).isEqualTo(PresetCategory.TRIAL);
             for (RunOptions options : List.of(options(5, null, null, null, null, null, null, null),
                     options(null, 5, null, null, null, null, null, null), vus(5, null), vus(null, 5),
                     onlyMix(100, 0, 0), options(null, null, null, null, null, SUSTAINED, null, null))) {
@@ -292,7 +292,7 @@ class WorkloadsTest {
 
             assertThat(same).isEqualTo(Workloads.of(Preset.SUSTAINED, RunOptions.DEFAULTS));
             assertThat(Preset.CUSTOM.isOfficial()).isFalse();
-            assertThat(Preset.CUSTOM.category()).isEqualTo(Preset.Category.CUSTOM);
+            assertThat(Preset.CUSTOM.category()).isEqualTo(PresetCategory.CUSTOM);
         }
     }
 

@@ -3,6 +3,7 @@ package com.kronos.benchmark.core.security;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.kronos.benchmark.core.exception.InvalidTokenException;
 import com.nimbusds.jose.JOSEException;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
@@ -67,7 +68,7 @@ class IapTokenVerifierTest {
 
     @Test
     void acceptsATokenOfIapForThisService() throws JOSEException {
-        IapTokenVerifier.Identity identity = verifier.verify(token(claims -> claims));
+        IapIdentity identity = verifier.verify(token(claims -> claims));
 
         assertThat(identity.email()).isEqualTo("admin@example.com");
         assertThat(identity.subject()).isEqualTo("accounts.google.com:1234567890");
@@ -139,6 +140,6 @@ class IapTokenVerifierTest {
 
     private static void assertRefused(TokenSource token) {
         assertThatThrownBy(() -> verifier.verify(token.get()))
-                .isInstanceOf(IapTokenVerifier.InvalidTokenException.class);
+                .isInstanceOf(InvalidTokenException.class);
     }
 }

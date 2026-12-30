@@ -35,6 +35,10 @@ paths:
   only when it is large and has several features; a small feature and what several share stay directly in the layer. Two levels at
   most, and neither two packages nor two layers use each other. The layers are in `docs/architecture.md`; `PackagesTest` checks
   them and the circles.
+- A type gets a file of its own when others use it without the type around it: another type holds it, a class with behaviour hands it
+  on, or rules elsewhere are written in its terms. It stands beside the outer type; in `mock-app` and `portal` in the layer of its
+  use, so what a service returns is in `model`. It stays nested as a detail of one class, as a part of one document that is reached
+  only through it, or when its name means something only together with the outer one, such as `CleanupResponse.Status`.
 - Visibility: controllers and their endpoint methods are `public`. Every other class is `public` only when another package uses it
   or a public signature shows it. Constructors of Spring beans are package-private, also in controllers
   (`@RequiredArgsConstructor(access = AccessLevel.PACKAGE)`), and so are `@Configuration` classes, `@Bean` methods and the

@@ -1,6 +1,6 @@
 package com.kronos.benchmark.portal.dto.run;
 
-import com.kronos.benchmark.core.model.run.RunStatus.Stage;
+import com.kronos.benchmark.core.model.run.RunStage;
 import java.time.Instant;
 import lombok.Builder;
 
@@ -23,7 +23,7 @@ import lombok.Builder;
  */
 @Builder
 public record RunProgress(
-        RunSummary run, Stage stage, String executionId, int executionNumber, int executionCount, Instant updatedAt,
+        RunSummary run, RunStage stage, String executionId, int executionNumber, int executionCount, Instant updatedAt,
         boolean workerResponds, boolean cancelRequested, boolean cancellable, String detail, Liveness liveness,
         Instant workerSeenAt, int plannedLoadSeconds, int plannedLoadTotal, Instant plannedLoadEndAt,
         Integer settlementSeconds, PendingCleanup pendingCleanup) {

@@ -21,16 +21,12 @@ final class RecordReader {
 
     private static final int FIELDS = 9;
 
-    /** The content of the record file. */
-    public record Content(Long measuredStartMillis, List<OperationRecord> records, int unreadableLines) {
-    }
-
-    public static Content read(Path file) {
+    public static RecordContent read(Path file) {
         List<OperationRecord> records = new ArrayList<>();
         Long start = null;
         int unreadable = 0;
         if (!Files.exists(file)) {
-            return new Content(null, records, 0);
+            return new RecordContent(null, records, 0);
         }
         try (BufferedReader reader = Files.newBufferedReader(file)) {
             for (String line = reader.readLine(); line != null; line = reader.readLine()) {
@@ -46,7 +42,7 @@ final class RecordReader {
         } catch (IOException e) {
             throw new KronosException("The records of k6 cannot be read", e);
         }
-        return new Content(start, records, unreadable);
+        return new RecordContent(start, records, unreadable);
     }
 
     private static JsonNode parse(String line) {

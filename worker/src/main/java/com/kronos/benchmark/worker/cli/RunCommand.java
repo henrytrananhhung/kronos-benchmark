@@ -1,14 +1,14 @@
 package com.kronos.benchmark.worker.cli;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
-import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import com.kronos.benchmark.core.model.run.OperationMix;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
-import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.worker.model.Cancellation;
 import com.kronos.benchmark.worker.model.RunSpec;
@@ -44,7 +44,7 @@ final class RunCommand implements Callable<Integer> {
     private Preset preset;
 
     @Option(names = "--shape", description = "custom only: race or sustained")
-    private Workload.Type shape;
+    private WorkloadType shape;
 
     @Option(names = "--users", description = "custom only: test users. In a race, one reservation each. "
             + "Default: 1000 for a race, 50 otherwise")
@@ -92,7 +92,7 @@ final class RunCommand implements Callable<Integer> {
                 new RunOptions(users, rate, duration, preAllocated, maximum, openingBalance, shape, executions, mix);
         checked(() -> Workloads.of(preset, options));
         Instant now = Instant.now();
-        ConfigurationReader.Loaded loaded = ConnectionOptions.read(config);
+        LoadedConfiguration loaded = ConnectionOptions.read(config);
         loaded.warnings().forEach(issue -> out.println(Output.describe(issue)));
         RunSpec request = checked(() -> RunSpecs.create(
                 new RunRequest("1", RunIds.create(now), now, preset, options, loaded.document()),

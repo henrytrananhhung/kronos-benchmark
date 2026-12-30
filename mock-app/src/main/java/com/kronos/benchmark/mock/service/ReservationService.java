@@ -3,6 +3,7 @@ package com.kronos.benchmark.mock.service;
 import com.kronos.benchmark.mock.config.ParkingProperties;
 import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.Board;
 import com.kronos.benchmark.mock.model.BookingWindow;
 import com.kronos.benchmark.mock.model.Charge;
 import com.kronos.benchmark.mock.model.Fault;
@@ -27,9 +28,6 @@ public class ReservationService {
     private final IdGenerator ids;
     private final FaultInjector faults;
     private final ParkingProperties properties;
-
-    public record Board(LocalDate date, Set<Integer> reservedSpaces) {
-    }
 
     public Board board(Account account) {
         LocalDate date = calendar.windowFor(account).date();

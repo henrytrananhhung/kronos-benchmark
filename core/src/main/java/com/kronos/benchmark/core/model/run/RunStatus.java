@@ -11,8 +11,8 @@ import java.time.Instant;
 public record RunStatus(
         String schemaVersion,
         String runId,
-        State state,
-        Stage stage,
+        RunState state,
+        RunStage stage,
         String executionId,
         int executionNumber,
         int executionCount,
@@ -20,25 +20,7 @@ public record RunStatus(
         Verdict verdict,
         @JsonInclude(JsonInclude.Include.NON_NULL) String detail) {
 
-    public enum State {
-        RUNNING,
-        FINISHED,
-        /** Refused or cancelled before anything was sent. Such a run has no result. */
-        NOT_STARTED
-    }
-
-    public enum Stage {
-        VALIDATE,
-        SEED,
-        PREPARE,
-        EXECUTE,
-        AUDIT,
-        VERIFY,
-        CLEANUP,
-        PUBLISH
-    }
-
     public static RunStatus notStarted(String runId, Instant now, String detail) {
-        return new RunStatus("1", runId, State.NOT_STARTED, Stage.VALIDATE, null, 0, 0, now, null, detail);
+        return new RunStatus("1", runId, RunState.NOT_STARTED, RunStage.VALIDATE, null, 0, 0, now, null, detail);
     }
 }

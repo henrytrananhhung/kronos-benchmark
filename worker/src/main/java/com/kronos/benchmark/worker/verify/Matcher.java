@@ -1,11 +1,12 @@
 package com.kronos.benchmark.worker.verify;
 
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
-import com.kronos.benchmark.core.model.evidence.AuditOperation;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
+import com.kronos.benchmark.core.model.evidence.FinalOutcome;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.worker.result.Matching;
+import com.kronos.benchmark.worker.result.MatchingSummary;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -32,8 +33,8 @@ final class Matcher {
     }
 
     /** Returns null when there are no facts to compare with. */
-    static Matching.Summary match(Evidence evidence) {
-        return evidence.hasFacts() ? new Matching.Summary(reservations(evidence), deposits(evidence)) : null;
+    static MatchingSummary match(Evidence evidence) {
+        return evidence.hasFacts() ? new MatchingSummary(reservations(evidence), deposits(evidence)) : null;
     }
 
     private static Matching reservations(Evidence evidence) {
@@ -96,7 +97,7 @@ final class Matcher {
     /** The ID alone is not enough: an entry must also name the type and the user of the operation. */
     private static Set<String> backgroundWork(Evidence evidence) {
         return evidence.audit().operations().stream()
-                .filter(operation -> operation.outcome() == AuditOperation.FinalOutcome.SUCCESS)
+                .filter(operation -> operation.outcome() == FinalOutcome.SUCCESS)
                 .map(operation -> key(operation.correlationId(), key(operation.type(), operation.userId())))
                 .collect(Collectors.toSet());
     }

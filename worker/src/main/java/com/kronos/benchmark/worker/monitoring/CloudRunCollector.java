@@ -1,9 +1,9 @@
 package com.kronos.benchmark.worker.monitoring;
 
-import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
+import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.Metric;
-import com.kronos.benchmark.core.model.monitoring.Metric.Group;
-import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
@@ -30,40 +30,42 @@ final class CloudRunCollector extends ResourceCollector {
     private static final List<String> ANSWER_CLASSES = List.of("2xx", "3xx", "4xx", "5xx");
 
     private static final MetricInfo REQUESTS =
-            new MetricInfo("requests", "Requests", Group.TRAFFIC, "requests/s", null, Kind.DERIVED, true);
-    private static final MetricInfo ERRORS =
-            new MetricInfo("errorShare", "Share of 5xx answers", Group.TRAFFIC, "%", null, Kind.DERIVED, false);
-    private static final MetricInfo LATENCY_MEAN = latency("latencyMean", "Latency, mean", Kind.OBSERVED);
-    private static final MetricInfo LATENCY_P50 = latency("latencyP50", "Latency, p50", Kind.ESTIMATED);
-    private static final MetricInfo LATENCY_P95 = latency("latencyP95", "Latency, p95", Kind.ESTIMATED);
-    private static final MetricInfo LATENCY_P99 = latency("latencyP99", "Latency, p99", Kind.ESTIMATED);
+            new MetricInfo("requests", "Requests", MetricGroup.TRAFFIC, "requests/s", null, MetricKind.DERIVED, true);
+    private static final MetricInfo ERRORS = new MetricInfo("errorShare", "Share of 5xx answers",
+            MetricGroup.TRAFFIC, "%", null, MetricKind.DERIVED, false);
+    private static final MetricInfo LATENCY_MEAN = latency("latencyMean", "Latency, mean", MetricKind.OBSERVED);
+    private static final MetricInfo LATENCY_P50 = latency("latencyP50", "Latency, p50", MetricKind.ESTIMATED);
+    private static final MetricInfo LATENCY_P95 = latency("latencyP95", "Latency, p95", MetricKind.ESTIMATED);
+    private static final MetricInfo LATENCY_P99 = latency("latencyP99", "Latency, p99", MetricKind.ESTIMATED);
     private static final MetricInfo INSTANCES = new MetricInfo("instances", "Instances, active and idle",
-            Group.INSTANCES, "instances", "maxInstances", Kind.DERIVED, true);
-    private static final MetricInfo ACTIVE = new MetricInfo("activeInstances", "Active instances", Group.INSTANCES,
-            "instances", "maxInstances", Kind.OBSERVED, false);
+            MetricGroup.INSTANCES, "instances", "maxInstances", MetricKind.DERIVED, true);
+    private static final MetricInfo ACTIVE = new MetricInfo("activeInstances", "Active instances",
+            MetricGroup.INSTANCES, "instances", "maxInstances", MetricKind.OBSERVED, false);
     private static final MetricInfo CONCURRENCY = new MetricInfo("concurrency", "Concurrent requests per instance, mean",
-            Group.INSTANCES, "requests", "concurrency", Kind.OBSERVED, false);
+            MetricGroup.INSTANCES, "requests", "concurrency", MetricKind.OBSERVED, false);
     private static final MetricInfo CONCURRENCY_P99 = new MetricInfo("concurrencyP99",
-            "Concurrent requests per instance, p99", Group.INSTANCES, "requests", "concurrency", Kind.ESTIMATED, false);
+            "Concurrent requests per instance, p99", MetricGroup.INSTANCES, "requests", "concurrency",
+            MetricKind.ESTIMATED, false);
     private static final MetricInfo CPU =
-            new MetricInfo("cpu", "CPU per instance, mean", Group.CPU, "%", "cpu", Kind.OBSERVED, true);
+            new MetricInfo("cpu", "CPU per instance, mean", MetricGroup.CPU, "%", "cpu", MetricKind.OBSERVED, true);
     private static final MetricInfo CPU_P99 =
-            new MetricInfo("cpuP99", "CPU per instance, p99", Group.CPU, "%", "cpu", Kind.ESTIMATED, false);
-    private static final MetricInfo MEMORY =
-            new MetricInfo("memory", "Memory per instance, mean", Group.MEMORY, "%", "memory", Kind.OBSERVED, true);
-    private static final MetricInfo MEMORY_P99 =
-            new MetricInfo("memoryP99", "Memory per instance, p99", Group.MEMORY, "%", "memory", Kind.ESTIMATED, false);
+            new MetricInfo("cpuP99", "CPU per instance, p99", MetricGroup.CPU, "%", "cpu", MetricKind.ESTIMATED, false);
+    private static final MetricInfo MEMORY = new MetricInfo("memory", "Memory per instance, mean",
+            MetricGroup.MEMORY, "%", "memory", MetricKind.OBSERVED, true);
+    private static final MetricInfo MEMORY_P99 = new MetricInfo("memoryP99", "Memory per instance, p99",
+            MetricGroup.MEMORY, "%", "memory", MetricKind.ESTIMATED, false);
 
     CloudRunCollector(GoogleClient client) {
         super(client);
     }
 
     private static MetricInfo answers(String name) {
-        return new MetricInfo("answers" + name, "Answers " + name, Group.TRAFFIC, "requests/s", null, Kind.DERIVED, false);
+        return new MetricInfo("answers" + name, "Answers " + name, MetricGroup.TRAFFIC, "requests/s", null,
+                MetricKind.DERIVED, false);
     }
 
-    private static MetricInfo latency(String id, String label, Kind kind) {
-        return new MetricInfo(id, label, Group.LATENCY, "ms", null, kind, false);
+    private static MetricInfo latency(String id, String label, MetricKind kind) {
+        return new MetricInfo(id, label, MetricGroup.LATENCY, "ms", null, kind, false);
     }
 
     @Override
@@ -123,16 +125,16 @@ final class CloudRunCollector extends ResourceCollector {
      * The Cloud SQL instances that a service connects to through Google's connector, as {@code project:region:instance}.
      * A connection by address is not visible here; the owner's confirmation covers it (decision 108).
      */
-    List<AccessCheckResult.Link> links(String projectId, MonitoredResource resource) {
+    List<DatabaseLink> links(String projectId, MonitoredResource resource) {
         JsonNode service = client().get(client().addresses().run(), "/v2/projects/" + projectId + "/locations/"
                 + resource.region() + "/services/" + resource.name(), Map.of());
-        List<AccessCheckResult.Link> links = new ArrayList<>();
+        List<DatabaseLink> links = new ArrayList<>();
         for (JsonNode volume : service.path("template").path("volumes")) {
             for (JsonNode instance : volume.path("cloudSqlInstance").path("instances")) {
                 String[] parts = instance.asString("").split(":");
                 if (parts.length == 3 && parts[0].matches("[a-z][a-z0-9-]{4,28}[a-z0-9]")
                         && parts[2].matches("[a-z][a-z0-9-]{0,95}")) {
-                    links.add(new AccessCheckResult.Link(resource.name(), parts[0], parts[2]));
+                    links.add(new DatabaseLink(resource.name(), parts[0], parts[2]));
                 }
             }
         }

@@ -1,8 +1,9 @@
 package com.kronos.benchmark.worker.run;
 
 import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
-import com.kronos.benchmark.core.model.run.RunStatus.Stage;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.worker.config.KeySource;
@@ -163,8 +164,8 @@ public final class BenchmarkRunner {
                 ? execution.timing().loadEndedAt() : Instant.now();
     }
 
-    private static RunStatus status(RunSpec spec, Workload workload, int number, Stage stage) {
-        return new RunStatus("1", spec.runId(), RunStatus.State.RUNNING, stage, workload.id(), number,
+    private static RunStatus status(RunSpec spec, Workload workload, int number, RunStage stage) {
+        return new RunStatus("1", spec.runId(), RunState.RUNNING, stage, workload.id(), number,
                 spec.workloads().size(), Instant.now(), null, null);
     }
 }

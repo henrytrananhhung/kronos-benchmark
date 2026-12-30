@@ -1,10 +1,13 @@
 package com.kronos.benchmark.portal.security;
 
+import com.kronos.benchmark.core.exception.InvalidTokenException;
 import com.kronos.benchmark.core.json.JsonMappers;
+import com.kronos.benchmark.core.security.IapIdentity;
 import com.kronos.benchmark.core.security.IapTokenVerifier;
 import com.kronos.benchmark.portal.config.PortalProperties;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.dto.ErrorResponse;
+import com.kronos.benchmark.portal.model.AuthMode;
+import com.kronos.benchmark.portal.model.access.AccessList;
 import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import jakarta.servlet.FilterChain;
@@ -68,16 +71,16 @@ class IdentityFilter extends OncePerRequestFilter {
                     "You are not signed in. Reload the page to sign in with Google");
             return;
         }
-        IapTokenVerifier.Identity identity;
+        IapIdentity identity;
         try {
             identity = verifier.verify(token);
-        } catch (IapTokenVerifier.InvalidTokenException e) {
+        } catch (InvalidTokenException e) {
             LOG.info("IAP token refused: {}", e.getMessage());
             refuse(response, HttpServletResponse.SC_UNAUTHORIZED, "SIGNED_OUT",
                     "Your sign-in could not be confirmed. Reload the page to sign in with Google again");
             return;
         }
-        AccessRepository.Access current = access.load();
+        AccessList current = access.load();
         boolean admin = current.isAdmin(identity.email());
         // Participants come from the IAP policy, as the monitor read it (decision 107); administrators from access.json.
         // Until the switch, access.json still lists the participants, and they enter as before.
@@ -99,7 +102,7 @@ class IdentityFilter extends OncePerRequestFilter {
         chain.doFilter(request, response);
     }
 
-    private boolean isParticipant(AccessRepository.Access current, String email) {
+    private boolean isParticipant(AccessList current, String email) {
         if (current.listsParticipants()) {
             return current.participants().contains(email);
         }

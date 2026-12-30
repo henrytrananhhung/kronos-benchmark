@@ -2,6 +2,7 @@ package com.kronos.benchmark.worker.cli;
 
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import com.kronos.benchmark.worker.config.KeySource;
 import com.kronos.benchmark.worker.config.ManagementKey;
 import com.kronos.benchmark.worker.config.WorkerEnvironment;
@@ -33,7 +34,7 @@ final class ConnectionOptions {
         return application -> ManagementKey.load(keyFile, variables);
     }
 
-    static ConfigurationReader.Loaded read(Path file) {
+    static LoadedConfiguration read(Path file) {
         try {
             return new ConfigurationReader().read(Files.readString(file));
         } catch (IOException e) {

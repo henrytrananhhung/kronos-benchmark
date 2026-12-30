@@ -1,8 +1,8 @@
 package com.kronos.benchmark.worker.monitoring;
 
 import com.kronos.benchmark.core.model.monitoring.Metric;
-import com.kronos.benchmark.core.model.monitoring.Metric.Group;
-import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
@@ -21,14 +21,14 @@ final class KronosVmCollector extends ResourceCollector {
     private static final String CPU_USE = PREFIX + "instance/cpu/utilization";
 
     private static final MetricInfo CPU =
-            new MetricInfo("cpu", "CPU of the computer", Group.CPU, "%", "machineType", Kind.OBSERVED, true);
+            new MetricInfo("cpu", "CPU of the computer", MetricGroup.CPU, "%", "machineType", MetricKind.OBSERVED, true);
     private static final MetricInfo RECEIVED =
-            new MetricInfo("received", "Network, received", Group.NETWORK, "MB/s", null, Kind.DERIVED, true);
+            new MetricInfo("received", "Network, received", MetricGroup.NETWORK, "MB/s", null, MetricKind.DERIVED, true);
     private static final MetricInfo SENT =
-            new MetricInfo("sent", "Network, sent", Group.NETWORK, "MB/s", null, Kind.DERIVED, true);
+            new MetricInfo("sent", "Network, sent", MetricGroup.NETWORK, "MB/s", null, MetricKind.DERIVED, true);
     /** Also missing when the gateway has nothing to report, so a collection is complete without it. */
-    private static final MetricInfo DROPPED = new MetricInfo("natDrops", "Packets dropped by Cloud NAT", Group.NETWORK,
-            "packets", null, Kind.OBSERVED, false);
+    private static final MetricInfo DROPPED = new MetricInfo("natDrops", "Packets dropped by Cloud NAT",
+            MetricGroup.NETWORK, "packets", null, MetricKind.OBSERVED, false);
 
     KronosVmCollector(GoogleClient client) {
         super(client);

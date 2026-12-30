@@ -9,7 +9,9 @@ import com.kronos.benchmark.mock.model.AccountFacts;
 import com.kronos.benchmark.mock.model.Charge;
 import com.kronos.benchmark.mock.model.ChargeFacts;
 import com.kronos.benchmark.mock.model.DeletedData;
+import com.kronos.benchmark.mock.model.FinishedJob;
 import com.kronos.benchmark.mock.model.Job;
+import com.kronos.benchmark.mock.model.JobType;
 import com.kronos.benchmark.mock.model.Reservation;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -48,16 +50,16 @@ class ManagementMapperTest {
     @Test
     @DisplayName("an accepted request is reported with its outcome, whether it succeeded or was refused")
     void operations() {
-        Job reserve = new Job(Job.Type.RESERVE, "q-1", ACCOUNT, 7, null, Instant.EPOCH);
-        Job deposit = new Job(Job.Type.DEPOSIT, "q-2", ACCOUNT, null, 2_000L, Instant.EPOCH);
+        Job reserve = new Job(JobType.RESERVE, "q-1", ACCOUNT, 7, null, Instant.EPOCH);
+        Job deposit = new Job(JobType.DEPOSIT, "q-2", ACCOUNT, null, 2_000L, Instant.EPOCH);
         Instant completed = Instant.EPOCH.plusSeconds(5);
 
-        assertThat(mapper.toOperations(List.of(new Job.Finished(reserve, false, "SPACE_TAKEN", null, completed),
-                new Job.Finished(deposit, true, null, null, completed)))).containsExactly(
+        assertThat(mapper.toOperations(List.of(new FinishedJob(reserve, false, "SPACE_TAKEN", null, completed),
+                new FinishedJob(deposit, true, null, null, completed)))).containsExactly(
                 new AuditPageResponse.Operation(
                         "q-1", "RESERVE", "1", 7, null, "REJECTED", "SPACE_TAKEN", null, completed),
                 new AuditPageResponse.Operation("q-2", "DEPOSIT", "1", null, 2_000L, "SUCCESS", null, null, completed));
-        assertThat(mapper.toRow(new Job.Finished(reserve, true, null, "r-1", completed)).reservationId())
+        assertThat(mapper.toRow(new FinishedJob(reserve, true, null, "r-1", completed)).reservationId())
                 .isEqualTo("r-1");
     }
 

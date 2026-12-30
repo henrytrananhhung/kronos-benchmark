@@ -13,7 +13,7 @@ import java.util.List;
  * @param problem   why it is not ready although every resource can be read, or null
  */
 public record Readiness(
-        String runId, String token, Instant checkedAt, boolean ready, List<AccessCheckResult.Entry> resources,
+        String runId, String token, Instant checkedAt, boolean ready, List<ResourceAccess> resources,
         String problem) {
 
     public Readiness {

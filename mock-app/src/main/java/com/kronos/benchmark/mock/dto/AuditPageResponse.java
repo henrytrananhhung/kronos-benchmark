@@ -7,7 +7,7 @@ import java.util.List;
 import lombok.Builder;
 
 /** One page of facts. */
-public record AuditPageResponse(String batchId, AuditRequest.Section section, List<?> items, String nextCursor) {
+public record AuditPageResponse(String batchId, AuditSection section, List<?> items, String nextCursor) {
 
     public record Reservation(String reservationId, String userId, long vehicleRef, int spaceId, LocalDate date) {
     }

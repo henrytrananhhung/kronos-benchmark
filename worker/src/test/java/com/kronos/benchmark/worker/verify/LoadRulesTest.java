@@ -7,10 +7,11 @@ import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.worker.load.OperationRecord;
 import com.kronos.benchmark.worker.plan.PlannedOperation;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.util.List;
@@ -36,9 +37,9 @@ class LoadRulesTest {
     @ParameterizedTest(name = "answers become {0} ms slower per second: {1}")
     @CsvSource({"0, PASS", "5, PASS", "20, REPORTED"})
     @DisplayName("a constant delay passes, growing open work is reported against the proposed rule")
-    void pace(int slowerPerSecond, Status expected) {
+    void pace(int slowerPerSecond, CheckStatus expected) {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
+        scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         IntStream.range(0, 1_800).forEach(i ->
                 scenario.attempts.add(read(i, i * 100L, 10_000 + (long) slowerPerSecond * i / 10)));
@@ -57,10 +58,10 @@ class LoadRulesTest {
         "19, 5, true, INVALID, above",
         "1, 0, false, INVALID, within"})
     @DisplayName("a shortfall that k6 dropped is reported and keeps the verdict; one without evidence needs a review")
-    void delivery(int missing, long dropped, boolean k6Finished, Status expected, String reference) {
+    void delivery(int missing, long dropped, boolean k6Finished, CheckStatus expected, String reference) {
         Scenario scenario = new Scenario();
         // 10 per second for 180 seconds: 1,800 planned, 1% of them is 18.
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
+        scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         scenario.dropped = dropped;
         scenario.k6Finished = k6Finished;
@@ -70,7 +71,7 @@ class LoadRulesTest {
 
         assertThat(delivered.status()).as(delivered.actual()).isEqualTo(expected);
         assertThat(Verifier.verdict(List.of(delivered)))
-                .isEqualTo(expected == Status.INVALID ? Verdict.INVALID : Verdict.PASS);
+                .isEqualTo(expected == CheckStatus.INVALID ? Verdict.INVALID : Verdict.PASS);
         if (missing == 0) {
             return;
         }
@@ -79,7 +80,7 @@ class LoadRulesTest {
                 .contains(missing + " planned operations not sent")
                 .contains(reference + " the proposed reference of 1%, which is not approved")
                 .doesNotContain("100%");
-        if (expected == Status.REPORTED) {
+        if (expected == CheckStatus.REPORTED) {
             assertThat(delivered.actual()).contains("k6 dropped these iterations")
                     .contains("it does not change the verdict");
         } else {
@@ -101,14 +102,14 @@ class LoadRulesTest {
     void deliveryShare() {
         Scenario scenario = new Scenario();
         // 1,500 per second for 180 seconds: 270,000 planned.
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1_500, 180, 0, 1, 1, 1, null);
+        scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 1_500, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         scenario.dropped = 1;
         IntStream.range(1, 270_000).forEach(i -> scenario.attempts.add(read(i, i * 2L / 3, 10)));
 
         Check delivered = check(scenario, "performance.load-delivered");
 
-        assertThat(delivered.status()).as(delivered.actual()).isEqualTo(Status.REPORTED);
+        assertThat(delivered.status()).as(delivered.actual()).isEqualTo(CheckStatus.REPORTED);
         assertThat(delivered.actual()).contains("269999 of 270000 sent")
                 .contains("Target not reached: 99.999% delivered, 1 planned operations not sent (0.001%, within");
         assertThat(Verifier.verdict(List.of(delivered))).isEqualTo(Verdict.PASS);
@@ -118,40 +119,40 @@ class LoadRulesTest {
     @DisplayName("a race is judged by its stored reservations; errors are reported, not judged")
     void raceTotal() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.workload = new Workload("race", WorkloadType.RACE, 4, 2, null, null, 0, null, 4, 4, null);
         scenario.attempts.clear();
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s2", Outcome.SUCCESS, null, "r2");
         scenario.reserve(2, "u3", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
         scenario.reserve(3, "u4", "s2", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.PASS);
-        assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(Status.PASS);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.PASS);
+        assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(CheckStatus.PASS);
 
-        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.PASS);
+        assertThat(check(scenario, "performance.served").status()).isEqualTo(CheckStatus.PASS);
 
         // Every space is stored correctly, one user got an error: passed, with the error reported.
         scenario.reserve(3, "u4", "s2", Outcome.CAPACITY_ERROR, null, null);
         scenario.account("u3", 0, 0, 0);
         scenario.account("u4", 0, 0, 0);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.PASS);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.PASS);
         Check served = check(scenario, "performance.served");
-        assertThat(served.status()).isEqualTo(Status.REPORTED);
+        assertThat(served.status()).isEqualTo(CheckStatus.REPORTED);
         assertThat(served.actual()).startsWith("3 of 4 users got a space or a business refusal")
                 .contains("1 CAPACITY_ERROR").contains("Expected: 2 successes and 2 business refusals");
         List<Check> checks = Verifier.verify(scenario.build(), 0).checks();
-        assertThat(Verifier.verdict(checks)).as(checks.stream().filter(check -> check.status() == Status.FAIL)
+        assertThat(Verifier.verdict(checks)).as(checks.stream().filter(check -> check.status() == CheckStatus.FAIL)
                 .map(Check::id).toList().toString()).isEqualTo(Verdict.PASS);
 
         scenario.attempts.removeLast();
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
-        assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(Status.INVALID);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.INCOMPLETE);
+        assertThat(check(scenario, "performance.load-delivered").status()).isEqualTo(CheckStatus.INVALID);
     }
 
     @Test
     @DisplayName("a space that stayed free fails the race when the application answered for it, else it is left open")
     void raceWithFreeSpace() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.workload = new Workload("race", WorkloadType.RACE, 4, 2, null, null, 0, null, 4, 4, null);
         scenario.attempts.clear();
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s2", Outcome.TECHNICAL_ERROR, null, null);
@@ -159,14 +160,14 @@ class LoadRulesTest {
         scenario.reserve(3, "u4", "s2", Outcome.UNKNOWN, null, null);
         scenario.reservations.removeIf(reservation -> reservation.spaceId().equals("s2"));
         Check answered = check(scenario, "reservation.race-total");
-        assertThat(answered.status()).isEqualTo(Status.FAIL);
+        assertThat(answered.status()).isEqualTo(CheckStatus.FAIL);
         assertThat(answered.offenders()).containsExactly(
                 "space s2 stayed free, although the application answered 1 of 2 requests for it");
 
         // Neither request for space 2 got any answer: Kronos cannot tell whether they reached the application.
         scenario.reserve(1, "u2", "s2", Outcome.UNKNOWN, null, null);
         Check silent = check(scenario, "reservation.race-total");
-        assertThat(silent.status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(silent.status()).isEqualTo(CheckStatus.INCOMPLETE);
         assertThat(silent.actual()).contains("separate review");
     }
 
@@ -174,7 +175,7 @@ class LoadRulesTest {
     @DisplayName("a space given to two users fails the race, also among errors")
     void raceDoubleBookingWithErrors() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.workload = new Workload("race", WorkloadType.RACE, 4, 2, null, null, 0, null, 4, 4, null);
         scenario.attempts.clear();
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s2", Outcome.SUCCESS, null, "r2");
@@ -182,15 +183,15 @@ class LoadRulesTest {
         scenario.reserve(3, "u4", "s2", Outcome.CAPACITY_ERROR, null, null);
         scenario.store("r3", "u3", "s1");
 
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.FAIL);
-        assertThat(check(scenario, "reservation.unique-space").status()).isEqualTo(Status.FAIL);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.FAIL);
+        assertThat(check(scenario, "reservation.unique-space").status()).isEqualTo(CheckStatus.FAIL);
         assertThat(Verifier.verdict(Verifier.verify(scenario.build(), 0).checks())).isEqualTo(Verdict.FAIL);
     }
 
     /** 10 operations per second for 180 seconds, half of them accepted for later and finished after the given time. */
     private static Scenario accepting(LongFunction<Long> finishedAfter) {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
+        scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 10, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         IntStream.range(0, 1_800).forEach(i -> {
             Attempt read = read(i, i * 100L, 5);
@@ -208,7 +209,7 @@ class LoadRulesTest {
     @DisplayName("errors and accepted operations without an outcome are reported against the proposed tolerance")
     void servedWithoutOutcome() {
         Scenario scenario = accepting(i -> null);
-        assertThat(check(scenario, "performance.served").status()).isEqualTo(Status.REPORTED);
+        assertThat(check(scenario, "performance.served").status()).isEqualTo(CheckStatus.REPORTED);
 
         // 11 errors in one block of 100 are more than the tolerance, whatever the open operations turn out to be.
         for (int i = 0; i < 22; i += 2) {
@@ -217,49 +218,49 @@ class LoadRulesTest {
                     Outcome.TECHNICAL_ERROR, null, read.finalMillis(), true));
         }
         Check served = check(scenario, "performance.served");
-        assertThat(served.status()).isEqualTo(Status.REPORTED);
+        assertThat(served.status()).isEqualTo(CheckStatus.REPORTED);
         assertThat(served.actual()).contains("the proposed 1%").contains("does not change the verdict");
     }
 
     @Test
     @DisplayName("growth of open work is reported, never judged, and passes only as far as completion times prove it")
     void paceWithUnknownTimes() {
-        assertThat(check(accepting(i -> 2_000L), "performance.keeps-pace").status()).isEqualTo(Status.PASS);
-        assertThat(check(accepting(i -> null), "performance.keeps-pace").status()).isEqualTo(Status.REPORTED);
+        assertThat(check(accepting(i -> 2_000L), "performance.keeps-pace").status()).isEqualTo(CheckStatus.PASS);
+        assertThat(check(accepting(i -> null), "performance.keeps-pace").status()).isEqualTo(CheckStatus.REPORTED);
         // Work that takes longer and longer is proven by the known times, although 1 of 100 is unknown.
         Scenario growing = accepting(i -> i % 100 == 1 ? null : 60 * i);
-        assertThat(check(growing, "performance.keeps-pace").status()).isEqualTo(Status.REPORTED);
+        assertThat(check(growing, "performance.keeps-pace").status()).isEqualTo(CheckStatus.REPORTED);
         // The few unknown ones could not break the rule even if they never ended.
         assertThat(check(accepting(i -> i % 400 == 1 ? null : 2_000L), "performance.keeps-pace").status())
-                .isEqualTo(Status.PASS);
+                .isEqualTo(CheckStatus.PASS);
     }
 
     @Test
     @DisplayName("a race with an open request is undecided, unless the stored reservations already break the rule")
     void raceWithOpenRequest() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("race", Workload.Type.RACE, 4, 2, null, null, 0, null, 4, 4, null);
+        scenario.workload = new Workload("race", WorkloadType.RACE, 4, 2, null, null, 0, null, 4, 4, null);
         scenario.attempts.clear();
         scenario.reserve(0, "u1", "s1", Outcome.SUCCESS, null, "r1");
         scenario.reserve(1, "u2", "s2", Outcome.SUCCESS, null, "r2");
         scenario.reserve(2, "u3", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, null);
         scenario.acceptReservation(3, "u4", "s2", Outcome.PENDING, null, null);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.INCOMPLETE);
 
         scenario.reserve(2, "u3", "s1", Outcome.CAPACITY_ERROR, null, null);
-        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(check(scenario, "reservation.race-total").status()).isEqualTo(CheckStatus.INCOMPLETE);
 
         scenario.reserve(2, "u3", "s1", Outcome.SUCCESS, null, "r3");
         scenario.store("r3", "u3", "s1");
         assertThat(check(scenario, "reservation.race-total").status()).as("3 winners for 2 spaces")
-                .isEqualTo(Status.FAIL);
+                .isEqualTo(CheckStatus.FAIL);
     }
 
     @Test
     @DisplayName("open work is counted until the answer arrives")
     void series() {
         Scenario scenario = new Scenario();
-        scenario.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1, 3, 0, 1, 1, 1, null);
+        scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 1, 3, 0, 1, 1, 1, null);
         scenario.attempts.clear();
         scenario.attempts.add(read(0, 0, 1_500));
         scenario.attempts.add(read(1, 1_000, 100));

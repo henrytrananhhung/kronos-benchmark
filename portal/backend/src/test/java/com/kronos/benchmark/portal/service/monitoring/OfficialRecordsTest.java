@@ -6,22 +6,27 @@ import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.ExecutionMetrics;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.Metric;
+import com.kronos.benchmark.core.model.monitoring.MetricAggregation;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
-import com.kronos.benchmark.core.model.monitoring.MonitoringRequest.TargetState;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
 import com.kronos.benchmark.core.model.monitoring.ResourceResult;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.Snapshot;
+import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.GeneratorSample;
 import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Execution;
-import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Second;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
+import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution.Second;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus.EvidenceStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus.RecordStatus;
@@ -51,9 +56,9 @@ class OfficialRecordsTest {
         return JsonMappers.standard().readTree("[{\"id\": \"sustained-1\", \"type\": \"" + type + "\"}]");
     }
 
-    private static RunRecord run(Preset preset, RunStatus.State state, Verdict verdict, String detail,
+    private static RunRecord run(Preset preset, RunState state, Verdict verdict, String detail,
             EvidenceDecision evidence) {
-        RunStatus status = new RunStatus("1", "20261220-100000-aaaaaa", state, RunStatus.Stage.PUBLISH, null, 1, 1, NOW,
+        RunStatus status = new RunStatus("1", "20261220-100000-aaaaaa", state, RunStage.PUBLISH, null, 1, 1, NOW,
                 verdict, detail);
         return new RunRecord("20261220-100000-aaaaaa", "parking-anna", "Anna's parking", preset, START, false, status,
                 null, workloads("SUSTAINED"), null, null, RunOwnership.of("anna@example.com", "anna@example.com", START,
@@ -61,12 +66,12 @@ class OfficialRecordsTest {
     }
 
     private static RunRecord finished(Verdict verdict, EvidenceDecision evidence) {
-        return run(Preset.SUSTAINED, RunStatus.State.FINISHED, verdict, null, evidence);
+        return run(Preset.SUSTAINED, RunState.FINISHED, verdict, null, evidence);
     }
 
-    private static List<Execution> executions() {
-        return List.of(new Execution("sustained-1", TIMING, List.of(new Second(5, new GeneratorSample(START.plusSeconds(8).toEpochMilli(), 12.5, null,
-                3.5, 90.0, 10L, 20L, 0L, 0L, 5L)))));
+    private static List<MeasuredExecution> executions() {
+        return List.of(new MeasuredExecution("sustained-1", TIMING, List.of(new Second(5, new GeneratorSample(
+                START.plusSeconds(8).toEpochMilli(), 12.5, null, 3.5, 90.0, 10L, 20L, 0L, 0L, 5L)))));
     }
 
     private static MonitoringRequest request() {
@@ -80,8 +85,8 @@ class OfficialRecordsTest {
         for (int i = 0; i < values.length; i++) {
             points.add(new Metric.Point(30 + 60L * i, values[i]));
         }
-        return new Metric("cpu", "CPU per instance, mean", Metric.Group.CPU, "%", "cpu", Metric.Kind.OBSERVED, true,
-                Metric.Aggregation.AVERAGE, 40.0, 77.5, points, null);
+        return new Metric("cpu", "CPU per instance, mean", MetricGroup.CPU, "%", "cpu", MetricKind.OBSERVED, true,
+                MetricAggregation.AVERAGE, 40.0, 77.5, points, null);
     }
 
     private static ResourceResult resource(ResourceType type, String id, List<Snapshot> snapshots, Metric metric) {
@@ -122,22 +127,22 @@ class OfficialRecordsTest {
     @Test
     @DisplayName("a run that the readiness gate kept from starting is never a complete official record")
     void readinessGate() {
-        RunRecord run = run(Preset.SUSTAINED, RunStatus.State.NOT_STARTED, null,
+        RunRecord run = run(Preset.SUSTAINED, RunState.NOT_STARTED, null,
                 "MONITORING_NOT_READY: the monitor has not confirmed that it can read the application. Nothing was sent",
                 REQUIRED);
         OfficialStatus status = OfficialRecords.assess(run, List.of(), Optional.of(request()), Optional.empty(), NOW);
         assertThat(status.record()).isEqualTo(RecordStatus.NOT_EXECUTED);
         assertThat(status.reasons()).singleElement().asString().contains("MONITORING_NOT_READY");
 
-        RunRecord withoutSpec = run(null, RunStatus.State.NOT_STARTED, null, "MONITORING_NOT_READY: …", REQUIRED);
+        RunRecord withoutSpec = run(null, RunState.NOT_STARTED, null, "MONITORING_NOT_READY: …", REQUIRED);
         assertThat(OfficialRecords.assess(withoutSpec, List.of(), Optional.of(request()), Optional.empty(), NOW)
                 .record()).as("the worker wrote no run spec, so the preset is unknown").isEqualTo(RecordStatus.NOT_EXECUTED);
-        RunRecord trialWithoutSpec = run(null, RunStatus.State.NOT_STARTED, null, "Cancelled",
+        RunRecord trialWithoutSpec = run(null, RunState.NOT_STARTED, null, "Cancelled",
                 EvidenceDecision.notRequired(EvidenceDecision.Basis.NOT_OFFICIAL));
         assertThat(OfficialRecords.assess(trialWithoutSpec, List.of(), Optional.empty(), Optional.empty(), NOW)
                 .record()).isEqualTo(RecordStatus.NOT_OFFICIAL);
 
-        RunRecord withoutEvidence = run(Preset.SUSTAINED, RunStatus.State.NOT_STARTED, null, null,
+        RunRecord withoutEvidence = run(Preset.SUSTAINED, RunState.NOT_STARTED, null, null,
                 EvidenceDecision.notRequired(EvidenceDecision.Basis.MONITORING_OFF));
         assertThat(OfficialRecords.assess(withoutEvidence, List.of(), Optional.empty(), Optional.empty(), NOW).record())
                 .as("even when no evidence is needed").isEqualTo(RecordStatus.NOT_EXECUTED);
@@ -146,12 +151,12 @@ class OfficialRecordsTest {
     @Test
     @DisplayName("cancelled, without a verdict or without every measured execution, a run is not executed")
     void notExecuted() {
-        assertThat(assess(run(Preset.SUSTAINED, RunStatus.State.NOT_STARTED, null, "Cancelled", REQUIRED), complete())
+        assertThat(assess(run(Preset.SUSTAINED, RunState.NOT_STARTED, null, "Cancelled", REQUIRED), complete())
                 .record()).isEqualTo(RecordStatus.NOT_EXECUTED);
-        assertThat(assess(run(Preset.SUSTAINED, RunStatus.State.FINISHED, null, null, REQUIRED), complete()).record())
+        assertThat(assess(run(Preset.SUSTAINED, RunState.FINISHED, null, null, REQUIRED), complete()).record())
                 .isEqualTo(RecordStatus.NOT_EXECUTED);
         RunRecord finished = finished(Verdict.PASS, REQUIRED);
-        assertThat(OfficialRecords.assess(finished, List.of(new Execution("sustained-1", null, List.of())),
+        assertThat(OfficialRecords.assess(finished, List.of(new MeasuredExecution("sustained-1", null, List.of())),
                 Optional.of(request()), Optional.of(complete()), NOW).record()).isEqualTo(RecordStatus.NOT_EXECUTED);
         assertThat(OfficialRecords.executed(finished, executions())).isTrue();
     }
@@ -159,16 +164,16 @@ class OfficialRecordsTest {
     @Test
     @DisplayName("nothing is decided while a run is queued or running")
     void active() {
-        assertThat(assess(run(Preset.SUSTAINED, RunStatus.State.RUNNING, null, null, REQUIRED), null)).isNull();
+        assertThat(assess(run(Preset.SUSTAINED, RunState.RUNNING, null, null, REQUIRED), null)).isNull();
     }
 
     @Test
     @DisplayName("trials and custom benchmarks are never official; runs without a recorded decision are not assessed")
     void notOfficialAndHistorical() {
-        assertThat(assess(run(Preset.TRIAL, RunStatus.State.FINISHED, Verdict.PASS, null,
+        assertThat(assess(run(Preset.TRIAL, RunState.FINISHED, Verdict.PASS, null,
                 EvidenceDecision.notRequired(EvidenceDecision.Basis.NOT_OFFICIAL)), null).record())
                 .isEqualTo(RecordStatus.NOT_OFFICIAL);
-        assertThat(assess(run(Preset.CUSTOM, RunStatus.State.FINISHED, Verdict.PASS, null, null), null).evidence())
+        assertThat(assess(run(Preset.CUSTOM, RunState.FINISHED, Verdict.PASS, null, null), null).evidence())
                 .isEqualTo(EvidenceStatus.NOT_ASSESSED);
         OfficialStatus older = assess(finished(Verdict.PASS, null), complete());
         assertThat(older.record()).isEqualTo(RecordStatus.NOT_ASSESSED);
@@ -228,7 +233,7 @@ class OfficialRecordsTest {
                 "The load generator of Kronos was not measured",
                 "Cloud Run service 1, sustained-1: CPU per instance, mean is missing (NO_DATA)");
 
-        List<Execution> silent = List.of(new Execution("sustained-1", TIMING, List.of()));
+        List<MeasuredExecution> silent = List.of(new MeasuredExecution("sustained-1", TIMING, List.of()));
         assertThat(OfficialRecords.gaps(sustained, silent, complete()))
                 .containsExactly("sustained-1: no samples of the load generator");
         assertThat(String.join(" ", OfficialRecords.gaps(sustained, silent, missing))).doesNotContain("private");
@@ -242,8 +247,8 @@ class OfficialRecordsTest {
                 secondStart.plusSeconds(185));
         GeneratorSample sample = new GeneratorSample(START.plusSeconds(8).toEpochMilli(), 12.5, null, 3.5, 90.0, 10L,
                 20L, 0L, 0L, 5L);
-        List<Execution> two = List.of(new Execution("sustained-1", TIMING, List.of(new Second(5, sample))),
-                new Execution("sustained-2", second, List.of(new Second(5, sample))));
+        List<MeasuredExecution> two = List.of(new MeasuredExecution("sustained-1", TIMING, List.of(new Second(5, sample))),
+                new MeasuredExecution("sustained-2", second, List.of(new Second(5, sample))));
         JsonNode workloads = JsonMappers.standard().readTree(
                 "[{\"id\": \"sustained-1\", \"type\": \"SUSTAINED\"}, {\"id\": \"sustained-2\", \"type\": \"SUSTAINED\"}]");
         Snapshot before = new Snapshot(START.minusSeconds(60), null, List.of());

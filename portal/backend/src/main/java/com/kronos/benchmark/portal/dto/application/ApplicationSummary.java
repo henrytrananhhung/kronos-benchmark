@@ -4,8 +4,10 @@ import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
-import com.kronos.benchmark.portal.model.application.ApplicationOwner;
+import com.kronos.benchmark.portal.model.application.AccessExclusion;
 import com.kronos.benchmark.portal.model.application.ApplicationRole;
+import com.kronos.benchmark.portal.model.application.EveryoneGrant;
+import com.kronos.benchmark.portal.model.application.RoleGrant;
 import java.time.Instant;
 import java.util.List;
 import lombok.Builder;
@@ -27,35 +29,17 @@ import lombok.Builder;
  */
 @Builder
 public record ApplicationSummary(
-        String id, String name, String baseUrl, Instant updatedAt, String revision, String owner, Target target,
+        String id, String name, String baseUrl, Instant updatedAt, String revision, String owner, ApplicationTarget target,
         boolean valid, boolean keyNeeded, boolean keySaved,
         List<ValidationIssue> issues, List<LastRun> lastRuns, boolean managed, ApplicationRole role,
         Sharing sharing, MonitoringStatus monitoring) {
 
     /** Who has a role besides the owner. */
     public record Sharing(
-            List<ApplicationOwner.Grant> grants, ApplicationOwner.Everyone everyone,
-            List<ApplicationOwner.Exclusion> excluded) {
+            List<RoleGrant> grants, EveryoneGrant everyone,
+            List<AccessExclusion> excluded) {
 
         public static final Sharing NONE = new Sharing(List.of(), null, List.of());
-    }
-
-    /**
-     * @param origin     scheme, host and port of the base URL, or null when it has none yet
-     * @param approvedBy the administrator who approved it, or null
-     */
-    public record Target(String origin, TargetStatus status, String approvedBy, Instant approvedAt) {
-    }
-
-    /** Approval is needed only in a shared deployment, and only before a benchmark. */
-    public enum TargetStatus {
-        NOT_NEEDED,
-        /** The configuration has no usable address yet. */
-        NO_ADDRESS,
-        /** Not https on port 443, so nobody can approve it. */
-        NOT_ALLOWED,
-        WAITING,
-        APPROVED
     }
 
     /**

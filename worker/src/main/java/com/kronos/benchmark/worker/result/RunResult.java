@@ -1,7 +1,7 @@
 package com.kronos.benchmark.worker.result;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.kronos.benchmark.core.model.configuration.ParticipantConfiguration.Application;
+import com.kronos.benchmark.core.model.configuration.Application;
 import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
 import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.Verdict;

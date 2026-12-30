@@ -5,20 +5,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
 import com.kronos.benchmark.core.model.evidence.AuditOperation;
-import com.kronos.benchmark.core.model.evidence.AuditOperation.FinalOutcome;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditStatus;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.evidence.AuditTotals;
+import com.kronos.benchmark.core.model.evidence.BalanceEvidence;
+import com.kronos.benchmark.core.model.evidence.ChargeEvidence;
+import com.kronos.benchmark.core.model.evidence.FinalOutcome;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.worker.model.AuditFacts;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Status;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.Conformance;
-import com.kronos.benchmark.worker.verify.AuthenticationVerifier.Login;
-import com.kronos.benchmark.worker.verify.AuthenticationVerifier.Probe;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -33,11 +32,11 @@ class AuthenticationVerifierTest {
 
     private static final LocalDate DATE = LocalDate.of(2026, 12, 17);
     /** Users u1 and u2 had no valid login. u3 reserved and u6 deposited with one. */
-    private static final List<Probe> REFUSED = List.of(
-            new Probe(ParkingBenchmark.RESERVE, Login.MISSING, "u1", 401, Outcome.TECHNICAL_ERROR),
-            new Probe(ParkingBenchmark.RESERVE, Login.INVALID, "u2", 401, Outcome.TECHNICAL_ERROR),
-            new Probe(ParkingBenchmark.RESERVE, Login.VALID, "u3", 201, Outcome.SUCCESS),
-            new Probe(ParkingBenchmark.DEPOSIT, Login.VALID, "u6", 200, Outcome.SUCCESS));
+    private static final List<AuthenticationProbe> REFUSED = List.of(
+            new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.MISSING, "u1", 401, Outcome.TECHNICAL_ERROR),
+            new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.INVALID, "u2", 401, Outcome.TECHNICAL_ERROR),
+            new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.VALID, "u3", 201, Outcome.SUCCESS),
+            new AuthenticationProbe(ParkingBenchmark.DEPOSIT, ProbeLogin.VALID, "u6", 200, Outcome.SUCCESS));
 
     private final List<AuditReservation> reservations = new ArrayList<>(
             List.of(new AuditReservation("r3", "u3", "v3", "s3", DATE, null)));
@@ -56,14 +55,14 @@ class AuthenticationVerifierTest {
 
     private static Check refusal(int missing, Outcome first, int invalid, Outcome second, int valid, Outcome third) {
         return AuthenticationVerifier.refusal(ParkingBenchmark.RESERVE, List.of(
-                new Probe(ParkingBenchmark.RESERVE, Login.MISSING, "u1", missing, first),
-                new Probe(ParkingBenchmark.RESERVE, Login.INVALID, "u2", invalid, second),
-                new Probe(ParkingBenchmark.RESERVE, Login.VALID, "u3", valid, third)), null);
+                new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.MISSING, "u1", missing, first),
+                new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.INVALID, "u2", invalid, second),
+                new AuthenticationProbe(ParkingBenchmark.RESERVE, ProbeLogin.VALID, "u3", valid, third)), null);
     }
 
     private Check trace() {
         AuditStatus status = new AuditStatus("b", settled, outstanding, Instant.EPOCH, Instant.EPOCH, "test", DATE, 1_000L,
-                "USD", new AuditStatus.Totals(
+                "USD", new AuditTotals(
                         reservations.size() + lostReservations, charges.size(), accounts.size(), operations.size()),
                 0, new AuditStatus.Evidence(ChargeEvidence.TRANSACTIONS, balances));
         return AuthenticationVerifier.noTrace(REFUSED, new AuditFacts(status, Duration.ZERO, Duration.ZERO,
@@ -88,21 +87,23 @@ class AuthenticationVerifierTest {
         "401, TECHNICAL_ERROR, 401, TECHNICAL_ERROR, 401, TECHNICAL_ERROR, INCOMPLETE",
         "401, TECHNICAL_ERROR, 401, TECHNICAL_ERROR, 409, REJECTED, INCOMPLETE"})
     @DisplayName("only 401 and 403 pass, a success fails, and everything else proves nothing")
-    void answers(int missing, Outcome first, int invalid, Outcome second, int valid, Outcome third, Status expected) {
+    void answers(int missing, Outcome first, int invalid, Outcome second, int valid, Outcome third, CheckStatus expected) {
         assertThat(refusal(missing, first, invalid, second, valid, third).status()).isEqualTo(expected);
     }
 
     @Test
     @DisplayName("a request without an answer leaves the check open, but an accepted one before it stays a violation")
     void notCompletelyTested() {
-        Probe refused = new Probe(ParkingBenchmark.RESERVE, Login.MISSING, "u1", 401, Outcome.TECHNICAL_ERROR);
-        Probe accepted = new Probe(ParkingBenchmark.RESERVE, Login.MISSING, "u1", 201, Outcome.SUCCESS);
+        AuthenticationProbe refused = new AuthenticationProbe(
+                ParkingBenchmark.RESERVE, ProbeLogin.MISSING, "u1", 401, Outcome.TECHNICAL_ERROR);
+        AuthenticationProbe accepted = new AuthenticationProbe(
+                ParkingBenchmark.RESERVE, ProbeLogin.MISSING, "u1", 201, Outcome.SUCCESS);
 
         assertThat(AuthenticationVerifier.refusal(ParkingBenchmark.RESERVE, List.of(refused), "No answer"))
-                .satisfies(check -> assertThat(check.status()).isEqualTo(Status.INCOMPLETE))
+                .satisfies(check -> assertThat(check.status()).isEqualTo(CheckStatus.INCOMPLETE))
                 .satisfies(check -> assertThat(check.actual()).contains("No answer"));
         assertThat(AuthenticationVerifier.refusal(ParkingBenchmark.RESERVE, List.of(accepted), "No answer").status())
-                .isEqualTo(Status.FAIL);
+                .isEqualTo(CheckStatus.FAIL);
     }
 
     @Test
@@ -110,7 +111,7 @@ class AuthenticationVerifierTest {
     void clean() {
         operations.add(new AuditOperation("q1", "RESERVE", "u3", "s3", null, FinalOutcome.SUCCESS, null, "r3", Instant.EPOCH));
 
-        assertThat(trace().status()).isEqualTo(Status.PASS);
+        assertThat(trace().status()).isEqualTo(CheckStatus.PASS);
     }
 
     @Test
@@ -122,7 +123,7 @@ class AuthenticationVerifierTest {
         accounts.set(1, account("u2", 1, 500, 0));
         operations.add(new AuditOperation("q2", "DEPOSIT", "u2", null, 500L, FinalOutcome.SUCCESS, null, null, Instant.EPOCH));
 
-        assertThat(trace().status()).isEqualTo(Status.FAIL);
+        assertThat(trace().status()).isEqualTo(CheckStatus.FAIL);
         assertThat(trace().offenders()).containsExactly("reservation r1 of user u1", "charge c1 of user u1",
                 "user u1 was charged 1000", "user u2 has a deposit of 500", "background work q2 of user u2");
     }
@@ -139,19 +140,19 @@ class AuthenticationVerifierTest {
     @DisplayName("missing evidence is never a proof that nothing happened, and never hides a trace")
     void gaps() {
         outstanding = 1;
-        assertThat(trace().status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(trace().status()).isEqualTo(CheckStatus.INCOMPLETE);
         outstanding = 0;
         lostReservations = 1;
-        assertThat(trace().status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(trace().status()).isEqualTo(CheckStatus.INCOMPLETE);
         accounts.set(0, account("u1", 1, 500, 0));
-        assertThat(trace().status()).isEqualTo(Status.FAIL);
+        assertThat(trace().status()).isEqualTo(CheckStatus.FAIL);
         accounts.set(0, account("u1", 0, 0, 0));
         lostReservations = 0;
         balances = BalanceEvidence.UNAVAILABLE;
-        assertThat(trace().status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(trace().status()).isEqualTo(CheckStatus.INCOMPLETE);
         settled = false;
-        assertThat(trace().status()).isEqualTo(Status.INCOMPLETE);
-        assertThat(AuthenticationVerifier.noTrace(REFUSED, null, "No answer").status()).isEqualTo(Status.INCOMPLETE);
+        assertThat(trace().status()).isEqualTo(CheckStatus.INCOMPLETE);
+        assertThat(AuthenticationVerifier.noTrace(REFUSED, null, "No answer").status()).isEqualTo(CheckStatus.INCOMPLETE);
     }
 
     @Test
@@ -162,13 +163,13 @@ class AuthenticationVerifierTest {
         Check failed = refusal(201, Outcome.SUCCESS, 401, Outcome.TECHNICAL_ERROR, 201, Outcome.SUCCESS);
         Check unclear = AuthenticationVerifier.refusal(ParkingBenchmark.DEPOSIT, List.of(), "No answer");
 
-        assertThat(status(open)).isEqualTo(Status.NOT_APPLICABLE);
-        assertThat(status(open, passed)).isEqualTo(Status.PASS);
-        assertThat(status(open, passed, unclear)).isEqualTo(Status.INCOMPLETE);
-        assertThat(status(unclear, failed, passed)).isEqualTo(Status.FAIL);
+        assertThat(status(open)).isEqualTo(CheckStatus.NOT_APPLICABLE);
+        assertThat(status(open, passed)).isEqualTo(CheckStatus.PASS);
+        assertThat(status(open, passed, unclear)).isEqualTo(CheckStatus.INCOMPLETE);
+        assertThat(status(unclear, failed, passed)).isEqualTo(CheckStatus.FAIL);
     }
 
-    private static Status status(Check... checks) {
+    private static CheckStatus status(Check... checks) {
         return Conformance.of(List.of(checks), new CleanupResult(true, "clean")).status();
     }
 }

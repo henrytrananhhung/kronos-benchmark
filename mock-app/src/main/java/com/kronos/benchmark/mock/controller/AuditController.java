@@ -1,6 +1,7 @@
 package com.kronos.benchmark.mock.controller;
 
 import com.kronos.benchmark.mock.dto.AuditRequest;
+import com.kronos.benchmark.mock.dto.AuditSection;
 import com.kronos.benchmark.mock.service.AuditReportService;
 import jakarta.validation.Valid;
 import lombok.AccessLevel;
@@ -17,7 +18,7 @@ public class AuditController {
 
     @PostMapping("${mock.paths.audit}")
     public Object audit(@Valid @RequestBody AuditRequest request) {
-        return request.section() == AuditRequest.Section.STATUS
+        return request.section() == AuditSection.STATUS
                 ? service.status(request.batchId())
                 : service.page(request);
     }

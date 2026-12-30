@@ -6,6 +6,7 @@ import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.operation.RejectionReason;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.worker.result.Completion;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Metrics;
@@ -108,7 +109,7 @@ class CompletionTest {
 
     /** One accepted reservation per second for 180 seconds. */
     private void acceptForThreeMinutes(long finishedAfter) {
-        run.workload = new Workload("trial", Workload.Type.SUSTAINED, 3, 3, 1, 180, 0, 1, 1, 1, null);
+        run.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 1, 180, 0, 1, 1, 1, null);
         run.attempts.clear();
         IntStream.range(0, 180).forEach(i -> run.acceptReservation(
                 i, "u1", "s1", Outcome.REJECTED, RejectionReason.SPACE_TAKEN, finishedAfter * (i + 1)));

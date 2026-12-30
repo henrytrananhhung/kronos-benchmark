@@ -15,8 +15,4 @@ public record Matching(
         @JsonProperty("BY_REQUEST") long byRequest,
         @JsonProperty("AMBIGUOUS") long ambiguous,
         @JsonProperty("MISSING") long missing) {
-
-    /** Both kinds of operations that change money. */
-    public record Summary(Matching reservations, Matching deposits) {
-    }
 }

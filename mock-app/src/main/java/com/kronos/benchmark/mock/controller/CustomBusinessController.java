@@ -7,6 +7,7 @@ import com.kronos.benchmark.mock.dto.CustomResultResponse;
 import com.kronos.benchmark.mock.dto.CustomTopUpRequest;
 import com.kronos.benchmark.mock.exception.ApiException;
 import com.kronos.benchmark.mock.model.Account;
+import com.kronos.benchmark.mock.model.Board;
 import com.kronos.benchmark.mock.model.Reservation;
 import com.kronos.benchmark.mock.service.ReservationService;
 import com.kronos.benchmark.mock.service.WalletService;
@@ -71,7 +72,7 @@ public class CustomBusinessController {
     @GetMapping("/lots")
     public CustomLotsResponse lots(@AuthenticationPrincipal Account account, @RequestParam LocalDate day) {
         requireBookingDay(account, day);
-        ReservationService.Board board = reservations.board(account);
+        Board board = reservations.board(account);
         return new CustomLotsResponse(new CustomLotsResponse.Data(IntStream.rangeClosed(1, properties.spaces())
                 .mapToObj(id -> new CustomLotsResponse.Lot(
                         String.valueOf(id), board.reservedSpaces().contains(id) ? "TAKEN" : "FREE"))

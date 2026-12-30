@@ -1,7 +1,7 @@
 package com.kronos.benchmark.core.resolver;
 
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
-import com.kronos.benchmark.core.model.operation.BenchmarkOperation.Input;
+import com.kronos.benchmark.core.model.operation.OperationInput;
 import java.util.ArrayList;
 import java.util.List;
 import lombok.AccessLevel;
@@ -23,10 +23,10 @@ public final class KnownVariables {
     /** Variables of a business request, without the fields of user.data and space.data. */
     public static List<String> of(BenchmarkOperation operation) {
         List<String> names = new ArrayList<>();
-        if (operation.uses(Input.SPACE)) {
+        if (operation.uses(OperationInput.SPACE)) {
             names.addAll(List.of("space.spaceId", "space.number"));
         }
-        if (operation.uses(Input.AMOUNT)) {
+        if (operation.uses(OperationInput.AMOUNT)) {
             names.addAll(List.of("deposit.amount", "deposit.amountMinor", "deposit.amountText"));
         }
         names.addAll(COMMON);

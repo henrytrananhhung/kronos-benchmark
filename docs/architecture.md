@@ -53,7 +53,7 @@ pass because of shared code rather than because of the contract.
 | `repository` | Reading and writing stored data, also its version (`DataSchema`) |
 | `mapper` | MapStruct and the conversions that it uses |
 | `dto` | Requests and answers of the HTTP API |
-| `model` | Domain data, such as stored records and roles. What a service returns to a mapper is a model of its own; what only a controller reads may stay a record inside the service |
+| `model` | Domain data, such as stored records and roles, what a service hands to other classes, and values that settings and answers share, such as `AuthMode` |
 | `security` | Filters, security chains, and who may do what (`RunAccess`) |
 | `config`, `exception` | Settings and beans; errors and their translation into answers |
 
@@ -63,6 +63,9 @@ directly in the layer, such as `ApplicationService` in `service`.
 
 In no module do two packages use each other, directly or in a circle. In `mock-app` and `portal/backend` neither do two layers, and
 `PackagesTest` checks both there; nothing checks the circles in `core` and `worker`.
+
+**A type that others use has a file of its own** ([decision 115](decisions.md#code-and-documents)): `RunState` and `RunStage` beside
+`RunStatus`, `CheckRule` and `CheckStatus` beside `Check`. What is still nested is a detail of its class or a part of its document.
 
 **The services of the portal** use each other in one direction: `service.run`, then `service.monitoring`, then `ApplicationService`.
 A run start asks for its monitoring, and changes of access go through `RunService`, because they take the lock of a run start.
@@ -101,8 +104,8 @@ operations, so that participants get exact messages; `run-files.schema.json` acc
 k6, metrics, run files, the mix fields, the plan table and the reports follow without a change. `InventedOperationsTest` proves the
 Java part with two and four operations that do not exist.
 
-**Limits that remain:** a race has one operation, and it competes for the spaces. A new kind of value needs code in `BenchmarkOperation.Input`,
-the planner, the variables and the Seed format. Presets, validation and portal read `ParkingBenchmark` directly, so a second project
+**Limits that remain:** a race has one operation, and it competes for the spaces. A new kind of value needs code in `OperationInput`, the
+planner, the variables and the Seed format. Presets, validation and portal read `ParkingBenchmark` directly, so a second project
 also needs a way to choose between definitions. `--mix` takes the shares by position, and its help text names the parking operations.
 
 **Deferred until a second project has a brief:** choosing a definition, choosing the specification that a mock serves, refusal

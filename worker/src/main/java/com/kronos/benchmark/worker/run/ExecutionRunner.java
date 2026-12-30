@@ -3,7 +3,7 @@ package com.kronos.benchmark.worker.run;
 import com.kronos.benchmark.core.builder.VariableContext;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
-import com.kronos.benchmark.core.model.run.RunStatus.Stage;
+import com.kronos.benchmark.core.model.run.RunStage;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.exception.ParticipantException;
@@ -26,6 +26,7 @@ import com.kronos.benchmark.worker.state.RunDirectory;
 import com.kronos.benchmark.worker.state.StateStore;
 import com.kronos.benchmark.worker.verify.Evidence;
 import com.kronos.benchmark.worker.verify.EvidenceBuilder;
+import com.kronos.benchmark.worker.verify.VerificationFindings;
 import com.kronos.benchmark.worker.verify.Verifier;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -76,7 +77,7 @@ final class ExecutionRunner {
     private static final class Progress {
         private Preparation preparation;
         private LoadResult load;
-        private Verifier.Findings findings;
+        private VerificationFindings findings;
         private final List<String> notes = new ArrayList<>();
     }
 
@@ -85,7 +86,7 @@ final class ExecutionRunner {
      *             asks for the cleanup, unless the run was cancelled. Every other execution is always cleaned up, because
      *             the next one needs free spaces
      */
-    ExecutionResult run(Workload workload, Consumer<Stage> stage, boolean last) {
+    ExecutionResult run(Workload workload, Consumer<RunStage> stage, boolean last) {
         String batchId = spec.batchId(workload);
         Path runtime = runtimeDirectory.resolve(batchId);
         Progress progress = new Progress();
@@ -110,7 +111,7 @@ final class ExecutionRunner {
             state.retain(batchId);
             cleanup = CleanupResult.kept();
         } else {
-            stage.accept(Stage.CLEANUP);
+            stage.accept(RunStage.CLEANUP);
             cleanup = cleanUp(batchId);
         }
         ExecutionResult result = ExecutionResults.withCleanup(beforeCleanup(workload, batchId, progress), cleanup);
@@ -122,8 +123,8 @@ final class ExecutionRunner {
         return result;
     }
 
-    private void execute(Workload workload, String batchId, Path runtime, Progress progress, Consumer<Stage> stage) {
-        stage.accept(Stage.SEED);
+    private void execute(Workload workload, String batchId, Path runtime, Progress progress, Consumer<RunStage> stage) {
+        stage.accept(RunStage.SEED);
         Instant loginUntil = Instant.ofEpochSecond(Instant.now().plus(longest(spec, workload)).getEpochSecond());
         SeededBatch batch = new Seeder(participant.management(), cancellation)
                 .seed(spec, workload, loginUntil);
@@ -131,7 +132,7 @@ final class ExecutionRunner {
                 spec.runId(), batchId, batch.booking(), participant.configuration().money());
         requireFreeBoard(participant.board().read(context, batch.users().getFirst()), batch);
 
-        stage.accept(Stage.PREPARE);
+        stage.accept(RunStage.PREPARE);
         long start = System.nanoTime();
         List<PlannedOperation> plan =
                 new OperationPlanner(batchId, workload, ParkingBenchmark.OPERATIONS, batch.booking().priceMinor(),
@@ -145,15 +146,15 @@ final class ExecutionRunner {
                 progress.preparation.durationMillis());
 
         cancellation.check();
-        stage.accept(Stage.EXECUTE);
+        stage.accept(RunStage.EXECUTE);
         progress.load = k6.run(workload, runtime, files.execution(workload.id()), loadTime(spec, workload));
         deleteLoginData(runtime);
         cancellation.check();
 
-        stage.accept(Stage.AUDIT);
+        stage.accept(RunStage.AUDIT);
         Evidence evidence = collectEvidence(workload, batchId, batch, context, plan, progress.load);
 
-        stage.accept(Stage.VERIFY);
+        stage.accept(RunStage.VERIFY);
         progress.findings =
                 Verifier.verify(evidence, EvidenceBuilder.invalidIndexes(plan, progress.load));
         progress.notes.addAll(progress.findings.notes());

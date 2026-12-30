@@ -1,8 +1,8 @@
 package com.kronos.benchmark.worker.monitoring;
 
 import com.kronos.benchmark.core.model.monitoring.Metric;
-import com.kronos.benchmark.core.model.monitoring.Metric.Group;
-import com.kronos.benchmark.core.model.monitoring.Metric.Kind;
+import com.kronos.benchmark.core.model.monitoring.MetricGroup;
+import com.kronos.benchmark.core.model.monitoring.MetricKind;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
@@ -19,23 +19,23 @@ final class CloudSqlCollector extends ResourceCollector {
 
     private static final String PREFIX = "cloudsql.googleapis.com/database/";
 
-    private static final MetricInfo CONNECTIONS = new MetricInfo("connections", "Connections", Group.CONNECTIONS,
-            "connections", "maxConnections", Kind.OBSERVED, true);
+    private static final MetricInfo CONNECTIONS = new MetricInfo("connections", "Connections", MetricGroup.CONNECTIONS,
+            "connections", "maxConnections", MetricKind.OBSERVED, true);
     private static final MetricInfo ACTIVE = new MetricInfo("activeConnections", "Connections that run a statement",
-            Group.CONNECTIONS, "connections", "maxConnections", Kind.OBSERVED, false);
+            MetricGroup.CONNECTIONS, "connections", "maxConnections", MetricKind.OBSERVED, false);
 
     /** Measurements that need no more than one question each. */
     private record Simple(MetricInfo info, String metric, String aligner, double scale) {
     }
 
     private static final List<Simple> LOAD = List.of(
-            new Simple(new MetricInfo("cpu", "CPU", Group.CPU, "%", "tier", Kind.OBSERVED, true),
+            new Simple(new MetricInfo("cpu", "CPU", MetricGroup.CPU, "%", "tier", MetricKind.OBSERVED, true),
                     "cpu/utilization", "ALIGN_MEAN", MetricInfo.PERCENT),
-            new Simple(new MetricInfo("memory", "Memory", Group.MEMORY, "%", "tier", Kind.OBSERVED, true),
+            new Simple(new MetricInfo("memory", "Memory", MetricGroup.MEMORY, "%", "tier", MetricKind.OBSERVED, true),
                     "memory/utilization", "ALIGN_MEAN", MetricInfo.PERCENT));
     private static final List<Simple> DISK = List.of(
-            new Simple(new MetricInfo("disk", "Disk space in use", Group.DISK, "%", "diskSize", Kind.OBSERVED, false),
-                    "disk/utilization", "ALIGN_MEAN", MetricInfo.PERCENT),
+            new Simple(new MetricInfo("disk", "Disk space in use", MetricGroup.DISK, "%", "diskSize",
+                    MetricKind.OBSERVED, false), "disk/utilization", "ALIGN_MEAN", MetricInfo.PERCENT),
             disk("diskRead", "Disk, read", "MB/s", "read_bytes_count", MetricInfo.MEGABYTES_PER_SECOND),
             disk("diskWritten", "Disk, written", "MB/s", "write_bytes_count", MetricInfo.MEGABYTES_PER_SECOND),
             disk("diskReads", "Disk, read operations", "operations/s", "read_ops_count", MetricInfo.PER_SECOND),
@@ -46,8 +46,8 @@ final class CloudSqlCollector extends ResourceCollector {
     }
 
     private static Simple disk(String id, String label, String unit, String metric, double scale) {
-        return new Simple(new MetricInfo(id, label, Group.DISK, unit, null, Kind.DERIVED, false), "disk/" + metric,
-                "ALIGN_DELTA", scale);
+        return new Simple(new MetricInfo(id, label, MetricGroup.DISK, unit, null, MetricKind.DERIVED, false),
+                "disk/" + metric, "ALIGN_DELTA", scale);
     }
 
     @Override

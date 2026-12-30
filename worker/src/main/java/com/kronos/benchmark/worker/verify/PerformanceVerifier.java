@@ -4,9 +4,9 @@ import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Workload;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Rule;
-import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CheckRule;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.Metrics;
 import java.math.BigDecimal;
@@ -33,17 +33,17 @@ final class PerformanceVerifier {
     /** The pace rule compares the third minute with the second one. */
     private static final int PACE_SECONDS = 180;
 
-    private static final Rule DELIVERED = rule("load-delivered", "Kronos sent the agreed load",
+    private static final CheckRule DELIVERED = rule("load-delivered", "Kronos sent the agreed load",
             "Every planned operation of the measured load sent. A shortfall that k6 accounts for is reported, not "
                     + "judged; the proposed loss tolerance is only a reference. A shortfall without evidence needs a "
                     + "review",
             EvidenceSource.OBSERVED);
-    private static final Rule SERVED = rule("served", "The application answered every request",
+    private static final CheckRule SERVED = rule("served", "The application answered every request",
             "A success or a business refusal for every request. Errors are compared with the proposed tolerance in "
                     + "every block of 10 seconds, by send time: reported, not judged", EvidenceSource.BOTH);
-    private static final Rule RACE_SERVED = rule("served", "Every user of the race got an answer",
+    private static final CheckRule RACE_SERVED = rule("served", "Every user of the race got an answer",
             "A success or a business refusal for every user. Errors are reported, not judged", EvidenceSource.BOTH);
-    private static final Rule PACE = rule("keeps-pace", "Open work does not keep growing",
+    private static final CheckRule PACE = rule("keeps-pace", "Open work does not keep growing",
             "Minute 3 has hardly more open operations than minute 2. A proposed rule: reported, not judged",
             EvidenceSource.BOTH);
     private static final String NOT_APPROVED = "The limit is a proposal and not approved, so this is reported and does "
@@ -62,25 +62,25 @@ final class PerformanceVerifier {
     static List<Check> verify(Evidence evidence, Metrics metrics) {
         if (evidence.load().measuredStartMillis() == null) {
             String actual = "The measured part never started";
-            return List.of(DELIVERED.result(Status.INVALID, actual), SERVED.result(Status.INCOMPLETE, actual),
-                    PACE.result(Status.NOT_APPLICABLE, actual));
+            return List.of(DELIVERED.result(CheckStatus.INVALID, actual), SERVED.result(CheckStatus.INCOMPLETE, actual),
+                    PACE.result(CheckStatus.NOT_APPLICABLE, actual));
         }
         PerformanceVerifier verifier = new PerformanceVerifier(evidence, metrics);
         return evidence.workload().isRace() ? verifier.race() : verifier.sustained();
     }
 
-    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
-        return new Rule("performance." + id, CheckGroup.PERFORMANCE, description, expected, source);
+    private static CheckRule rule(String id, String description, String expected, EvidenceSource source) {
+        return new CheckRule("performance." + id, CheckGroup.PERFORMANCE, description, expected, source);
     }
 
     private List<Check> race() {
         boolean all = metrics.submitted() == workload.users();
         return List.of(
-                DELIVERED.result(all ? Status.PASS : Status.INVALID,
+                DELIVERED.result(all ? CheckStatus.PASS : CheckStatus.INVALID,
                         metrics.submitted() + " of " + workload.users() + " users sent their request, within "
                                 + metrics.launchSpreadMillis() + " ms"),
                 raceAnswers(),
-                PACE.result(Status.NOT_APPLICABLE, "A race has no constant load"));
+                PACE.result(CheckStatus.NOT_APPLICABLE, "A race has no constant load"));
     }
 
     /** How many users got a space or a business refusal, against the expected numbers of the race. */
@@ -92,15 +92,15 @@ final class PerformanceVerifier {
                 + outcomes(requests) + "). Expected: " + winners + " successes and " + (workload.users() - winners)
                 + " business refusals";
         if (requests.isEmpty() || served == 0) {
-            return RACE_SERVED.result(Status.INCOMPLETE, actual + ". Not one request was served correctly, so nothing "
-                    + "shows that the application handles reservations", List.of(),
+            return RACE_SERVED.result(CheckStatus.INCOMPLETE, actual + ". Not one request was served correctly, so "
+                    + "nothing shows that the application handles reservations", List.of(),
                     "Look at the outcomes and the errors of the requests");
         }
         if (served == workload.users()) {
-            return RACE_SERVED.result(Status.PASS, actual);
+            return RACE_SERVED.result(CheckStatus.PASS, actual);
         }
         List<String> others = requests.stream().filter(item -> !item.servedCorrectly()).map(Attempt::describe).toList();
-        return RACE_SERVED.result(Status.REPORTED, actual + ". No approved limit exists for errors, so they are "
+        return RACE_SERVED.result(CheckStatus.REPORTED, actual + ". No approved limit exists for errors, so they are "
                 + "reported and do not change the verdict", others, "Look at the outcomes. Errors, timeouts and "
                 + "unexpected refusals count as not served");
     }
@@ -142,7 +142,7 @@ final class PerformanceVerifier {
                 + " virtual users in the pool";
         long missing = scheduled - submitted;
         if (missing <= 0) {
-            return DELIVERED.result(Status.PASS, actual);
+            return DELIVERED.result(CheckStatus.PASS, actual);
         }
         String shortfall = actual + ". Target not reached: " + percent(submitted, scheduled, RoundingMode.DOWN)
                 + "% delivered, " + missing + " planned operations not sent (" + percent(missing, scheduled,
@@ -151,16 +151,16 @@ final class PerformanceVerifier {
                 + "%, which is not approved)";
         String hint = "Look at the load generator and the virtual users, then repeat the run";
         if (evidence.load().summary() == null) {
-            return DELIVERED.result(Status.INVALID, shortfall + ". k6 left no summary, so Kronos cannot tell whether "
+            return DELIVERED.result(CheckStatus.INVALID, shortfall + ". k6 left no summary, so Kronos cannot tell whether "
                     + "they were dropped or their records are lost. The run needs a review before its numbers are "
                     + "used; this is not a failure of the application", offenders, hint);
         }
         if (missing > metrics.dropped()) {
-            return DELIVERED.result(Status.INVALID, shortfall + ". k6 dropped only " + metrics.dropped()
+            return DELIVERED.result(CheckStatus.INVALID, shortfall + ". k6 dropped only " + metrics.dropped()
                     + ", so " + (missing - metrics.dropped()) + " have no record and no known cause. The run needs a "
                     + "review before its numbers are used; this is not a failure of the application", offenders, hint);
         }
-        return DELIVERED.result(Status.REPORTED, shortfall + ". k6 dropped these iterations, a limit of the load "
+        return DELIVERED.result(CheckStatus.REPORTED, shortfall + ". k6 dropped these iterations, a limit of the load "
                 + "generator. Reported, not judged: it does not change the verdict", offenders, hint);
     }
 
@@ -196,16 +196,16 @@ final class PerformanceVerifier {
         String actual = served + " of " + metrics.submitted() + " served correctly";
         List<String> unused = unusedOperations();
         if (!unused.isEmpty()) {
-            return SERVED.result(Status.INCOMPLETE, actual + ". Not one request of " + String.join(" and ", unused)
+            return SERVED.result(CheckStatus.INCOMPLETE, actual + ". Not one request of " + String.join(" and ", unused)
                     + " was served correctly, so nothing shows that the application handles them", unused,
                     "Look at the outcomes and the errors of these operations");
         }
         if (offenders.isEmpty() && unproven.isEmpty()) {
-            return SERVED.result(Status.PASS, actual);
+            return SERVED.result(CheckStatus.PASS, actual);
         }
         List<String> blocks = new ArrayList<>(offenders);
         blocks.addAll(unproven);
-        return SERVED.result(Status.REPORTED, actual + ". " + blocks.size() + " blocks of " + BLOCK_SECONDS
+        return SERVED.result(CheckStatus.REPORTED, actual + ". " + blocks.size() + " blocks of " + BLOCK_SECONDS
                 + " seconds lost more than the proposed " + evidence.limits().lossTolerancePercent().toPlainString()
                 + "%. " + NOT_APPROVED, blocks,
                 "Look at the outcomes. Errors, timeouts and unexpected refusals count as not served");
@@ -227,7 +227,7 @@ final class PerformanceVerifier {
 
     private Check pace() {
         if (!judgesPace(workload)) {
-            return PACE.result(Status.NOT_APPLICABLE, "Needs a test of at least " + PACE_SECONDS + " seconds");
+            return PACE.result(CheckStatus.NOT_APPLICABLE, "Needs a test of at least " + PACE_SECONDS + " seconds");
         }
         double growth = growth(metrics.series());
         double allowed = evidence.limits().lossTolerancePercent()
@@ -235,16 +235,16 @@ final class PerformanceVerifier {
         String actual = String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
                 growth, allowed);
         if (growth <= allowed) {
-            return PACE.result(Status.PASS, actual);
+            return PACE.result(CheckStatus.PASS, actual);
         }
         double certain = growth - unknownGrowth();
         if (certain <= allowed) {
-            return PACE.result(Status.REPORTED, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
+            return PACE.result(CheckStatus.REPORTED, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
                             + "second, at most %.1f are proposed. It is not known when some operations were finished. "
                             + "%s", certain, growth, allowed, NOT_APPROVED), List.of(),
                     "Complete the evidence first, see the group \"reconciliation\"");
         }
-        return PACE.result(Status.REPORTED, actual.replace("are allowed", "are proposed") + ". " + NOT_APPROVED,
+        return PACE.result(CheckStatus.REPORTED, actual.replace("are allowed", "are proposed") + ". " + NOT_APPROVED,
                 List.of(), "The application accepts work faster than it finishes it");
     }
 
@@ -283,10 +283,10 @@ final class PerformanceVerifier {
 
     /** Without reliable evidence of the load, a bad result proves nothing about the application. */
     private static Check onlyWithFullLoad(Check check, Check delivered) {
-        if (check.status() != Status.FAIL || delivered.status() != Status.INVALID) {
+        if (check.status() != CheckStatus.FAIL || delivered.status() != CheckStatus.INVALID) {
             return check;
         }
-        return check.withStatus(Status.INVALID)
+        return check.withStatus(CheckStatus.INVALID)
                 .withActual(check.actual() + ". Not judged, because the evidence of the load needs a review");
     }
 

@@ -1,10 +1,10 @@
 package com.kronos.benchmark.portal.service;
 
+import com.kronos.benchmark.core.model.access.AccessChangeKind;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
 import com.kronos.benchmark.portal.config.PortalProperties;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.dto.access.AccessChangeResponse;
 import com.kronos.benchmark.portal.dto.access.AdminAccessResponse;
 import com.kronos.benchmark.portal.dto.access.AdminAccessResponse.Participant;
@@ -16,6 +16,8 @@ import com.kronos.benchmark.portal.dto.access.ParticipantChangeRequest;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.mapper.AdminMapper;
 import com.kronos.benchmark.portal.model.AuditEntry;
+import com.kronos.benchmark.portal.model.AuthMode;
+import com.kronos.benchmark.portal.model.access.AccessList;
 import com.kronos.benchmark.portal.model.access.Freshness;
 import com.kronos.benchmark.portal.repository.AccessRepository;
 import com.kronos.benchmark.portal.repository.AuditRepository;
@@ -83,7 +85,7 @@ public class AdminService {
         List<AccessChangeResult> recent = directory.results(RECENT);
         Policy policy = snapshot == null ? null
                 : mapper.toPolicy(snapshot, freshness, directory.heartbeat().orElse(null));
-        AccessRepository.Access current = access.load();
+        AccessList current = access.load();
         String whyNot = whyNot(current, snapshot, freshness);
         List<Participant> people = current.listsParticipants()
                 ? current.participants().stream().sorted().map(email -> new Participant(email, Status.GRANTED, null))
@@ -107,7 +109,7 @@ public class AdminService {
             throw PortalException.invalid("INVALID_CHANGE",
                     "Name at least one and at most " + AccessChangeRequest.MOST + " addresses");
         }
-        AccessRepository.Access current = access.load();
+        AccessList current = access.load();
         String whyNot = whyNot(current, directory.snapshot().orElse(null), directory.freshness(clock.instant()));
         if (current.listsParticipants()) {
             throw PortalException.conflict("PARTICIPANTS_IN_ACCESS_FILE", whyNot);
@@ -179,7 +181,7 @@ public class AdminService {
         }
     }
 
-    private String whyNot(AccessRepository.Access current, ParticipantSnapshot snapshot, Freshness freshness) {
+    private String whyNot(AccessList current, ParticipantSnapshot snapshot, Freshness freshness) {
         if (current.listsParticipants()) {
             return "Participants still come from access.json, as in older versions, and cannot be changed here until"
                     + " the deployment switches to the IAP policy with kronosctl participants-from-iam. "
@@ -226,7 +228,7 @@ public class AdminService {
         Map<String, Instant> added = new TreeMap<>();
         for (AccessChangeResult result : recent) {
             if (result.finishedAt() != null && result.finishedAt().plus(PROPAGATION).isAfter(now)) {
-                result.outcomes().stream().filter(outcome -> outcome.kind() == AccessChangeResult.Kind.ADDED)
+                result.outcomes().stream().filter(outcome -> outcome.kind() == AccessChangeKind.ADDED)
                         .forEach(outcome -> added.putIfAbsent(outcome.email(), result.finishedAt()));
             }
         }

@@ -1,13 +1,15 @@
 package com.kronos.benchmark.portal.service.run;
 
 import com.kronos.benchmark.core.exception.InvalidOptionsException;
-import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
-import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.PresetCategory;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
 import com.kronos.benchmark.core.model.run.RunRequest;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.core.validator.InvalidConfigurationException;
@@ -23,7 +25,9 @@ import com.kronos.benchmark.portal.dto.run.StartRunRequest;
 import com.kronos.benchmark.portal.dto.run.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.mapper.WorkloadMapper;
+import com.kronos.benchmark.portal.model.access.AccessList;
 import com.kronos.benchmark.portal.model.application.ApplicationRole;
+import com.kronos.benchmark.portal.model.application.ReadyApplication;
 import com.kronos.benchmark.portal.model.monitoring.EvidenceDecision;
 import com.kronos.benchmark.portal.model.run.BatchMarker;
 import com.kronos.benchmark.portal.model.run.RunOwnership;
@@ -34,7 +38,7 @@ import com.kronos.benchmark.portal.repository.ParticipantDirectory;
 import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.security.RunAccess;
-import com.kronos.benchmark.portal.security.RunAccess.RunRights;
+import com.kronos.benchmark.portal.security.RunRights;
 import com.kronos.benchmark.portal.service.ApplicationService;
 import com.kronos.benchmark.portal.service.monitoring.MonitoringService;
 import java.nio.file.Path;
@@ -111,7 +115,7 @@ public class RunService {
         return run.filter(found -> rights(found, user).status() || applications.mayUse(found.applicationId(), user))
                 .map(found -> {
                     RunStatus status = found.status();
-                    boolean running = status != null && status.state() == RunStatus.State.RUNNING;
+                    boolean running = status != null && status.state() == RunState.RUNNING;
                     return new WorkerResponse.BusyWith(found.runId(), found.applicationId(), found.applicationName(),
                             found.preset(), found.requestedAt(), !running,
                             user.email().equals(found.ownership().startedBy()),
@@ -146,7 +150,7 @@ public class RunService {
         boolean fresh = freshHeartbeat().isPresent();
         int number = status == null ? 0 : status.executionNumber();
         int current = loadSeconds(run.workloads(), number - 1);
-        Instant loadEnd = status != null && status.stage() == RunStatus.Stage.EXECUTE && current > 0
+        Instant loadEnd = status != null && status.stage() == RunStage.EXECUTE && current > 0
                 ? status.updatedAt().plusSeconds(current) : null;
         return RunProgress.builder()
                 .run(summary)
@@ -221,8 +225,8 @@ public class RunService {
     /** One after another, so that two quick clicks cannot start two benchmarks. */
     public synchronized RunProgress start(StartRunRequest request, CurrentUser user) {
         RunOptions options = mapper.toRunOptions(request.options());
-        ApplicationService.Ready ready = applications.requireReady(request.applicationId(), user);
-        ConfigurationReader.Loaded application = ready.configuration();
+        ReadyApplication ready = applications.requireReady(request.applicationId(), user);
+        LoadedConfiguration application = ready.configuration();
         try {
             Workloads.of(request.preset(), options);
             OfficialPrice.check(request.preset(), application.configuration().money());
@@ -378,7 +382,7 @@ public class RunService {
      * IAP policy, those that {@code access.json} lists (decision 107).
      */
     private Set<String> participants() {
-        AccessRepository.Access current = access.load();
+        AccessList current = access.load();
         if (current.listsParticipants()) {
             return current.participants();
         }
@@ -579,7 +583,7 @@ public class RunService {
         boolean starter = user.email().equals(run.ownership().startedBy());
         RunStatus status = run.status();
         RunSummary.State state = state(run);
-        Preset.Category category = run.preset() == null ? null : run.preset().category();
+        PresetCategory category = run.preset() == null ? null : run.preset().category();
         CleanupState cleanup = !managed || state != RunSummary.State.FINISHED ? null
                 : pending.containsKey(run.runId()) ? pending.get(run.runId()).state() : CleanupState.CLEAN;
         return RunSummary.builder()
@@ -592,7 +596,7 @@ public class RunService {
                 .requestedAt(run.requestedAt())
                 .state(state)
                 .verdict(status == null ? null : status.verdict())
-                .official(category == Preset.Category.OFFICIAL)
+                .official(category == PresetCategory.OFFICIAL)
                 .size(size(run.workloads()))
                 .cleanup(cleanup)
                 .owner(run.ownership().owner())

@@ -11,9 +11,12 @@ import com.kronos.benchmark.core.model.operation.Outcome;
 import com.kronos.benchmark.core.model.run.BenchmarkDefinition;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
+import com.kronos.benchmark.core.model.run.RunStage;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
 import com.kronos.benchmark.core.model.run.Workload;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.core.validator.ContractSchema;
@@ -28,12 +31,15 @@ import com.kronos.benchmark.worker.model.Limits;
 import com.kronos.benchmark.worker.model.RunSpec;
 import com.kronos.benchmark.worker.result.Check;
 import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CheckRule;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.CleanupResult;
 import com.kronos.benchmark.worker.result.Conformance;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import com.kronos.benchmark.worker.result.ExecutionResult;
 import com.kronos.benchmark.worker.result.Latency;
 import com.kronos.benchmark.worker.result.Matching;
+import com.kronos.benchmark.worker.result.MatchingSummary;
 import com.kronos.benchmark.worker.result.Metrics;
 import com.kronos.benchmark.worker.result.Preparation;
 import com.kronos.benchmark.worker.result.RunResult;
@@ -41,7 +47,7 @@ import com.kronos.benchmark.worker.state.ActiveRun;
 import com.kronos.benchmark.worker.state.OpenBatch;
 import com.kronos.benchmark.worker.state.RunDirectory;
 import com.kronos.benchmark.worker.state.StateStore;
-import com.kronos.benchmark.worker.verify.Verifier;
+import com.kronos.benchmark.worker.verify.VerificationFindings;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -88,7 +94,7 @@ class RecoveryTest {
                 Limits.PROPOSED, List.of(RACE, FIRST, SECOND), configuration);
         files = new RunDirectory(environment.runsDirectory(), RUN);
         files.writeSpec(spec);
-        files.writeStatus(status(RunStatus.State.RUNNING));
+        files.writeStatus(status(RunState.RUNNING));
         StateStore dead = new StateStore(environment.stateDirectory(), lock, "dead");
         dead.begin(new ActiveRun(RUN, "dead", "reference-mock", Instant.EPOCH, Instant.EPOCH));
         state = new StateStore(environment.stateDirectory(), lock, "new");
@@ -100,11 +106,11 @@ class RecoveryTest {
         application.close();
     }
 
-    private static RunStatus status(RunStatus.State value) {
-        return new RunStatus("1", RUN, value, RunStatus.Stage.EXECUTE, "race", 1, 3, Instant.EPOCH, null, null);
+    private static RunStatus status(RunState value) {
+        return new RunStatus("1", RUN, value, RunStage.EXECUTE, "race", 1, 3, Instant.EPOCH, null, null);
     }
 
-    private ExecutionResult execution(Workload workload, Check.Status status) {
+    private ExecutionResult execution(Workload workload, CheckStatus status) {
         Latency latency = new Latency(1_000, 1.5, 2.0, 3.25, 4.0, 5.0, 2.5);
         Map<Outcome, Long> outcomes = new EnumMap<>(Outcome.class);
         for (Outcome outcome : Outcome.values()) {
@@ -114,11 +120,11 @@ class RecoveryTest {
                 new Metrics.OperationMetrics(1_000, outcomes, Map.of("SPACE_TAKEN", 920L), latency);
         Metrics metrics = new Metrics(1_000, 1_000, 0, 2_000, 35.0, all, Map.of("reserve", all),
                 List.of(new Metrics.Second(0, 1_000, 1_000, 1_000, 0, 0, 2.0, 3.0, null)), null);
-        Check check = new Check.Rule("reservation.x", CheckGroup.RESERVATION, "A rule", "Something",
+        Check check = new CheckRule("reservation.x", CheckGroup.RESERVATION, "A rule", "Something",
                 EvidenceSource.BOTH).result(status, "actual", List.of("space 7"), "hint");
         Matching matching = new Matching(80, 0, 0, 0);
         return ExecutionResults.beforeCleanup(workload, spec.batchId(workload),
-                new Verifier.Findings(metrics, new Matching.Summary(matching, matching), List.of(check), List.of()),
+                new VerificationFindings(metrics, new MatchingSummary(matching, matching), List.of(check), List.of()),
                 new Preparation(1_000, 10, 5), new GeneratorUsage(0, 12.5, 100.0, 16, null, null, null, null, null),
                 null, List.of("a note"));
     }
@@ -153,7 +159,7 @@ class RecoveryTest {
     @Test
     @DisplayName("a saved execution is read back without any change")
     void roundTrip() {
-        ExecutionResult written = ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN);
+        ExecutionResult written = ExecutionResults.withCleanup(execution(RACE, CheckStatus.FAIL), CLEAN);
         files.writeExecution(written);
 
         assertThat(files.readExecution("race")).contains(written);
@@ -163,7 +169,7 @@ class RecoveryTest {
     @Test
     @DisplayName("death in the second execution: the first one keeps its full result")
     void secondExecution() {
-        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN);
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, CheckStatus.PASS), CLEAN);
         files.writeExecution(race);
         open(FIRST);
         applicationCleans(FIRST);
@@ -182,7 +188,7 @@ class RecoveryTest {
     @Test
     @DisplayName("a violation proven before the worker died stays a FAIL")
     void provenViolation() {
-        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, CheckStatus.FAIL), CLEAN));
         open(FIRST);
         applicationCleans(FIRST);
 
@@ -192,7 +198,7 @@ class RecoveryTest {
     @Test
     @DisplayName("death during the cleanup: the verification is kept and the cleanup is completed")
     void duringCleanup() {
-        files.writeExecution(execution(RACE, Check.Status.PASS));
+        files.writeExecution(execution(RACE, CheckStatus.PASS));
         open(RACE);
         applicationCleans(RACE);
 
@@ -208,7 +214,7 @@ class RecoveryTest {
     @DisplayName("death after the last cleanup: the complete result is written later")
     void beforePublishing() {
         for (Workload workload : spec.workloads()) {
-            files.writeExecution(ExecutionResults.withCleanup(execution(workload, Check.Status.PASS), CLEAN));
+            files.writeExecution(ExecutionResults.withCleanup(execution(workload, CheckStatus.PASS), CLEAN));
         }
 
         RunResult result = recover();
@@ -222,10 +228,10 @@ class RecoveryTest {
     @Test
     @DisplayName("death between the result and the status: only the status is written")
     void beforeTheStatus() throws Exception {
-        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, CheckStatus.PASS), CLEAN));
         recover();
         byte[] written = Files.readAllBytes(files.resultFile());
-        files.writeStatus(status(RunStatus.State.RUNNING));
+        files.writeStatus(status(RunState.RUNNING));
 
         recover();
 
@@ -235,7 +241,7 @@ class RecoveryTest {
     @ParameterizedTest
     @CsvSource({"PASS, INCOMPLETE", "FAIL, FAIL"})
     @DisplayName("numbers that break the schema are left out, and the run still ends with everything else")
-    void impossibleNumbers(Check.Status status, Verdict expected) {
+    void impossibleNumbers(CheckStatus status, Verdict expected) {
         ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, status), CLEAN);
         Metrics metrics = race.metrics();
         Metrics negative = new Metrics(metrics.scheduled(), metrics.submitted(), metrics.dropped(), metrics.httpRequests(),
@@ -244,7 +250,7 @@ class RecoveryTest {
         files.writeExecution(new ExecutionResult(race.workload(), race.planned(), race.batchId(), race.verdict(),
                 negative, race.matching(), race.checks(), race.preparation(), race.generator(), race.cleanup(),
                 race.notes(), race.correctness(), race.timing()));
-        ExecutionResult healthy = ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN);
+        ExecutionResult healthy = ExecutionResults.withCleanup(execution(FIRST, CheckStatus.PASS), CLEAN);
         files.writeExecution(healthy);
 
         RunResult result = recover();
@@ -261,9 +267,9 @@ class RecoveryTest {
     @DisplayName("death during the login check: its batch is cleaned, and the finished executions are the result")
     void duringTheLoginCheck() {
         for (Workload workload : spec.workloads()) {
-            files.writeExecution(ExecutionResults.withCleanup(execution(workload, Check.Status.PASS), CLEAN));
+            files.writeExecution(ExecutionResults.withCleanup(execution(workload, CheckStatus.PASS), CLEAN));
         }
-        Workload login = new Workload(AuthenticationRunner.ID, Workload.Type.RACE, 9, 80, null, null, 0, null, 9, 9, null);
+        Workload login = new Workload(AuthenticationRunner.ID, WorkloadType.RACE, 9, 80, null, null, 0, null, 9, 9, null);
         open(login);
         applicationCleans(login);
 
@@ -279,18 +285,18 @@ class RecoveryTest {
     @Test
     @DisplayName("the login check never changes the verdict, but data that it left over is a problem")
     void conformance() {
-        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN);
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, CheckStatus.PASS), CLEAN);
         RunSpec one = new RunSpec("1", spec.benchmark(), RUN, Instant.EPOCH, Preset.RACE, 1, 10_000, Limits.PROPOSED,
                 List.of(RACE), spec.configuration());
-        Check failed = new Check.Rule("authentication.reserve", CheckGroup.AUTHENTICATION, "A rule", "401",
-                EvidenceSource.OBSERVED).result(Check.Status.FAIL, "200", List.of("x"), "hint");
+        Check failed = new CheckRule("authentication.reserve", CheckGroup.AUTHENTICATION, "A rule", "401",
+                EvidenceSource.OBSERVED).result(CheckStatus.FAIL, "200", List.of("x"), "hint");
 
         RunResult result = RunResults.publish(files, RunResults.combine(one,
                 TestData.configuration("standard-seed").application(), List.of(race), false, List.of(),
                 Conformance.of(List.of(failed), new CleanupResult(false, "No answer"))));
 
         assertThat(result.verdict()).isEqualTo(Verdict.PASS);
-        assertThat(files.readResult().conformance().status()).isEqualTo(Check.Status.FAIL);
+        assertThat(files.readResult().conformance().status()).isEqualTo(CheckStatus.FAIL);
         assertThat(result.problems()).singleElement().asString().contains("login check is not removed", "No answer");
     }
 
@@ -462,7 +468,7 @@ class RecoveryTest {
         RunSpec one = new RunSpec("1", spec.benchmark(), RUN, Instant.EPOCH, Preset.RACE, 1, 10_000, Limits.PROPOSED,
                 List.of(RACE), spec.configuration());
         files.writeSpec(one);
-        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CleanupResult.kept());
+        ExecutionResult race = ExecutionResults.withCleanup(execution(RACE, CheckStatus.PASS), CleanupResult.kept());
         files.writeExecution(race);
         keep(RACE);
         return RunResults.publish(files, RunResults.combine(one, TestData.configuration("standard-seed").application(),
@@ -472,12 +478,12 @@ class RecoveryTest {
     @Test
     @DisplayName("the verdict judges the benchmark alone: kept or failed cleanup does not change a pass")
     void verdictWithoutCleanup() {
-        ExecutionResult passed = execution(RACE, Check.Status.PASS);
+        ExecutionResult passed = execution(RACE, CheckStatus.PASS);
 
         assertThat(ExecutionResults.withCleanup(passed, CleanupResult.kept()).verdict()).isEqualTo(Verdict.PASS);
         assertThat(ExecutionResults.withCleanup(passed, new CleanupResult(false, "No answer")).verdict())
                 .isEqualTo(Verdict.PASS);
-        assertThat(ExecutionResults.withCleanup(execution(RACE, Check.Status.FAIL), CLEAN).verdict())
+        assertThat(ExecutionResults.withCleanup(execution(RACE, CheckStatus.FAIL), CLEAN).verdict())
                 .isEqualTo(Verdict.FAIL);
         assertThat(ExecutionResults.withCleanup(passed, CLEAN).checks()).extracting(Check::id)
                 .doesNotContain("cleanup.confirmed");
@@ -533,9 +539,9 @@ class RecoveryTest {
     @Test
     @DisplayName("a dead run whose only open batch is kept is completed without waiting for that batch")
     void deadRunWithKeptData() {
-        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, Check.Status.PASS), CLEAN));
-        files.writeExecution(ExecutionResults.withCleanup(execution(FIRST, Check.Status.PASS), CLEAN));
-        files.writeExecution(ExecutionResults.withCleanup(execution(SECOND, Check.Status.PASS), CleanupResult.kept()));
+        files.writeExecution(ExecutionResults.withCleanup(execution(RACE, CheckStatus.PASS), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(FIRST, CheckStatus.PASS), CLEAN));
+        files.writeExecution(ExecutionResults.withCleanup(execution(SECOND, CheckStatus.PASS), CleanupResult.kept()));
         keep(SECOND);
 
         assertThat(new Recovery(environment, state).finishDeadRuns()).containsExactly(RUN);

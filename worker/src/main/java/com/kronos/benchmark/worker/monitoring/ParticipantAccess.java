@@ -3,9 +3,9 @@ package com.kronos.benchmark.worker.monitoring;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.access.AccessAuditEntry;
+import com.kronos.benchmark.core.model.access.AccessChangeKind;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
-import com.kronos.benchmark.core.model.access.AccessChangeResult.Kind;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Outcome;
 import com.kronos.benchmark.core.model.access.AccessChangeResult.Refusal;
 import com.kronos.benchmark.core.model.access.ParticipantSnapshot;
@@ -13,14 +13,12 @@ import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.storage.DataLayout;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -57,46 +55,22 @@ public final class ParticipantAccess {
     private final DataLayout data;
     private final GoogleClient client;
     private final Clock clock;
-    private final Settings settings;
+    private final ParticipantAccessSettings settings;
     private final Duration pause;
     private Instant lastRead = Instant.EPOCH;
     private String knownEtag;
     private Set<String> knownMembers;
     private Instant changedOutsideAt;
 
-    /**
-     * @param resource       the IAP resource of the portal, {@code projects/<number>/iap_web/compute/services/<id>}
-     * @param domains        domains whose accounts may be participants, lower case
-     * @param changesEnabled false: only list
-     * @param accessFile     {@code access.json}, for the administrators
-     */
-    public record Settings(String resource, List<String> domains, boolean changesEnabled, Path accessFile) {
-
-        /** Empty when the deployment names no resource or no domain: then there is nothing to read. */
-        public static Optional<Settings> from(Map<String, String> variables) {
-            String resource = variables.getOrDefault("KRONOS_IAP_RESOURCE", "").trim();
-            List<String> domains = Arrays.stream(variables.getOrDefault("KRONOS_PARTICIPANT_DOMAINS", "").split(","))
-                    .map(domain -> domain.trim().toLowerCase(Locale.ROOT)).filter(domain -> !domain.isEmpty())
-                    .distinct().toList();
-            if (resource.isEmpty() || domains.isEmpty()) {
-                return Optional.empty();
-            }
-            if (!IapPolicy.RESOURCE.matcher(resource).matches()) {
-                throw new KronosException("KRONOS_IAP_RESOURCE is not an IAP resource of a backend service");
-            }
-            return Optional.of(new Settings(resource, domains,
-                    "enabled".equals(variables.getOrDefault("KRONOS_ACCESS_CHANGES", "disabled")),
-                    Path.of(variables.getOrDefault("KRONOS_ACCESS_FILE", "/config/access.json"))));
-        }
-    }
-
     /** With a client of its own: the token of the monitoring thread is never shared between threads. */
-    public static ParticipantAccess create(DataLayout data, GoogleAddresses addresses, Settings settings) {
+    public static ParticipantAccess create(
+            DataLayout data, GoogleAddresses addresses, ParticipantAccessSettings settings) {
         return new ParticipantAccess(data, new GoogleClient(addresses, Duration.ofSeconds(2)), Clock.systemUTC(),
                 settings, Duration.ofSeconds(1));
     }
 
-    ParticipantAccess(DataLayout data, GoogleClient client, Clock clock, Settings settings, Duration pause) {
+    ParticipantAccess(DataLayout data, GoogleClient client, Clock clock, ParticipantAccessSettings settings,
+            Duration pause) {
         this.data = data;
         this.client = client;
         this.clock = clock;
@@ -176,7 +150,8 @@ public final class ParticipantAccess {
         refresh();
         List<Outcome> ordered = Stream.concat(request.add().stream(), request.remove().stream())
                 .map(email -> email.trim().toLowerCase(Locale.ROOT)).distinct()
-                .map(email -> outcomes.getOrDefault(email, new Outcome(email, Kind.REFUSED, "Not an address")))
+                .map(email -> outcomes.getOrDefault(email,
+                        new Outcome(email, AccessChangeKind.REFUSED, "Not an address")))
                 .toList();
         finish(new AccessChangeResult(id, clock.instant(), null, ordered), request);
         return tried;
@@ -206,13 +181,14 @@ public final class ParticipantAccess {
         for (String raw : asked) {
             String email = raw.trim().toLowerCase(Locale.ROOT);
             if (!EMAIL.matcher(email).matches()) {
-                outcomes.put(email, new Outcome(raw, Kind.REFUSED, "Not an address"));
+                outcomes.put(email, new Outcome(raw, AccessChangeKind.REFUSED, "Not an address"));
             } else if (opposite.contains(email)) {
-                outcomes.put(email, new Outcome(email, Kind.REFUSED, "Both added and removed in one change"));
+                outcomes.put(email,
+                        new Outcome(email, AccessChangeKind.REFUSED, "Both added and removed in one change"));
             } else if (admins.contains(email)) {
-                outcomes.put(email, new Outcome(email, Kind.IS_ADMIN, null));
+                outcomes.put(email, new Outcome(email, AccessChangeKind.IS_ADMIN, null));
             } else if (!IapPolicy.inDomains(email, settings.domains())) {
-                outcomes.put(email, new Outcome(email, Kind.DOMAIN_NOT_ALLOWED, null));
+                outcomes.put(email, new Outcome(email, AccessChangeKind.DOMAIN_NOT_ALLOWED, null));
             } else if (!into.contains(email)) {
                 into.add(email);
             }
@@ -242,18 +218,18 @@ public final class ParticipantAccess {
     private Change change(List<String> add, List<String> remove) {
         Duration wait = pause;
         for (int tried = 1; ; tried++) {
-            GoogleClient.Answer current = IapPolicy.fetch(client, settings.resource());
+            GoogleAnswer current = IapPolicy.fetch(client, settings.resource());
             if (!current.ok()) {
                 return Change.refused(current.status(), current.message());
             }
             notice(current.body());
-            IapPolicy.Edit edit = IapPolicy.change(current.body(), add, remove);
+            PolicyEdit edit = IapPolicy.change(current.body(), add, remove);
             if (!edit.changed()) {
                 return Change.done(edit.outcomes());
             }
             ObjectNode body = JsonMappers.standard().createObjectNode();
             body.set("policy", edit.policy());
-            GoogleClient.Answer written = client.post(client.addresses().iap(), "/v1/" + settings.resource()
+            GoogleAnswer written = client.post(client.addresses().iap(), "/v1/" + settings.resource()
                     + ":setIamPolicy", body);
             if (written.ok()) {
                 // Kronos's own change: the next reading compares with this.
@@ -271,9 +247,9 @@ public final class ParticipantAccess {
         }
     }
 
-    private record Change(Map<String, Kind> done, int status, String refusal) {
+    private record Change(Map<String, AccessChangeKind> done, int status, String refusal) {
 
-        static Change done(Map<String, Kind> outcomes) {
+        static Change done(Map<String, AccessChangeKind> outcomes) {
             return new Change(outcomes, 200, null);
         }
 
@@ -284,21 +260,22 @@ public final class ParticipantAccess {
         Map<String, Outcome> outcomes(List<String> add, List<String> remove) {
             Map<String, Outcome> outcomes = new LinkedHashMap<>();
             Stream.concat(remove.stream(), add.stream()).forEach(email -> outcomes.put(email, refusal == null
-                    ? new Outcome(email, done.get(email), null) : new Outcome(email, Kind.REFUSED, refusal)));
+                    ? new Outcome(email, done.get(email), null)
+                    : new Outcome(email, AccessChangeKind.REFUSED, refusal)));
             return outcomes;
         }
     }
 
     /** Reads the policy and writes the snapshot. */
     private void refresh() {
-        GoogleClient.Answer answer = IapPolicy.fetch(client, settings.resource());
+        GoogleAnswer answer = IapPolicy.fetch(client, settings.resource());
         Instant now = clock.instant();
         if (!answer.ok()) {
             LOG.warn("Participant access: cannot read the IAP policy, HTTP {}", answer.status());
             return;
         }
         String etag = answer.body().path("etag").asString("");
-        IapPolicy.Reading reading = notice(answer.body());
+        PolicyReading reading = notice(answer.body());
         lastRead = now;
         JsonFiles.write(data.participants(), new ParticipantSnapshot(now, etag, settings.changesEnabled(),
                 settings.domains(), reading.participants(), reading.outside(), reading.otherRoles(), changedOutsideAt));
@@ -308,9 +285,9 @@ public final class ParticipantAccess {
      * Every reading, also the one inside a change: an etag other than the last one Kronos read or wrote means that
      * somebody changed the policy outside Kronos, also while a change of Kronos waited for its turn.
      */
-    private IapPolicy.Reading notice(JsonNode policy) {
+    private PolicyReading notice(JsonNode policy) {
         String etag = policy.path("etag").asString("");
-        IapPolicy.Reading reading = IapPolicy.read(policy, admins(), settings.domains());
+        PolicyReading reading = IapPolicy.read(policy, admins(), settings.domains());
         if (knownEtag != null && !knownEtag.equals(etag)) {
             Instant now = clock.instant();
             changedOutsideAt = now;

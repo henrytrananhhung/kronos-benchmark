@@ -17,10 +17,4 @@ public record AuditOperation(
         String reason,
         String reservationId,
         Instant completedAt) {
-
-    public enum FinalOutcome {
-        SUCCESS,
-        REJECTED,
-        FAILED
-    }
 }

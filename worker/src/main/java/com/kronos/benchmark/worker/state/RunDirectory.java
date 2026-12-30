@@ -1,6 +1,7 @@
 package com.kronos.benchmark.worker.state;
 
 import com.kronos.benchmark.core.exception.KronosException;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.worker.model.RunSpec;
@@ -72,7 +73,7 @@ public final class RunDirectory {
     public boolean isFinished() {
         Path status = directory.resolve("status.json");
         return hasResult() && Files.exists(status)
-                && JsonFiles.read(status, RunStatus.class).state() == RunStatus.State.FINISHED;
+                && JsonFiles.read(status, RunStatus.class).state() == RunState.FINISHED;
     }
 
     public boolean hasSpec() {

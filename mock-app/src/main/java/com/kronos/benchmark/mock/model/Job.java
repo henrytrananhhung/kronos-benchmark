@@ -9,19 +9,5 @@ import java.time.Instant;
  * @param spaceId   only for a reservation
  * @param amount    minor units, only for a deposit
  */
-public record Job(Type type, String requestId, Account account, Integer spaceId, Long amount, Instant dueAt) {
-
-    public enum Type {
-        RESERVE,
-        DEPOSIT
-    }
-
-    /**
-     * The final outcome, as the audit reports it.
-     *
-     * @param reason        why it was refused, or null
-     * @param reservationId the stored reservation, or null
-     */
-    public record Finished(Job job, boolean success, String reason, String reservationId, Instant completedAt) {
-    }
+public record Job(JobType type, String requestId, Account account, Integer spaceId, Long amount, Instant dueAt) {
 }

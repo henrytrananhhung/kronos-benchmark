@@ -4,14 +4,14 @@ import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.AuditSection;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.BalanceEvidence;
-import com.kronos.benchmark.core.model.evidence.AuditStatus.ChargeEvidence;
+import com.kronos.benchmark.core.model.evidence.BalanceEvidence;
+import com.kronos.benchmark.core.model.evidence.ChargeEvidence;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.seed.SeededUser;
 import com.kronos.benchmark.worker.result.Check;
-import com.kronos.benchmark.worker.result.Check.Rule;
-import com.kronos.benchmark.worker.result.Check.Status;
 import com.kronos.benchmark.worker.result.CheckGroup;
+import com.kronos.benchmark.worker.result.CheckRule;
+import com.kronos.benchmark.worker.result.CheckStatus;
 import com.kronos.benchmark.worker.result.EvidenceSource;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -24,19 +24,19 @@ import java.util.stream.Stream;
 /** Whether money moved exactly as the reservations and deposits say. All amounts are whole minor units. */
 final class FinancialVerifier {
 
-    private static final Rule PRICE = rule("price", "The price did not change",
+    private static final CheckRule PRICE = rule("price", "The price did not change",
             "The audit has the price of the seed", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule ONE_CHARGE = rule("one-charge", "Every reservation is charged exactly once",
+    private static final CheckRule ONE_CHARGE = rule("one-charge", "Every reservation is charged exactly once",
             "One charge at the booking price per reservation, and none without a reservation",
             EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule OPENING = rule("opening", "Accounts start with the seeded balance",
+    private static final CheckRule OPENING = rule("opening", "Accounts start with the seeded balance",
             "Opening balance of the audit equals the seed", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule BALANCE = rule("balance", "Balances add up",
+    private static final CheckRule BALANCE = rule("balance", "Balances add up",
             "Opening + deposits - charges = closing, and the closing balance is never negative, for every account",
             EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule CHARGED_TOTAL = rule("charged-total", "Accounts are charged for their reservations",
+    private static final CheckRule CHARGED_TOTAL = rule("charged-total", "Accounts are charged for their reservations",
             "Charged amount = price x reservations, for every account", EvidenceSource.PARTICIPANT_REPORTED);
-    private static final Rule DEPOSITS = rule("deposits", "Every confirmed deposit is counted once",
+    private static final CheckRule DEPOSITS = rule("deposits", "Every confirmed deposit is counted once",
             "For every user: confirmed <= stored <= confirmed + unknown, for number and sum", EvidenceSource.BOTH);
 
     private final Evidence evidence;
@@ -58,18 +58,18 @@ final class FinancialVerifier {
                 verifier.withBalances(DEPOSITS, verifier::deposits));
     }
 
-    private static Rule rule(String id, String description, String expected, EvidenceSource source) {
-        return new Rule("financial." + id, CheckGroup.FINANCIAL, description, expected, source);
+    private static CheckRule rule(String id, String description, String expected, EvidenceSource source) {
+        return new CheckRule("financial." + id, CheckGroup.FINANCIAL, description, expected, source);
     }
 
-    private Check withFacts(Rule rule, Function<Rule, Check> check) {
-        return evidence.hasFacts() ? check.apply(rule) : rule.result(Status.INCOMPLETE, evidence.missingFacts());
+    private Check withFacts(CheckRule rule, Function<CheckRule, Check> check) {
+        return evidence.hasFacts() ? check.apply(rule) : rule.result(CheckStatus.INCOMPLETE, evidence.missingFacts());
     }
 
-    private Check withBalances(Rule rule, Function<Rule, Check> check) {
+    private Check withBalances(CheckRule rule, Function<CheckRule, Check> check) {
         return withFacts(rule, checked -> {
             if (evidence.audit().status().evidence().balances() == BalanceEvidence.UNAVAILABLE) {
-                return checked.result(Status.INCOMPLETE, "The application does not report balances");
+                return checked.result(CheckStatus.INCOMPLETE, "The application does not report balances");
             }
             Check result = check.apply(checked);
             List<String> gaps = evidence.audit().accounts().stream()
@@ -77,7 +77,7 @@ final class FinancialVerifier {
                     .map(account -> "user " + account.userId())
                     .toList();
             // A violation in one account stays proven when the amounts of another one are missing.
-            return gaps.isEmpty() || result.status() == Status.FAIL ? result : checked.result(Status.INCOMPLETE,
+            return gaps.isEmpty() || result.status() == CheckStatus.FAIL ? result : checked.result(CheckStatus.INCOMPLETE,
                     "The audit promises balances, but amounts are missing", gaps, "Report all amounts of an account");
         });
     }
@@ -87,23 +87,23 @@ final class FinancialVerifier {
                 || account.chargedMinor() == null || account.closingMinor() == null;
     }
 
-    private Check price(Rule rule) {
+    private Check price(CheckRule rule) {
         Long audited = evidence.audit().status().priceMinor();
         boolean same = audited != null && audited == price;
-        return rule.result(same ? Status.PASS : Status.FAIL, "seed " + price + ", audit " + audited);
+        return rule.result(same ? CheckStatus.PASS : CheckStatus.FAIL, "seed " + price + ", audit " + audited);
     }
 
-    private Check oneCharge(Rule rule) {
+    private Check oneCharge(CheckRule rule) {
         ChargeEvidence kind = evidence.audit().status().evidence().charges();
         if (kind == ChargeEvidence.UNAVAILABLE) {
-            return rule.result(Status.INCOMPLETE, "The application does not report charges");
+            return rule.result(CheckStatus.INCOMPLETE, "The application does not report charges");
         }
         if (kind == ChargeEvidence.AGGREGATE) {
-            return rule.result(Status.NOT_APPLICABLE,
+            return rule.result(CheckStatus.NOT_APPLICABLE,
                     "The application stores only a sum per account. It is checked by financial.charged-total");
         }
         if (noReservations() && evidence.audit().charges().isEmpty() && evidence.isComplete(AuditSection.CHARGES)) {
-            return rule.result(Status.NOT_APPLICABLE,
+            return rule.result(CheckStatus.NOT_APPLICABLE,
                     "Not part of this workload: no reservation was planned, and the audit has no reservation or charge");
         }
         Map<String, List<AuditCharge>> charges = evidence.audit().charges().stream()
@@ -137,7 +137,7 @@ final class FinancialVerifier {
                 "Store reservation and charge in one transaction, and make retries harmless");
     }
 
-    private Check opening(Rule rule) {
+    private Check opening(CheckRule rule) {
         Map<String, Long> seeded = evidence.batch().users().stream()
                 .collect(Collectors.toMap(SeededUser::userId, SeededUser::initialBalanceMinor));
         return rule.judge(accounts(), accountsThat(account ->
@@ -146,7 +146,7 @@ final class FinancialVerifier {
                 "The opening balance must be the one from the seed");
     }
 
-    private Check balance(Rule rule) {
+    private Check balance(CheckRule rule) {
         return rule.judge(accounts(), accountsThat(account -> {
             long expected = account.openingMinor() + account.depositMinor() - account.chargedMinor();
             if (expected != account.closingMinor()) {
@@ -158,9 +158,9 @@ final class FinancialVerifier {
                 + "money");
     }
 
-    private Check chargedTotal(Rule rule) {
+    private Check chargedTotal(CheckRule rule) {
         if (noReservations() && completeAccounts().allMatch(account -> account.chargedMinor() == 0)) {
-            return rule.result(Status.NOT_APPLICABLE,
+            return rule.result(CheckStatus.NOT_APPLICABLE,
                     "Not part of this workload: no reservation was planned, and no account was charged");
         }
         Map<String, Long> reservations = evidence.audit().reservations().stream()
@@ -187,10 +187,10 @@ final class FinancialVerifier {
         }
     }
 
-    private Check deposits(Rule rule) {
+    private Check deposits(CheckRule rule) {
         if (evidence.excludes(ParkingBenchmark.DEPOSIT)
                 && completeAccounts().allMatch(account -> account.depositCount() == 0 && account.depositMinor() == 0)) {
-            return rule.result(Status.NOT_APPLICABLE,
+            return rule.result(CheckStatus.NOT_APPLICABLE,
                     "Not part of this workload: no deposit was planned, and no account has one");
         }
         Map<String, Amount> confirmed = new HashMap<>();

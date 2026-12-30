@@ -1,5 +1,6 @@
 package com.kronos.benchmark.worker.launcher;
 
+import com.kronos.benchmark.core.exception.InvalidTokenException;
 import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.security.IapTokenVerifier;
 import com.kronos.benchmark.worker.monitoring.GoogleAddresses;
@@ -96,7 +97,7 @@ public final class Launcher implements AutoCloseable {
         String person;
         try {
             person = verifier.verify(Objects.requireNonNullElse(headers.getFirst(IapTokenVerifier.HEADER), "")).email();
-        } catch (IapTokenVerifier.InvalidTokenException e) {
+        } catch (InvalidTokenException e) {
             LOG.info("IAP token refused: {}", e.getMessage());
             return Reply.problem(401, "You are not signed in", "Reload the page to sign in with Google.");
         }

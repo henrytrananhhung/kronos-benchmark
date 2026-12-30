@@ -3,7 +3,7 @@ package com.kronos.benchmark.portal.dto.access;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kronos.benchmark.core.model.access.AccessChangeRequest;
 import com.kronos.benchmark.core.model.access.AccessChangeResult;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
+import com.kronos.benchmark.portal.model.AuthMode;
 import com.kronos.benchmark.portal.model.access.Freshness;
 import java.time.Instant;
 import java.util.List;

@@ -16,23 +16,8 @@ import java.util.List;
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record Metric(
-        String id, String label, Group group, String unit, String setting, Kind kind, boolean essential,
-        Aggregation aggregation, Double overall, Double highestMinute, List<Point> points, MissingReason missing) {
-
-    public enum Group { TRAFFIC, LATENCY, INSTANCES, CPU, MEMORY, CONNECTIONS, DISK, NETWORK }
-
-    /** Configured values are {@link Setting}s. */
-    public enum Kind {
-        /** Measured by Google. */
-        OBSERVED,
-        /** A percentile from the buckets of a distribution. */
-        ESTIMATED,
-        /** Calculated by Kronos from observed values. */
-        DERIVED
-    }
-
-    /** What {@code overall} means. */
-    public enum Aggregation { AVERAGE, PERCENTILE, TOTAL }
+        String id, String label, MetricGroup group, String unit, String setting, MetricKind kind, boolean essential,
+        MetricAggregation aggregation, Double overall, Double highestMinute, List<Point> points, MissingReason missing) {
 
     /**
      * @param second the middle of the minute, counted from the start of the measured load

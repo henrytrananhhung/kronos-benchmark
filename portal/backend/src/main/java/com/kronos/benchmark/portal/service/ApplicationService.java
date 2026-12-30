@@ -1,11 +1,13 @@
 package com.kronos.benchmark.portal.service;
 
+import com.kronos.benchmark.core.mapper.CheckedConfiguration;
 import com.kronos.benchmark.core.mapper.ConfigurationReader;
+import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import com.kronos.benchmark.core.model.configuration.ManagementAuth;
 import com.kronos.benchmark.core.model.operation.BenchmarkOperation;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.Preset;
-import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.validator.ConfigurationValidator;
 import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.core.validator.HeaderRules;
@@ -13,20 +15,21 @@ import com.kronos.benchmark.core.validator.InvalidConfigurationException;
 import com.kronos.benchmark.core.validator.TargetOrigin;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.config.PortalProperties;
-import com.kronos.benchmark.portal.config.PortalProperties.AuthMode;
 import com.kronos.benchmark.portal.dto.application.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.application.ApplicationResponse;
 import com.kronos.benchmark.portal.dto.application.ApplicationSummary;
 import com.kronos.benchmark.portal.dto.application.ApplicationSummary.LastRun;
-import com.kronos.benchmark.portal.dto.application.ApplicationSummary.Target;
-import com.kronos.benchmark.portal.dto.application.ApplicationSummary.TargetStatus;
+import com.kronos.benchmark.portal.dto.application.ApplicationTarget;
+import com.kronos.benchmark.portal.dto.application.TargetStatus;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.run.RunCases;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.mapper.ApplicationMapper;
 import com.kronos.benchmark.portal.model.AuditEntry;
+import com.kronos.benchmark.portal.model.AuthMode;
 import com.kronos.benchmark.portal.model.application.ApplicationOwner;
 import com.kronos.benchmark.portal.model.application.ApplicationRole;
+import com.kronos.benchmark.portal.model.application.ReadyApplication;
 import com.kronos.benchmark.portal.model.application.StoredApplication;
 import com.kronos.benchmark.portal.model.application.TargetApproval;
 import com.kronos.benchmark.portal.model.run.RunRecord;
@@ -108,7 +111,7 @@ public class ApplicationService {
      */
     public synchronized ApplicationResponse save(
             String id, String configuration, String basedOn, boolean isNew, CurrentUser user) {
-        ConfigurationReader.Checked checked = reader.check(configuration);
+        CheckedConfiguration checked = reader.check(configuration);
         List<ValidationIssue> refusals = saveRefusals(checked);
         if (!refusals.isEmpty()) {
             throw PortalException.invalidConfiguration("The configuration was not saved", refusals);
@@ -161,7 +164,7 @@ public class ApplicationService {
      * @param origin the destination that the administrator has seen
      */
     public synchronized ApplicationResponse approveTarget(String id, String origin, CurrentUser user) {
-        Target target = targetForDecision(id, user);
+        ApplicationTarget target = targetForDecision(id, user);
         admin.requireFreshParticipants();
         if (!origin.equals(target.origin())) {
             throw PortalException.conflict("TARGET_CHANGED",
@@ -177,7 +180,7 @@ public class ApplicationService {
 
     /** New benchmarks at this destination are refused from now on. One that runs goes on, and cleanups stay possible. */
     public synchronized ApplicationResponse revokeTarget(String id, CurrentUser user) {
-        Target target = targetForDecision(id, user);
+        ApplicationTarget target = targetForDecision(id, user);
         if (target.origin() != null) {
             approvals.delete(stored(id, user).owner(), target.origin());
             record(user, "TARGET_REVOKED", id, target.origin(), null);
@@ -185,7 +188,7 @@ public class ApplicationService {
         return find(id, user);
     }
 
-    private Target targetForDecision(String id, CurrentUser user) {
+    private ApplicationTarget targetForDecision(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
         if (!user.admin()) {
             throw PortalException.forbidden("Only an administrator can approve targets");
@@ -193,21 +196,21 @@ public class ApplicationService {
         return target(stored.owner(), applicationField(reader.check(stored.configuration()).document(), "baseUrl"));
     }
 
-    private Target target(String owner, String baseUrl) {
+    private ApplicationTarget target(String owner, String baseUrl) {
         Optional<TargetOrigin> origin = TargetOrigin.of(baseUrl);
         String text = origin.map(TargetOrigin::toString).orElse(null);
         if (properties.auth().mode() != AuthMode.IAP) {
-            return new Target(text, TargetStatus.NOT_NEEDED, null, null);
+            return new ApplicationTarget(text, TargetStatus.NOT_NEEDED, null, null);
         }
         if (origin.isEmpty()) {
-            return new Target(null, TargetStatus.NO_ADDRESS, null, null);
+            return new ApplicationTarget(null, TargetStatus.NO_ADDRESS, null, null);
         }
         if (!origin.get().isStandardHttps()) {
-            return new Target(text, TargetStatus.NOT_ALLOWED, null, null);
+            return new ApplicationTarget(text, TargetStatus.NOT_ALLOWED, null, null);
         }
         return approvals.find(owner, text)
                 .map(mapper::toApprovedTarget)
-                .orElseGet(() -> new Target(text, TargetStatus.WAITING, null, null));
+                .orElseGet(() -> new ApplicationTarget(text, TargetStatus.WAITING, null, null));
     }
 
     public synchronized void saveKey(String id, String key, CurrentUser user) {
@@ -342,21 +345,17 @@ public class ApplicationService {
         audit.append(new AuditEntry(clock.instant(), user.email(), action, applicationId, subject, detail));
     }
 
-    /** @param owner of the application, who will also own the run. Null when it is not known */
-    public record Ready(ConfigurationReader.Loaded configuration, String owner) {
-    }
-
     /**
      * A configuration that can be used for a benchmark, at a destination that may be used, for somebody who may start
      * runs of it: a viewer may not.
      */
-    public Ready requireReady(String id, CurrentUser user) {
+    public ReadyApplication requireReady(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
         if (access.role(id, user).filter(role -> role.atLeast(ApplicationRole.RUNNER)).isEmpty()) {
             throw PortalException.forbidden("You may read the reports of this application, but not start runs of it. "
                     + "Ask its owner for the role of a runner");
         }
-        ConfigurationReader.Loaded loaded;
+        LoadedConfiguration loaded;
         try {
             loaded = reader.read(stored.configuration());
         } catch (InvalidConfigurationException e) {
@@ -367,14 +366,14 @@ public class ApplicationService {
             throw PortalException.invalid("NO_KEY", "Enter the management key for this address under My App, step Connection, "
                     + "or choose there that Seed, Audit and Cleanup need none");
         }
-        Target target = target(stored.owner(), loaded.configuration().application().baseUrl());
+        ApplicationTarget target = target(stored.owner(), loaded.configuration().application().baseUrl());
         switch (target.status()) {
             case NOT_NEEDED, APPROVED -> { }
             case WAITING -> throw PortalException.conflict("TARGET_NOT_APPROVED", "An administrator has to approve "
                     + target.origin() + " once before Kronos sends load to it");
             case NOT_ALLOWED, NO_ADDRESS -> throw PortalException.invalid("TARGET_NOT_ALLOWED", NOT_ALLOWED);
         }
-        return new Ready(loaded, stored.owner());
+        return new ReadyApplication(loaded, stored.owner());
     }
 
     /** An application that the person may use: manage it, or have a role on it. */
@@ -402,7 +401,7 @@ public class ApplicationService {
     }
 
     private ApplicationSummary describe(StoredApplication stored, List<RunRecord> all, CurrentUser user) {
-        ConfigurationReader.Checked checked = reader.check(stored.configuration());
+        CheckedConfiguration checked = reader.check(stored.configuration());
         String baseUrl = applicationField(checked.document(), "baseUrl");
         boolean managed = user.manages(stored.owner());
         return ApplicationSummary.builder()
@@ -472,7 +471,7 @@ public class ApplicationService {
         Map<Preset, LastRun> last = new EnumMap<>(Preset.class);
         for (RunRecord run : all) {
             if (id.equals(run.applicationId()) && run.preset() != null && run.status() != null
-                    && run.status().state() == RunStatus.State.FINISHED) {
+                    && run.status().state() == RunState.FINISHED) {
                 last.putIfAbsent(run.preset(), mapper.toLastRun(run, isOutdated(run, current, keySavedAt)));
             }
         }
@@ -502,14 +501,14 @@ public class ApplicationService {
      * Why {@link #save} refuses a configuration, apart from its application ID; empty when it would save it. A structure
      * with findings other than missing parts comes first, then login headers. The preview reports the same.
      */
-    public static List<ValidationIssue> saveRefusals(ConfigurationReader.Checked checked) {
+    public static List<ValidationIssue> saveRefusals(CheckedConfiguration checked) {
         if (!checked.wellFormed() && !checked.unfinished()) {
             return checked.issues().stream().filter(issue -> issue.missing() == null).toList();
         }
         return loginHeaders(checked);
     }
 
-    private static List<ValidationIssue> loginHeaders(ConfigurationReader.Checked checked) {
+    private static List<ValidationIssue> loginHeaders(CheckedConfiguration checked) {
         List<ValidationIssue> issues = new ArrayList<>();
         for (BenchmarkOperation type : ParkingBenchmark.OPERATIONS.all()) {
             String headers = FinishedParts.operation(type) + "/headers";
