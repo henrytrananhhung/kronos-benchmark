@@ -11,6 +11,8 @@ import com.kronos.benchmark.portal.repository.ManagementKeyRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.ApplicationService;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -20,20 +22,13 @@ import tools.jackson.databind.node.ObjectNode;
  * never replaces an application or a key, and it starts nothing: neither a benchmark nor a mock.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class DemoService {
 
-    private final PortalProperties.Demo settings;
+    private final PortalProperties properties;
     private final ApplicationRepository applications;
     private final ManagementKeyRepository keys;
     private final ApplicationService service;
-
-    DemoService(PortalProperties properties, ApplicationRepository applications, ManagementKeyRepository keys,
-            ApplicationService service) {
-        this.settings = properties.demo();
-        this.applications = applications;
-        this.keys = keys;
-        this.service = service;
-    }
 
     /** Whether the demos can be created: they are switched on and their key can be read. */
     public boolean isAvailable() {
@@ -61,7 +56,8 @@ public class DemoService {
     }
 
     private Optional<String> key() {
-        String key = settings.key() == null ? "" : settings.key().strip();
-        return !settings.enabled() || key.isEmpty() || !HeaderRules.isValidValue(key) ? Optional.empty() : Optional.of(key);
+        PortalProperties.Demo demo = properties.demo();
+        String key = demo.key() == null ? "" : demo.key().strip();
+        return !demo.enabled() || key.isEmpty() || !HeaderRules.isValidValue(key) ? Optional.empty() : Optional.of(key);
     }
 }

@@ -15,12 +15,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 /**
  * Before an official run on Google Cloud touches the application: the monitor must have confirmed just now that it can
  * read everything the run needs, for the current token of the run's monitoring request (decision 108). Otherwise the run
  * is not started, so it never becomes an official benchmark without its evidence.
  */
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class ReadinessGate {
 
     /** The monitor answers every minute; an older answer says nothing about now. */
@@ -36,13 +39,6 @@ final class ReadinessGate {
 
     ReadinessGate(DataLayout data) {
         this(data, Clock.systemUTC(), LONGEST_WAIT, STEP);
-    }
-
-    ReadinessGate(DataLayout data, Clock clock, Duration longest, Duration step) {
-        this.data = data;
-        this.clock = clock;
-        this.longest = longest;
-        this.step = step;
     }
 
     /**

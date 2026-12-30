@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.function.UnaryOperator;
 import java.util.stream.Collectors;
+import lombok.Getter;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.JsonNode;
 
@@ -32,6 +33,7 @@ public final class GoogleClient {
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
             .followRedirects(HttpClient.Redirect.NEVER).connectTimeout(CONNECT_TIMEOUT).build();
+    @Getter
     private final GoogleAddresses addresses;
     private final Duration backoff;
     private String token;
@@ -41,10 +43,6 @@ public final class GoogleClient {
     public GoogleClient(GoogleAddresses addresses, Duration backoff) {
         this.addresses = addresses;
         this.backoff = backoff;
-    }
-
-    public GoogleAddresses addresses() {
-        return addresses;
     }
 
     /** @param path beginning with a slash, made of checked names only */

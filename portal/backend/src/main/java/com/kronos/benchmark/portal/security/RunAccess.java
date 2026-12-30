@@ -10,6 +10,8 @@ import com.kronos.benchmark.portal.model.run.Visibility;
 import com.kronos.benchmark.portal.repository.ApplicationRepository;
 import java.util.Objects;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -19,15 +21,11 @@ import org.springframework.stereotype.Service;
  * is unfinished, also without a role.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RunAccess {
 
     private final ApplicationRepository applications;
-    private final boolean shared;
-
-    RunAccess(ApplicationRepository applications, PortalProperties properties) {
-        this.applications = applications;
-        this.shared = properties.auth().mode() == AuthMode.IAP;
-    }
+    private final PortalProperties properties;
 
     /**
      * The role of this person on the application, empty for nobody. Sharing counts only in a shared deployment, where
@@ -39,7 +37,7 @@ public class RunAccess {
         }
         Optional<ApplicationOwner> owner = applicationId == null ? Optional.empty() : applications.owner(applicationId);
         Optional<ApplicationRole> role = owner.flatMap(found -> found.roleOf(user.email()));
-        return shared ? role : role.filter(ApplicationRole.OWNER::equals);
+        return properties.auth().mode() == AuthMode.IAP ? role : role.filter(ApplicationRole.OWNER::equals);
     }
 
     /**

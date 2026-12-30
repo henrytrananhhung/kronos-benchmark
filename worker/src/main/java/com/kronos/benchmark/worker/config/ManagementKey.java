@@ -9,18 +9,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
 
 /** The management key of one application. It comes from a file or the environment, never from the command line. */
+@RequiredArgsConstructor(access = AccessLevel.PRIVATE)
 public final class ManagementKey {
 
     private static final String FILE_VARIABLE = "KRONOS_MANAGEMENT_KEY_FILE";
     private static final String VALUE_VARIABLE = "KRONOS_MANAGEMENT_KEY";
 
+    @Getter
     private final String value;
-
-    private ManagementKey(String value) {
-        this.value = value;
-    }
 
     /** @param file file chosen on the command line, or null */
     public static ManagementKey load(Path file, Map<String, String> variables) {
@@ -65,10 +66,6 @@ public final class ManagementKey {
         } catch (IOException e) {
             throw new KronosException("The management key file " + file + " cannot be read");
         }
-    }
-
-    public String value() {
-        return value;
     }
 
     @Override

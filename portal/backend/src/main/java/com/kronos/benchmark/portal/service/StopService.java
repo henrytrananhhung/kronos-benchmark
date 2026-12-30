@@ -14,6 +14,8 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.locks.ReentrantLock;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -22,6 +24,7 @@ import org.springframework.stereotype.Service;
  * unfinished is decided on the VM, which then stops in the same step.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class StopService {
 
     /** The VM answers within a second. */
@@ -38,14 +41,6 @@ public class StopService {
     @Autowired
     StopService(PortalProperties properties, StopRepository stops, AuditRepository audit, Clock clock) {
         this(properties.auth().mode(), stops, audit, clock, PATIENCE);
-    }
-
-    StopService(AuthMode mode, StopRepository stops, AuditRepository audit, Clock clock, Duration patience) {
-        this.mode = mode;
-        this.stops = stops;
-        this.audit = audit;
-        this.clock = clock;
-        this.patience = patience;
     }
 
     /** The VM's last answer. A stop that has begun can still fail, and then this says why Kronos goes on. */

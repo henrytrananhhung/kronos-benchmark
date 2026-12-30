@@ -10,6 +10,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import picocli.CommandLine.Option;
 
@@ -17,6 +18,7 @@ import picocli.CommandLine.Option;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 final class ConnectionOptions {
 
+    @Getter(AccessLevel.PACKAGE)
     private final WorkerEnvironment environment;
     private final Map<String, String> variables;
 
@@ -25,10 +27,6 @@ final class ConnectionOptions {
                     + "configuration has \"managementAuth\": {\"type\": \"NONE\"}. "
                     + "A key on the command line would be visible to others, so there is no such option.")
     private Path keyFile;
-
-    WorkerEnvironment environment() {
-        return environment;
-    }
 
     /** Reads the key only when a configuration needs one. */
     KeySource keys() {

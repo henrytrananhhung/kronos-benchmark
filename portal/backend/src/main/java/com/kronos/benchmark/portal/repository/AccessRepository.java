@@ -11,6 +11,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Repository;
 import tools.jackson.core.JacksonException;
@@ -26,19 +28,17 @@ import tools.jackson.databind.json.JsonMapper;
  */
 @Repository
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AccessRepository {
 
     private static final JsonMapper JSON = JsonMappers.standard();
     private static final long MISSING = -2;
 
-    private final Path file;
+    private final PortalProperties properties;
     private Loaded loaded = new Loaded(null, -1, Access.NOBODY);
 
-    AccessRepository(PortalProperties properties) {
-        this.file = properties.auth().accessFile();
-    }
-
     public synchronized Access load() {
+        Path file = properties.auth().accessFile();
         FileTime modified;
         long size;
         try {

@@ -38,6 +38,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.regex.Pattern;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
@@ -45,6 +47,7 @@ import org.springframework.stereotype.Service;
  * in the IAP policy (decision 107). The portal never talks to Google; it writes a request and shows the answer.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class AdminService {
 
     /** IAP may refuse a new participant for a few minutes after the change. */
@@ -56,7 +59,7 @@ public class AdminService {
     private static final DateTimeFormatter ID_TIME = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss")
             .withZone(ZoneOffset.UTC);
 
-    private final AuthMode mode;
+    private final PortalProperties properties;
     private final AccessRepository access;
     private final ParticipantDirectory directory;
     private final AuditRepository audit;
@@ -64,18 +67,9 @@ public class AdminService {
     private final AdminMapper mapper;
     private final SecureRandom random = new SecureRandom();
 
-    AdminService(PortalProperties properties, AccessRepository access, ParticipantDirectory directory,
-            AuditRepository audit, Clock clock, AdminMapper mapper) {
-        this.mode = properties.auth().mode();
-        this.access = access;
-        this.directory = directory;
-        this.audit = audit;
-        this.clock = clock;
-        this.mapper = mapper;
-    }
-
     public AdminAccessResponse access(CurrentUser user) {
         requireAdmin(user);
+        AuthMode mode = properties.auth().mode();
         if (mode == AuthMode.LOCAL) {
             return new AdminAccessResponse(mode, null, List.of(), null, List.of(), List.of(), List.of(), false,
                     "Without Google sign-in there are no participants: the one person on this computer administers"
@@ -102,7 +96,7 @@ public class AdminService {
     /** Writes a request for the monitor. Nothing is changed before the monitor answers. */
     public AccessChangeResponse change(ParticipantChangeRequest change, CurrentUser user) {
         requireAdmin(user);
-        if (mode == AuthMode.LOCAL) {
+        if (properties.auth().mode() == AuthMode.LOCAL) {
             throw PortalException.conflict("NOT_AVAILABLE_LOCALLY",
                     "Participants exist only in a shared deployment with Google sign-in");
         }
@@ -177,7 +171,7 @@ public class AdminService {
      * minutes: approvals, and changes of participants. Only in a shared deployment.
      */
     public void requireFreshParticipants() {
-        if (mode == AuthMode.IAP && !access.load().listsParticipants()
+        if (properties.auth().mode() == AuthMode.IAP && !access.load().listsParticipants()
                 && directory.freshness(clock.instant()) != Freshness.FRESH) {
             throw PortalException.unavailable("ACCESS_STATE_STALE", "The list of participants is older than "
                     + ParticipantDirectory.FRESH.toMinutes() + " minutes, so Kronos cannot confirm who may use it."

@@ -9,17 +9,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.Optional;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 /** Management keys on their own protected volume. There is deliberately no method that returns a key. */
 @Repository
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ManagementKeyRepository {
 
-    private final Path directory;
-
-    ManagementKeyRepository(PortalProperties properties) {
-        this.directory = properties.secretsDirectory();
-    }
+    private final PortalProperties properties;
 
     /**
      * Replaces the key of an application. It is valid only for this address. Entering the same key again changes
@@ -65,6 +64,6 @@ public class ManagementKeyRepository {
     }
 
     private Path file(String applicationId) {
-        return directory.resolve(applicationId + ".json");
+        return properties.secretsDirectory().resolve(applicationId + ".json");
     }
 }

@@ -16,6 +16,7 @@ import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.AccessLevel;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import tools.jackson.databind.JsonNode;
 
@@ -26,6 +27,7 @@ import tools.jackson.databind.JsonNode;
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 abstract class ResourceCollector {
 
+    @Getter(AccessLevel.PACKAGE)
     private final GoogleClient client;
 
     abstract ResourceType type();
@@ -46,10 +48,6 @@ abstract class ResourceCollector {
         Instant to = now.truncatedTo(ChronoUnit.MINUTES);
         TimeSeries.read(client, projectId, probe(), filter(projectId, resource), "ALIGN_NONE",
                 to.minus(Duration.ofMinutes(5)), to);
-    }
-
-    GoogleClient client() {
-        return client;
     }
 
     /** A name of Google such as {@code projects/p/locations/r/services/s}, split into region and name. */

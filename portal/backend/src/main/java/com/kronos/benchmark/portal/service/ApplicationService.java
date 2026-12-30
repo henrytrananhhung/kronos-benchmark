@@ -48,6 +48,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
@@ -58,6 +60,7 @@ import tools.jackson.databind.node.ObjectNode;
  * runner or a viewer for the application and all its runs (decision 106). For everybody else it does not exist.
  */
 @Service
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class ApplicationService {
 
     private static final String NOT_ALLOWED = "Only https:// addresses on port 443 can be benchmarked here";
@@ -72,26 +75,8 @@ public class ApplicationService {
     private final AdminService admin;
     private final Clock clock;
     private final ApplicationMapper mapper;
-    private final boolean shared;
-    private final boolean monitored;
+    private final PortalProperties properties;
     private final ConfigurationReader reader = new ConfigurationReader();
-
-    ApplicationService(ApplicationRepository applications, ManagementKeyRepository keys, RunRepository runs,
-            TargetApprovalRepository approvals, MonitoringRepository monitoring, RunAccess access, AuditRepository audit,
-            AdminService admin, Clock clock, ApplicationMapper mapper, PortalProperties properties) {
-        this.admin = admin;
-        this.applications = applications;
-        this.keys = keys;
-        this.runs = runs;
-        this.approvals = approvals;
-        this.monitoring = monitoring;
-        this.access = access;
-        this.audit = audit;
-        this.clock = clock;
-        this.mapper = mapper;
-        this.shared = properties.auth().mode() == AuthMode.IAP;
-        this.monitored = properties.monitoring().enabled();
-    }
 
     public List<ApplicationSummary> findAll(CurrentUser user) {
         List<RunRecord> all = runsOf(user);
@@ -164,7 +149,7 @@ public class ApplicationService {
                 throw PortalException.outdated("This application was changed somewhere else since you opened it, so "
                         + "nothing was saved. Export your version if you need it, then open the application again");
             }
-        } else if (shared) {
+        } else if (properties.auth().mode() == AuthMode.IAP) {
             throw PortalException.revisionRequired();
         }
     }
@@ -211,7 +196,7 @@ public class ApplicationService {
     private Target target(String owner, String baseUrl) {
         Optional<TargetOrigin> origin = TargetOrigin.of(baseUrl);
         String text = origin.map(TargetOrigin::toString).orElse(null);
-        if (!shared) {
+        if (properties.auth().mode() != AuthMode.IAP) {
             return new Target(text, TargetStatus.NOT_NEEDED, null, null);
         }
         if (origin.isEmpty()) {
@@ -437,7 +422,8 @@ public class ApplicationService {
                 .role(access.role(stored.id(), user).orElse(null))
                 .sharing(managed ? applications.owner(stored.id()).map(mapper::toSharing)
                         .orElse(ApplicationSummary.Sharing.NONE) : null)
-                .monitoring(monitored && managed ? monitoringStatus(stored.id(), stored.owner()) : null)
+                .monitoring(properties.monitoring().enabled() && managed
+                        ? monitoringStatus(stored.id(), stored.owner()) : null)
                 .build();
     }
 

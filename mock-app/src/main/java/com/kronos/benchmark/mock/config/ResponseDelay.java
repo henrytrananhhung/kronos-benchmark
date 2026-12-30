@@ -2,7 +2,8 @@ package com.kronos.benchmark.mock.config;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.time.Duration;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
@@ -10,17 +11,14 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 /** Makes the business APIs as slow as configured, to imitate an application under pressure. */
 @Configuration(proxyBeanMethods = false)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class ResponseDelay implements WebMvcConfigurer, HandlerInterceptor {
 
-    private final Duration delay;
-
-    ResponseDelay(MockProperties properties) {
-        this.delay = properties.responseDelay();
-    }
+    private final MockProperties properties;
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        if (delay.isPositive()) {
+        if (properties.responseDelay().isPositive()) {
             registry.addInterceptor(this).addPathPatterns(
                     "/api/spaces", "/api/reservations", "/api/wallet/**", "/v2/**");
         }
@@ -29,7 +27,7 @@ class ResponseDelay implements WebMvcConfigurer, HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws InterruptedException {
-        Thread.sleep(delay);
+        Thread.sleep(properties.responseDelay());
         return true;
     }
 }

@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.net.URI;
 import java.util.Set;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -20,16 +22,13 @@ import org.springframework.web.filter.OncePerRequestFilter;
  */
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 10)
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class LocalRequestFilter extends OncePerRequestFilter {
 
     private static final long LARGEST_BODY = 1_000_000;
     private static final Set<String> READING = Set.of("GET", "HEAD", "OPTIONS");
 
-    private final Set<String> allowedHosts;
-
-    LocalRequestFilter(PortalProperties properties) {
-        this.allowedHosts = properties.allowedHosts();
-    }
+    private final PortalProperties properties;
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -38,7 +37,7 @@ class LocalRequestFilter extends OncePerRequestFilter {
                 + "img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'");
         response.setHeader("X-Content-Type-Options", "nosniff");
         response.setHeader("Referrer-Policy", "no-referrer");
-        if (!allowedHosts.contains(request.getServerName()) || !isOwnOrigin(request)) {
+        if (!properties.allowedHosts().contains(request.getServerName()) || !isOwnOrigin(request)) {
             response.sendError(HttpServletResponse.SC_FORBIDDEN);
             return;
         }

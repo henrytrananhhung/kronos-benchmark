@@ -56,6 +56,8 @@ import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
@@ -71,6 +73,7 @@ import tools.jackson.databind.JsonNode;
  */
 @Service
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class MonitoringService {
 
     private static final String VERSION = "1";
@@ -81,24 +84,13 @@ public class MonitoringService {
     static final Duration CHECK_VALID = Duration.ofMinutes(60);
     private static final String PLACEHOLDER_PROJECT = "placeholder-project";
 
-    private final AdminService admin;
     private final MonitoringRepository monitoring;
     private final ApplicationService applications;
     private final RunRepository runs;
     private final Clock clock;
-    private final PortalProperties.Monitoring settings;
+    private final PortalProperties properties;
+    private final AdminService admin;
     private final AuditRepository audit;
-
-    MonitoringService(MonitoringRepository monitoring, ApplicationService applications, RunRepository runs, Clock clock,
-            PortalProperties properties, AdminService admin, AuditRepository audit) {
-        this.audit = audit;
-        this.admin = admin;
-        this.monitoring = monitoring;
-        this.applications = applications;
-        this.runs = runs;
-        this.clock = clock;
-        this.settings = properties.monitoring();
-    }
 
     public MonitoringResponse find(String id, CurrentUser user) {
         String owner = managedOwner(id, user);
@@ -378,7 +370,7 @@ public class MonitoringService {
         if (preset.category() != Preset.Category.OFFICIAL) {
             return EvidenceDecision.notRequired(EvidenceDecision.Basis.NOT_OFFICIAL);
         }
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             return EvidenceDecision.notRequired(EvidenceDecision.Basis.MONITORING_OFF);
         }
         Optional<MonitoringTarget> target = monitoring.settings(applicationId);
@@ -404,7 +396,7 @@ public class MonitoringService {
         return target.map(found -> Stream.concat(Stream.of(METRICS_ROLE), Arrays.stream(ResourceType.values())
                         .filter(type -> type.limit() > 0).map(ResourceType::viewerRole)).distinct()
                 .map(role -> "gcloud projects " + action + " " + found.projectId() + " --member=serviceAccount:"
-                        + settings.serviceAccount() + " --role=" + role + " --condition=None").toList())
+                        + properties.monitoring().serviceAccount() + " --role=" + role + " --condition=None").toList())
                 .orElse(List.of());
     }
 
@@ -503,7 +495,7 @@ public class MonitoringService {
 
     private String managedOwner(String id, CurrentUser user) {
         String owner = applications.managedOwner(id, user);
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             throw PortalException.notFound("Infrastructure monitoring");
         }
         return owner;
@@ -514,7 +506,7 @@ public class MonitoringService {
      * computer of Kronos is measured for every run.
      */
     public synchronized void runStarted(String runId, String applicationId, String owner, EvidenceDecision evidence) {
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             return;
         }
         try {
@@ -535,7 +527,7 @@ public class MonitoringService {
     /** Tells the monitor the load times of runs that have ended. It has no access to the runs themselves. */
     @Scheduled(fixedDelay = 15_000)
     public synchronized void completeRequests() {
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             return;
         }
         for (MonitoringRequest request : monitoring.requests()) {
@@ -561,7 +553,7 @@ public class MonitoringService {
      */
     @Scheduled(fixedDelay = 300_000)
     public synchronized void retryMissingEvidence() {
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             return;
         }
         Instant now = clock.instant();
@@ -635,11 +627,12 @@ public class MonitoringService {
         Optional<MonitoringResult> result = request.flatMap(monitoring::result);
         List<Resource> resources = result.map(found ->
                 InfrastructureReport.resources(request.get(), found, withNames)).orElse(List.of());
-        Status status = InfrastructureReport.status(settings.enabled(), request, resources);
+        Status status = InfrastructureReport.status(properties.monitoring().enabled(), request, resources);
         List<Execution> executions = hasEnded(run) ? executions(run.runId()) : List.of();
         OfficialStatus official = OfficialRecords.assess(run, executions, request, result, clock.instant());
         return new InfrastructureResponse(status,
-                settings.enabled() && request.isPresent() && result.filter(MonitoringResult::finished).isEmpty(),
+                properties.monitoring().enabled() && request.isPresent()
+                        && result.filter(MonitoringResult::finished).isEmpty(),
                 result.map(MonitoringResult::nextAttemptAt).orElse(null), isMonitorRunning(),
                 mine && again(run).request() != null, resources,
                 result.map(found -> InfrastructureReport.kronos(request.get(), found)).orElse(null),
@@ -679,7 +672,7 @@ public class MonitoringService {
     }
 
     private Again again(RunRecord run) {
-        if (!settings.enabled()) {
+        if (!properties.monitoring().enabled()) {
             return Again.refused("MONITORING_OFF", "This Kronos has no infrastructure monitoring");
         }
         if (!hasEnded(run)) {

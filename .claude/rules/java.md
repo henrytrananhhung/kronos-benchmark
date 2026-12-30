@@ -8,7 +8,10 @@ paths:
 - Java 21. Records for data, sealed types where they help, constructor injection, no wildcard imports.
 - Lombok removes boilerplate, nothing else: `@RequiredArgsConstructor` where a constructor only assigns,
   `@NoArgsConstructor(access = AccessLevel.PRIVATE)` for classes with only static members, `@With` for a changed copy of a record,
-  `@Getter` in classes and enums. A constructor that computes, checks or explains stays written.
+  `@Getter` in classes and enums. Each with the access that the written one would need, such as `@Getter(AccessLevel.PACKAGE)`.
+- A constructor that computes, checks, explains its parameters or calls `super(...)` stays written. Of two constructors in a class
+  Lombok writes the one that only assigns; the other calls it, and in a Spring bean it has `@Autowired`. A bean keeps its settings
+  record as a field and reads a value where it needs it, instead of a constructor that takes the value out.
 - `lombok.config` makes accessors fluent, like those of records, and makes `@Data`, `@Value`, `@ToString`, `@EqualsAndHashCode` and
   `@SneakyThrows` errors: a generated `toString` would print keys and tokens.
 - `@Builder` only for answers of an HTTP API with many values. Never for results, evidence and requests in files, where a

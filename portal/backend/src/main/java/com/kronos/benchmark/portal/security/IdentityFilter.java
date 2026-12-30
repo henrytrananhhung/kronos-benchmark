@@ -14,6 +14,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.time.Clock;
 import java.util.List;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.Ordered;
@@ -30,6 +32,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 5)
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 class IdentityFilter extends OncePerRequestFilter {
 
     private static final String HEALTH = "/actuator/health";
@@ -45,15 +48,6 @@ class IdentityFilter extends OncePerRequestFilter {
         this(properties.auth().mode(), properties.auth().mode() == AuthMode.IAP
                 ? IapTokenVerifier.forGoogle(properties.auth().iapKeys(), properties.auth().iapAudience())
                 : null, access, participants, Clock.systemUTC());
-    }
-
-    IdentityFilter(AuthMode mode, IapTokenVerifier verifier, AccessRepository access, ParticipantDirectory participants,
-            Clock clock) {
-        this.mode = mode;
-        this.verifier = verifier;
-        this.access = access;
-        this.participants = participants;
-        this.clock = clock;
     }
 
     @Override
