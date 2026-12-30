@@ -41,10 +41,10 @@ pass because of shared code rather than because of the contract.
 |---|---|
 | `core` | By responsibility: `model` by subject, `json` (the one JSON setup, reading fields), `mapper` (configuration and seed answer), `resolver` (templates and their variables), `builder` (requests), `validator`, `money`, `storage` (files and their places), `security` (IAP's signed token), `exception` |
 | `worker` | By the steps of a run: `cli`, `watch`, `run`, `plan`, `load`, `client`, `verify`, `result`, beside `state`, `lock`, `config`, `model`, `exception`, `monitoring` for the monitor and `launcher` for the page with Wake Up, which uses the Google client of `monitoring` |
-| `mock-app` | By business specification, then by technical layer. `parking`: the parking application with its settings and security chain. `common`: what every specification needs, such as the management key, settings, errors and money |
-| `portal/backend` | By domain, then by technical layer. The domains: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload`, `integration` (preview, examples, contract) and `demo`. `common`: settings, errors, mapping rules, the audit and the person behind a request |
+| `mock-app` | By technical layer. No layer is divided, because parking is the only feature |
+| `portal/backend` | By technical layer. The large ones, `dto`, `model` and `service`, are divided by feature: `application`, `run`, `monitoring`, `access` (sign-in, participants, administrators), `workload` and `integration` (preview, examples, contract, demo) |
 
-**The layers** in `mock-app` and `portal/backend`, also in `common`, each only where it has content:
+**The layers** in `mock-app` and `portal/backend`:
 
 | Package | Content |
 |---|---|
@@ -57,16 +57,20 @@ pass because of shared code rather than because of the contract.
 | `security` | Filters, security chains, and who may do what (`RunAccess`) |
 | `config`, `exception` | Settings and beans; errors and their translation into answers |
 
-`common` never uses a specification or a domain. In no module do two packages use each other, directly or in a circle.
-`PackagesTest` checks this and the layers in `mock-app` and `portal/backend`; nothing checks the circles in `core` and `worker`.
+**Layer first, feature second** ([decision 114](decisions.md#code-and-documents)). A layer is divided by feature only when it has
+several features and is large; more than about ten classes is a guideline, not a limit. Small features and what several share stay
+directly in the layer, such as `ApplicationService` in `service`.
 
-**In the portal,** `access` and `workload` use only `common`. `application`, `run` and `monitoring` use both, and as domains also
-each other, because their services do: a change of access takes the lock of a run start, and a run start asks for its monitoring.
-`integration` uses `application`, and `demo` uses `application` and `integration`. Nothing goes the other way.
+In no module do two packages use each other, directly or in a circle. In `mock-app` and `portal/backend` neither do two layers, and
+`PackagesTest` checks both there; nothing checks the circles in `core` and `worker`.
 
-**A further business specification of the mock** gets a package beside `parking`, with settings and a security chain of its own.
-All settings begin with `mock`: `MockProperties` reads the common ones, `ParkingProperties` those of parking. One running mock
-serves one specification, because each has its own `/api/seed`.
+**The services of the portal** use each other in one direction: `service.run`, then `service.monitoring`, then `ApplicationService`.
+A run start asks for its monitoring, and changes of access go through `RunService`, because they take the lock of a run start.
+`service.integration` uses only `ApplicationService`.
+
+**A further business specification of the mock** divides the layers by specification, such as `service.parking`, and gets settings and
+a security chain of its own. All settings begin with `mock`: `MockProperties` reads the common ones, `ParkingProperties` those of
+parking. One running mock serves one specification, because each has its own `/api/seed`.
 
 ## Generic and parking parts
 

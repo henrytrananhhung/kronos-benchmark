@@ -26,29 +26,29 @@ export function makeBare(srcMain) {
     if (start < 0 || end < 0) throw new Error(`bare: "${from.trim()}" not found in ${file}`);
     writeFileSync(file, text.slice(0, start) + text.slice(end));
   };
-  for (const f of ['parking/controller/SeedController.java', 'parking/controller/AuditController.java',
-    'parking/controller/CleanupController.java', 'parking/controller/CustomSeedController.java',
-    'parking/controller/CustomBusinessController.java', 'parking/dto/CustomClaimRequest.java', 'parking/dto/CustomLotsResponse.java',
-    'parking/dto/CustomResultResponse.java', 'parking/dto/CustomSeedRequest.java', 'parking/dto/CustomSeedResponse.java',
-    'parking/dto/CustomTopUpRequest.java', 'common/security/ManagementKeyFilter.java',
-    'common/security/ManagementSecurity.java']) remove(path.join(java, f));
+  for (const f of ['controller/SeedController.java', 'controller/AuditController.java',
+    'controller/CleanupController.java', 'controller/CustomSeedController.java',
+    'controller/CustomBusinessController.java', 'dto/CustomClaimRequest.java', 'dto/CustomLotsResponse.java',
+    'dto/CustomResultResponse.java', 'dto/CustomSeedRequest.java', 'dto/CustomSeedResponse.java',
+    'dto/CustomTopUpRequest.java', 'security/ManagementKeyFilter.java',
+    'security/ManagementSecurity.java']) remove(path.join(java, f));
   for (const f of ['application-async.yaml', 'application-hybrid.yaml', 'application-no-auth.yaml', 'application-no-login.yaml',
     'application-custom-seed.yaml']) remove(path.join(srcMain, 'resources', f));
 
-  const mapper = path.join(java, 'parking/mapper/SeedMapper.java');
+  const mapper = path.join(java, 'mapper/SeedMapper.java');
   cut(mapper, '    @Mapping(target = "batchId", source = "batch")', '    default Instant toInstant(');
   cut(mapper, '    default CustomSeedResponse toCustom(', '    private static IntStream spaceIds(');
   edit(mapper, [
-    ['import com.kronos.benchmark.mock.parking.dto.CustomSeedRequest;\nimport com.kronos.benchmark.mock.parking.dto.CustomSeedResponse;\n', ''],
+    ['import com.kronos.benchmark.mock.dto.CustomSeedRequest;\nimport com.kronos.benchmark.mock.dto.CustomSeedResponse;\n', ''],
     ['/** Translates both seed formats to the same service call. The answers hand out login tokens, so they stay written out. */',
       '/** Translates the seed format to the service call. The answers hand out login tokens, so they stay written out. */'],
   ]);
 
-  edit(path.join(java, 'parking/model/SeedOrder.java'), [['/** What both seed formats ask for. */', '/** What a seed asks for. */']]);
-  edit(path.join(java, 'parking/security/ParkingSecurity.java'), [
+  edit(path.join(java, 'model/SeedOrder.java'), [['/** What both seed formats ask for. */', '/** What a seed asks for. */']]);
+  edit(path.join(java, 'security/ParkingSecurity.java'), [
     ['/** User tokens for the business APIs, separate from the management key. */', '/** User tokens for the business APIs. */'],
   ]);
-  edit(path.join(java, 'common/config/MockProperties.java'), [
+  edit(path.join(java, 'config/MockProperties.java'), [
     ['import jakarta.validation.Valid;\nimport jakarta.validation.constraints.AssertTrue;\nimport jakarta.validation.constraints.NotBlank;\n', ''],
     ['        String managementKey,\n        boolean managementOpen,\n        String managementHeader,\n        @NotNull @Valid Paths paths,\n', ''],
     ['    public record Paths(@NotBlank String seed, @NotBlank String audit, @NotBlank String cleanup) {\n    }\n\n', ''],

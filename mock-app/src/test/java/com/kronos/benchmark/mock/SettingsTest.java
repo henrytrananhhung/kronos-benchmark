@@ -2,10 +2,10 @@ package com.kronos.benchmark.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.kronos.benchmark.mock.common.config.MockProperties;
-import com.kronos.benchmark.mock.parking.config.ParkingProperties;
-import com.kronos.benchmark.mock.parking.model.Fault;
-import com.kronos.benchmark.mock.parking.model.Processing;
+import com.kronos.benchmark.mock.config.MockProperties;
+import com.kronos.benchmark.mock.config.ParkingProperties;
+import com.kronos.benchmark.mock.model.Fault;
+import com.kronos.benchmark.mock.model.Processing;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.Arrays;

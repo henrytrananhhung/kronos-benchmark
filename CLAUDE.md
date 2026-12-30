@@ -87,7 +87,8 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
 
 ## Code structure and conventions
 
-- **Java:** Spring modules by domain first, technical layer second (`docs/architecture.md`), `controller -> service -> repository`.
+- **Java:** Spring modules by technical layer first, a large layer by feature second (`docs/architecture.md`),
+  `controller -> service -> repository`.
 - **Angular:** `core`, `layout`, `shared` and `features/<application|benchmark|reports>` with `pages`, `components`,
   `services` and `models`. Never repeat Java logic in TypeScript.
 - Money is integer minor units or `BigDecimal`, never floating point.

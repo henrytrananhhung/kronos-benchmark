@@ -24,7 +24,7 @@ import org.springframework.util.ClassUtils;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Domain first, technical layer second: see "Packages" in docs/architecture.md. */
+/** Technical layer first, and a large layer by feature: see "Packages" in docs/architecture.md. */
 class PackagesTest {
 
     private static final String BASE = PackagesTest.class.getPackageName();
@@ -38,19 +38,19 @@ class PackagesTest {
             "Mapper", Set.of("mapper"));
     private static final Pattern KIND =
             Pattern.compile("^@(" + String.join("|", KINDS.keySet()) + ")\\b", Pattern.MULTILINE);
-    /** A class of this module with its package, such as parking.service.SeedService. */
+    /** A class of this module with its package, such as service.SeedService. */
     private static final Pattern USE = Pattern.compile(Pattern.quote(BASE) + "\\.([a-z.]+)\\.[A-Z]");
 
     @Test
-    @DisplayName("every class is in a technical layer of its business specification, and each kind of class in its own layer")
+    @DisplayName("every class is in a technical layer or a feature of it, and each kind of class in its own layer")
     void layers() throws IOException {
         sources().forEach((file, text) -> {
             if (file.getNameCount() == 1) {
                 assertThat(file).hasToString("MockApplication.java");
                 return;
             }
-            assertThat(file.getNameCount()).as("business specification, layer and class in %s", file).isEqualTo(3);
-            String layer = file.getName(1).toString();
+            assertThat(file.getNameCount()).as("layer, perhaps a feature, and class in %s", file).isBetween(2, 3);
+            String layer = file.getName(0).toString();
             assertThat(LAYERS).as("layers, for %s", file).contains(layer);
             KIND.matcher(text).results().forEach(kind ->
                     assertThat(KINDS.get(kind.group(1))).as("layer of %s", file).contains(layer));
@@ -58,24 +58,19 @@ class PackagesTest {
     }
 
     @Test
-    @DisplayName("the common packages use no business specification")
-    void commonStandsAlone() throws IOException {
-        Map<String, Set<String>> common = uses();
-        common.keySet().removeIf(name -> !name.startsWith("common."));
-        assertThat(common).isNotEmpty().allSatisfy((name, used) ->
-                assertThat(used).allMatch(other -> other.startsWith("common.")));
+    @DisplayName("no two packages use each other, directly or in a circle")
+    void noCirclesOfPackages() throws IOException {
+        assertThat(circles(uses())).isEmpty();
     }
 
     @Test
-    @DisplayName("no two packages use each other, directly or in a circle")
-    void noCircles() throws IOException {
-        Map<String, Set<String>> uses = uses();
-        // A package that uses none of the others is in no circle. In the end only the circles are left, and who uses them.
-        boolean fewer = true;
-        while (fewer) {
-            fewer = uses.values().removeIf(used -> Collections.disjoint(used, Set.copyOf(uses.keySet())));
-        }
-        assertThat(uses).isEmpty();
+    @DisplayName("no two layers use each other, directly or in a circle")
+    void noCirclesOfLayers() throws IOException {
+        Map<String, Set<String>> layers = new TreeMap<>();
+        uses().forEach((name, used) -> used.stream().map(PackagesTest::layer).filter(other -> !other.equals(layer(name)))
+                .forEach(other -> layers.computeIfAbsent(layer(name), layer -> new TreeSet<>()).add(other)));
+        assertThat(layers).isNotEmpty();
+        assertThat(circles(layers)).isEmpty();
     }
 
     @Test
@@ -97,7 +92,20 @@ class PackagesTest {
         assertThat(endpoints).isNotEmpty().allMatch(method -> Modifier.isPublic(method.getModifiers()));
     }
 
-    /** Every package with the packages that its classes use, such as "parking.controller" with "parking.service". */
+    private static String layer(String name) {
+        return name.split("\\.")[0];
+    }
+
+    /** What is left are the circles, and who uses them: whoever uses none of the others is in no circle. */
+    private static Map<String, Set<String>> circles(Map<String, Set<String>> uses) {
+        boolean fewer = true;
+        while (fewer) {
+            fewer = uses.values().removeIf(used -> Collections.disjoint(used, Set.copyOf(uses.keySet())));
+        }
+        return uses;
+    }
+
+    /** Every package with the packages that its classes use, such as "controller" with "service". */
     private static Map<String, Set<String>> uses() throws IOException {
         Map<String, Set<String>> uses = new TreeMap<>();
         sources().forEach((file, text) -> {

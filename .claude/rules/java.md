@@ -28,11 +28,12 @@ paths:
   `com.fasterxml.jackson.annotation`.
 - Spring modules: controller -> service -> repository. Thin controllers, one `@RestControllerAdvice`,
   `@ConfigurationProperties` records instead of scattered `@Value`.
-- Packages of `mock-app` and `portal`: domain first, technical layer second, such as `run/service`, also in `common`. No class directly
-  in a domain package, no empty package, and no two packages that use each other. The layers are in `docs/architecture.md`;
-  `PackagesTest` checks the layers, `common` and the circles.
-- Visibility: controllers and their endpoint methods are `public`. Every other class is `public` only when another package uses it,
-  also another layer of its domain, or a public signature shows it. Constructors of Spring beans are package-private, also in controllers
+- Packages of `mock-app` and `portal`: technical layer first, such as `service`. A layer is divided by feature, such as `service/run`,
+  only when it is large and has several features; a small feature and what several share stay directly in the layer. Two levels at
+  most, and neither two packages nor two layers use each other. The layers are in `docs/architecture.md`; `PackagesTest` checks
+  them and the circles.
+- Visibility: controllers and their endpoint methods are `public`. Every other class is `public` only when another package uses it
+  or a public signature shows it. Constructors of Spring beans are package-private, also in controllers
   (`@RequiredArgsConstructor(access = AccessLevel.PACKAGE)`), and so are `@Configuration` classes, `@Bean` methods and the
   `@RestControllerAdvice`: only Spring calls them. A generated mapper has the visibility of its interface.
 - After changing a dependency, write locks and checksums with the command in `CLAUDE.md` and review both differences: every new file

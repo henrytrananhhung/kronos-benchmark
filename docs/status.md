@@ -91,6 +91,8 @@ full qualification.
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
   link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
   its locks and a pause were held by hand.
+- **The images since the packages of the backend changed:** so far only Java tests ran, without Docker. Before the next deployment,
+  build the images, run a trial, open its report, and run the scenarios of `worker/src/test/scenarios`.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
@@ -116,7 +118,8 @@ full qualification.
 
 - **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `async`, `hybrid`, `async-audit`, `variant` and
   `implement-lifecycle`: the last two before the last changes of the skills, and all of them before the types and the rule for
-  `null` in section 5 of the integration guide. The other cases have not run against the current source of the mock.
+  `null` in section 5 of the integration guide and before the packages of the mock changed. No case has run against its current
+  source.
 
 ### Before the plugin goes to other teams (not approved)
 
