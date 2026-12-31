@@ -80,7 +80,7 @@
                 </div>
               } @else {
                 <div class="flex flex-wrap items-start gap-3">
-                  <mat-form-field class="w-36">
+                  <mat-form-field class="w-28">
                     <mat-label>Users</mat-label>
                     <input matInput type="number" formControlName="users" />
                     <mat-error>1 to {{ s.limits.users | number }}</mat-error>
@@ -90,23 +90,23 @@
                     <input matInput type="number" formControlName="ratePerSecond" />
                     <mat-error>1 to {{ s.limits.ratePerSecond | number }}</mat-error>
                   </mat-form-field>
-                  <mat-form-field class="w-36">
+                  <mat-form-field class="w-28">
                     <mat-label>Seconds</mat-label>
                     <input matInput type="number" formControlName="durationSeconds" />
                     <mat-error>1 to {{ s.limits.durationSeconds | number }}</mat-error>
                   </mat-form-field>
-                  <mat-form-field class="w-36">
+                  <mat-form-field class="w-32">
                     <mat-label>Executions</mat-label>
                     <input matInput type="number" formControlName="executions" />
                     <mat-error>1 to {{ s.limits.executions }}</mat-error>
                   </mat-form-field>
-                  <mat-form-field class="w-72">
+                  <mat-form-field class="w-52" floatLabel="always">
                     <mat-label>Pre-allocated virtual users</mat-label>
                     <input matInput type="number" formControlName="preAllocatedVUs" />
                     <mat-hint>Empty means automatic</mat-hint>
                     <mat-error>1 to {{ s.limits.virtualUsers | number }}</mat-error>
                   </mat-form-field>
-                  <mat-form-field class="w-72">
+                  <mat-form-field class="w-60" floatLabel="always">
                     <mat-label>Largest number of virtual users</mat-label>
                     <input matInput type="number" formControlName="maxVUs" />
                     <mat-hint>Empty means automatic</mat-hint>

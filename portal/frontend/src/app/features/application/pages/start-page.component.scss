@@ -40,6 +40,11 @@ strong {
   min-width: 13rem;
 }
 
+// A long state takes a second line, so that the table is never wider than the page.
+.data-table kronos-status-indicator {
+  white-space: normal;
+}
+
 // On small screens, each application is a block and every value says what it is.
 @media (max-width: 56rem) {
   thead {

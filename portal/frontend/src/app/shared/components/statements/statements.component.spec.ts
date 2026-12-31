@@ -40,4 +40,22 @@ describe('StatementsComponent', () => {
     expect(items[1].textContent).toContain('2026');
     expect(items[1].querySelector('a')).toBeNull();
   });
+
+  it('explains the compact ones on request', () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    fixture = TestBed.createComponent(StatementsComponent);
+    fixture.componentRef.setInput('statements', [SETUP]);
+    fixture.componentRef.setInput('compact', true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const button = element.querySelector('button')!;
+
+    expect(element.textContent).toContain('Complete');
+    expect(element.textContent).not.toContain('Does not mean');
+
+    button.click();
+    fixture.detectChanges();
+    expect(element.textContent).toContain('Does not mean: That it is true.');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+  });
 });

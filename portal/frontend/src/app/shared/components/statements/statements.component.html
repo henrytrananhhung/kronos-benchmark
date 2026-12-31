@@ -6,13 +6,20 @@
       @if (statement.at) {
         <span class="muted">{{ statement.at | date: 'd MMM y, HH:mm' }}</span>
       }
-      <p>
-        <strong>Means:</strong> {{ statement.means }}<br />
-        <strong>Does not mean:</strong> {{ statement.doesNotMean }}
-      </p>
+      @if (explained()) {
+        <p>
+          <strong>Means:</strong> {{ statement.means }}<br />
+          <strong>Does not mean:</strong> {{ statement.doesNotMean }}
+        </p>
+      }
       @if (statement.action; as action) {
         <a [routerLink]="action.route" [queryParams]="action.query">{{ action.label }}</a>
       }
     </li>
   }
 </ul>
+@if (compact()) {
+  <button mat-button type="button" [attr.aria-expanded]="asked()" (click)="asked.set(!asked())">
+    {{ asked() ? 'Hide what these mean' : 'What do these mean?' }}
+  </button>
+}
