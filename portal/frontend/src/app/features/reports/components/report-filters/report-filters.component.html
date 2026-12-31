@@ -5,7 +5,7 @@
   (submit)="$event.preventDefault()"
 >
   <div class="flex flex-wrap items-center gap-3">
-    <mat-form-field class="w-72">
+    <mat-form-field class="w-64">
       <mat-label>Search application or run ID</mat-label>
       <input
         matInput
@@ -17,19 +17,16 @@
         (input)="change({ search: search.value })"
       />
     </mat-form-field>
-    <mat-button-toggle-group
-      class="kinds"
-      aria-label="Kind"
-      hideSingleSelectionIndicator
-      [value]="filters().category"
-      (change)="change({ category: $event.value })"
-    >
-      <mat-button-toggle value="">All kinds</mat-button-toggle>
-      @for (category of categories; track category.value) {
-        <mat-button-toggle [value]="category.value">{{ category.label }}</mat-button-toggle>
-      }
-    </mat-button-toggle-group>
-    <mat-form-field class="w-44">
+    <mat-form-field class="w-32">
+      <mat-label>Kind</mat-label>
+      <mat-select [value]="filters().category" (valueChange)="change({ category: $event })">
+        <mat-option value="">All</mat-option>
+        @for (category of categories; track category.value) {
+          <mat-option [value]="category.value">{{ category.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w-40">
       <mat-label>Verdict</mat-label>
       <mat-select [value]="filters().verdict" (valueChange)="change({ verdict: $event })">
         <mat-option value="">All</mat-option>
@@ -37,6 +34,29 @@
           <mat-option [value]="verdict.value">{{ verdict.label }}</mat-option>
         }
       </mat-select>
+    </mat-form-field>
+    <mat-form-field class="w-72" floatLabel="always">
+      <mat-label>Started</mat-label>
+      <mat-date-range-input [rangePicker]="picker">
+        <input
+          matStartDate
+          placeholder="From"
+          aria-label="Started from"
+          autocomplete="off"
+          [value]="fromDate()"
+          (dateChange)="enterDate('from', $event)"
+        />
+        <input
+          matEndDate
+          placeholder="To"
+          aria-label="Started to"
+          autocomplete="off"
+          [value]="toDate()"
+          (dateChange)="enterDate('to', $event)"
+        />
+      </mat-date-range-input>
+      <mat-datepicker-toggle matIconSuffix [for]="picker" />
+      <mat-date-range-picker #picker [calendarHeaderComponent]="shortcuts" />
     </mat-form-field>
     <button
       mat-stroked-button
@@ -52,41 +72,11 @@
       Reset filters
     </button>
   </div>
-  <div class="flex flex-wrap items-center gap-3" role="group" aria-label="When the run was started">
-    <mat-form-field class="w-44">
-      <mat-label>Started from</mat-label>
-      <input
-        matInput
-        #from
-        type="date"
-        max="9999-12-31"
-        [value]="ends().from.date"
-        (input)="enter('from', 'date', from)"
-      />
-    </mat-form-field>
-    <mat-form-field class="w-44">
-      <mat-label>Started to</mat-label>
-      <input
-        matInput
-        #to
-        type="date"
-        max="9999-12-31"
-        [value]="ends().to.date"
-        (input)="enter('to', 'date', to)"
-      />
-    </mat-form-field>
-    <mat-button-toggle-group
-      class="periods"
-      aria-label="Period"
-      hideSingleSelectionIndicator
-      [value]="filters().period"
-      (change)="choosePeriod($event.value)"
-    >
-      @for (period of periods; track period.value) {
-        <mat-button-toggle [value]="period.value">{{ period.label }}</mat-button-toggle>
-      }
-    </mat-button-toggle-group>
-  </div>
+  @if (noDate(); as text) {
+    <p class="field-problem m-0" role="alert">
+      “{{ text }}” is not a date. Write it like 31/12/2026 or 31 Dec 2026.
+    </p>
+  }
   <div id="more-filters" [hidden]="!open()">
     @if (open()) {
       <div class="flex flex-wrap items-center gap-3">
@@ -120,7 +110,7 @@
             type="time"
             [disabled]="!ends().from.date"
             [value]="ends().from.time"
-            (input)="enter('from', 'time', fromTime)"
+            (input)="enterTime('from', fromTime)"
           />
         </mat-form-field>
         <mat-form-field class="w-44">
@@ -131,7 +121,7 @@
             type="time"
             [disabled]="!ends().to.date"
             [value]="ends().to.time"
-            (input)="enter('to', 'time', toTime)"
+            (input)="enterTime('to', toTime)"
           />
         </mat-form-field>
       </div>

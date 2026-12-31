@@ -7,27 +7,28 @@ import {
   input,
   linkedSignal,
   LOCALE_ID,
-  model,
+  signal,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDatepickerInputEvent, MatDatepickerModule } from '@angular/material/datepicker';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RunSummary } from '~/shared/models/run.model';
+import { ReportFilters } from '~/features/reports/services/report-filters';
+import { provideDayFirstDates } from '~/features/reports/utils/day-first-date-adapter';
 import {
   CATEGORIES,
   customRange,
   isFiltered,
   lastMinute,
   NO_FILTERS,
-  Period,
-  PERIODS,
   RunFilters,
   TimeRange,
   VERDICTS,
   WORKLOADS,
 } from '~/features/reports/utils/run-filters';
+import { PeriodShortcutsComponent } from '../period-shortcuts/period-shortcuts.component';
 
 type End = 'from' | 'to';
 
@@ -46,27 +47,32 @@ function textOf({ date, time }: Moment): string {
   return time ? `${date}T${time}` : date;
 }
 
+function dateOf(day: string): Date | null {
+  return day ? new Date(`${day}T00:00`) : null;
+}
+
 /** Which runs the list shows: every filter narrows it further. */
 @Component({
   selector: 'kronos-report-filters',
   imports: [
     MatButtonModule,
-    MatButtonToggleModule,
+    MatDatepickerModule,
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
   ],
+  providers: provideDayFirstDates(),
   templateUrl: './report-filters.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReportFiltersComponent {
   /** All runs that the person may see, for the names of their applications. */
   readonly runs = input.required<RunSummary[]>();
-  readonly filters = model.required<RunFilters>();
   /** What the period of the filters means now. */
   readonly range = input.required<TimeRange>();
 
-  protected readonly periods = PERIODS;
+  protected readonly filters = inject(ReportFilters).current;
+  protected readonly shortcuts = PeriodShortcutsComponent;
   protected readonly categories = CATEGORIES;
   protected readonly workloads = WORKLOADS;
   protected readonly verdicts = VERDICTS;
@@ -99,6 +105,14 @@ export class ReportFiltersComponent {
       ? { from: momentOf(from), to: momentOf(to) }
       : { from: momentOf(this.day(range.from)), to: momentOf(this.day(lastMinute(range))) };
   });
+  // Dates of their own, which stay the same object while the day does: the picker writes a new one into its field, over
+  // what somebody is typing there. The page reads the runs again every few seconds.
+  private readonly fromDay = computed(() => this.ends().from.date);
+  private readonly toDay = computed(() => this.ends().to.date);
+  protected readonly fromDate = computed(() => dateOf(this.fromDay()));
+  protected readonly toDate = computed(() => dateOf(this.toDay()));
+  /** What was typed as a date and is none. The filter before it stays. */
+  protected readonly noDate = signal('');
   /** How many filters under "More filters" narrow the list. */
   protected readonly more = computed(() => {
     const { applicationId, workload } = this.filters();
@@ -115,26 +129,46 @@ export class ReportFiltersComponent {
   private readonly locale = inject(LOCALE_ID);
 
   protected change(changes: Partial<RunFilters>): void {
+    this.noDate.set('');
     this.filters.set({ ...this.filters(), ...changes });
   }
 
-  protected choosePeriod(period: Period): void {
-    this.change({ period, from: '', to: '' });
-  }
-
-  /** A date or a time that is only half typed changes nothing yet. A time belongs to its date. */
-  protected enter(end: End, part: 'date' | 'time', { value, validity }: HTMLInputElement): void {
-    if (validity.badInput) {
+  /** A day that was typed to its end or chosen in the calendar. */
+  protected enterDate(
+    end: End,
+    { target, targetElement, value }: MatDatepickerInputEvent<Date>,
+  ): void {
+    const typed = (targetElement as HTMLInputElement).value.trim();
+    if (!value && typed) {
+      target.value = end === 'from' ? this.fromDate() : this.toDate();
+      this.noDate.set(typed);
       return;
     }
+    const date = this.day(value);
+    if (date === this.ends()[end].date) {
+      this.noDate.set('');
+    } else {
+      this.enter(end, { date });
+    }
+  }
+
+  /** A time that is only half typed changes nothing yet. */
+  protected enterTime(end: End, { value, validity }: HTMLInputElement): void {
+    if (!validity.badInput) {
+      this.enter(end, { time: value });
+    }
+  }
+
+  /** A time belongs to its date, and goes with it. */
+  private enter(end: End, part: Partial<Moment>): void {
     const { from, to } = this.ends();
-    const moment: Moment = { ...this.ends()[end], [part]: value };
-    const typed = moment.date && textOf(moment);
-    this.change(end === 'from' ? customRange(typed, textOf(to)) : customRange(textOf(from), typed));
+    const moment: Moment = { ...this.ends()[end], ...part };
+    const text = moment.date && textOf(moment);
+    this.change(end === 'from' ? customRange(text, textOf(to)) : customRange(textOf(from), text));
   }
 
   protected reset(): void {
-    this.filters.set(NO_FILTERS);
+    this.change(NO_FILTERS);
   }
 
   private day(date: Date | null): string {

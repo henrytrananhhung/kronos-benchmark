@@ -1,0 +1,14 @@
+<div class="flex flex-wrap gap-2 px-3 pt-3" role="group" aria-label="Period">
+  @for (period of periods; track period.value) {
+    <button
+      mat-stroked-button
+      type="button"
+      [class.chosen]="filters().period === period.value"
+      [attr.aria-pressed]="filters().period === period.value"
+      (click)="choose(period.value)"
+    >
+      {{ period.label }}
+    </button>
+  }
+</div>
+<mat-calendar-header />

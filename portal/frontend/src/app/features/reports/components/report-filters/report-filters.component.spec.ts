@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { RunSummary } from '~/shared/models/run.model';
+import { ReportFilters } from '~/features/reports/services/report-filters';
 import { NO_FILTERS, rangeOf, RunFilters } from '~/features/reports/utils/run-filters';
 import { ReportFiltersComponent } from './report-filters.component';
 
@@ -18,20 +19,23 @@ describe('ReportFiltersComponent', () => {
     vi.useFakeTimers({ now: new Date(2026, 11, 31, 15, 30), toFake: ['Date'] });
     fixture = TestBed.createComponent(ReportFiltersComponent);
     fixture.componentRef.setInput('runs', RUNS);
-    show(NO_FILTERS);
-    // As the page does: the range follows the filters.
-    fixture.componentInstance.filters.subscribe((filters) => show(filters));
+    render();
   });
 
-  function show(filters: RunFilters): void {
-    fixture.componentRef.setInput('filters', filters);
-    fixture.componentRef.setInput('range', rangeOf(filters, new Date()));
+  /** As the page does: the range follows the filters. */
+  function render(): void {
+    fixture.componentRef.setInput('range', rangeOf(filters(), new Date()));
     fixture.detectChanges();
+  }
+
+  function show(filters: RunFilters): void {
+    TestBed.inject(ReportFilters).current.set(filters);
+    render();
   }
 
   afterEach(() => vi.useRealTimers());
 
-  const filters = () => fixture.componentInstance.filters();
+  const filters = () => TestBed.inject(ReportFilters).current();
   const element = () => fixture.nativeElement as HTMLElement;
   const field = (label: string) =>
     [...element().querySelectorAll('mat-form-field')].find(
@@ -40,18 +44,22 @@ describe('ReportFiltersComponent', () => {
   const reset = () => element().querySelector<HTMLButtonElement>('button.reset')!;
   const more = () => element().querySelector<HTMLButtonElement>('button.more')!;
   const input = (label: string) => field(label).querySelector('input')!;
-  const chosen = (group: string) =>
-    element().querySelector(`${group} .mat-button-toggle-checked`)?.textContent?.trim();
+  const from = () => element().querySelector<HTMLInputElement>('[aria-label="Started from"]')!;
+  const to = () => element().querySelector<HTMLInputElement>('[aria-label="Started to"]')!;
+  const chosen = (label: string) =>
+    field(label).querySelector('.mat-mdc-select-value')?.textContent?.trim();
+  const alert = () => element().querySelector('[role="alert"]')?.textContent?.trim();
 
   function press(target: HTMLElement): void {
     target.click();
-    fixture.detectChanges();
+    render();
   }
 
-  /** Kind and period need one click: every choice is visible. */
-  function pick(group: string, label: string): void {
+  /** The shortcuts are in the calendar, which one click opens and closes. */
+  function pickPeriod(label: string): void {
+    press(element().querySelector<HTMLElement>('mat-datepicker-toggle button')!);
     press(
-      [...element().querySelectorAll<HTMLElement>(`${group} button`)].find(
+      [...document.querySelectorAll<HTMLElement>('kronos-period-shortcuts button')].find(
         (one) => one.textContent?.trim() === label,
       )!,
     );
@@ -67,13 +75,20 @@ describe('ReportFiltersComponent', () => {
     options(label)
       .find((one) => one.textContent?.trim() === option)!
       .click();
-    fixture.detectChanges();
+    render();
   }
 
   function type(input: HTMLInputElement, value: string): void {
     input.value = value;
     input.dispatchEvent(new Event('input'));
-    fixture.detectChanges();
+    render();
+  }
+
+  /** Types a date and leaves its field. */
+  function enter(input: HTMLInputElement, value: string): void {
+    type(input, value);
+    input.dispatchEvent(new Event('change'));
+    render();
   }
 
   it('lists the applications by name, with the ID only where two have the same one', () => {
@@ -95,18 +110,16 @@ describe('ReportFiltersComponent', () => {
     expect(field('Application').querySelector('.mat-mdc-select-value')?.textContent).toContain('a');
   });
 
-  it('shows only search, kind, verdict and the dates until more filters are asked for', () => {
+  it('shows only search, kind, verdict and the dates until more filters are asked for', async () => {
+    // A select writes its value a moment after it is drawn.
+    await fixture.whenStable();
+    render();
     const labels = () =>
       [...element().querySelectorAll('mat-label')].map((label) => label.textContent);
 
-    expect(labels()).toEqual([
-      'Search application or run ID',
-      'Verdict',
-      'Started from',
-      'Started to',
-    ]);
-    expect(chosen('.kinds')).toBe('All kinds');
-    expect(chosen('.periods')).toBe('All time');
+    expect(labels()).toEqual(['Search application or run ID', 'Kind', 'Verdict', 'Started']);
+    expect([chosen('Kind'), chosen('Verdict')]).toEqual(['All', 'All']);
+    expect(document.querySelector('kronos-period-shortcuts')).toBeNull();
     expect(more().getAttribute('aria-expanded')).toBe('false');
 
     press(more());
@@ -134,9 +147,9 @@ describe('ReportFiltersComponent', () => {
     expect(reset().disabled).toBe(true);
 
     type(input('Search application or run ID'), 'park');
-    pick('.kinds', 'Custom');
+    choose('Kind', 'Custom');
     choose('Verdict', 'Needs review');
-    pick('.periods', 'Last 7 days');
+    pickPeriod('Last 7 days');
     press(more());
     choose('Workload', 'custom race');
 
@@ -153,41 +166,67 @@ describe('ReportFiltersComponent', () => {
 
     expect(filters()).toEqual(NO_FILTERS);
     expect(input('Search application or run ID').value).toBe('');
-    expect([chosen('.kinds'), chosen('.periods')]).toEqual(['All kinds', 'All time']);
+    expect([chosen('Kind'), chosen('Verdict')]).toEqual(['All', 'All']);
+    expect([from().value, to().value]).toEqual(['', '']);
     expect(reset().disabled).toBe(true);
   });
 
   it('has nothing to reset after a filter was taken back by hand', () => {
-    pick('.kinds', 'Trial');
+    choose('Kind', 'Trial');
     expect(reset().disabled).toBe(false);
 
-    pick('.kinds', 'All kinds');
+    choose('Kind', 'All');
     expect(reset().disabled).toBe(true);
   });
 
   it('writes the days of a period into the dates, from where they can be changed', () => {
-    expect([input('Started from').value, input('Started to').value]).toEqual(['', '']);
+    expect([from().value, to().value]).toEqual(['', '']);
 
-    pick('.periods', 'Last 7 days');
-    expect(input('Started from').value).toBe('2026-12-25');
-    expect(input('Started to').value).toBe('2026-12-31');
+    pickPeriod('Last 7 days');
+    expect([from().value, to().value]).toEqual(['25 Dec 2026', '31 Dec 2026']);
     expect(filters()).toEqual({ ...NO_FILTERS, period: 'LAST_7_DAYS' });
 
-    type(input('Started from'), '2026-12-20');
+    enter(from(), '20/12/2026');
+    expect(from().value).toBe('20 Dec 2026');
     expect(filters()).toEqual({
       ...NO_FILTERS,
       period: 'CUSTOM',
       from: '2026-12-20',
       to: '2026-12-31',
     });
-    expect(chosen('.periods')).toBeUndefined();
+  });
+
+  it('marks the chosen period in the calendar', () => {
+    pickPeriod('Yesterday');
+    press(element().querySelector<HTMLElement>('mat-datepicker-toggle button')!);
+
+    const pressed = document.querySelectorAll('kronos-period-shortcuts [aria-pressed="true"]');
+    expect([...pressed].map((one) => one.textContent?.trim())).toEqual(['Yesterday']);
+  });
+
+  it('takes a range from the calendar: the first day, then the last', () => {
+    const day = (label: string) =>
+      document.querySelector<HTMLElement>(`.mat-calendar-body-cell[aria-label="${label}"]`)!;
+
+    pickPeriod('Last 7 days');
+    press(element().querySelector<HTMLElement>('mat-datepicker-toggle button')!);
+    press(day('3 December 2026'));
+    expect(filters()).toEqual({ ...NO_FILTERS, period: 'CUSTOM', from: '2026-12-03' });
+
+    press(day('9 December 2026'));
+    expect(filters()).toEqual({
+      ...NO_FILTERS,
+      period: 'CUSTOM',
+      from: '2026-12-03',
+      to: '2026-12-09',
+    });
   });
 
   it('takes one date alone, and is all time again when both are emptied', () => {
-    type(input('Started to'), '2026-12-20');
+    enter(to(), '20.12.2026');
     expect(filters()).toEqual({ ...NO_FILTERS, period: 'CUSTOM', to: '2026-12-20' });
 
-    type(input('Started to'), '');
+    enter(to(), '');
     expect(filters()).toEqual(NO_FILTERS);
   });
 
@@ -195,28 +234,47 @@ describe('ReportFiltersComponent', () => {
     press(more());
     expect(input('Time on the first day').disabled).toBe(true);
 
-    type(input('Started from'), '2026-12-20');
+    enter(from(), '20/12/2026');
     type(input('Time on the first day'), '09:15');
     expect(filters().from).toBe('2026-12-20T09:15');
 
-    type(input('Started from'), '2026-12-21');
+    enter(from(), '21/12/2026');
     expect(filters().from).toBe('2026-12-21T09:15');
 
     type(input('Time on the first day'), '');
     expect(filters().from).toBe('2026-12-21');
 
     type(input('Time on the first day'), '10:00');
-    type(input('Started from'), '');
+    enter(from(), '');
     expect(filters()).toEqual(NO_FILTERS);
   });
 
-  it('changes nothing while a date is only half typed', () => {
-    type(input('Started from'), '2026-12-20');
-    vi.spyOn(input('Started from'), 'validity', 'get').mockReturnValue({
-      badInput: true,
-    } as ValidityState);
-    type(input('Started from'), '');
+  it('changes nothing while a date is only half typed, also when the runs are read again', () => {
+    enter(from(), '20/12/2026');
+    type(from(), '3/1');
+    fixture.componentRef.setInput('runs', [...RUNS]);
+    render();
 
+    expect(from().value).toBe('3/1');
     expect(filters().from).toBe('2026-12-20');
+  });
+
+  it('says what is not a date, and shows the one that still counts', () => {
+    enter(from(), '20/12/2026');
+    enter(from(), '31/02/2026');
+
+    expect(alert()).toContain('“31/02/2026” is not a date.');
+    expect(from().value).toBe('20 Dec 2026');
+    expect(filters().from).toBe('2026-12-20');
+
+    enter(from(), '20/12/2026');
+    expect(alert()).toBeUndefined();
+  });
+
+  it('does not make a typed range of a period whose date was only confirmed', () => {
+    pickPeriod('Last 7 days');
+    enter(from(), '25/12/2026');
+
+    expect(filters()).toEqual({ ...NO_FILTERS, period: 'LAST_7_DAYS' });
   });
 });
