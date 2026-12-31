@@ -173,7 +173,10 @@ describe('ReportsPageComponent', () => {
       fixture.detectChanges();
     };
     const choose = (application: string) => {
-      click(page().querySelector<HTMLElement>('.mat-mdc-select-trigger')!);
+      if (!page().querySelector('#more-filters mat-select')) {
+        click(page().querySelector<HTMLElement>('button.more')!);
+      }
+      click(page().querySelector<HTMLElement>('#more-filters .mat-mdc-select-trigger')!);
       click(
         [...document.querySelectorAll<HTMLElement>('mat-option')].find(
           (option) => option.textContent?.trim() === application,

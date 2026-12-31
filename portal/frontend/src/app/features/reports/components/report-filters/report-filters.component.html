@@ -1,92 +1,140 @@
 <form
-  class="flex flex-wrap items-center gap-3 print:hidden"
+  class="flex flex-col gap-3 print:hidden"
   role="search"
   aria-label="Filter the runs"
   (submit)="$event.preventDefault()"
 >
-  <mat-form-field class="w-72">
-    <mat-label>Search application or run ID</mat-label>
-    <input
-      matInput
-      #search
-      type="search"
-      autocomplete="off"
-      spellcheck="false"
-      [value]="filters().search"
-      (input)="change({ search: search.value })"
-    />
-  </mat-form-field>
-  <mat-form-field class="w-52">
-    <mat-label>Application</mat-label>
-    <mat-select
-      [value]="filters().applicationId"
-      (valueChange)="change({ applicationId: $event })"
-      panelWidth="auto"
+  <div class="flex flex-wrap items-center gap-3">
+    <mat-form-field class="w-72">
+      <mat-label>Search application or run ID</mat-label>
+      <input
+        matInput
+        #search
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        [value]="filters().search"
+        (input)="change({ search: search.value })"
+      />
+    </mat-form-field>
+    <mat-button-toggle-group
+      class="kinds"
+      aria-label="Kind"
+      hideSingleSelectionIndicator
+      [value]="filters().category"
+      (change)="change({ category: $event.value })"
     >
-      <mat-option value="">All</mat-option>
-      @for (application of applications(); track application.id) {
-        <mat-option [value]="application.id">{{ application.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field class="w-40">
-    <mat-label>Verdict</mat-label>
-    <mat-select [value]="filters().verdict" (valueChange)="change({ verdict: $event })">
-      <mat-option value="">All</mat-option>
-      @for (verdict of verdicts; track verdict.value) {
-        <mat-option [value]="verdict.value">{{ verdict.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field class="w-32">
-    <mat-label>Kind</mat-label>
-    <mat-select [value]="filters().category" (valueChange)="change({ category: $event })">
-      <mat-option value="">All</mat-option>
+      <mat-button-toggle value="">All kinds</mat-button-toggle>
       @for (category of categories; track category.value) {
-        <mat-option [value]="category.value">{{ category.label }}</mat-option>
+        <mat-button-toggle [value]="category.value">{{ category.label }}</mat-button-toggle>
       }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field class="w-44">
-    <mat-label>Workload</mat-label>
-    <mat-select [value]="filters().workload" (valueChange)="change({ workload: $event })">
-      <mat-option value="">All</mat-option>
-      @for (workload of workloads; track workload.value) {
-        <mat-option [value]="workload.value">{{ workload.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  <mat-form-field class="w-40">
-    <mat-label>Started</mat-label>
-    <mat-select [value]="filters().period" (valueChange)="choosePeriod($event)">
-      @for (period of periods; track period.value) {
-        <mat-option [value]="period.value">{{ period.label }}</mat-option>
-      }
-    </mat-select>
-  </mat-form-field>
-  @if (filters().period === 'CUSTOM') {
-    <mat-form-field class="w-60">
-      <mat-label>From</mat-label>
+    </mat-button-toggle-group>
+    <mat-form-field class="w-44">
+      <mat-label>Verdict</mat-label>
+      <mat-select [value]="filters().verdict" (valueChange)="change({ verdict: $event })">
+        <mat-option value="">All</mat-option>
+        @for (verdict of verdicts; track verdict.value) {
+          <mat-option [value]="verdict.value">{{ verdict.label }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button
+      mat-stroked-button
+      class="more"
+      type="button"
+      aria-controls="more-filters"
+      [attr.aria-expanded]="open()"
+      (click)="open.set(!open())"
+    >
+      {{ open() ? 'Fewer filters' : 'More filters' }}{{ more() > 0 ? ' (' + more() + ')' : '' }}
+    </button>
+    <button mat-button class="reset" type="button" [disabled]="!active()" (click)="reset()">
+      Reset filters
+    </button>
+  </div>
+  <div class="flex flex-wrap items-center gap-3" role="group" aria-label="When the run was started">
+    <mat-form-field class="w-44">
+      <mat-label>Started from</mat-label>
       <input
         matInput
         #from
-        type="datetime-local"
-        max="9999-12-31T23:59"
-        [value]="filters().from"
-        (input)="typed('from', from)"
+        type="date"
+        max="9999-12-31"
+        [value]="ends().from.date"
+        (input)="enter('from', 'date', from)"
       />
     </mat-form-field>
-    <mat-form-field class="w-60">
-      <mat-label>To, this minute included</mat-label>
+    <mat-form-field class="w-44">
+      <mat-label>Started to</mat-label>
       <input
         matInput
         #to
-        type="datetime-local"
-        max="9999-12-31T23:59"
-        [value]="filters().to"
-        (input)="typed('to', to)"
+        type="date"
+        max="9999-12-31"
+        [value]="ends().to.date"
+        (input)="enter('to', 'date', to)"
       />
     </mat-form-field>
-  }
-  <button mat-button type="button" [disabled]="!active()" (click)="reset()">Reset filters</button>
+    <mat-button-toggle-group
+      class="periods"
+      aria-label="Period"
+      hideSingleSelectionIndicator
+      [value]="filters().period"
+      (change)="choosePeriod($event.value)"
+    >
+      @for (period of periods; track period.value) {
+        <mat-button-toggle [value]="period.value">{{ period.label }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+  </div>
+  <div id="more-filters" [hidden]="!open()">
+    @if (open()) {
+      <div class="flex flex-wrap items-center gap-3">
+        <mat-form-field class="w-72">
+          <mat-label>Application</mat-label>
+          <mat-select
+            panelWidth="auto"
+            [value]="filters().applicationId"
+            (valueChange)="change({ applicationId: $event })"
+          >
+            <mat-option value="">All</mat-option>
+            @for (application of applications(); track application.id) {
+              <mat-option [value]="application.id">{{ application.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field class="w-44">
+          <mat-label>Workload</mat-label>
+          <mat-select [value]="filters().workload" (valueChange)="change({ workload: $event })">
+            <mat-option value="">All</mat-option>
+            @for (workload of workloads; track workload.value) {
+              <mat-option [value]="workload.value">{{ workload.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+        <mat-form-field class="w-44">
+          <mat-label>Time on the first day</mat-label>
+          <input
+            matInput
+            #fromTime
+            type="time"
+            [disabled]="!ends().from.date"
+            [value]="ends().from.time"
+            (input)="enter('from', 'time', fromTime)"
+          />
+        </mat-form-field>
+        <mat-form-field class="w-44">
+          <mat-label>Time on the last day</mat-label>
+          <input
+            matInput
+            #toTime
+            type="time"
+            [disabled]="!ends().to.date"
+            [value]="ends().to.time"
+            (input)="enter('to', 'time', toTime)"
+          />
+        </mat-form-field>
+      </div>
+    }
+  </div>
 </form>

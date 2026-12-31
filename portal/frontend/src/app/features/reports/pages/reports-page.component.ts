@@ -75,7 +75,7 @@ export class ReportsPageComponent {
 
   /** The time that "Today" counts from. New with every answer, so that a page left open goes on after midnight. */
   private readonly now = signal(new Date());
-  private readonly period = computed(() => rangeOf(this.filters(), this.now()));
+  protected readonly period = computed(() => rangeOf(this.filters(), this.now()));
   /** The first and the last minute of the chosen period. Null when there is no limit. */
   protected readonly range = computed(() => {
     const period = this.period();

@@ -12,13 +12,13 @@ interface Option<T extends string> {
   label: string;
 }
 
+/** The periods with one click. Every other range is typed as its first and last day. */
 export const PERIODS: Option<Period>[] = [
-  { value: 'ALL', label: 'All time' },
   { value: 'TODAY', label: 'Today' },
   { value: 'YESTERDAY', label: 'Yesterday' },
   { value: 'LAST_7_DAYS', label: 'Last 7 days' },
   { value: 'LAST_30_DAYS', label: 'Last 30 days' },
-  { value: 'CUSTOM', label: 'Custom range' },
+  { value: 'ALL', label: 'All time' },
 ];
 export const CATEGORIES: Option<RunCategory>[] = [
   { value: 'OFFICIAL', label: 'Official' },
@@ -55,7 +55,10 @@ export interface RunFilters {
   workload: WorkloadFilter | '';
   /** When the run was started, in the time zone of the browser, like every time on the page. */
   period: Period;
-  /** Only for the period CUSTOM: "2026-12-31T18:30". Empty: no limit on this side. */
+  /**
+   * Only for the period CUSTOM: "2026-12-31" for the whole day, or "2026-12-31T18:30" for a minute of it. Both ends
+   * belong to the range. Empty: no limit on this side.
+   */
   from: string;
   to: string;
 }
@@ -89,23 +92,28 @@ export function filtersOf(query: ParamMap): RunFilters {
   const text = (name: keyof RunFilters) => query.get(name) ?? '';
   const one = <T extends string>(name: keyof RunFilters, options: Option<T>[]) =>
     options.find(({ value }) => value === text(name))?.value;
-  const period = one('period', PERIODS) ?? 'ALL';
-  const minute = (name: 'from' | 'to') =>
-    period === 'CUSTOM' &&
-    /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(text(name)) &&
-    !Number.isNaN(Date.parse(text(name)))
+  const end = (name: 'from' | 'to') =>
+    /^\d{4}-\d\d-\d\d(T\d\d:\d\d)?$/.test(text(name)) && !Number.isNaN(Date.parse(text(name)))
       ? text(name)
       : '';
+  const period = one('period', PERIODS);
+  const range = period ? NO_RANGE : customRange(end('from'), end('to'));
   return {
     search: text('search'),
     applicationId: text('applicationId'),
     verdict: one('verdict', VERDICTS) ?? '',
     category: one('category', CATEGORIES) ?? '',
     workload: one('workload', WORKLOADS) ?? '',
-    period,
-    from: minute('from'),
-    to: minute('to'),
+    ...range,
+    period: period ?? range.period,
   };
+}
+
+const NO_RANGE = { period: 'ALL', from: '', to: '' } as const;
+
+/** The filters for a typed range. Without any end it is all time. */
+export function customRange(from: string, to: string): Pick<RunFilters, 'period' | 'from' | 'to'> {
+  return from || to ? { period: 'CUSTOM', from, to } : NO_RANGE;
 }
 
 /** From the first moment up to, but without, the second. Null: no limit on this side. */
@@ -121,7 +129,14 @@ function midnight(now: Date, days: number): Date {
   return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
 }
 
-/** Whole days for the fixed periods, today included. Of a custom range, the last minute belongs to it as a whole. */
+/** The first moment after the day or the minute, which belongs to the range as a whole. */
+function after(end: string): Date {
+  return end.includes('T')
+    ? new Date(new Date(end).getTime() + MINUTE)
+    : midnight(new Date(`${end}T00:00`), 1);
+}
+
+/** Whole days for the fixed periods, today included. */
 export function rangeOf({ period, from, to }: RunFilters, now: Date): TimeRange {
   switch (period) {
     case 'ALL':
@@ -136,8 +151,9 @@ export function rangeOf({ period, from, to }: RunFilters, now: Date): TimeRange 
       return { from: midnight(now, -29), before: midnight(now, 1) };
     case 'CUSTOM':
       return {
-        from: from ? new Date(from) : null,
-        before: to ? new Date(new Date(to).getTime() + MINUTE) : null,
+        // A date without a time would count as UTC.
+        from: from ? new Date(from.includes('T') ? from : `${from}T00:00`) : null,
+        before: to ? after(to) : null,
       };
   }
 }

@@ -106,9 +106,32 @@ describe('filterRuns', () => {
     expect(found(four, { period: 'CUSTOM', from: to, to: from })).toEqual([]);
   });
 
+  it('includes the first and the last day of a range without times as a whole', () => {
+    const four = [
+      run('before', { requestedAt: at(2026, 11, 17, 23, 59, 59, 999) }),
+      run('first', { requestedAt: at(2026, 11, 18, 0, 0) }),
+      run('last', { requestedAt: at(2026, 11, 19, 23, 59, 59, 999) }),
+      run('after', { requestedAt: at(2026, 11, 20, 0, 0) }),
+    ];
+
+    expect(found(four, { period: 'CUSTOM', from: '2026-12-18', to: '2026-12-19' })).toEqual([
+      'first',
+      'last',
+    ]);
+    expect(found(four, { period: 'CUSTOM', from: '2026-12-18T00:01', to: '2026-12-19' })).toEqual([
+      'last',
+    ]);
+  });
+
   it('counts days of the calendar and not 24 hours, also when the clock changes', () => {
     for (const now of [new Date(2026, 2, 29, 12), new Date(2026, 9, 25, 12)]) {
       const { from, before } = rangeOf({ ...NO_FILTERS, period: 'TODAY' }, now);
+
+      const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${now.getDate()}`;
+      expect(rangeOf({ ...NO_FILTERS, period: 'CUSTOM', from: day, to: day }, now)).toEqual({
+        from,
+        before,
+      });
 
       expect([from!.getHours(), before!.getHours()]).toEqual([0, 0]);
       expect(before!.getDate()).toBe(now.getDate() + 1);
@@ -157,7 +180,12 @@ describe('the filters in the address', () => {
         to: '2026-99-99T10:00',
         other: '1',
       }),
-    ).toEqual({ ...NO_FILTERS, period: 'CUSTOM' });
+    ).toEqual(NO_FILTERS);
+    expect(read({ to: '2026-12-20' })).toEqual({
+      ...NO_FILTERS,
+      period: 'CUSTOM',
+      to: '2026-12-20',
+    });
     expect(read({ period: 'TODAY', from: '2026-12-20T09:00' })).toEqual({
       ...NO_FILTERS,
       period: 'TODAY',

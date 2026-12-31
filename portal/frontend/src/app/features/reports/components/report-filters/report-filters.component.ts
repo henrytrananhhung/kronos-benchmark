@@ -5,31 +5,57 @@ import {
   computed,
   inject,
   input,
+  linkedSignal,
   LOCALE_ID,
   model,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { RunSummary } from '~/shared/models/run.model';
 import {
   CATEGORIES,
+  customRange,
   isFiltered,
   lastMinute,
   NO_FILTERS,
   Period,
   PERIODS,
-  rangeOf,
   RunFilters,
+  TimeRange,
   VERDICTS,
   WORKLOADS,
 } from '~/features/reports/utils/run-filters';
 
+type End = 'from' | 'to';
+
+/** One end of a typed range. Without a time, it is the whole day. */
+interface Moment {
+  date: string;
+  time: string;
+}
+
+function momentOf(text: string): Moment {
+  const [date, time = ''] = text.split('T');
+  return { date, time };
+}
+
+function textOf({ date, time }: Moment): string {
+  return time ? `${date}T${time}` : date;
+}
+
 /** Which runs the list shows: every filter narrows it further. */
 @Component({
   selector: 'kronos-report-filters',
-  imports: [MatButtonModule, MatFormFieldModule, MatInputModule, MatSelectModule],
+  imports: [
+    MatButtonModule,
+    MatButtonToggleModule,
+    MatFormFieldModule,
+    MatInputModule,
+    MatSelectModule,
+  ],
   templateUrl: './report-filters.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -37,6 +63,8 @@ export class ReportFiltersComponent {
   /** All runs that the person may see, for the names of their applications. */
   readonly runs = input.required<RunSummary[]>();
   readonly filters = model.required<RunFilters>();
+  /** What the period of the filters means now. */
+  readonly range = input.required<TimeRange>();
 
   protected readonly periods = PERIODS;
   protected readonly categories = CATEGORIES;
@@ -63,6 +91,25 @@ export class ReportFiltersComponent {
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
+  /** The first and the last day in the two fields, also of a period that was chosen with one click. */
+  protected readonly ends = computed((): Record<End, Moment> => {
+    const { period, from, to } = this.filters();
+    const range = this.range();
+    return period === 'CUSTOM'
+      ? { from: momentOf(from), to: momentOf(to) }
+      : { from: momentOf(this.day(range.from)), to: momentOf(this.day(lastMinute(range))) };
+  });
+  /** How many filters under "More filters" narrow the list. */
+  protected readonly more = computed(() => {
+    const { applicationId, workload } = this.filters();
+    return [applicationId, workload, this.ends().from.time, this.ends().to.time].filter(Boolean)
+      .length;
+  });
+  /** Open when a filter in it counts, for example after a reload. It can be closed again. */
+  protected readonly open = linkedSignal<boolean, boolean>({
+    source: () => this.more() > 0,
+    computation: (counts, previous) => counts || (previous?.value ?? false),
+  });
   protected readonly active = computed(() => isFiltered(this.filters()));
 
   private readonly locale = inject(LOCALE_ID);
@@ -71,33 +118,26 @@ export class ReportFiltersComponent {
     this.filters.set({ ...this.filters(), ...changes });
   }
 
-  /** A custom range begins with the days that were chosen before, or with today, so that both ends are complete. */
   protected choosePeriod(period: Period): void {
-    if (period !== 'CUSTOM') {
-      this.change({ period, from: '', to: '' });
-      return;
-    }
-    const before = this.filters();
-    const range = rangeOf(
-      before.period === 'ALL' ? { ...before, period: 'TODAY' } : before,
-      new Date(),
-    );
-    this.change({ period, from: this.minute(range.from), to: this.minute(lastMinute(range)) });
+    this.change({ period, from: '', to: '' });
   }
 
-  /** A date that is only half typed changes nothing yet. */
-  protected typed(end: 'from' | 'to', { value, validity }: HTMLInputElement): void {
-    if (!validity.badInput) {
-      this.change({ [end]: value });
+  /** A date or a time that is only half typed changes nothing yet. A time belongs to its date. */
+  protected enter(end: End, part: 'date' | 'time', { value, validity }: HTMLInputElement): void {
+    if (validity.badInput) {
+      return;
     }
+    const { from, to } = this.ends();
+    const moment: Moment = { ...this.ends()[end], [part]: value };
+    const typed = moment.date && textOf(moment);
+    this.change(end === 'from' ? customRange(typed, textOf(to)) : customRange(textOf(from), typed));
   }
 
   protected reset(): void {
     this.filters.set(NO_FILTERS);
   }
 
-  /** In the form that a field for date and time uses, in the time zone of the browser. */
-  private minute(date: Date | null): string {
-    return date ? formatDate(date, "yyyy-MM-dd'T'HH:mm", this.locale) : '';
+  private day(date: Date | null): string {
+    return date ? formatDate(date, 'yyyy-MM-dd', this.locale) : '';
   }
 }

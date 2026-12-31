@@ -144,8 +144,8 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   changed.
 - **Reports draws the newest 50 runs, and 50 more with each click,** because drawing many of them takes long. The browser has
   every run that the person may see, so filters and search work there, cover those that are not drawn yet, and ask the portal
-  nothing. The time range is the start of a run in the time zone of the browser, like every time on the page, in whole days or, for
-  a custom range, whole minutes. The filters are in the address of the page and of a report opened from it, so a reload and a
+  nothing. The time range is the start of a run in the time zone of the browser, like every time on the page, in whole days, or in
+  whole minutes where a time is typed. The filters are in the address of the page and of a report opened from it, so a reload and a
   bookmark keep them; `ReportFilters` keeps them while another page is open. Whether a custom benchmark was a race comes from the
   workloads that the worker planned (`shape` of a run), not from its text.
 - **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
