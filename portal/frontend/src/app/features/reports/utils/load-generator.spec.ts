@@ -51,6 +51,14 @@ describe('generatorConclusion', () => {
     expect(older.kind).toBe('UNCLEAR');
   });
 
+  it('concludes nothing from invalid numbers, and says so', () => {
+    const invalid = { scheduled: 10, submitted: -5, dropped: 0 };
+    expect(generatorConclusion(execution({}, invalid), null)).toEqual({
+      kind: 'UNCLEAR',
+      facts: ['The numbers of planned, sent and dropped operations are invalid.'],
+    });
+  });
+
   it.each([
     ['packets dropped by Cloud NAT', execution({}), nat(12), 'dropped 12 packets'],
     ['an error of k6', execution({ k6ExitCode: 107 }), null, 'error code 107'],

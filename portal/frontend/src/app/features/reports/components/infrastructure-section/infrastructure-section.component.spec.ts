@@ -65,15 +65,18 @@ describe('InfrastructureSectionComponent', () => {
     expect(text).toContain('CPU per instance 2 vCPU');
     expect(text).toContain('CPU allocation only during requests');
     expect(text).toContain('Read before the load');
-    const cells = [...element.querySelectorAll('.resource tbody td')].map((cell) =>
-      cell.textContent.trim(),
+    expect(element.querySelector('.resource')!.textContent.replace(/\s+/g, ' ')).toContain(
+      'Highest sampled minute:CPU per instance, mean 63.5%',
     );
+    const cells = [...element.querySelectorAll('details tbody td')]
+      .slice(0, 4)
+      .map((cell) => cell.textContent.trim());
     expect(cells).toEqual(['41.3%', '63.5%', '2 vCPU', 'Observed, average']);
     // A minute without a value stays a gap.
     expect(text).toContain(
       '[CPU, mean of the instances|180|-30..180|Cloud Run service 1#0:2,63.5,]',
     );
-    expect(element.querySelector('details')!.open).toBe(false);
+    expect([...element.querySelectorAll('details')].some(({ open }) => open)).toBe(false);
   });
 
   it.each([
@@ -212,9 +215,85 @@ describe('InfrastructureSectionComponent', () => {
     expect(text).toContain('CPU per instance: 1 vCPU → 2 vCPU; CPU per instance: 2 vCPU → 1 vCPU');
     expect(text).toContain('(read again unchanged 2 times, last at');
     expect(element.querySelector('.resource')!.textContent).not.toContain('Latency');
-    expect(element.querySelector('details')!.textContent).toContain(
+    expect([...element.querySelectorAll('details')].at(-1)!.textContent).toContain(
       'Not the answer times of this report',
     );
+  });
+
+  it('says that Redis is not monitored, without a claim about its use', () => {
+    expect(show(infrastructureOf()).text).toContain(
+      'Memorystore for Redis: monitoring not enabled. It is optional. This report does not say whether the application uses Redis.',
+    );
+  });
+
+  it('warns about missing Redis measurements, which change nothing else', () => {
+    const redis = resourceOf({
+      id: 'redis-1',
+      type: 'REDIS',
+      optional: true,
+      label: 'Redis instance 1',
+      status: 'UNAVAILABLE',
+      executions: [
+        {
+          executionId: 'sustained-1',
+          metrics: [metricOf({ id: 'clients', label: 'Clients', missing: 'NO_PERMISSION' })],
+        },
+      ],
+    });
+    const { element, text } = show(infrastructureOf({ resources: [resourceOf(), redis] }));
+
+    const warning = element.querySelector('.resource kronos-message[data-kind="warning"]')!;
+    expect(warning.textContent).toContain('changes neither the result nor the official record');
+    expect(text).toContain('Clients not available (Kronos has no permission to read it)');
+    expect(text).not.toContain('monitoring not enabled');
+  });
+
+  it.each([
+    ['a required resource', { status: 'PARTIAL' }],
+    ['a complete Redis', { type: 'REDIS', optional: true }],
+    ['Redis in a run whose record still needs it', { type: 'REDIS', status: 'UNAVAILABLE' }],
+  ] as const)('gives no such warning for %s', (_, changes) => {
+    const { element } = show(infrastructureOf({ resources: [resourceOf(changes)] }));
+    expect(element.querySelector('.resource kronos-message')).toBeNull();
+  });
+
+  it('shows no number below zero: a time before the load has words, a wrong value is named', () => {
+    const generator = {
+      ...EXECUTION.generator!,
+      k6ExitCode: -1,
+      availableProcessors: -6,
+      peakCpuPercent: -3,
+      averageCpuPercent: -2.5,
+      network: { ...EXECUTION.generator!.network!, receivedBytes: -7, retransmittedSegments: -1 },
+      transportErrors: { TIMEOUT: -4 },
+    };
+    const { element, text } = show(
+      infrastructureOf({
+        resources: [
+          resourceOf({
+            executions: [
+              {
+                executionId: 'sustained-1',
+                metrics: [
+                  metricOf({
+                    overall: -4,
+                    highestMinute: -2,
+                    points: [{ second: -30, value: -5 }],
+                  }),
+                  metricOf({ id: 'answers5xx', points: [{ second: -90, value: -1 }] }),
+                ],
+              },
+            ],
+          }),
+        ],
+      }),
+      { ...EXECUTION, generator },
+    );
+    expect(text).toContain('30 before');
+    expect(text).toContain('Invalid measurement');
+    // The replaced chart shows its raw input, which the real one leaves out.
+    element.querySelectorAll('kronos-time-chart').forEach((chart) => chart.remove());
+    expect(element.textContent).not.toMatch(/[-−]\d/);
   });
 
   it('asks for another collection only where the portal allows it', () => {

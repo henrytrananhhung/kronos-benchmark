@@ -90,7 +90,7 @@ final class FinancialVerifier {
     private Check price(CheckRule rule) {
         Long audited = evidence.audit().status().priceMinor();
         boolean same = audited != null && audited == price;
-        return rule.result(same ? CheckStatus.PASS : CheckStatus.FAIL, "seed " + price + ", audit " + audited);
+        return rule.result(same ? CheckStatus.PASS : CheckStatus.FAIL, "seed " + price + ", audit " + inWords(audited));
     }
 
     private Check oneCharge(CheckRule rule) {
@@ -120,7 +120,7 @@ final class FinancialVerifier {
             } else if (count != 1) {
                 offenders.add(text + count + " charges");
             } else if (own.getFirst().amountMinor() != price) {
-                offenders.add(text + "charged " + own.getFirst().amountMinor());
+                offenders.add(text + "charged " + inWords(own.getFirst().amountMinor()));
             } else if (!own.getFirst().userId().equals(reservation.userId())) {
                 offenders.add(text + "charged to user " + own.getFirst().userId());
             }
@@ -142,7 +142,7 @@ final class FinancialVerifier {
                 .collect(Collectors.toMap(SeededUser::userId, SeededUser::initialBalanceMinor));
         return rule.judge(accounts(), accountsThat(account ->
                 account.openingMinor().equals(seeded.get(account.userId())) ? null
-                        : "opening " + account.openingMinor() + ", seeded " + seeded.get(account.userId())),
+                        : "opening " + inWords(account.openingMinor()) + ", seeded " + seeded.get(account.userId())),
                 "The opening balance must be the one from the seed");
     }
 
@@ -150,10 +150,10 @@ final class FinancialVerifier {
         return rule.judge(accounts(), accountsThat(account -> {
             long expected = account.openingMinor() + account.depositMinor() - account.chargedMinor();
             if (expected != account.closingMinor()) {
-                return "closing " + account.closingMinor() + " instead of " + expected;
+                return "closing " + inWords(account.closingMinor()) + " instead of " + inWords(expected);
             }
             // Since definition version 3: a reservation without enough money must be refused, not charged.
-            return account.closingMinor() < 0 ? "closing " + account.closingMinor() + ", below zero" : null;
+            return account.closingMinor() < 0 ? "closing " + inWords(account.closingMinor()) : null;
         }), "A deposit or charge changed the balance without a record, or a reservation was charged without enough "
                 + "money");
     }
@@ -168,9 +168,9 @@ final class FinancialVerifier {
         Function<AuditAccount, Long> expected =
                 account -> price * reservations.getOrDefault(account.userId(), 0L);
         List<String> tooLittle = accountsThat(account -> account.chargedMinor() >= expected.apply(account) ? null
-                : "charged " + account.chargedMinor() + " instead of " + expected.apply(account));
+                : "charged " + inWords(account.chargedMinor()) + " instead of " + expected.apply(account));
         List<String> tooMuch = accountsThat(account -> account.chargedMinor() <= expected.apply(account) ? null
-                : "charged " + account.chargedMinor() + " instead of " + expected.apply(account));
+                : "charged " + inWords(account.chargedMinor()) + " instead of " + expected.apply(account));
         // A reservation that the audit did not deliver could explain a higher amount, but never a lower one.
         boolean complete = evidence.isComplete(AuditSection.RESERVATIONS);
         return rule.judge(accounts(), complete ? joined(tooLittle, tooMuch) : tooLittle,
@@ -229,7 +229,12 @@ final class FinancialVerifier {
     }
 
     private static String stored(AuditAccount account) {
-        return account.depositCount() + " stored (" + account.depositMinor() + ")";
+        return account.depositCount() + " stored (" + inWords(account.depositMinor()) + ")";
+    }
+
+    /** An amount for a reader: "1000 below zero" instead of a minus, which is easily overlooked in a long list. */
+    private static String inWords(Long minor) {
+        return minor == null || minor >= 0 ? String.valueOf(minor) : String.valueOf(minor).substring(1) + " below zero";
     }
 
     private String accounts() {

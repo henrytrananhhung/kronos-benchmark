@@ -87,18 +87,47 @@
       <p class="shortfall" role="note">
         <strong>Workload target not reached.</strong>
         @for (row of shortfalls(); track row.id) {
-          {{ row.id }}: {{ row.sent | number }} of {{ row.scheduled | number }} planned operations
-          sent ({{ row.delivery | number: '1.2-2' }}%).&ngsp;
+          {{ row.id }}: {{ row.sent | measured }} of {{ row.scheduled | measured }} planned
+          operations sent ({{ row.delivery | measured: '1.2-2' : '%' }}).&ngsp;
         }
         The result judges business correctness. It does not show that the application handled the
         full official workload.
       </p>
     }
+    @if (failures(); as failed) {
+      <div class="failures print-together">
+        <h3 class="m-0 text-base">{{ failed.heading }}</h3>
+        <ul>
+          @for (finding of failed.findings; track $index) {
+            <li>
+              <kronos-status-indicator [status]="finding.status" />&ngsp;
+              <span class="text">
+                @if (report.executions.length > 1) {
+                  <span class="muted">{{ finding.workload }}:</span>&ngsp;
+                }
+                @for (check of finding.checks; track check.id; let last = $last) {
+                  <button type="button" class="plain-link" (click)="jump(check.row)">
+                    {{ check.description }}</button>{{ last ? '' : ', ' }}
+                }
+                <span class="found">
+                  Found: {{ finding.found }}
+                  @if (finding.affected > 0) {
+                    ({{ finding.affected | measured }} affected{{
+                      finding.example ? ', such as ' + finding.example : ''
+                    }})
+                  }
+                </span>
+              </span>
+            </li>
+          }
+        </ul>
+      </div>
+    }
     @if (report.problems.length > 0) {
       <h3 class="mt-3 text-base">Problems</h3>
       <ul class="m-0 pl-5">
         @for (problem of report.problems; track $index) {
-          <li>{{ problem }}</li>
+          <li>{{ problem | signsInWords }}</li>
         }
       </ul>
     }
@@ -116,7 +145,7 @@
           <tr>
             <th scope="col">Workload</th>
             <th scope="col">Result</th>
-            <th scope="col">Business correctness</th>
+            <th scope="col">Functional correctness</th>
             <th scope="col" class="number">Sent of planned</th>
             <th scope="col" class="number">Throughput, actual of target</th>
             <th scope="col" class="number">Technical errors</th>
@@ -147,10 +176,10 @@
               </td>
               <td class="number">
                 @if (row.delivery !== null) {
-                  {{ row.delivery | number: '1.2-2' }}%
+                  {{ row.delivery | measured: '1.2-2' : '%' }}
                   <div class="muted">
-                    {{ row.sent | number }} of {{ row.scheduled | number }},
-                    {{ row.dropped | number }}
+                    {{ row.sent | measured }} of {{ row.scheduled | measured }},
+                    {{ row.dropped | measured }}
                     dropped
                   </div>
                 } @else {
@@ -159,20 +188,20 @@
               </td>
               <td class="number">
                 @if (row.throughput !== null) {
-                  {{ row.throughput | number: '1.0-1' }} /s
-                  <div class="muted">of {{ (row.target | number) ?? '–' }} /s</div>
+                  {{ row.throughput | measured: '1.0-1' : ' /s' }}
+                  <div class="muted">of {{ (row.target | measured: '1.0-3' : ' /s') ?? '–' }}</div>
                 } @else {
                   {{ row.race ? 'One burst' : '–' }}
                 }
               </td>
               <td class="number" [attr.data-alert]="row.errors ? '' : null">
-                {{ row.errors === null ? '–' : (row.errors | number) }}
+                {{ row.errors === null ? '–' : (row.errors | measured) }}
                 @if (row.errorRate !== null) {
-                  <div class="muted">{{ row.errorRate | number: '1.0-3' }}%</div>
+                  <div class="muted">{{ row.errorRate | measured: '1.0-3' : '%' }}</div>
                 }
               </td>
               <td class="number">
-                {{ row.p95 === null ? '–' : (row.p95 | number: '1.0-1') + ' ms' }}
+                {{ (row.p95 | measured: '1.0-1' : ' ms') ?? '–' }}
               </td>
               <td>{{ row.mix }}</td>
             </tr>
@@ -180,6 +209,12 @@
         </tbody>
       </table>
     </div>
+
+    <p class="coverage mt-3">
+      <strong>Not verified by any benchmark of Kronos:</strong> that booking opens at 8 PM, first
+      come, first served, the encryption of passwords, the protected connection to the database, the
+      use of a key service, and the user interface. This report says nothing about them.
+    </p>
 
     @if (report.provisional) {
       <details class="report-details provisional mt-3">
@@ -189,14 +224,14 @@
         </summary>
         <ul class="m-0 mt-2 pl-5">
           @for (reason of report.provisionalReasons; track $index) {
-            <li>{{ reason }}</li>
+            <li>{{ reason | signsInWords }}</li>
           }
         </ul>
         <p class="mt-1">
-          Used limits: {{ report.limits.lossTolerancePercent | number }}% loss,
-          {{ report.limits.requestTimeoutMillis / 1000 | number }} s for a request,
-          {{ report.limits.settlementTimeoutSeconds | number }} s for finishing open work. They are
-          references for review, not approved requirements.
+          Used limits: {{ report.limits.lossTolerancePercent | measured }}% loss,
+          {{ report.limits.requestTimeoutMillis / 1000 | measured: '1.0-3' : ' s' }} for a request,
+          {{ report.limits.settlementTimeoutSeconds | measured: '1.0-3' : ' s' }} for finishing open
+          work. They are references for review, not approved requirements.
         </p>
       </details>
     }
@@ -248,6 +283,7 @@
       [infrastructure]="infrastructure()"
       [infrastructureProblem]="infrastructureProblem()"
       [tolerance]="report.limits.lossTolerancePercent"
+      [official]="report.preset !== 'trial' && report.preset !== 'custom'"
       (collectAgain)="collectAgain()"
     />
   } @empty {

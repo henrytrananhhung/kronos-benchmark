@@ -2,6 +2,7 @@ import {
   afterNextRender,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   ElementRef,
@@ -62,16 +63,21 @@ Chart.register(
 /** "80 s before the measured load", "second 12 of the measured load", "40 s after the measured load". */
 export function placeInLoad(second: number, load: number | undefined): string {
   const seconds = decimal(Math.round(second));
+  if (second < 0) {
+    return `${decimal(Math.round(-second))} s before the ${load === undefined ? 'start' : 'measured load'}`;
+  }
   if (load === undefined) {
     return `Second ${seconds}`;
-  }
-  if (second < 0) {
-    return `${decimal(Math.round(-second))} s before the measured load`;
   }
   if (second > load) {
     return `${decimal(Math.round(second - load))} s after the measured load`;
   }
   return `Second ${seconds} of the measured load`;
+}
+
+/** "60 before" for a second before the start of the measured load, otherwise the second itself. */
+export function secondLabel(second: number): string {
+  return second < 0 ? `${decimal(-second)} before` : decimal(second);
 }
 
 /**
@@ -118,6 +124,15 @@ export class TimeChartComponent {
    */
   readonly logarithmic = input(false);
 
+  /**
+   * How many values are below zero. Nothing that a report draws can be, so they are faults of the measurement: they
+   * become gaps, and the chart says so instead of drawing them.
+   */
+  protected readonly invalid = computed(() =>
+    this.lines()
+      .flatMap((line) => line.values ?? line.points?.map(({ y }) => y) ?? [])
+      .reduce<number>((sum, value) => (value !== null && value < 0 ? sum + 1 : sum), 0),
+  );
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
   protected readonly PRINT_WIDTH = PRINT_WIDTH;
   protected readonly PRINT_HEIGHT = PRINT_HEIGHT;
@@ -155,10 +170,16 @@ export class TimeChartComponent {
               text:
                 this.load() === undefined
                   ? 'Second of the test'
-                  : 'Seconds from the start of the measured load (shaded); below 0 is before it',
+                  : (this.range()?.from ?? 0) < 0
+                    ? 'Seconds before and after the start of the measured load (shaded)'
+                    : 'Seconds from the start of the measured load (shaded)',
               color: TEXT,
             },
-            ticks: { color: TEXT, precision: 0 },
+            ticks: {
+              color: TEXT,
+              precision: 0,
+              callback: (value: string | number) => secondLabel(Number(value)),
+            },
             grid: { display: false },
           },
           y: {
@@ -253,7 +274,9 @@ export class TimeChartComponent {
     let colour = 0;
     return this.lines().map((line) => {
       const stroke = line.target ? TARGET : COLOURS[(line.colour ?? colour++) % COLOURS.length];
-      const data = line.points ?? (line.values ?? []).map((y, x) => ({ x, y }));
+      const data = (line.points ?? (line.values ?? []).map((y, x) => ({ x, y }))).map(
+        ({ x, y }) => ({ x, y: y !== null && y < 0 ? null : y }),
+      );
       return {
         label: line.label,
         data,

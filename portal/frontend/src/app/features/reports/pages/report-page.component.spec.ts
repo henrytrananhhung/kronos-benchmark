@@ -179,6 +179,73 @@ describe('ReportPageComponent', () => {
     expect(overview.textContent).not.toContain('100.00%');
   });
 
+  it('puts what failed at the top, over all executions, and leads to the row that holds it', () => {
+    const { fixture, request, element } = create();
+    const check = {
+      id: 'reservation.unique-space',
+      group: 'RESERVATION',
+      status: 'FAIL',
+      description: 'No space is given to two users',
+      expected: 'At most one user per space',
+      actual: '42 spaces reserved',
+      evidence: 'BOTH',
+      offenders: ['space 7'],
+      offenderCount: 5,
+      hint: null,
+    };
+    const missing = {
+      ...check,
+      id: 'financial.balance',
+      group: 'FINANCIAL',
+      status: 'INCOMPLETE',
+      description: 'Balances add up',
+      actual: 'The audit could not be read',
+      offenderCount: 0,
+    };
+    request.flush({
+      ...RESULT,
+      verdict: 'FAIL',
+      problems: [],
+      executions: [
+        { ...RESULT.executions[0], checks: [missing] },
+        { ...RESULT.executions[1], checks: [check, { ...missing, status: 'PASS' }] },
+      ],
+    });
+    fixture.detectChanges();
+
+    const box = element.querySelector('#overview .failures')!;
+    expect(box.querySelector('h3')!.textContent).toBe('What failed or could not be judged');
+    const found = [...box.querySelectorAll('li')].map((item) =>
+      item.textContent.replace(/\s+/g, ' ').trim(),
+    );
+    expect(found).toEqual([
+      '✕Fail sustained-1: No space is given to two users Found: 42 spaces reserved (5 affected, such as space 7)',
+      '?Incomplete race: Balances add up Found: The audit could not be read',
+    ]);
+
+    const row = element.querySelector<HTMLDetailsElement>(
+      '[id="functional-double-booking-sustained-1"]',
+    )!;
+    row.open = false;
+    const scrolled = vi.fn();
+    row.scrollIntoView = scrolled;
+    box.querySelector('button')!.click();
+    expect(row.open).toBe(true);
+    expect(scrolled).toHaveBeenCalled();
+  });
+
+  it('shows no such box when nothing failed, and still names what no benchmark verifies', () => {
+    const { fixture, request, element } = create();
+    request.flush({ ...RESULT, verdict: 'PASS', problems: [] });
+    fixture.detectChanges();
+
+    expect(element.querySelector('.failures')).toBeNull();
+    const coverage = element.querySelector('.coverage')!.textContent.replace(/\s+/g, ' ');
+    expect(coverage).toContain('Not verified by any benchmark of Kronos');
+    expect(coverage).toContain('first come, first served');
+    expect(coverage).toContain('the encryption of passwords');
+  });
+
   it('marks no shortfall when the whole load was sent', () => {
     const { fixture, request, element } = create();
     request.flush(RESULT);

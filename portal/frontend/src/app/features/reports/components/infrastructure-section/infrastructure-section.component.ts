@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe, NgTemplateOutlet } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { ApiError } from '~/core/services/api-error';
@@ -11,19 +11,29 @@ import {
   MISSING_REASONS,
 } from '~/shared/models/monitoring.model';
 import { ExecutionResult } from '~/shared/models/result.model';
+import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
+import { SignsInWordsPipe } from '~/features/reports/pipes/signs-in-words.pipe';
 import { generatorConclusion, transportErrors } from '~/features/reports/utils/load-generator';
 import {
   amount,
   answersByPhase,
   line,
+  MetricRow,
   minuteWindow,
   resourceView,
   ResourceView,
   SAMPLE_SECONDS,
 } from '~/features/reports/utils/resource-metrics';
-import { ChartLine, clockTime, TimeChartComponent } from '../time-chart/time-chart.component';
+import {
+  ChartLine,
+  clockTime,
+  secondLabel,
+  TimeChartComponent,
+} from '../time-chart/time-chart.component';
 
 const MEGABYTE = 1_000_000;
+/** Instances show the scaling; the others whether a resource was near its limit. */
+const HIGHLIGHTS = ['instances', 'cpu', 'memory', 'connections', 'clients'];
 
 const STATES: Record<InfrastructureStatus, { symbol: string; label: string; text: string }> = {
   OFF: {
@@ -39,7 +49,7 @@ const STATES: Record<InfrastructureStatus, { symbol: string; label: string; text
   NOT_SET_UP: {
     symbol: 'NOT_APPLICABLE',
     label: 'Not set up',
-    text: 'The owner of the application can name its Cloud Run services, Cloud SQL instances and Memorystore for Redis instances under My App → More → Infrastructure monitoring. That counts for the next run. Official benchmarks on a Kronos with monitoring need it; trials and custom benchmarks do not.',
+    text: 'The owner of the application can name its Cloud Run services and Cloud SQL instances under My App → Manage → Infrastructure monitoring. That counts for the next run. Official benchmarks on a Kronos with monitoring need both; trials and custom benchmarks do not. Memorystore for Redis is always optional.',
   },
   NOT_APPROVED: {
     symbol: 'NOT_APPLICABLE',
@@ -104,10 +114,11 @@ interface ChartView {
   selector: 'kronos-infrastructure-section',
   imports: [
     DatePipe,
-    DecimalPipe,
     MatButtonModule,
+    MeasuredPipe,
     MessageComponent,
     NgTemplateOutlet,
+    SignsInWordsPipe,
     StatusIndicatorComponent,
     TimeChartComponent,
   ],
@@ -245,6 +256,15 @@ export class InfrastructureSectionComponent {
   protected readonly withLatency = computed(() =>
     this.resources().filter(({ latency }) => latency.length > 0),
   );
+  /** Whether there is anything to open: before the collection, only the names of the resources are known. */
+  protected readonly measured = computed(
+    () => this.charts().length > 0 || this.resources().some(({ main }) => main.length > 0),
+  );
+  /** Whether Redis was not monitored. Nobody has to say whether the application uses it, so the report only names the gap. */
+  protected readonly withoutRedis = computed(() => {
+    const resources = this.infrastructure()?.resources ?? [];
+    return resources.length > 0 && resources.every(({ type }) => type !== 'REDIS');
+  });
   /** A load shorter than about two minutes may contain no full minute of Google's measurements. */
   protected readonly noFullMinute = computed(() => {
     const measured = this.resources()
@@ -278,7 +298,7 @@ export class InfrastructureSectionComponent {
   });
   protected readonly retransmitted = computed(() => {
     const network = this.execution().generator?.network;
-    return network && network.sentSegments > 0
+    return network && network.sentSegments > 0 && network.retransmittedSegments >= 0
       ? (network.retransmittedSegments / network.sentSegments) * 100
       : null;
   });
@@ -311,7 +331,14 @@ export class InfrastructureSectionComponent {
   );
 
   protected readonly amount = amount;
+  protected readonly secondLabel = secondLabel;
   protected readonly megabytes = megabytes;
+
+  /** The few values that show scaling and load at a glance, or null without any. The others are in the details. */
+  protected highlights(resource: ResourceView): MetricRow[] | null {
+    const values = resource.main.filter(({ id }) => HIGHLIGHTS.includes(id));
+    return values.length > 0 ? values : null;
+  }
 
   private metric(resource: ResourceView, id: string) {
     return resource.metrics.find((metric) => metric.id === id);

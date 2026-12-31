@@ -1,7 +1,8 @@
-import { DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { Check, CheckGroup } from '~/shared/models/result.model';
+import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
+import { SignsInWordsPipe } from '~/features/reports/pipes/signs-in-words.pipe';
 
 const GROUPS: { group: CheckGroup; title: string }[] = [
   { group: 'RESERVATION', title: 'Reservations' },
@@ -21,13 +22,15 @@ const EVIDENCE: Record<Check['evidence'], string> = {
 /** Every rule with what was expected, what was found, and how we know. */
 @Component({
   selector: 'kronos-checks-table',
-  imports: [DecimalPipe, StatusIndicatorComponent],
+  imports: [MeasuredPipe, SignsInWordsPipe, StatusIndicatorComponent],
   templateUrl: './checks-table.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block overflow-x-auto' },
 })
 export class ChecksTableComponent {
   readonly checks = input.required<Check[]>();
+  /** With a title for each group of checks. Off where the table holds the checks of one requirement. */
+  readonly grouped = input(true);
 
   protected readonly evidence = EVIDENCE;
   protected readonly groups = computed(() => {

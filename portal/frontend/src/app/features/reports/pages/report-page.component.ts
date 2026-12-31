@@ -1,4 +1,4 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -32,7 +32,10 @@ import { ChecksTableComponent } from '../components/checks-table/checks-table.co
 import { ExecutionReportComponent } from '../components/execution-report/execution-report.component';
 import { OfficialRecordComponent } from '../components/official-record/official-record.component';
 import { ReportAccessComponent } from '../components/report-access/report-access.component';
+import { MeasuredPipe } from '../pipes/measured.pipe';
+import { SignsInWordsPipe } from '../pipes/signs-in-words.pipe';
 import { deliveryShare } from '../utils/delivery-share';
+import { findingsOf } from '../utils/requirement-groups';
 
 /** The check of the delivery of the load, written by the worker. */
 const DELIVERY_CHECK = 'performance.load-delivered';
@@ -51,11 +54,12 @@ const MEANINGS: Record<Verdict, string> = {
 
 /** The parts of each workload, in the order of the page. */
 const SECTIONS = [
-  { id: 'correctness', label: 'Business correctness' },
-  { id: 'performance', label: 'Delivery and performance' },
+  { id: 'correctness', label: 'Functional correctness' },
+  { id: 'performance', label: 'Non-functional evaluation' },
+  { id: 'evidence', label: 'Evidence and execution' },
   { id: 'infrastructure', label: 'Google Cloud' },
   { id: 'generator', label: 'Load generator' },
-  { id: 'details', label: 'Details and evidence' },
+  { id: 'details', label: 'Detailed verification' },
 ];
 
 /** The result of one run, made for reading on the screen and on paper. */
@@ -67,15 +71,16 @@ const SECTIONS = [
     AppIdentityComponent,
     ChecksTableComponent,
     DatePipe,
-    DecimalPipe,
     ExecutionReportComponent,
     OfficialRecordComponent,
     GuideLinkComponent,
     MatButtonModule,
+    MeasuredPipe,
     MessageComponent,
     PendingCleanupComponent,
     ReportAccessComponent,
     RouterLink,
+    SignsInWordsPipe,
     StatusIndicatorComponent,
   ],
   templateUrl: './report-page.component.html',
@@ -187,6 +192,23 @@ export class ReportPageComponent {
   protected readonly findings = computed(() =>
     (this.result()?.executions ?? []).map((execution) => this.finding(execution)),
   );
+  /** Everything that failed or could not be judged, before anything else, with a way to its row. */
+  protected readonly failures = computed(() => {
+    const findings = findingsOf(this.result()?.executions ?? []);
+    if (findings.length === 0) {
+      return null;
+    }
+    const failed = findings.some(({ status }) => status === 'FAIL');
+    const open = findings.some(({ status }) => status !== 'FAIL');
+    return {
+      findings,
+      heading: !failed
+        ? 'What could not be judged'
+        : open
+          ? 'What failed or could not be judged'
+          : 'What failed',
+    };
+  });
   /**
    * Executions whose shortfall the worker reported without changing the verdict. Shown beside the result, so that a
    * passed business correctness is never read as the full official workload.

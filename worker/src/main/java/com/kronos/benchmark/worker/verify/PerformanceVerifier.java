@@ -232,6 +232,10 @@ final class PerformanceVerifier {
         double growth = growth(metrics.series());
         double allowed = evidence.limits().lossTolerancePercent()
                 .multiply(BigDecimal.valueOf(workload.ratePerSecond())).doubleValue() / 100;
+        if (growth < 0) {
+            return PACE.result(CheckStatus.PASS, String.format(Locale.ROOT,
+                    "Open operations shrink by %.1f per second, a growth of at most %.1f is allowed", -growth, allowed));
+        }
         String actual = String.format(Locale.ROOT, "Open operations grow by %.1f per second, at most %.1f are allowed",
                 growth, allowed);
         if (growth <= allowed) {
@@ -239,9 +243,10 @@ final class PerformanceVerifier {
         }
         double certain = growth - unknownGrowth();
         if (certain <= allowed) {
-            return PACE.result(CheckStatus.REPORTED, String.format(Locale.ROOT, "Open operations grow by %.1f to %.1f per "
-                            + "second, at most %.1f are proposed. It is not known when some operations were finished. "
-                            + "%s", certain, growth, allowed, NOT_APPROVED), List.of(),
+            String range = certain < 0 ? "change by between %.1f fewer and %.1f more" : "grow by %.1f to %.1f";
+            return PACE.result(CheckStatus.REPORTED, String.format(Locale.ROOT, "Open operations " + range + " per second, "
+                            + "at most %.1f are proposed. It is not known when some operations were finished. "
+                            + "%s", Math.abs(certain), growth, allowed, NOT_APPROVED), List.of(),
                     "Complete the evidence first, see the group \"reconciliation\"");
         }
         return PACE.result(CheckStatus.REPORTED, actual.replace("are allowed", "are proposed") + ". " + NOT_APPROVED,

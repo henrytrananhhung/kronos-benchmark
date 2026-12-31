@@ -59,6 +59,15 @@ class ResourceSamplerTest {
     }
 
     @Test
+    @DisplayName("a counter that started again gives no value instead of a negative one")
+    void restartedCounters() throws IOException {
+        GeneratorSample sample = ResourceSampler.between(
+                counters(1_400, 5_600, 5_000, 60_000, 25), counters(1_000, 5_000, 5_800, 10_000, 20), 1, 8, 77);
+
+        assertThat(sample).isEqualTo(new GeneratorSample(77, null, 25.0, null, 200.0, null, 0L, null, 0L, 250L));
+    }
+
+    @Test
     @DisplayName("a computer without these files gives no values instead of zeros")
     void missingFiles() throws IOException {
         counters(1_000, 1, 1, 1, 1);

@@ -236,6 +236,23 @@ class LoadRulesTest {
     }
 
     @Test
+    @DisplayName("open work that shrinks is said in words, without a number below zero and with the same status")
+    void shrinkingPace() {
+        // The work of minute 2 takes long, so minute 3 has less of it open.
+        LongFunction<Long> slowInMinute2 = i -> i >= 600 && i < 1_200 ? 20_000L : 2_000L;
+        Check shrinking = check(accepting(slowInMinute2), "performance.keeps-pace");
+        assertThat(shrinking.status()).isEqualTo(CheckStatus.PASS);
+        assertThat(shrinking.actual())
+                .matches("Open operations shrink by \\d\\.\\d per second, a growth of at most 0\\.1 is allowed");
+
+        Check unknown = check(accepting(i -> i >= 1_200 ? null : slowInMinute2.apply(i)), "performance.keeps-pace");
+        assertThat(unknown.status()).isEqualTo(CheckStatus.REPORTED);
+        assertThat(unknown.actual())
+                .containsPattern("change by between \\d\\.\\d fewer and \\d\\.\\d more per second")
+                .doesNotContainPattern("-\\d");
+    }
+
+    @Test
     @DisplayName("a race with an open request is undecided, unless the stored reservations already break the rule")
     void raceWithOpenRequest() {
         Scenario scenario = new Scenario();

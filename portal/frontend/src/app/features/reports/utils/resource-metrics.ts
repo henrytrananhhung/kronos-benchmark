@@ -6,6 +6,7 @@ import {
   MISSING_REASONS,
 } from '~/shared/models/monitoring.model';
 import { decimal } from '~/shared/utils/numbers';
+import { INVALID_MEASUREMENT, signsInWords } from '~/shared/utils/signed';
 import { ChartLine } from '../components/time-chart/time-chart.component';
 
 /**
@@ -78,6 +79,10 @@ export interface MetricRow {
 export interface ResourceView {
   id: string;
   title: string;
+  /** Monitoring it is the choice of the owner: an official benchmark does not need it. */
+  optional: boolean;
+  /** Something of it was not collected. */
+  incomplete: boolean;
   /** Project, region and revision, only for those who may see them. */
   place: string | null;
   sizes: { label: string; value: string }[];
@@ -125,7 +130,8 @@ export interface AnswersByPhase {
 
 /**
  * About how many answers of each class Google counted in each phase. Kronos stores them per second, as the count of
- * the minute divided by 60, so the count is that rate times 60, rounded. Null where Google has no value: never zero.
+ * the minute divided by 60, so the count is that rate times 60, rounded. Null where Google has no value: never zero. NaN
+ * when a rate is below zero: a sum with it would hide the fault.
  */
 export function answersByPhase(resource: ResourceView, load: number): AnswersByPhase[] {
   return ANSWER_CLASSES.flatMap((name) => {
@@ -137,6 +143,9 @@ export function answersByPhase(resource: ResourceView, load: number): AnswersByP
       const values = metric.points
         .filter(({ second, value }) => inPhase(second) && value !== null)
         .map(({ value }) => value! * SAMPLE_SECONDS);
+      if (values.some((value) => value < 0)) {
+        return NaN;
+      }
       return values.length === 0 ? null : Math.round(values.reduce((sum, value) => sum + value, 0));
     };
     return [
@@ -166,6 +175,8 @@ export function resourceView(resource: InfrastructureResource, executionId: stri
   return {
     id: resource.id,
     title: resource.names?.name ?? resource.label,
+    optional: resource.optional,
+    incomplete: resource.status === 'PARTIAL' || resource.status === 'UNAVAILABLE',
     place: resource.names
       ? [
           resource.label,
@@ -215,13 +226,15 @@ export function line(
     : [];
 }
 
-/** Enough digits to compare values, and no more. */
+/** Enough digits to compare values, and no more. Nothing measured here can be below zero. */
 export function amount(value: number | null | undefined, unit = ''): string | null {
   if (value === null || value === undefined) {
     return null;
   }
-  const size = Math.abs(value);
-  const digits = size < 10 ? 2 : size < 100 ? 1 : 0;
+  if (value < 0) {
+    return INVALID_MEASUREMENT;
+  }
+  const digits = value < 10 ? 2 : value < 100 ? 1 : 0;
   const text = decimal(value, digits);
   return unit === '%' ? `${text}%` : unit ? `${text} ${unit}` : text;
 }
@@ -263,7 +276,7 @@ function limitOf(limit: ConfiguredValue, settings: ConfiguredValue[]): string {
 }
 
 function configured({ id, value, unit }: ConfiguredValue): string {
-  const text = id === 'cpuAllocation' ? value.replaceAll('-', ' ') : value;
+  const text = id === 'cpuAllocation' ? value.replaceAll('-', ' ') : signsInWords(value);
   return unit ? `${text} ${unit}` : text;
 }
 

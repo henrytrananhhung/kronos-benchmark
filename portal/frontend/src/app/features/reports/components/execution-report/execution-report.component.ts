@@ -1,10 +1,10 @@
-import { DatePipe, DecimalPipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ApiError } from '~/core/services/api-error';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { Infrastructure } from '~/shared/models/monitoring.model';
-import { Check, ExecutionResult, Matches, Outcome, Second } from '~/shared/models/result.model';
+import { ExecutionResult, Matches, Outcome, Second } from '~/shared/models/result.model';
 import {
   OPERATIONS,
   operationsIn,
@@ -13,34 +13,17 @@ import {
 } from '~/shared/models/operations';
 import { OperationMix } from '~/shared/models/run.model';
 import { whole } from '~/shared/utils/numbers';
+import { changeInWords, signsInWords } from '~/shared/utils/signed';
+import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
+import { SignsInWordsPipe } from '~/features/reports/pipes/signs-in-words.pipe';
 import { deliveryShare } from '~/features/reports/utils/delivery-share';
+import { countsInWords, requirementRows, rowId } from '~/features/reports/utils/requirement-groups';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
 import { InfrastructureSectionComponent } from '../infrastructure-section/infrastructure-section.component';
 import { TimeChartComponent } from '../time-chart/time-chart.component';
 
 const HISTORICAL_MIX: OperationMix = { reserve: 70, spaces: 20, deposit: 10 };
 const HISTORICAL_RACE_MIX: OperationMix = { reserve: 100, spaces: 0, deposit: 0 };
-const STATUS_WORDS = [
-  { status: 'PASS', words: 'passed' },
-  { status: 'FAIL', words: 'failed' },
-  { status: 'INCOMPLETE', words: 'incomplete' },
-  { status: 'INVALID', words: 'need review' },
-  { status: 'NOT_VERIFIED', words: 'not verified' },
-  { status: 'REPORTED', words: 'reported, not judged' },
-  { status: 'NOT_APPLICABLE', words: 'not applicable: not part of this workload, so not tested' },
-];
-/** The groups that judge whether the application stored the right things. Java assigns them. */
-const BUSINESS_GROUPS: Check['group'][] = ['RESERVATION', 'FINANCIAL', 'RECONCILIATION'];
-/** Findings first, so that nothing important is at the end of a long list. */
-const STATUS_ORDER: Check['status'][] = [
-  'FAIL',
-  'INVALID',
-  'INCOMPLETE',
-  'REPORTED',
-  'NOT_VERIFIED',
-  'PASS',
-  'NOT_APPLICABLE',
-];
 /** The check of the delivery of the load, written by the worker. */
 const DELIVERY_CHECK = 'performance.load-delivered';
 /** The check whose result names what the audit reported as stored. */
@@ -79,9 +62,11 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
   imports: [
     ChecksTableComponent,
     DatePipe,
-    DecimalPipe,
     InfrastructureSectionComponent,
+    MeasuredPipe,
     MessageComponent,
+    NgTemplateOutlet,
+    SignsInWordsPipe,
     StatusIndicatorComponent,
     TimeChartComponent,
   ],
@@ -97,7 +82,21 @@ export class ExecutionReportComponent {
   readonly infrastructureProblem = input<ApiError | null>(null);
   /** The proposed loss tolerance of the run, in percent: a reference, not an approved limit. */
   readonly tolerance = input<number | null>(null);
+  /** Whether an official preset ran, so that its load is what the project requires. */
+  readonly official = input(false);
   readonly collectAgain = output<void>();
+
+  private readonly measured = new MeasuredPipe();
+  protected readonly changeInWords = changeInWords;
+  protected readonly rowId = rowId;
+
+  protected readonly functional = computed(() =>
+    requirementRows(this.execution().checks, 'FUNCTIONAL'),
+  );
+  protected readonly load = computed(() => requirementRows(this.execution().checks, 'LOAD'));
+  protected readonly evidence = computed(() =>
+    requirementRows(this.execution().checks, 'EVIDENCE'),
+  );
 
   /** Present when the application accepted requests and finished them later. */
   protected readonly completion = computed(() => this.execution().metrics?.completion ?? null);
@@ -149,8 +148,7 @@ export class ExecutionReportComponent {
     }));
   });
   /** How many checks have each status. Not applicable is counted apart, never as passed. */
-  protected readonly checkCounts = computed(() => counts(this.execution().checks));
-  protected readonly businessCounts = computed(() => counts(this.businessChecks()));
+  protected readonly checkCounts = computed(() => countsInWords(this.execution().checks));
 
   protected readonly operations = computed(() => {
     const metrics = this.execution().metrics;
@@ -197,21 +195,6 @@ export class ExecutionReportComponent {
     { label: 'Open operations', values: this.series().map((s) => s.outstanding) },
   ]);
 
-  /** Business correctness: what the application stored, judged by Java. Findings first. */
-  protected readonly businessChecks = computed(() =>
-    sorted(this.execution().checks.filter((check) => BUSINESS_GROUPS.includes(check.group))),
-  );
-  /** Rules that Kronos cannot establish from outside, such as first come, first served: for a review of the design. */
-  protected readonly forReview = computed(() =>
-    this.businessChecks().filter((check) => check.status === 'NOT_VERIFIED'),
-  );
-  protected readonly judgedRules = computed(() =>
-    this.businessChecks().filter((check) => check.status !== 'NOT_VERIFIED'),
-  );
-  /** Delivery of the load and handling of the requests. */
-  protected readonly requestChecks = computed(() =>
-    this.execution().checks.filter((check) => check.group === 'PERFORMANCE'),
-  );
   /** What the audit reported as stored, in the words of the worker. */
   protected readonly stored = computed(
     () => this.execution().checks.find((check) => check.id === AUDIT_CHECK)?.actual ?? null,
@@ -280,11 +263,48 @@ export class ExecutionReportComponent {
       errors,
       errorRate: metrics.submitted > 0 ? (errors / metrics.submitted) * 100 : null,
       target: constant ? (workload.ratePerSecond ?? null) : null,
-      sentRate: constant ? metrics.submitted / seconds : null,
+      seconds: constant ? seconds : null,
       throughput: constant ? answered / seconds : null,
       openAtEnd: last?.outstanding ?? null,
       mostOpen: mostOpen && mostOpen.outstanding > 0 ? mostOpen : null,
     };
+  });
+
+  /** The load on its way from the plan to the business result: four different counts, each with what it means. */
+  protected readonly loadRows = computed(() => {
+    const count = this.counts();
+    if (!count) {
+      return [];
+    }
+    const row = (label: string, value: number, meaning: string, alert = false) => ({
+      label,
+      count: value,
+      share: deliveryShare(value, count.scheduled),
+      rate: count.seconds === null ? null : value / count.seconds,
+      meaning,
+      alert,
+    });
+    const shown = (value: number) => this.measured.transform(value);
+    return [
+      row('Scheduled', count.scheduled, 'planned by Kronos for the measured load'),
+      row(
+        'Delivered',
+        count.sent,
+        `requests that Kronos sent; ${shown(count.dropped)} dropped by Kronos`,
+        count.dropped > 0 || count.sent < count.scheduled,
+      ),
+      row(
+        'Completed',
+        count.received,
+        `requests with any answer, also an error; ${shown(count.noAnswer)} without one`,
+        count.noAnswer > 0,
+      ),
+      row(
+        'Business result',
+        count.valid,
+        `${shown(count.successes)} successful, ${shown(count.refusals)} expected refusals such as “space taken”`,
+      ),
+    ];
   });
 
   /** Sent of planned in each block of 10 seconds, from the numbers of each second. */
@@ -357,8 +377,8 @@ export class ExecutionReportComponent {
   });
 
   /**
-   * What needs a look, at the top of the workload: facts from the numbers and the checks that need a review or lack
-   * evidence. Stated, never judged; the verdict is the worker's.
+   * What needs a look in the numbers. Stated, never judged; the verdict is the worker's. What failed or lacks evidence is
+   * at the top of the page, and in the row of its requirement.
    */
   protected readonly attention = computed<string[]>(() => {
     const result = this.execution();
@@ -389,11 +409,9 @@ export class ExecutionReportComponent {
       }
     }
     for (const check of result.checks) {
-      if (check.status === 'INVALID' || check.status === 'INCOMPLETE') {
-        list.push(`${check.description}: ${check.actual}`);
-      } else if (check.status === 'REPORTED' && check.id === DELIVERY_CHECK) {
+      if (check.status === 'REPORTED' && check.id === DELIVERY_CHECK) {
         // A known shortfall keeps the verdict, but the target was not reached and must stay visible.
-        list.push(`Workload target not reached: ${check.actual}`);
+        list.push(`Workload target not reached: ${signsInWords(check.actual)}`);
       }
     }
     return list;
@@ -405,7 +423,7 @@ export class ExecutionReportComponent {
     const metrics = result.metrics;
     const list: string[] = [];
     if (metrics) {
-      if (metrics.launchSpreadMillis !== null) {
+      if (metrics.launchSpreadMillis !== null && metrics.launchSpreadMillis >= 0) {
         list.push(
           `The race requests left within ${Math.round(metrics.launchSpreadMillis)} ms. The network may change their order on the way.`,
         );
@@ -438,23 +456,6 @@ export class ExecutionReportComponent {
   });
 }
 
-function counts(checks: Check[]): { status: string; text: string }[] {
-  const found = new Map<string, number>();
-  for (const check of checks) {
-    found.set(check.status, (found.get(check.status) ?? 0) + 1);
-  }
-  return STATUS_WORDS.filter(({ status }) => found.has(status)).map(({ status, words }) => ({
-    status,
-    text: `${found.get(status)} ${words}`,
-  }));
-}
-
-function sorted(checks: Check[]): Check[] {
-  return [...checks].sort(
-    (a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status),
-  );
-}
-
 function block(seconds: Second[], from: number): Block {
   const sum = (value: (second: Second) => number) =>
     seconds.reduce((total, second) => total + value(second), 0);
@@ -474,6 +475,6 @@ function block(seconds: Second[], from: number): Block {
     delivery: deliveryShare(submitted, scheduled),
     highestP95: highest((second) => second.p95),
     highestP99: highest((second) => second.p99),
-    mostOpen: Math.max(0, ...seconds.map((second) => second.outstanding)),
+    mostOpen: Math.max(...seconds.map((second) => second.outstanding)),
   };
 }

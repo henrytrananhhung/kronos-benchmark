@@ -9,4 +9,9 @@
       [attr.aria-label]="title() + '. The numbers are in the table below.'"
     ></canvas>
   </div>
+  @if (invalid(); as count) {
+    <p class="muted m-0">
+      Left out: {{ count }} invalid {{ count === 1 ? 'measurement' : 'measurements' }}, below zero.
+    </p>
+  }
 </figure>

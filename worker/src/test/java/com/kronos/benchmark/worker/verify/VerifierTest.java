@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
+import com.kronos.benchmark.core.model.evidence.AuditAccount;
 import com.kronos.benchmark.core.model.evidence.AuditCharge;
 import com.kronos.benchmark.core.model.evidence.AuditReservation;
 import com.kronos.benchmark.core.model.evidence.BalanceEvidence;
@@ -241,6 +242,27 @@ class VerifierTest {
         // A reported measurement never changes the verdict.
         Verdict verdict = expected == CheckStatus.REPORTED ? Verdict.PASS : Verdict.valueOf(expected.name());
         assertThat(Verifier.verdict(checks)).as(unusual(checks)).isEqualTo(verdict);
+    }
+
+    @Test
+    @DisplayName("a balance below zero fails as before, and its text has words instead of a minus")
+    void amountsBelowZero() {
+        Scenario scenario = new Scenario();
+        scenario.accounts.removeIf(account -> account.userId().equals("u1") || account.userId().equals("u2"));
+        scenario.accounts.add(new AuditAccount("u1", "v-u1", 10_000L, 0L, 0L, 11_000L, -1_000L));
+        scenario.accounts.add(new AuditAccount("u2", "v-u2", -5L, 0L, 0L, 1_000L, 7L));
+
+        List<Check> checks = Verifier.verify(scenario.build(), 0).checks();
+
+        assertThat(checks).filteredOn(check -> check.id().equals("financial.balance")).singleElement()
+                .satisfies(check -> {
+                    assertThat(check.status()).isEqualTo(CheckStatus.FAIL);
+                    assertThat(check.offenders()).containsExactly(
+                            "user u1: closing 1000 below zero", "user u2: closing 7 instead of 1005 below zero");
+                });
+        assertThat(checks).filteredOn(check -> check.id().equals("financial.opening")).singleElement()
+                .satisfies(check -> assertThat(check.offenders())
+                        .containsExactly("user u2: opening 5 below zero, seeded 10000"));
     }
 
     /** Names the rules behind an unexpected verdict. */

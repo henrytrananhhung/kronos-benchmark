@@ -77,9 +77,19 @@ measured with different settings.**
   balance is `FAIL`.
 - **An official run checks the price of USD 10 before the load,** because Seed and Audit of an application that charges a wrong price
   everywhere agree with each other. A trial and a custom benchmark accept any price and currency.
-- The report starts with the key findings of every execution. Then follow, per execution, what needs attention, correctness,
-  delivery, performance without warm-up, Seed, Audit and Cleanup, Google Cloud, the load generator and the details. For work that is
-  finished later, the answer and the completion are shown apart.
+- The report starts with the verdict, everything that failed or could not be judged, and the key findings of every execution. Then
+  follow, per execution: **Functional correctness** and **Evidence and execution integrity**, where the checks stand in groups
+  by requirement, **Non-functional evaluation** without warm-up, Seed, Audit and Cleanup, Google Cloud, the load generator, and
+  **Detailed verification** with every check. A group has the worst status of its checks and names what no check covers.
+- **Four counts of the load are kept apart:** *scheduled* by Kronos, *delivered* (requests that Kronos sent), *completed* (requests
+  with any answer, also an error) and with a *business result* (a success or an expected refusal). One operation is one HTTP
+  request, so the HTTP throughput counts answers, the business throughput only the last kind. For work that is finished
+  later, the answer and the completion are shown apart.
+- **Project requirements that no benchmark verifies:** opening at 8 PM, first come, first served, a refusal for too little money,
+  the moment of the charge, the licence plate on the board, encrypted passwords, the protected connection to the database, the
+  key service and the user interface. The report names them and says nothing about them.
+- **The report shows no number below zero:** a difference has a direction in words, and a count, time or share below zero is an
+  "Invalid measurement". The downloads keep the recorded values.
 - Stored results keep the verdict and the values of their definition version. What they lack is shown as "Not recorded".
 
 ## Evidence about causes

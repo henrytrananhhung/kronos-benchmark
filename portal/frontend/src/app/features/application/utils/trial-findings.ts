@@ -9,6 +9,7 @@ import {
 import { RunCases } from '~/shared/models/run.model';
 import { OperationName, operationOf, OPERATIONS } from '~/shared/models/operations';
 import { count } from '~/shared/utils/numbers';
+import { signsInWords } from '~/shared/utils/signed';
 import { JsonValue } from './json-document';
 import { CASES, meaningOf } from './response-cases';
 import { ApiPart, EntryStep } from './setup';
@@ -103,14 +104,14 @@ export function trialFindings(result: RunResult, cases: RunCases | null): TrialF
   for (const check of execution?.checks ?? []) {
     if (BAD.includes(check.status)) {
       problems.push({
-        text: `${check.description}${check.actual ? `: ${check.actual}` : ''}`,
-        hint: check.hint,
+        text: signsInWords(`${check.description}${check.actual ? `: ${check.actual}` : ''}`),
+        hint: check.hint && signsInWords(check.hint),
         place: placeOfCheck(check),
       });
     }
   }
   for (const problem of result.problems) {
-    problems.push({ text: problem, hint: null, place: null });
+    problems.push({ text: signsInWords(problem), hint: null, place: null });
   }
   return { operations, problems };
 }

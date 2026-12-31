@@ -76,68 +76,102 @@
           {{ resource.changes.join('; ') }}. The measurements may belong to both.
         </kronos-message>
       }
-      @if (resource.main.length > 0) {
-        <ng-container
-          [ngTemplateOutlet]="table"
-          [ngTemplateOutletContext]="{ rows: resource.main }"
-        />
+      @if (highlights(resource); as values) {
+        <p class="sizes mb-0">
+          <strong>Highest sampled minute:</strong>
+          @for (value of values; track value.id) {
+            <span class="size"
+              >{{ value.label }}
+              {{ value.missing ? 'not available (' + value.missing + ')' : value.highest }}</span
+            >
+          }
+        </p>
+      }
+      @if (resource.optional && resource.incomplete) {
+        <kronos-message class="mt-2" kind="warning">
+          Measurements of this Redis instance are missing. Monitoring Redis is optional, so this
+          changes neither the result nor the official record.
+        </kronos-message>
       }
     </section>
   }
-
-  @if (phases().length > 0) {
-    <section class="print-together mb-3">
-      <h4 class="mb-1">Answers before, during and after the measured load</h4>
-      <p class="mb-2">
-        About how many answers Google counted in each class, from its one-minute counts. Errors
-        before the load, during Seed and warm-up, are kept apart from those during the measured
-        load. Google does not say which requests they were.
-      </p>
-      @for (service of phases(); track service.title) {
-        <div class="overflow-x-auto">
-          <table class="data-table compact">
-            <thead>
-              <tr>
-                <th scope="col">{{ service.title }}</th>
-                <th scope="col" class="number">Minutes before the load</th>
-                <th scope="col" class="number">Minutes touching the load</th>
-                <th scope="col" class="number">Minutes after the load</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (row of service.rows; track row.label) {
-                <tr [attr.data-errors]="row.label === '5xx' ? '' : null">
-                  <th scope="row">Answers {{ row.label }}</th>
-                  <td class="number">
-                    {{ row.before === null ? 'No value' : (row.before | number) }}
-                  </td>
-                  <td class="number">
-                    {{ row.during === null ? 'No value' : (row.during | number) }}
-                  </td>
-                  <td class="number">
-                    {{ row.after === null ? 'No value' : (row.after | number) }}
-                  </td>
-                </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-      }
-    </section>
+  @if (withoutRedis()) {
+    <p class="muted">
+      <strong>Memorystore for Redis: monitoring not enabled.</strong> It is optional. This report
+      does not say whether the application uses Redis.
+    </p>
   }
 
-  @if (charts().length > 0) {
-    <ng-container
-      [ngTemplateOutlet]="chartList"
-      [ngTemplateOutletContext]="{ charts: charts(), span: sampleSeconds }"
-    />
-    @if (withLatency().length > 0) {
-      <p class="muted mt-1">
-        Latency measured by Cloud Run runs from the arrival of a request at the service to its
-        answer, for every request of the service. It is not the answer time of Kronos, which also
-        contains the network and only the requests of the measured load.
-      </p>
-    }
+  @if (measured()) {
+    <details class="report-details">
+      <summary>Measurements and charts of Google Cloud</summary>
+      <div class="mt-3">
+        @for (resource of resources(); track resource.id) {
+          @if (resource.main.length > 0) {
+            <h4 class="mb-1">{{ resource.title }}</h4>
+            <ng-container
+              [ngTemplateOutlet]="table"
+              [ngTemplateOutletContext]="{ rows: resource.main }"
+            />
+          }
+        }
+
+        @if (phases().length > 0) {
+          <section class="print-together mb-3">
+            <h4 class="mb-1">Answers before, during and after the measured load</h4>
+            <p class="mb-2">
+              About how many answers Google counted in each class, from its one-minute counts.
+              Errors before the load, during Seed and warm-up, are kept apart from those during the
+              measured load. Google does not say which requests they were.
+            </p>
+            @for (service of phases(); track service.title) {
+              <div class="overflow-x-auto">
+                <table class="data-table compact">
+                  <thead>
+                    <tr>
+                      <th scope="col">{{ service.title }}</th>
+                      <th scope="col" class="number">Minutes before the load</th>
+                      <th scope="col" class="number">Minutes touching the load</th>
+                      <th scope="col" class="number">Minutes after the load</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    @for (row of service.rows; track row.label) {
+                      <tr [attr.data-errors]="row.label === '5xx' ? '' : null">
+                        <th scope="row">Answers {{ row.label }}</th>
+                        <td class="number">
+                          {{ row.before === null ? 'No value' : (row.before | measured) }}
+                        </td>
+                        <td class="number">
+                          {{ row.during === null ? 'No value' : (row.during | measured) }}
+                        </td>
+                        <td class="number">
+                          {{ row.after === null ? 'No value' : (row.after | measured) }}
+                        </td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            }
+          </section>
+        }
+
+        @if (charts().length > 0) {
+          <ng-container
+            [ngTemplateOutlet]="chartList"
+            [ngTemplateOutletContext]="{ charts: charts(), span: sampleSeconds }"
+          />
+          @if (withLatency().length > 0) {
+            <p class="muted mt-1">
+              Latency measured by Cloud Run runs from the arrival of a request at the service to its
+              answer, for every request of the service. It is not the answer time of Kronos, which
+              also contains the network and only the requests of the measured load.
+            </p>
+          }
+        }
+      </div>
+    </details>
   }
 </section>
 
@@ -157,19 +191,20 @@
       @if (result.metrics; as metrics) {
         <dt>Load</dt>
         <dd>
-          {{ metrics.scheduled | number }} operations planned,
-          {{ metrics.submitted | number }} sent, {{ metrics.dropped | number }} dropped by Kronos
+          {{ metrics.scheduled | measured }} operations planned,
+          {{ metrics.submitted | measured }} sent, {{ metrics.dropped | measured }} dropped by
+          Kronos
         </dd>
       }
       <dt>Virtual users</dt>
       <dd>
         Configured:
         @if (result.workload.preAllocatedVUs) {
-          {{ result.workload.preAllocatedVUs | number }} prepared,
+          {{ result.workload.preAllocatedVUs | measured }} prepared,
         }
-        at most {{ result.workload.maxVUs | number }}. Observed:
+        at most {{ result.workload.maxVUs | measured }}. Observed:
         @if (result.generator?.peakVUs !== undefined && result.generator?.peakVUs !== null) {
-          {{ result.generator!.peakVUs | number }} at most
+          {{ result.generator!.peakVUs | measured }} at most
         } @else {
           not recorded
         }
@@ -183,8 +218,8 @@
               ? 'average not recorded'
               : amount(generator.averageCpuPercent, '%') + ' on average'
           }}, {{ amount(generator.peakCpuPercent, '%') ?? 'not recorded' }} in its highest second,
-          of {{ generator.availableProcessors }} processors. Memory
-          {{ amount(generator.peakMemoryMegabytes, 'MB') ?? 'not recorded' }} at most
+          of {{ (generator.availableProcessors | measured) ?? 'an unknown number of' }} processors.
+          Memory {{ amount(generator.peakMemoryMegabytes, 'MB') ?? 'not recorded' }} at most
         </dd>
         <dt>Whole computer</dt>
         <dd>
@@ -202,10 +237,10 @@
           @if (generator.network; as network) {
             {{ amount(megabytes(network.receivedBytes), 'MB') }} received,
             {{ amount(megabytes(network.sentBytes), 'MB') }} sent.
-            {{ network.retransmittedSegments | number }} TCP segments sent again{{
-              retransmitted() ? ' (' + (retransmitted() | number: '1.0-3') + '%)' : ''
-            }}, {{ network.failedConnections | number }} connections failed,
-            {{ network.peakConnections | number }} open at most
+            {{ network.retransmittedSegments | measured }} TCP segments sent again{{
+              retransmitted() ? ' (' + (retransmitted() | measured: '1.0-3') + '%)' : ''
+            }}, {{ network.failedConnections | measured }} connections failed,
+            {{ network.peakConnections | measured }} open at most
           } @else {
             Not recorded
           }
@@ -228,14 +263,14 @@
             @if (drops.missing) {
               Not available: {{ drops.missing }}. Missing is not zero.
             } @else if (drops.total !== null) {
-              {{ drops.total | number }} in the full minutes inside the load{{
+              {{ drops.total | measured }} in the full minutes inside the load{{
                 drops.highest !== null
-                  ? ', at most ' + (drops.highest | number) + ' in one minute'
+                  ? ', at most ' + (drops.highest | measured) + ' in one minute'
                   : ''
               }}
             } @else if (drops.highest !== null) {
-              No full minute inside the load; at most {{ drops.highest | number }} in a minute that
-              touches it
+              No full minute inside the load; at most {{ drops.highest | measured }} in a minute
+              that touches it
             } @else {
               Not available: Google returned no value for these minutes. Google reports a real zero
               when nothing was dropped, so this is not zero
@@ -248,16 +283,26 @@
     </dl>
   }
 
-  @if (kronosRows().length > 0) {
-    <h4 class="mt-4 mb-1">The Kronos VM, measured by Google</h4>
-    <ng-container [ngTemplateOutlet]="table" [ngTemplateOutletContext]="{ rows: kronosRows() }" />
-  }
-  @if (generatorCharts().length > 0) {
-    <h4 class="mt-4 mb-1">The load generator, measured by Kronos every second</h4>
-    <ng-container
-      [ngTemplateOutlet]="chartList"
-      [ngTemplateOutletContext]="{ charts: generatorCharts() }"
-    />
+  @if (kronosRows().length > 0 || generatorCharts().length > 0) {
+    <details class="report-details mt-3">
+      <summary>Measurements and charts of the load generator</summary>
+      <div class="mt-3">
+        @if (kronosRows().length > 0) {
+          <h4 class="mt-4 mb-1">The Kronos VM, measured by Google</h4>
+          <ng-container
+            [ngTemplateOutlet]="table"
+            [ngTemplateOutletContext]="{ rows: kronosRows() }"
+          />
+        }
+        @if (generatorCharts().length > 0) {
+          <h4 class="mt-4 mb-1">The load generator, measured by Kronos every second</h4>
+          <ng-container
+            [ngTemplateOutlet]="chartList"
+            [ngTemplateOutletContext]="{ charts: generatorCharts() }"
+          />
+        }
+      </div>
+    </details>
   }
 </section>
 
@@ -318,8 +363,8 @@
             <li>
               {{ snapshot.capturedAt | date: 'HH:mm:ss' }}, {{ moments[snapshot.moment] }}:
               @for (setting of snapshot.settings; track setting.id; let last = $last) {
-                {{ setting.label }} {{ setting.value }}{{ setting.unit ? ' ' + setting.unit : ''
-                }}{{ last ? '' : ' · ' }}
+                {{ setting.label }} {{ setting.value | signsInWords
+                }}{{ setting.unit ? ' ' + setting.unit : '' }}{{ last ? '' : ' · ' }}
               }
               @if (snapshot.readAgainAt.length > 0) {
                 <span class="muted">
@@ -420,9 +465,11 @@
     <table class="data-table compact">
       <thead>
         <tr>
-          <th scope="col">Middle of the minute, seconds from the start of the measured load</th>
+          <th scope="col">
+            Middle of the minute, seconds before or from the start of the measured load
+          </th>
           @for (second of seconds; track second) {
-            <th scope="col" class="number">{{ second }}</th>
+            <th scope="col" class="number">{{ secondLabel(second) }}</th>
           }
         </tr>
       </thead>

@@ -1,4 +1,5 @@
-import { clockTime, placeInLoad } from './time-chart.component';
+import { TestBed } from '@angular/core/testing';
+import { clockTime, placeInLoad, secondLabel, TimeChartComponent } from './time-chart.component';
 
 const time = (iso: string) =>
   new Date(Date.parse(iso)).toLocaleTimeString('en-GB', { hour12: false });
@@ -13,8 +14,35 @@ describe('placeInLoad', () => {
     expect(placeInLoad(second, 180)).toBe(words);
   });
 
-  it('names only the second without a load window', () => {
-    expect(placeInLoad(-5, undefined)).toBe('Second -5');
+  it('names only the second without a load window, and never a negative one', () => {
+    expect(placeInLoad(5, undefined)).toBe('Second 5');
+    expect(placeInLoad(-5, undefined)).toBe('5 s before the start');
+  });
+});
+
+describe('secondLabel', () => {
+  it('says "before" instead of a minus on the axis and in the tables', () => {
+    expect([-60, 0, 1_200].map(secondLabel)).toEqual(['60 before', '0', '1,200']);
+  });
+});
+
+describe('TimeChartComponent', () => {
+  /** The chart itself needs a canvas, which the test browser does not have. */
+  function noteOf(values: (number | null)[]): string {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const fixture = TestBed.createComponent(TimeChartComponent);
+    fixture.componentRef.setInput('title', 'Open operations');
+    fixture.componentRef.setInput('unit', 'operations');
+    fixture.componentRef.setInput('lines', [{ label: 'Open', values }]);
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).textContent.replace(/\s+/g, ' ');
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it('leaves out values below zero and says so, instead of drawing them', () => {
+    expect(noteOf([1, -2, null, -3])).toContain('Left out: 2 invalid measurements, below zero.');
+    expect(noteOf([1, 0, null])).not.toContain('Left out');
   });
 });
 

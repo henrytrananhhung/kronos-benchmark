@@ -105,17 +105,22 @@ final class ResourceSampler implements AutoCloseable {
         boolean traffic = before.traffic() != null && now.traffic() != null;
         boolean tcp = before.tcp() != null && now.tcp() != null;
         return new GeneratorSample(millis,
-                !longEnough || old == null || cpu == null || cpu.total() == old.total() ? null
+                !longEnough || old == null || cpu == null || cpu.total() <= old.total() || cpu.busy() < old.busy() ? null
                         : round(100.0 * (cpu.busy() - old.busy()) / (cpu.total() - old.total())),
                 round(now.machineMemoryPercent()),
-                longEnough
+                longEnough && now.k6Ticks() >= before.k6Ticks()
                         ? round((now.k6Ticks() - before.k6Ticks()) / TICKS_PER_SECOND / seconds / processors * 100) : null,
                 round(now.k6Megabytes()),
-                traffic ? now.traffic().received() - before.traffic().received() : null,
-                traffic ? now.traffic().sent() - before.traffic().sent() : null,
-                tcp ? now.tcp().retransmitted() - before.tcp().retransmitted() : null,
-                tcp ? now.tcp().failedConnections() - before.tcp().failedConnections() : null,
+                traffic ? increase(before.traffic().received(), now.traffic().received()) : null,
+                traffic ? increase(before.traffic().sent(), now.traffic().sent()) : null,
+                tcp ? increase(before.tcp().retransmitted(), now.tcp().retransmitted()) : null,
+                tcp ? increase(before.tcp().failedConnections(), now.tcp().failedConnections()) : null,
                 tcp ? now.tcp().connections() : null);
+    }
+
+    /** Null when a counter is lower than before: it started again, so the difference says nothing. */
+    private static Long increase(long before, long now) {
+        return now >= before ? now - before : null;
     }
 
     synchronized List<GeneratorSample> samples() {
@@ -143,10 +148,15 @@ final class ResourceSampler implements AutoCloseable {
                 || last.tcp() == null) {
             return null;
         }
-        return new GeneratorUsage.Network(last.traffic().received() - first.traffic().received(),
-                last.traffic().sent() - first.traffic().sent(), last.tcp().sentSegments() - first.tcp().sentSegments(),
-                last.tcp().retransmitted() - first.tcp().retransmitted(),
-                last.tcp().failedConnections() - first.tcp().failedConnections(),
+        Long received = increase(first.traffic().received(), last.traffic().received());
+        Long sent = increase(first.traffic().sent(), last.traffic().sent());
+        Long segments = increase(first.tcp().sentSegments(), last.tcp().sentSegments());
+        Long retransmitted = increase(first.tcp().retransmitted(), last.tcp().retransmitted());
+        Long failed = increase(first.tcp().failedConnections(), last.tcp().failedConnections());
+        if (received == null || sent == null || segments == null || retransmitted == null || failed == null) {
+            return null;
+        }
+        return new GeneratorUsage.Network(received, sent, segments, retransmitted, failed,
                 samples.stream().map(GeneratorSample::connections).filter(Objects::nonNull)
                         .mapToLong(Long::longValue).max().orElse(0));
     }

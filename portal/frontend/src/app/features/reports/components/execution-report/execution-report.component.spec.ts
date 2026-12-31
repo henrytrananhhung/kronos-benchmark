@@ -82,7 +82,11 @@ const RESULT: ExecutionResult = {
 };
 
 describe('ExecutionReportComponent', () => {
-  function show(execution: ExecutionResult, tolerance: number | null = null): HTMLElement {
+  function show(
+    execution: ExecutionResult,
+    tolerance: number | null = null,
+    official = false,
+  ): HTMLElement {
     TestBed.overrideComponent(ExecutionReportComponent, {
       remove: { imports: [TimeChartComponent] },
       add: { imports: [ChartStubComponent] },
@@ -90,6 +94,7 @@ describe('ExecutionReportComponent', () => {
     const fixture = TestBed.createComponent(ExecutionReportComponent);
     fixture.componentRef.setInput('execution', execution);
     fixture.componentRef.setInput('tolerance', tolerance);
+    fixture.componentRef.setInput('official', official);
     fixture.detectChanges();
     return fixture.nativeElement as HTMLElement;
   }
@@ -97,7 +102,7 @@ describe('ExecutionReportComponent', () => {
   it('shows delivery, refusals, errors and the proof of a violation', () => {
     const text = show(RESULT).textContent.replace(/\s+/g, ' ');
 
-    expect(text).toContain('of 1,010 planned · 4 dropped by Kronos');
+    expect(text).toContain('requests that Kronos sent; 4 dropped by Kronos');
     expect(text).toContain('space taken 920');
     expect(text).toMatch(/Technical errors\s*6/);
     expect(text).toContain('25 affected:');
@@ -193,7 +198,8 @@ describe('ExecutionReportComponent', () => {
     const counts = element.querySelector('.check-counts')!.textContent.replace(/\s+/g, ' ');
 
     expect(counts).toContain('1 passed');
-    expect(counts).toContain('2 not applicable: not part of this workload, so not tested');
+    expect(counts).toContain('2 not applicable.');
+    expect(counts).toContain('Not applicable: not part of this workload, so not tested');
     expect(element.textContent).toContain('Not applicable');
   });
 
@@ -229,7 +235,7 @@ describe('ExecutionReportComponent', () => {
     expect(rows[2]).toContain('All 7,200');
     const text = later.textContent.replace(/\s+/g, ' ');
     expect(text).toContain('Open when the load ended: 95.');
-    expect(text).toContain('changed by 8.0 operations per second');
+    expect(text).toContain('Open work grew by 8.0 operations per second from minute 2 to minute 3');
     expect(text).toContain('nothing is open 4.2 s after the load');
     expect(element.textContent).toContain('Not finished');
     const overall = element.querySelector('table.latency tr.overall')!.textContent;
@@ -274,7 +280,7 @@ describe('ExecutionReportComponent', () => {
     ]);
   });
 
-  it('separates business correctness from requests, and names what needs a separate look', () => {
+  it('separates correctness, measurements and evidence, and names what needs a separate look', () => {
     const served = {
       id: 'performance.served',
       group: 'PERFORMANCE' as const,
@@ -299,16 +305,18 @@ describe('ExecutionReportComponent', () => {
     const sections = [...element.querySelectorAll('h3')].map((heading) =>
       heading.textContent.trim(),
     );
-    expect(sections.slice(0, 3)).toEqual([
-      'Business correctness',
-      'Workload delivery and application performance',
+    expect(sections.slice(0, 5)).toEqual([
+      'Functional correctness',
+      'Non-functional evaluation',
+      'Evidence and execution integrity',
       'Google Cloud infrastructure',
+      'Kronos load generator',
     ]);
-    expect(text).toContain('They are reported, not judged');
+    expect(text).toContain('these numbers do not decide the result');
     expect(text).toMatch(/Technical errors\s*6/);
     expect(text).toContain('0.596% of sent');
     expect(text).toContain('a value that was not collected is shown as missing, never as zero');
-    // What needs a look is said once, at the top of the workload, and never repeated as a second verdict.
+    // What needs a look in the numbers is said once, and never repeated as a second verdict.
     const attention = element.querySelectorAll('kronos-message.attention');
     expect(attention).toHaveLength(1);
     expect(attention[0].querySelector('.heading')!.textContent).toBe('Needs attention');
@@ -316,7 +324,7 @@ describe('ExecutionReportComponent', () => {
     expect(attention[0].textContent).toContain('Kronos dropped 4 planned operations');
     expect(text).toContain('994 of 1000 users');
     expect(text).not.toContain('What went wrong');
-    const details = element.querySelector<HTMLDetailsElement>('details.report-details')!;
+    const details = element.querySelector<HTMLDetailsElement>('#details-race')!;
     expect(details.open).toBe(false);
     expect(details.textContent).toContain('All checks with their evidence');
   });
@@ -439,5 +447,171 @@ describe('ExecutionReportComponent', () => {
     )!;
     expect(opening.textContent).toContain('900');
     expect(text).not.toContain('Needs review');
+  });
+
+  /** Each requirement as "title status counts". */
+  function requirements(element: HTMLElement): string[] {
+    return [...element.querySelectorAll('.requirement > summary')].map((summary) =>
+      [...summary.children].map((part) => part.textContent.replace(/\s+/g, ' ').trim()).join(' | '),
+    );
+  }
+
+  it('groups the checks by requirement, opens what failed, and says what no check covers', () => {
+    const check = RESULT.checks[0];
+    const passed = { ...check, status: 'PASS' as const, offenders: [], offenderCount: 0 };
+    const element = show({
+      ...RESULT,
+      checks: [
+        check,
+        { ...passed, id: 'reservation.board' },
+        { ...passed, id: 'financial.deposits', group: 'FINANCIAL', status: 'NOT_APPLICABLE' },
+        { ...passed, id: 'reconciliation.records', group: 'RECONCILIATION', status: 'INCOMPLETE' },
+        { ...passed, id: 'reconciliation.something-new', group: 'RECONCILIATION' },
+      ],
+    });
+
+    const rows = requirements(element);
+    expect(rows[0]).toBe('No duplicate parking reservations | ✕Fail | 1 failed');
+    expect(rows).toContain(
+      'Parking availability on the board | ✓Pass | 1 passed | Not checked: whether the board shows the end of the licence plate.',
+    );
+    expect(rows).toContain(
+      'Complete records of requests and stored data | ?Incomplete | 1 incomplete',
+    );
+    expect(rows).toContain('Other checks | ✓Pass | 1 passed');
+    expect(element.querySelector('.not-tested')!.textContent).toMatch(/not tested:\s*Deposits/);
+    const opened = [...element.querySelectorAll<HTMLDetailsElement>('.requirement')]
+      .filter(({ open }) => open)
+      .map(({ id }) => id);
+    expect(opened).toEqual(['functional-double-booking-race', 'evidence-records-race']);
+    // Every check stays readable in its row and in the list of all checks.
+    expect(element.querySelectorAll('.requirement kronos-checks-table tbody tr')).toHaveLength(4);
+    expect(element.querySelectorAll('#details-race kronos-checks-table')).toHaveLength(1);
+  });
+
+  it('counts scheduled, delivered, completed and business operations apart', () => {
+    const outcomes = { ...OUTCOMES, SUCCESS: 700, REJECTED: 200, PENDING: 50, TECHNICAL_ERROR: 20 };
+    const total = {
+      ...RESERVE,
+      submitted: 980,
+      outcomes: { ...outcomes, CAPACITY_ERROR: 0, UNKNOWN: 10 },
+    };
+    const series = Array.from({ length: 10 }, (_, second) => ({
+      ...RESULT.metrics!.series[0],
+      second,
+      scheduled: 100,
+      submitted: 98,
+      completed: 90,
+    }));
+    const element = show({
+      ...RESULT,
+      workload: { ...RESULT.workload, type: 'SUSTAINED', ratePerSecond: 100, durationSeconds: 10 },
+      metrics: { ...RESULT.metrics!, scheduled: 1000, submitted: 980, dropped: 20, total, series },
+    });
+    const rows = [...element.querySelectorAll('table.load tbody tr')].map((row) =>
+      [...row.children]
+        .slice(0, 4)
+        .map((cell) => cell.textContent.trim())
+        .join(' '),
+    );
+
+    expect(rows).toEqual([
+      'Scheduled 1,000 100.00% 100',
+      'Delivered 980 98.00% 98',
+      'Completed 970 97.00% 97',
+      'Business result 900 90.00% 90',
+    ]);
+    expect(element.querySelector('.tiles')!.textContent.replace(/\s+/g, ' ')).toContain(
+      'HTTP throughput 90 /s',
+    );
+  });
+
+  it('names a load as required only for an official benchmark', () => {
+    expect(show(RESULT).textContent).not.toContain('Required by the project');
+    TestBed.resetTestingModule();
+    expect(show(RESULT, null, true).textContent.replace(/\s+/g, ' ')).toContain(
+      'Required by the project: 1,000 users at the same time for 80 spaces.',
+    );
+  });
+
+  it('shows no number below zero anywhere, and hides no failure for it', () => {
+    const latency = { samples: -1, min: -1, p50: -2, p95: -3, p99: -4, max: -5, mean: -2 };
+    const outcomes = Object.fromEntries(Object.keys(OUTCOMES).map((name) => [name, -3]));
+    const part = { submitted: -7, outcomes, rejectionReasons: { SPACE_TAKEN: -2 }, latency };
+    const later = { accepted: -1, completed: -2, outstanding: -3, withoutTime: -4, latency };
+    const series = Array.from({ length: 12 }, (_, second) => ({
+      second,
+      scheduled: -1,
+      submitted: -2,
+      completed: -3,
+      outstanding: -4,
+      errors: -5,
+      p50: -6,
+      p95: -7,
+      p99: -8,
+    }));
+    const matches = { BY_ID: -1, BY_REQUEST: -2, AMBIGUOUS: -3, MISSING: -4 };
+    const negative = {
+      ...RESULT,
+      workload: { ...RESULT.workload, type: 'SUSTAINED', ratePerSecond: 10, durationSeconds: 12 },
+      planned: { reserve: -5, spaces: -6, deposit: -7 },
+      metrics: {
+        scheduled: -10,
+        submitted: -20,
+        dropped: -30,
+        httpRequests: -40,
+        launchSpreadMillis: -50,
+        total: part,
+        byOperation: { reserve: part, deposit: part },
+        series,
+        completion: {
+          total: later,
+          byOperation: { reserve: later, deposit: later },
+          openAtLoadEnd: -1,
+          backlogGrowthPerSecond: -3.2,
+          settled: true,
+          settlementMillis: -100,
+          clockUncertaintyMillis: -5,
+        },
+      },
+      matching: { reservations: matches, deposits: matches },
+      preparation: { operations: -1, planBytes: -2, durationMillis: -3 },
+      cleanup: { confirmed: false, detail: 'left -3 records' },
+      notes: ['Difference: -4 ms'],
+      checks: [
+        {
+          ...RESULT.checks[0],
+          id: 'financial.balance',
+          group: 'FINANCIAL',
+          expected: 'no less than -1',
+          actual: 'lowest balance -1000',
+          offenders: ['user u1: closing -1000, below zero'],
+          offenderCount: 1,
+          hint: 'Look at -1000',
+        },
+        {
+          ...RESULT.checks[0],
+          id: 'performance.keeps-pace',
+          group: 'PERFORMANCE',
+          status: 'PASS',
+          actual: 'Open operations grow by -3.2 per second, at most 15.0 are allowed',
+        },
+      ],
+    } as unknown as ExecutionResult;
+    const element = show(negative, 1, true);
+
+    expect(element.textContent).not.toMatch(/[-−]\d/);
+    const labels = [...element.querySelectorAll('[aria-label], [title]')].map(
+      (part) => `${part.getAttribute('aria-label')} ${part.getAttribute('title')}`,
+    );
+    expect(labels.join()).not.toMatch(/[-−]\d/);
+    const text = element.textContent.replace(/\s+/g, ' ');
+    expect(text).toContain('Invalid measurement');
+    expect(text).toContain('user u1: closing 1000 below zero');
+    expect(text).toContain('Open work shrank by 3.2 operations per second');
+    expect(text).toContain('Open operations shrink by 3.2 per second');
+    expect(requirements(element)).toContainEqual(
+      expect.stringMatching(/^Payments and balances \| ✕Fail \| 1 failed/),
+    );
   });
 });

@@ -1,6 +1,7 @@
 import { InfrastructureResource } from '~/shared/models/monitoring.model';
 import { ExecutionResult, TransportError } from '~/shared/models/result.model';
 import { whole } from '~/shared/utils/numbers';
+import { INVALID_MEASUREMENT } from '~/shared/utils/signed';
 
 const TRANSPORT_ERRORS: Record<TransportError, string> = {
   DNS: 'name not found',
@@ -31,10 +32,11 @@ export function generatorConclusion(
   const signs: string[] = [];
   const unclear: string[] = [];
   if (generator?.k6ExitCode) {
-    signs.push(`The load tool k6 ended with the error code ${generator.k6ExitCode}.`);
+    const code = generator.k6ExitCode;
+    signs.push(`The load tool k6 ended with ${code > 0 ? `the error code ${code}` : 'an error'}.`);
   }
   const natDrops = natDropsOf(kronos, workload.id);
-  if (natDrops) {
+  if (natDrops && natDrops > 0) {
     signs.push(
       `Cloud NAT, the way of Kronos to the internet, dropped ${whole(natDrops)} packets in the minutes of the load.`,
     );
@@ -42,7 +44,7 @@ export function generatorConclusion(
   if (metrics && metrics.dropped > 0) {
     const dropped = `Kronos did not send ${whole(metrics.dropped)} planned operations`;
     const peak = generator?.peakVUs;
-    if (peak === undefined) {
+    if (peak === undefined || peak < 0) {
       unclear.push(`${dropped}. How many virtual users were busy is not recorded.`);
     } else if (peak < workload.maxVUs) {
       signs.push(
@@ -54,8 +56,10 @@ export function generatorConclusion(
       );
     }
   }
-  const missing = metrics ? metrics.scheduled - metrics.submitted - metrics.dropped : 0;
-  if (missing > 0) {
+  if (metrics && Math.min(metrics.scheduled, metrics.submitted, metrics.dropped) < 0) {
+    unclear.push('The numbers of planned, sent and dropped operations are invalid.');
+  } else if (metrics && metrics.scheduled > metrics.submitted + metrics.dropped) {
+    const missing = metrics.scheduled - metrics.submitted - metrics.dropped;
     unclear.push(`${whole(missing)} planned operations were neither sent nor reported as dropped.`);
   }
   const errors = transportErrors(execution);
@@ -80,7 +84,8 @@ export function transportErrors(execution: ExecutionResult): string | null {
     ? null
     : errors
         .map(
-          ([kind, count]) => `${TRANSPORT_ERRORS[kind as TransportError] ?? kind} ${whole(count)}`,
+          ([kind, count]) =>
+            `${TRANSPORT_ERRORS[kind as TransportError] ?? kind} ${count < 0 ? INVALID_MEASUREMENT : whole(count)}`,
         )
         .join(', ');
 }
