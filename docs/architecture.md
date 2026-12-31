@@ -269,6 +269,7 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
 - **What a start needs** (`GET /api/runs/readiness`, decision 116): `StartChecks` lists every condition with its state, the
   reasons and who can fix it. `MISSING`, `INVALID` and `WAITING` block; `READY`, `WARNING` and `OPTIONAL` do not.
   `RunService.start` runs the same checks and refuses with the codes it always had. A viewer gets only the condition `ROLE`.
+  A runner reads the names of the application's own resources, but only that others in the project are not assigned.
 - **Preflight:** `RunService.start` asks `MonitoringService.evidence` last, before anything is written. Not ready: 409
   `MONITORING_NOT_READY` and no run exists. The decision (`required`, `basis`, and `kinds`, the kinds of resources that the
   run needs) goes into the run's ownership file and never changes. Only when evidence is required, `request.json` carries

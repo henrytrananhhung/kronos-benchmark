@@ -1513,6 +1513,44 @@ class SharedPortalTest {
     }
 
     @Test
+    @DisplayName("only who manages the application reads the names of resources that are not part of it, also at the start")
+    void namesOfOtherResources() {
+        readyForOfficialRuns();
+        grant(ANNA, "parking-anna", BEN, "RUNNER");
+        MonitoredResource otherDatabase = new MonitoredResource(ResourceType.CLOUD_SQL, "payroll-db", null);
+        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE, OTHER, DATABASE, otherDatabase),
+                List.of(new DatabaseLink("private-service", PROJECT, "second-db"),
+                        new DatabaseLink("private-service", PROJECT, "third-db"),
+                        new DatabaseLink("private-service", "foreign-project-1", "foreign-db")), Map.of()));
+        String[] others = {"other-service", "payroll-db", "second-db", "third-db", "foreign-db"};
+
+        JsonNode runner = readiness(BEN, "sustained");
+        assertThat(runner.toString()).doesNotContain(others).doesNotContain("foreign-project-1");
+        assertThat(condition(runner, "CLOUD_RUN").path("who").asString()).isEqualTo("OWNER");
+        assertThat(condition(runner, "CLOUD_RUN").path("details").toString()).isEqualTo("[\"At least one Cloud Run "
+                + "service of the project is neither named nor marked as not part of this application. Its owner sees "
+                + "which one in the infrastructure monitoring\"]");
+        assertThat(condition(runner, "CLOUD_SQL").path("details").toString()).as("each reason once").isEqualTo(
+                "[\"Cloud Run service private-service connects to a Cloud SQL instance, which is not named\","
+                        + "\"Cloud Run service private-service connects to a Cloud SQL instance in another project. "
+                        + "Kronos reads one project per application, so official benchmarks of it are not possible yet\","
+                        + "\"At least one Cloud SQL instance of the project is neither named nor marked as not part of "
+                        + "this application. Its owner sees which one in the infrastructure monitoring\"]");
+        Answer refused = officialStart(BEN, "parking-anna");
+        assertThat(refused.outcome()).isEqualTo("409 MONITORING_NOT_READY");
+        assertThat(refused.text()).doesNotContain(others).contains("At least one Cloud Run service of the project");
+
+        for (String manager : List.of(ANNA, ADMIN)) {
+            assertThat(readiness(manager, "sustained").toString()).as(manager).contains(others);
+            assertThat(officialStart(manager, "parking-anna").text()).as(manager).contains(others);
+        }
+
+        checkedWith(DATABASE, MissingReason.NO_PERMISSION, null, found(SERVICE, DATABASE));
+        assertThat(condition(readiness(BEN, "sustained"), "CLOUD_SQL").toString())
+                .as("the application's own resources keep their names").contains("private-db", "roles/cloudsql.viewer");
+    }
+
+    @Test
     @DisplayName("without Cloud Run or without Cloud SQL no official run starts, and each one says what to correct")
     void requiredKinds() {
         readyForOfficialRuns();

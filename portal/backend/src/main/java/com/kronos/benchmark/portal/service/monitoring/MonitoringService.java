@@ -92,7 +92,7 @@ public class MonitoringService {
 
     public MonitoringResponse find(String id, CurrentUser user) {
         String owner = managedOwner(id, user);
-        OfficialReadiness readiness = readiness(id, owner);
+        OfficialReadiness readiness = readiness(id, owner, user);
         Optional<MonitoringTarget> target = readiness.target();
         String projectId = target.map(MonitoringTarget::projectId).orElse(null);
         Optional<ProjectApproval> approval = target.flatMap(found -> monitoring.approval(owner, projectId));
@@ -130,13 +130,13 @@ public class MonitoringService {
                 .build();
     }
 
-    private OfficialReadiness readiness(String id, String owner) {
+    private OfficialReadiness readiness(String id, String owner, CurrentUser user) {
         Optional<MonitoringTarget> target = monitoring.settings(id);
         Optional<AccessCheckRequest> check = monitoring.check(id);
         Optional<AccessCheckResult> answer = check.flatMap(asked -> monitoring.checkResult(id, asked));
         return new OfficialReadiness(target, monitoring.hosting(id),
                 target.filter(found -> isApproved(owner, found)).isPresent(), check.isPresent() && answer.isEmpty(),
-                answer, isMonitorRunning(), clock.instant());
+                answer, isMonitorRunning(), user.manages(owner), clock.instant());
     }
 
     /** What the monitoring says about a start with this preset. Nothing when the run needs no evidence. */
@@ -145,7 +145,7 @@ public class MonitoringService {
             return List.of();
         }
         String owner = applications.ownerOf(id, user);
-        return readiness(id, owner)
+        return readiness(id, owner, user)
                 .conditions(StartChecks.manager(owner, user), StartChecks.administrator(user));
     }
 
@@ -236,12 +236,13 @@ public class MonitoringService {
      * Decides at the start whether a run needs infrastructure evidence, and refuses an official run whose monitoring is
      * not ready, before anything is created (decision 108).
      */
-    public synchronized EvidenceDecision evidence(String applicationId, String owner, Preset preset) {
+    public synchronized EvidenceDecision evidence(
+            String applicationId, String owner, Preset preset, CurrentUser user) {
         if (!needsEvidence(preset)) {
             return EvidenceDecision.notRequired(preset.isOfficial() ? EvidenceDecision.Basis.MONITORING_OFF
                     : EvidenceDecision.Basis.NOT_OFFICIAL);
         }
-        OfficialReadiness readiness = readiness(applicationId, owner);
+        OfficialReadiness readiness = readiness(applicationId, owner, user);
         if (readiness.conditions(null, null).stream().anyMatch(condition -> condition.state().blocks())) {
             throw PortalException.conflict("MONITORING_NOT_READY", "An official benchmark needs ready infrastructure "
                     + "monitoring of the application, so it was not started: " + String.join("; ", readiness.problems())

@@ -255,7 +255,8 @@ public class RunService {
                     + String.join(", ", withoutConsent) + "). Clean it up first, or agree to its cleanup before the start");
         }
         // Last before anything is created: an official run without ready monitoring never exists (decision 108).
-        EvidenceDecision evidence = monitoring.evidence(request.applicationId(), ready.owner(), request.preset());
+        EvidenceDecision evidence =
+                monitoring.evidence(request.applicationId(), ready.owner(), request.preset(), user);
         Instant now = clock.instant();
         String runId = RunIds.create(now);
         // First, so that the run has its owner from its first moment on.

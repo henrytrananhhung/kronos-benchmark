@@ -34,10 +34,12 @@ import java.util.Set;
  * @param checking       whether an access check still waits for its answer
  * @param answer         the last answer for the settings of now, or empty
  * @param monitorRunning whether the monitor has given a sign of life
+ * @param managed        whether the reader manages the application. Everybody else reads the names of its own resources
+ *                       (decision 106), and only that something else is in the project
  */
 record OfficialReadiness(
         Optional<MonitoringTarget> target, Optional<Hosting> hosting, boolean approved, boolean checking,
-        Optional<AccessCheckResult> answer, boolean monitorRunning, Instant now) {
+        Optional<AccessCheckResult> answer, boolean monitorRunning, boolean managed, Instant now) {
 
     /** What the last check says about access is used for this long. */
     static final Duration CHECK_VALID = Duration.ofMinutes(60);
@@ -255,8 +257,8 @@ record OfficialReadiness(
         List<String> problems = new ArrayList<>();
         if (type == ResourceType.CLOUD_SQL) {
             for (DatabaseLink link : discovery.linked()) {
-                String connects = "Cloud Run service " + link.service() + " connects to Cloud SQL instance "
-                        + link.instance();
+                String connects = "Cloud Run service " + link.service() + " connects to "
+                        + (managed ? "Cloud SQL instance " + link.instance() : "a Cloud SQL instance");
                 if (!link.projectId().equals(target.get().projectId())) {
                     problems.add(connects + " in another project. Kronos reads one project per application, so official "
                             + "benchmarks of it are not possible yet");
@@ -266,10 +268,13 @@ record OfficialReadiness(
                 }
             }
         }
-        unnamed().stream().filter(resource -> resource.type() == type).forEach(resource -> problems.add(
-                type.label() + " " + resource.name()
+        unnamed().stream().filter(resource -> resource.type() == type).forEach(resource -> problems.add(managed
+                ? type.label() + " " + resource.name()
                         + (resource.region() == null ? "" : " (" + resource.region() + ")")
-                        + " is in the project, but neither named nor marked as not part of this application"));
-        return problems;
+                        + " is in the project, but neither named nor marked as not part of this application"
+                : "At least one " + type.label() + " of the project is neither named nor marked as not part of this "
+                        + "application. Its owner sees which one in the infrastructure monitoring"));
+        // Without names, several resources give the same sentence.
+        return problems.stream().distinct().toList();
     }
 }
