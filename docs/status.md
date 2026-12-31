@@ -91,9 +91,10 @@ full qualification.
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
   link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
   its locks and a pause were held by hand.
-- **The scenarios of `worker/src/test/scenarios` since the packages of the backend changed:** run them before the next deployment.
-  So far the Java tests ran, and one trial on built images, with requests that the application refused with 401 and 409. An error
-  without any answer, or with 429 or 503, has only been shown from tests and prepared results.
+- **Six scenarios of `worker/src/test/scenarios` since the packages of the backend changed:** `async-race`, `hybrid-race`,
+  `lost-operation-race`, `async-steady`, `async-backlog` and `no-audit-long`, the ones with a race or a load of 3 minutes. The other
+  19 ran as expected on built images. The HTTP status of an error without any answer, or with 429 or 503, has only been shown
+  from tests and prepared results; 401 and 409 came from a real trial.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
