@@ -5,9 +5,86 @@
 </p>
 <kronos-message>
   <strong>You can start again after every problem.</strong> Correct the setup or the application
-  first; the same start without a change gives the same message. Kronos removes the old test data by
-  itself.
+  first; the same start without a change gives the same message. When test data of the last run is
+  still there, Kronos asks before it removes it.
 </kronos-message>
+
+<h3>Where to look: Kronos or your own logs</h3>
+<p>
+  Kronos sees your application from outside. It records what it sent and what came back, but
+  <strong>never the body of a response</strong>, because that could contain personal data or a
+  login. Why your application answered so is only in its own logs. Writing them is the task of your
+  team.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">What failed</th>
+      <th scope="col">Kronos shows</th>
+      <th scope="col">Only your own logs show</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (place of places; track place.what) {
+      <tr>
+        <th scope="row">
+          <strong>{{ place.what }}</strong>
+        </th>
+        <td>{{ place.kronos }}</td>
+        <td>{{ place.logs }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+<h4>What to write into your logs</h4>
+<ul>
+  <li>
+    For Seed, Audit and Cleanup: <code>batchId</code> and <code>runId</code> of the request, the
+    result and the time. Both are in the report too.
+  </li>
+  <li>
+    For your business APIs: time, path, user ID, space, status, and for an error its exception. A
+    broken rule in the report names the user, the space or the amount, so you find the request with
+    them.
+  </li>
+  <li>
+    To tell requests apart, put “Unique request ID” of Kronos into a header of your request in the
+    step “Business APIs”, for example <code>X-Request-Id</code>, and log it. Requests of the load
+    have the user agent <code>kronos-benchmark</code>.
+  </li>
+  <li>Never log the management key, a login header or a password.</li>
+</ul>
+<h4>The status of every single request</h4>
+<p>
+  The report counts the HTTP status of errors under “Detailed verification”. For single requests,
+  the owner of a report downloads “All evidence (ZIP)”. Its file <code>records.txt</code> has one
+  line for each request: number, time sent and time ended (milliseconds since 1970, UTC), HTTP
+  status (0 without an answer), result, reason, duration in milliseconds, the ID from your answer,
+  and the error code of k6. Times are those of Kronos and can differ from your clock.
+</p>
+
+<h4>What the HTTP status of an error says</h4>
+<p>
+  For answers that fit no case of your setup. A trial shows the same hint for the most frequent one.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">HTTP status</th>
+      <th scope="col">What to look at</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (entry of statuses; track entry.status) {
+      <tr>
+        <th scope="row">
+          <strong>{{ entry.status }}</strong>
+        </th>
+        <td>{{ entry.hint }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
 
 @for (group of groups; track group.title) {
   <h3>{{ group.title }}</h3>

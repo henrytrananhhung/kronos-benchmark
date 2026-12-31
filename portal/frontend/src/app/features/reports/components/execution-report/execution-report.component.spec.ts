@@ -134,6 +134,56 @@ describe('ExecutionReportComponent', () => {
     expect(names.join('|')).toContain('Reservations|Reading spaces|Deposits|refund|All');
   });
 
+  describe('the HTTP status of errors', () => {
+    function statuses(errorStatuses: unknown, changes: object = {}): string {
+      const part = { ...RESERVE, errorStatuses };
+      const metrics = { ...RESULT.metrics!, total: part, byOperation: { reserve: part } };
+      const element = show({ ...RESULT, metrics, ...changes } as unknown as ExecutionResult);
+      return (element.querySelector('.error-statuses')?.textContent ?? '').replace(/\s+/g, ' ');
+    }
+
+    it('is counted for each operation, the most frequent first, apart from too much load', () => {
+      const text = statuses({
+        TECHNICAL_ERROR: { '404': 1, '500': 1 },
+        CAPACITY_ERROR: { '503': 1 },
+      });
+
+      expect(text).toContain('Reservations: HTTP 404: 1, HTTP 500: 1, HTTP 503 (too much load): 1');
+      expect(text).toContain('only in the logs of the application');
+      expect(text).not.toContain('without a status');
+    });
+
+    it('is not recorded in an older result, and never shown as zero', () => {
+      expect(statuses(undefined)).toContain('Not recorded in this older result');
+    });
+
+    it('says that accepted work failed later instead of inventing a status', () => {
+      expect(statuses({})).toContain('3 without a status: accepted at first');
+    });
+
+    it('stays with the people who have a role on the application', () => {
+      const text = statuses(undefined, { batchId: undefined });
+
+      expect(text).toContain('Only people with a role on the application see it');
+      expect(text).not.toContain('Not recorded');
+    });
+
+    it('shows a count below zero as an invalid measurement', () => {
+      const text = statuses({ TECHNICAL_ERROR: { '404': -2 } });
+
+      expect(text).toContain('HTTP 404: Invalid measurement');
+      expect(text).not.toMatch(/[-−]\d/);
+    });
+
+    it('is left out of a run without errors', () => {
+      const outcomes = { ...OUTCOMES, CAPACITY_ERROR: 0, TECHNICAL_ERROR: 0 };
+      const part = { ...RESERVE, outcomes };
+      const metrics = { ...RESULT.metrics!, total: part, byOperation: { reserve: part } };
+
+      expect(show({ ...RESULT, metrics }).querySelector('.error-statuses')).toBeNull();
+    });
+  });
+
   it('shows charts only for a load over time', () => {
     expect(show(RESULT).querySelector('kronos-time-chart')).toBeNull();
     TestBed.resetTestingModule();

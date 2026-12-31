@@ -73,6 +73,8 @@ measured with different settings.**
   per block of 10 seconds and per second. Lost records are also judged by `reconciliation.records`.
 - **Never a PASS for nothing:** when not one request of a planned operation was served correctly, `performance.served` is
   `INCOMPLETE`.
+- **Errors are counted with their HTTP status** (`errorStatuses`), from the direct answers. Accepted work that failed later has none.
+  A published report leaves the statuses out, and older results do not have them.
 - A refusal such as "space taken" beside an error for the same space or user is `INCOMPLETE`, not `FAIL`. A negative closing
   balance is `FAIL`.
 - **An official run checks the price of USD 10 before the load,** because Seed and Audit of an application that charges a wrong price

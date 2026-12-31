@@ -180,6 +180,11 @@ export interface OperationMetrics {
     /** Missing in results before benchmark definition version 3. */
     mean?: number | null;
   } | null;
+  /**
+   * How often each HTTP status was the direct answer of a request that was an error, such as { "404": 2 }. Missing without
+   * an error, in results written before the status was counted, and in a report that somebody else shared.
+   */
+  errorStatuses?: Partial<Record<'CAPACITY_ERROR' | 'TECHNICAL_ERROR', Record<string, number>>>;
 }
 
 export interface Second {

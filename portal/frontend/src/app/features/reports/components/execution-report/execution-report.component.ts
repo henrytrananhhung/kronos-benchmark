@@ -4,7 +4,13 @@ import { ApiError } from '~/core/services/api-error';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { Infrastructure } from '~/shared/models/monitoring.model';
-import { ExecutionResult, Matches, Outcome, Second } from '~/shared/models/result.model';
+import {
+  ExecutionResult,
+  Matches,
+  OperationMetrics,
+  Outcome,
+  Second,
+} from '~/shared/models/result.model';
 import {
   OPERATIONS,
   operationsIn,
@@ -12,6 +18,7 @@ import {
   REFUSAL_REASONS,
 } from '~/shared/models/operations';
 import { OperationMix } from '~/shared/models/run.model';
+import { statusesOf } from '~/shared/utils/error-statuses';
 import { whole } from '~/shared/utils/numbers';
 import { changeInWords, signsInWords } from '~/shared/utils/signed';
 import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
@@ -169,6 +176,39 @@ export class ExecutionReportComponent {
         count,
       })),
   );
+
+  /**
+   * The HTTP status of the answers that were errors. Null without such an error. Accepted work that failed later has no
+   * status of its own, because the audit reported it.
+   */
+  protected readonly errorStatuses = computed(() => {
+    const { metrics, batchId } = this.execution();
+    if (!metrics) {
+      return null;
+    }
+    const { CAPACITY_ERROR, TECHNICAL_ERROR } = metrics.total.outcomes;
+    const errors = CAPACITY_ERROR + TECHNICAL_ERROR;
+    if (errors <= 0) {
+      return null;
+    }
+    const found = (value: OperationMetrics) => [
+      ...statusesOf(value, 'TECHNICAL_ERROR').map((entry) => ({ ...entry, note: '' })),
+      ...statusesOf(value, 'CAPACITY_ERROR').map((entry) => ({
+        ...entry,
+        note: ' (too much load)',
+      })),
+    ];
+    const answered = found(metrics.total).reduce((sum, { count }) => sum + count, 0);
+    return {
+      rows: Object.entries(metrics.byOperation)
+        .map(([name, value]) => ({ label: operationTitle(name), statuses: found(value) }))
+        .filter(({ statuses }) => statuses.length > 0),
+      recorded: metrics.total.errorStatuses !== undefined,
+      // A report that somebody else shared has no batch ID, and leaves the statuses out as well.
+      shared: batchId === undefined,
+      later: Math.max(0, errors - answered),
+    };
+  });
 
   protected readonly series = computed(() => this.execution().metrics?.series ?? []);
   /** Second 0 of the charts: the start of the measured load, by the clock of Kronos. */

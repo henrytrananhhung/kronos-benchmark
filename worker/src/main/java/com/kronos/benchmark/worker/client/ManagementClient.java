@@ -106,8 +106,9 @@ public final class ManagementClient {
     private static void check(String name, ContractSchema schema, JsonNode answer, String batchId) {
         List<ValidationIssue> issues = schema.validate(answer);
         if (!issues.isEmpty()) {
+            String more = issues.size() > 1 ? " (and " + (issues.size() - 1) + " more)" : "";
             throw new ParticipantException("The " + name + " answer breaks the contract at "
-                    + issues.getFirst().location() + ": " + issues.getFirst().message());
+                    + issues.getFirst().location() + ": " + issues.getFirst().message() + more);
         }
         if (!answer.path("batchId").asString().equals(batchId)) {
             throw new ParticipantException("The " + name + " answer belongs to another batch");

@@ -14,10 +14,12 @@ import com.kronos.benchmark.worker.result.Metrics.Second;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.LongSummaryStatistics;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import lombok.AccessLevel;
 import lombok.NoArgsConstructor;
@@ -25,6 +27,9 @@ import lombok.NoArgsConstructor;
 /** Calculates all numbers of the report from the single records. */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class MetricsCalculator {
+
+    /** Errors that came with an answer, so with an HTTP status. UNKNOWN has none. */
+    private static final Set<Outcome> ANSWERED_ERRORS = EnumSet.of(Outcome.CAPACITY_ERROR, Outcome.TECHNICAL_ERROR);
 
     static Metrics calculate(Evidence evidence, BenchmarkOperations operations) {
         List<Attempt> recorded = evidence.measured().stream().filter(item -> item.record() != null).toList();
@@ -98,7 +103,23 @@ final class MetricsCalculator {
     }
 
     private static OperationMetrics operationMetrics(List<Attempt> attempts) {
-        return new OperationMetrics(attempts.size(), outcomes(attempts), reasons(attempts), latency(attempts));
+        return new OperationMetrics(attempts.size(), outcomes(attempts), reasons(attempts), latency(attempts),
+                errorStatuses(attempts));
+    }
+
+    /**
+     * The HTTP status of each answer that was an error, by kind of error. Only the direct answer counts: work that was
+     * accepted and failed later was no error with the status of its acceptance. Returns null without any error.
+     */
+    private static Map<Outcome, Map<Integer, Long>> errorStatuses(List<Attempt> attempts) {
+        if (attempts.stream().noneMatch(attempt -> ANSWERED_ERRORS.contains(attempt.outcome()))) {
+            return null;
+        }
+        Map<Outcome, Map<Integer, Long>> statuses = new EnumMap<>(Outcome.class);
+        attempts.stream().map(Attempt::record).filter(record -> ANSWERED_ERRORS.contains(record.outcome()))
+                .forEach(record -> statuses.computeIfAbsent(record.outcome(), outcome -> new TreeMap<>())
+                        .merge(record.status(), 1L, Long::sum));
+        return statuses;
     }
 
     private static Map<Outcome, Long> outcomes(List<Attempt> attempts) {

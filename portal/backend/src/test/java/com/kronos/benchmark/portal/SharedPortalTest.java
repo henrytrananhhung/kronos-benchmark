@@ -337,7 +337,10 @@ class SharedPortalTest {
                   "executions": [ {
                     "batchId": "PRIVATE-batch", "verdict": "FAIL", "correctness": "FAIL", "notes": ["PRIVATE-note"],
                     "workload": { "id": "trial", "type": "SUSTAINED", "users": 50 },
-                    "metrics": { "submitted": 300, "answer": "PRIVATE-text", "latency": { "p95": 12.5, "mean": 9.5 } },
+                    "metrics": { "submitted": 300, "answer": "PRIVATE-text", "latency": { "p95": 12.5, "mean": 9.5 },
+                      "total": { "submitted": 300, "errorStatuses": { "TECHNICAL_ERROR": { "404": 2 } } },
+                      "byOperation": { "reserve": { "submitted": 210,
+                        "errorStatuses": { "TECHNICAL_ERROR": { "404": 2 } } } } },
                     "cleanup": { "detail": "PRIVATE-cleanup" },
                     "timing": { "loadStartedAt": "2026-12-20T10:00:27Z", "measuredFrom": "2026-12-20T10:00:30Z",
                       "measuredTo": "2026-12-20T10:03:30Z", "loadEndedAt": "2026-12-20T10:03:32Z" },
@@ -504,6 +507,9 @@ class SharedPortalTest {
         JsonNode execution = result.at("/executions/0");
         assertThat(execution.at("/metrics/latency/p95").asDouble()).isEqualTo(12.5);
         assertThat(execution.at("/metrics/latency/mean").asDouble()).isEqualTo(9.5);
+        assertThat(execution.at("/metrics/total/submitted").asInt()).isEqualTo(300);
+        assertThat(execution.at("/metrics/byOperation/reserve/submitted").asInt()).isEqualTo(210);
+        assertThat(shared.text()).as("the HTTP status of errors").doesNotContain("errorStatuses");
         assertThat(execution.path("correctness").asString()).isEqualTo("FAIL");
         assertThat(execution.at("/checks/0/actual").asString()).isEqualTo("2 doubles");
         assertThat(execution.at("/checks/0/offenderCount").asInt()).isEqualTo(2);

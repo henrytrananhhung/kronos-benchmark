@@ -117,7 +117,7 @@ class RecoveryTest {
             outcomes.put(outcome, outcome == Outcome.SUCCESS ? 80L : outcome == Outcome.REJECTED ? 920L : 0L);
         }
         Metrics.OperationMetrics all =
-                new Metrics.OperationMetrics(1_000, outcomes, Map.of("SPACE_TAKEN", 920L), latency);
+                new Metrics.OperationMetrics(1_000, outcomes, Map.of("SPACE_TAKEN", 920L), latency, null);
         Metrics metrics = new Metrics(1_000, 1_000, 0, 2_000, 35.0, all, Map.of("reserve", all),
                 List.of(new Metrics.Second(0, 1_000, 1_000, 1_000, 0, 0, 2.0, 3.0, null)), null);
         Check check = new CheckRule("reservation.x", CheckGroup.RESERVATION, "A rule", "Something",

@@ -21,8 +21,17 @@ public record Metrics(
         List<Second> series,
         @JsonInclude(JsonInclude.Include.NON_NULL) Completion completion) {
 
+    /**
+     * @param errorStatuses how often each HTTP status was the direct answer of a request that ended as an error. Empty when
+     *                      every error came later, from the audit of accepted work. Null, and so missing, without an error
+     *                      and in results that were written before the status was counted
+     */
     public record OperationMetrics(
-            long submitted, Map<Outcome, Long> outcomes, Map<String, Long> rejectionReasons, Latency latency) {
+            long submitted,
+            Map<Outcome, Long> outcomes,
+            Map<String, Long> rejectionReasons,
+            Latency latency,
+            @JsonInclude(JsonInclude.Include.NON_NULL) Map<Outcome, Map<Integer, Long>> errorStatuses) {
     }
 
     /** One second of the measured part. */

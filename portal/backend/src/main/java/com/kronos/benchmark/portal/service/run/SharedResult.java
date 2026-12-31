@@ -14,9 +14,10 @@ import tools.jackson.databind.node.ObjectNode;
  * The part of {@code result.json} that everybody may read once its owner shares the report. Only what is named here is
  * copied, so a field that is added to the results later stays private until somebody adds it here.
  *
- * <p>Left out: the address, the batch IDs, the entries that broke a rule, and every text that can quote an answer of the
- * application (problems, notes, details of the cleanup, and why a check could not be judged). Also the login check of
- * older results. Texts that are copied are written by Kronos, except for the name of the application.
+ * <p>Left out: the address, the batch IDs, the entries that broke a rule, the HTTP status of errors, and every text that
+ * can quote an answer of the application (problems, notes, details of the cleanup, and why a check could not be judged).
+ * Also the login check of older results. Texts that are copied are written by Kronos, except for the name of the
+ * application.
  */
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 final class SharedResult {
@@ -56,7 +57,7 @@ final class SharedResult {
         for (String name : new String[] {"planned", "metrics", "matching", "preparation", "generator"}) {
             JsonNode part = execution.path(name);
             if (part.isObject()) {
-                shared.set(name, numbers(part));
+                shared.set(name, name.equals("metrics") ? withoutStatuses(numbers(part)) : numbers(part));
             } else if (part.isNull()) {
                 shared.putNull(name);
             }
@@ -75,6 +76,14 @@ final class SharedResult {
         shared.putNull("cleanup");
         shared.putArray("notes");
         return shared;
+    }
+
+    /** How an application answers in an error is for the people with a role on it, like the messages of its problems. */
+    private static ObjectNode withoutStatuses(ObjectNode metrics) {
+        metrics.path("total").asObjectOpt().ifPresent(total -> total.remove("errorStatuses"));
+        metrics.path("byOperation").forEach(operation ->
+                operation.asObjectOpt().ifPresent(own -> own.remove("errorStatuses")));
+        return metrics;
     }
 
     private static void copy(JsonNode from, ObjectNode to, String... names) {

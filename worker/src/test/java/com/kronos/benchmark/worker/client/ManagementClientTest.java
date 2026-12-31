@@ -134,6 +134,18 @@ class ManagementClientTest {
     }
 
     @Test
+    @DisplayName("an answer with several faults names the first one and says how many more there are")
+    void severalFaults() {
+        participant.answer(200, "{\"batchId\":\"batch-1\",\"status\":\"CLEAN\"}")
+                .answer(200, "{\"batchId\":\"batch-1\",\"status\":\"DONE\"}");
+
+        assertThatThrownBy(() -> client.cleanUp("run-1", "batch-1"))
+                .hasMessageStartingWith("The cleanup answer breaks the contract at ").hasMessageNotContaining("more)");
+        assertThatThrownBy(() -> client.cleanUp("run-1", "batch-1"))
+                .hasMessageStartingWith("The cleanup answer breaks the contract at ").hasMessageEndingWith("(and 1 more)");
+    }
+
+    @Test
     @DisplayName("answers for another batch, without required fields or without JSON are refused")
     void brokenAnswers() {
         participant.answer(200, CLEAN.replace("batch-1", "batch-2"))

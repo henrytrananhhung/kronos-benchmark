@@ -8,11 +8,13 @@ import {
 } from '~/shared/models/result.model';
 import { RunCases } from '~/shared/models/run.model';
 import { OperationName, operationOf, OPERATIONS } from '~/shared/models/operations';
+import { statusesOf } from '~/shared/utils/error-statuses';
 import { count } from '~/shared/utils/numbers';
 import { signsInWords } from '~/shared/utils/signed';
 import { JsonValue } from './json-document';
 import { CASES, meaningOf } from './response-cases';
 import { ApiPart, EntryStep } from './setup';
+import { hintFor } from './troubleshooting';
 
 /** A place in the setup where a finding can probably be corrected. */
 export interface SetupPlace {
@@ -87,9 +89,13 @@ export function trialFindings(result: RunResult, cases: RunCases | null): TrialF
   const problems: TrialProblem[] = [];
   for (const operation of operations) {
     if (operation.unmatched > 0) {
+      const statuses = statusesOf(byOperation[operation.name], NO_CASE).filter(
+        (found) => found.count > 0,
+      );
+      const seen = statuses.map(({ status, count }) => `HTTP ${status}: ${count}`).join(', ');
       problems.push({
-        text: `${operation.label}: ${count(operation.unmatched, 'answer fits', 'answers fit')} no case of your setup.`,
-        hint: 'Compare the status codes and fields of the cases with what your API really answers.',
+        text: `${operation.label}: ${count(operation.unmatched, 'answer fits', 'answers fit')} no case of your setup${seen && ` (${seen})`}.`,
+        hint: hintFor(Number(statuses[0]?.status ?? 0)),
         place: apiPlace(operation.name, 'responses', operation.label),
       });
     }

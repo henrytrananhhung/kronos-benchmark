@@ -596,6 +596,44 @@
         }
       </p>
     }
+    @if (errorStatuses(); as errors) {
+      <section
+        class="error-statuses mt-3"
+        [attr.aria-label]="'HTTP status of the errors: ' + workload.id"
+      >
+        <h4 class="mb-1">HTTP status of the errors</h4>
+        @if (errors.shared) {
+          <p>Only people with a role on the application see it.</p>
+        } @else if (!errors.recorded) {
+          <p>
+            Not recorded in this older result. Who may download “All evidence (ZIP)” finds the
+            status of every request in its file <code>records.txt</code>.
+          </p>
+        } @else {
+          <ul>
+            @for (row of errors.rows; track row.label) {
+              <li>
+                <strong>{{ row.label }}:</strong>
+                @for (found of row.statuses; track $index; let last = $last) {
+                  HTTP {{ found.status }}{{ found.note }}: {{ found.count | measured
+                  }}{{ last ? '' : ', ' }}
+                }
+              </li>
+            }
+            @if (errors.later > 0) {
+              <li>
+                {{ errors.later | measured }} without a status: accepted at first, and reported as
+                failed by your Audit later
+              </li>
+            }
+          </ul>
+          <p class="mt-1 muted">
+            Kronos keeps no response body. Why a request ended so, also with a status of 500 and
+            higher, is only in the logs of the application.
+          </p>
+        }
+      </section>
+    }
   }
 
   @if (result.checks.length > 0) {

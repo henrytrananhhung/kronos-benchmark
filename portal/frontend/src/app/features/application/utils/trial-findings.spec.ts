@@ -94,6 +94,29 @@ describe('trialFindings', () => {
     ]);
   });
 
+  it.each([
+    [{ '404': 12, '500': 7 }, 'HTTP 404: 12, HTTP 500: 7', 'Compare the path and the method'],
+    [{ '500': 19 }, 'HTTP 500: 19', 'only in the logs of your application'],
+    [{ '401': 19 }, 'HTTP 401: 19', 'refused the login'],
+    [{ '422': 19 }, 'HTTP 422: 19', 'did not accept the request itself'],
+    [{ '302': 19 }, 'HTTP 302: 19', 'follows no redirect'],
+    [{ '200': 19 }, 'HTTP 200: 19', 'the fields of the answer fit no case'],
+    [{ '409': 19, '418': -2 }, 'HTTP 409: 19', 'Compare the status codes and fields'],
+  ])('names the recorded status of answers that fit no case: %o', (statuses, words, hint) => {
+    const [problem] = trialFindings(
+      result({
+        reserve: {
+          ...metrics(30, { SUCCESS: 11, TECHNICAL_ERROR: 19 }),
+          errorStatuses: { TECHNICAL_ERROR: statuses },
+        },
+      }),
+      CASES,
+    ).problems;
+
+    expect(problem.text).toBe(`Reserve a space: 19 answers fit no case of your setup (${words}).`);
+    expect(problem.hint).toContain(hint);
+  });
+
   it('shows failed and incomplete checks of the worker, and its problems, without deciding again', () => {
     const findings = trialFindings(
       result(

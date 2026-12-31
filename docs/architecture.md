@@ -155,6 +155,8 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **The Integration Guide is part of the portal** (`/my-app/guide/<section>`) and cannot become outdated: its messages are the
   published examples, which a test checks against the schemas, its requests come from the worker's own classes
   (`GET /api/integration-examples`), its numbers from `GET /api/workloads`. `GET /api/contract` returns the contract as a ZIP.
+- **What goes wrong and why has one source,** `troubleshooting.json` in the frontend: for the page Troubleshooting and for the hints
+  of a trial.
 - **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
   (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself, then whether the person is an
   administrator (`access.json`) or a participant ([Participant access](#participant-access)); `GET /api/me` tells the page.

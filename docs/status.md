@@ -92,7 +92,9 @@ full qualification.
   link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
   its locks and a pause were held by hand.
 - **The images since the packages of the backend changed:** so far only Java tests ran, without Docker. Before the next deployment,
-  build the images, run a trial, open its report, and run the scenarios of `worker/src/test/scenarios`.
+  build the images, run a trial, open its report, and run the scenarios of `worker/src/test/scenarios`. In one trial
+  the application has to answer some requests with an error, for example because of a wrong path in its setup: so far, only tests and
+  prepared results have shown the HTTP status of errors, never recorded requests.
 - The official `sustained` load at its full target, slow answers at that rate, which need many open requests at once, and Java's
   memory during the verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
