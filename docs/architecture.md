@@ -155,8 +155,12 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **The Integration Guide is part of the portal** (`/my-app/guide/<section>`) and cannot become outdated: its messages are the
   published examples, which a test checks against the schemas, its requests come from the worker's own classes
   (`GET /api/integration-examples`), its numbers from `GET /api/workloads`. `GET /api/contract` returns the contract as a ZIP.
-- **What goes wrong and why has one source,** `troubleshooting.json` in the frontend: for the page Troubleshooting and for the hints
-  of a trial.
+- **What goes wrong and why has one source,** `troubleshooting.json` in the frontend: for the page Troubleshooting, for the hints of a
+  trial, and for `docs/troubleshooting.md` in the documentation to download, which the backend writes from it.
+- **The documentation to download** (`GET /api/documentation`) is the guides for participants and the contract, from the
+  resources of the program, so it always fits the version that runs. The Gradle task `participantGuides` prepares the guides once,
+  for the download and for the plugin: a link to a document that participants do not get becomes plain text. `deploy.sh`
+  therefore counts these two files among the sources of the images. Nothing else of `docs/` is in an image.
 - **Links to the guide open a new tab,** because a pasted text, a filter or an open dialog has no place in a store.
 - **Who is asking** (`IdentityFilter`): locally nobody logs in, and the one person is the administrator `local`. In the cloud
   (`KRONOS_AUTH_MODE=IAP`) the portal checks the token of Identity-Aware Proxy itself, then whether the person is an

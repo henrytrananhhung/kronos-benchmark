@@ -13,10 +13,12 @@ WORKDIR /src
 COPY gradlew settings.gradle.kts build.gradle.kts gradle.properties lombok.config ./
 COPY gradle gradle
 COPY contract contract
+COPY docs/integration-guide.md docs/workloads.md docs/
 COPY core core
 COPY worker/build.gradle.kts worker/
 COPY mock-app/build.gradle.kts mock-app/
 COPY portal/backend portal/backend
+COPY portal/frontend/src/app/features/application/utils/troubleshooting.json portal/frontend/src/app/features/application/utils/
 RUN --mount=type=cache,target=/root/.gradle,sharing=locked sh ./gradlew --no-daemon --no-configuration-cache -q :portal:backend:bootJar \
     && java -Djarmode=tools -jar portal/backend/build/libs/backend-0.1.0.jar extract --layers --destination /extracted
 

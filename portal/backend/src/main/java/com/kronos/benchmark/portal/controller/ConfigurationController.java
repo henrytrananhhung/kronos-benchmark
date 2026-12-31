@@ -46,14 +46,24 @@ public class ConfigurationController {
     /** OpenAPI file, JSON Schemas and examples. They contain no data of any application. */
     @GetMapping(path = "/contract", produces = "application/zip")
     public ResponseEntity<byte[]> contract() {
-        return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        ContentDisposition.attachment().filename("kronos-contract.zip").build().toString())
-                .body(contract.zip());
+        return download("kronos-contract.zip", contract.contract());
+    }
+
+    /** The guides for participants together with the contract, for reading offline and for coding agents. */
+    @GetMapping(path = "/documentation", produces = "application/zip")
+    public ResponseEntity<byte[]> documentation() {
+        return download("kronos-documentation.zip", contract.documentation());
     }
 
     @PostMapping("/previews")
     public PreviewResponse preview(@Valid @RequestBody PreviewRequest request) {
         return previews.preview(request.configuration(), request.sampleSeedResponse());
+    }
+
+    private static ResponseEntity<byte[]> download(String name, byte[] content) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        ContentDisposition.attachment().filename(name).build().toString())
+                .body(content);
     }
 }

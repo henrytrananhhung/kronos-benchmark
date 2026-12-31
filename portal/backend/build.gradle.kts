@@ -30,6 +30,16 @@ tasks.jar {
     enabled = false
 }
 
+// For the download of the documentation: the guides for participants, and the texts that the frontend shows under
+// Troubleshooting. The contract comes with its own module.
+tasks.processResources {
+    val troubleshooting = file("../frontend/src/app/features/application/utils/troubleshooting.json")
+    from(rootProject.tasks.named("participantGuides")) { into("kronos/docs") }
+    from(troubleshooting) { into("documentation") }
+    // Without the file, the build stops. A copy alone would leave it out silently.
+    inputs.file(troubleshooting).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 tasks.test {
     // OperationCatalogueTest reads it, so a change there has to run the tests again.
     inputs.file("../frontend/src/app/shared/models/operations.ts").withPathSensitivity(PathSensitivity.RELATIVE)

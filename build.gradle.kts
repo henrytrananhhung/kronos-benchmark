@@ -63,13 +63,30 @@ val kronosPluginRelease = tasks.register("kronosPluginRelease") {
     }
 }
 
+// The two guides as participants get them, in the plugin and in the download of the portal: unchanged, except that a link
+// to a document that they do not get becomes plain text.
+val participantGuides = tasks.register<Sync>("participantGuides") {
+    into(layout.buildDirectory.dir("participant-guides"))
+    val published = Regex("^(contract/(README\\.md|openapi/.*|examples/.*|schemas/(participant-configuration|management-api)\\.schema\\.json)|docs/(" +
+        pluginDocs.joinToString("|") { Regex.escape(it) } + ")|contract(/(openapi|schemas|examples(/[a-z-]+)?))?)$")
+    val link = Regex("\\[([^\\]]+)]\\(([^)\\s]+)\\)")
+    from("docs") { include(pluginDocs) }
+    filter { line ->
+        link.replace(line) { match ->
+            val target = match.groupValues[2]
+            val file = target.substringBefore('#')
+            val local = file.isNotEmpty() && !target.contains("://") && !target.startsWith("mailto:")
+            val path = if (local) java.io.File("docs/$file").normalize().invariantSeparatorsPath else ""
+            if (!local || published.matches(path)) match.value
+            else match.groupValues[1]
+        }
+    }
+}
+
 tasks.register<Sync>("kronosPlugin") {
     group = "distribution"
     description = "Builds the Kronos plugin for Claude Code and its marketplace, as the distribution repository holds them."
     into(layout.buildDirectory.dir("kronos-marketplace"))
-    val inPlugin = Regex("^(contract/(README\\.md|openapi/.*|examples/.*|schemas/(participant-configuration|management-api)\\.schema\\.json)|docs/(" +
-        pluginDocs.joinToString("|") { Regex.escape(it) } + ")|contract(/(openapi|schemas|examples(/[a-z-]+)?))?)$")
-    val link = Regex("\\[([^\\]]+)]\\(([^)\\s]+)\\)")
     from("integration-kit/distribution") {
         include("README.md")
     }
@@ -90,17 +107,7 @@ tasks.register<Sync>("kronosPlugin") {
             }
         }
         into("skills/integrate/docs") {
-            from("docs") { include(pluginDocs) }
-            filter { line ->
-                link.replace(line) { match ->
-                    val target = match.groupValues[2]
-                    val file = target.substringBefore('#')
-                    val local = file.isNotEmpty() && !target.contains("://") && !target.startsWith("mailto:")
-                    val path = if (local) java.io.File("docs/$file").normalize().invariantSeparatorsPath else ""
-                    if (!local || inPlugin.matches(path)) match.value
-                    else match.groupValues[1]
-                }
-            }
+            from(participantGuides)
         }
     }
 }

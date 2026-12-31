@@ -12,6 +12,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { MatButtonModule } from '@angular/material/button';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { GUIDE_SECTIONS, GuideSectionId } from '~/shared/utils/guide-sections';
 import { GuideAuditComponent } from '../components/guide-audit/guide-audit.component';
@@ -69,7 +70,7 @@ const ORIGINS: [string, string][] = [
  */
 @Component({
   selector: 'kronos-guide-page',
-  imports: [MessageComponent, NgComponentOutlet, RouterLink],
+  imports: [MatButtonModule, MessageComponent, NgComponentOutlet, RouterLink],
   templateUrl: './guide-page.component.html',
   styleUrl: './guide-page.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,

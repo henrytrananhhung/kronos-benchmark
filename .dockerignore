@@ -8,5 +8,8 @@
 **/node_modules
 **/dist
 **/.angular
-docs
+# Only what participants download from the portal.
+docs/*
+!docs/integration-guide.md
+!docs/workloads.md
 *.md

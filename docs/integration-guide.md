@@ -6,7 +6,8 @@ no deposit lost. You can use any language, framework and database. Nothing from 
 and Kronos never connects to your database.
 
 The portal has the same guide with examples to copy: **Integration Guide** at the top of every page, or
-<http://localhost:8090/my-app/guide>.
+<http://localhost:8090/my-app/guide>. Its button **Download documentation** gives you this text, the contract and the
+requirements of the benchmarks as one ZIP, for reading offline or for a coding agent.
 
 **Words:** *required* means that no test can start without it, or that the result cannot be a pass. *Recommended* is the
 best choice for most teams. *Conditional* is required only in the named case.
@@ -457,7 +458,8 @@ a login. Why your application answered so is only in its own logs, and writing t
 
 The report and the trial show how many requests failed, for which API and with which HTTP status. An answer that no rule
 describes is an error too. **What a status says, every message of Kronos with its likely cause, and what only your own logs can
-show** are in the guide of the portal under "Troubleshooting".
+show** are in the guide of the portal under "Troubleshooting". The file `docs/troubleshooting.md` of its download has the same
+texts.
 
 - **Write into your logs:** `runId` and `batchId` for Seed, Audit and Cleanup; time, path, user ID, space, status and exception for
   your business APIs. Never the management key, a login header or a password.

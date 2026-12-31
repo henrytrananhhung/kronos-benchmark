@@ -81,6 +81,18 @@ describe('GuidePageComponent', () => {
     ]);
   });
 
+  it.each(['overview', 'references', 'troubleshooting'])(
+    'offers the documentation as a download in the section %s',
+    async (id) => {
+      const page = await open(`/my-app/guide/${id}`);
+      const link = page.querySelector<HTMLAnchorElement>('header a[download]')!;
+
+      expect(link.textContent.trim()).toBe('Download documentation (ZIP)');
+      expect(link.getAttribute('href')).toBe('/api/documentation');
+      expect(link.download).toBe('kronos-documentation.zip');
+    },
+  );
+
   it('goes through all sections with Next, and back with Previous', async () => {
     const page = await open('/my-app/guide/overview');
     const seen = [title()];

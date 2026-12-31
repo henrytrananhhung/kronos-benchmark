@@ -2184,8 +2184,8 @@ class SharedPortalTest {
 
     /** Endpoints that concern no application and no run, so the same for everybody who is signed in. */
     private static final List<String> NOT_SCOPED = List.of("GET /api/me", "GET /api/examples",
-            "GET /api/integration-examples", "GET /api/contract", "POST /api/previews", "GET /api/workloads",
-            "POST /api/workloads/preview", "GET /api/demo", "POST /api/demo");
+            "GET /api/integration-examples", "GET /api/contract", "GET /api/documentation", "POST /api/previews",
+            "GET /api/workloads", "POST /api/workloads/preview", "GET /api/demo", "POST /api/demo");
 
     private static List<String> row(String outcomes) {
         return List.of(outcomes.split(" "));

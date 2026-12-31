@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.run.Heartbeat;
+import com.kronos.benchmark.core.model.run.ParkingBenchmark;
 import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStage;
 import com.kronos.benchmark.core.model.run.RunState;
@@ -16,14 +17,18 @@ import com.kronos.benchmark.core.validator.ContractSchema;
 import jakarta.servlet.Filter;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
@@ -50,6 +55,7 @@ import tools.jackson.databind.JsonNode;
 class PortalApiTest {
 
     private static final String KEY = "very-secret-management-key";
+    private static final Pattern MARKDOWN_LINK = Pattern.compile("\\[([^\\]]+)]\\(([^)\\s]+)\\)");
 
     @TempDir
     private static Path directory;
@@ -994,21 +1000,104 @@ class PortalApiTest {
     @Test
     @DisplayName("the contract can be downloaded with every published file, in its own folders")
     void contractArchive() throws IOException {
-        MvcTestResult answer = portal.get().uri("/api/contract").exchange();
-        List<String> names = new ArrayList<>();
+        Map<String, String> files = download("/api/contract");
+
+        assertThat(files.values()).noneMatch(String::isEmpty);
+        assertThat(files.keySet()).containsExactlyInAnyOrderElementsOf(publishedContract());
+    }
+
+    @Test
+    @DisplayName("the documentation is the guides and the contract of this version, and nothing else")
+    void documentationArchive() throws IOException {
+        Map<String, String> files = download("/api/documentation");
+
+        List<String> expected = new ArrayList<>(List.of("README.md", "docs/integration-guide.md", "docs/workloads.md",
+                "docs/troubleshooting.md"));
+        publishedContract().forEach(name -> expected.add("contract/" + name));
+        assertThat(files.keySet()).containsExactlyInAnyOrderElementsOf(expected);
+
+        Path repository = Path.of("../..");
+        for (String name : publishedContract()) {
+            assertThat(files.get("contract/" + name)).as(name)
+                    .isEqualTo(Files.readString(repository.resolve("contract/" + name)));
+        }
+        for (String guide : List.of("docs/integration-guide.md", "docs/workloads.md")) {
+            assertThat(withoutLinks(files.get(guide))).as(guide)
+                    .isEqualTo(withoutLinks(Files.readString(repository.resolve(guide))));
+        }
+        assertThat(files.get("README.md")).doesNotContain("{{")
+                .contains("benchmark definition version " + ParkingBenchmark.DEFINITION.version());
+    }
+
+    @Test
+    @DisplayName("the troubleshooting in the documentation has every text that the guide in the portal shows")
+    void troubleshooting() throws IOException {
+        String guide = download("/api/documentation").get("docs/troubleshooting.md");
+        JsonNode source = JsonMappers.standard().readTree(Files.readString(Path.of(
+                "../frontend/src/app/features/application/utils/troubleshooting.json")));
+
+        for (String part : List.of("places", "statuses", "groups")) {
+            assertThat(source.path(part).size()).as(part).isPositive();
+        }
+        source.path("places").forEach(place -> assertThat(guide).contains("| " + place.path("what").asString() + " | "
+                + place.path("kronos").asString() + " | " + place.path("logs").asString() + " |\n"));
+        source.path("statuses").forEach(status -> assertThat(guide).contains(
+                "| " + status.path("status").asString() + " | " + status.path("hint").asString() + " |\n"));
+        source.path("groups").forEach(group -> {
+            assertThat(guide).contains("\n## " + group.path("title").asString() + "\n\n" + group.path("when").asString());
+            group.path("entries").forEach(entry -> assertThat(guide).contains("| " + entry.path("message").asString()
+                    + " | " + entry.path("cause").asString() + " | " + entry.path("action").asString() + " |\n"));
+        });
+    }
+
+    @Test
+    @DisplayName("every link in the documentation leads to a file in it, and it holds no key and no private address")
+    void documentationIsSelfContained() throws IOException {
+        Map<String, String> files = download("/api/documentation");
+
+        files.forEach((name, text) -> {
+            if (name.endsWith(".md")) {
+                Matcher link = MARKDOWN_LINK.matcher(text);
+                while (link.find()) {
+                    String target = link.group(2).replaceAll("#.*", "");
+                    if (target.isEmpty() || target.contains("://")) {
+                        continue;
+                    }
+                    String path = Path.of(name).resolveSibling(target).normalize().toString().replace('\\', '/');
+                    assertThat(files.keySet()).as(name + " links to " + target)
+                            .anyMatch(file -> file.equals(path) || file.startsWith(path + "/"));
+                }
+            }
+            assertThat(text).as(name).doesNotContainPattern(
+                    "-----BEGIN|AIza[0-9A-Za-z_-]{30}|ya29\\.|gserviceaccount\\.com|parking-project-demo|local-data");
+        });
+    }
+
+    /** A link to a document that participants do not get is plain text in what they get. */
+    private static String withoutLinks(String text) {
+        return MARKDOWN_LINK.matcher(text.replace("\r\n", "\n")).replaceAll("$1").strip();
+    }
+
+    private Map<String, String> download(String address) throws IOException {
+        MvcTestResult answer = portal.get().uri(address).exchange();
+        assertThat(answer).hasStatusOk().hasContentType("application/zip");
+        Map<String, String> files = new LinkedHashMap<>();
         try (ZipInputStream zip =
                 new ZipInputStream(new ByteArrayInputStream(answer.getResponse().getContentAsByteArray()))) {
             for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
-                assertThat(zip.readAllBytes()).isNotEmpty();
-                names.add(entry.getName());
+                files.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
             }
         }
+        return files;
+    }
+
+    private static List<String> publishedContract() throws IOException {
         Path contract = Path.of("../../contract");
         try (Stream<Path> files = Files.walk(contract)) {
-            assertThat(names).containsExactlyInAnyOrderElementsOf(files.filter(Files::isRegularFile)
+            return files.filter(Files::isRegularFile)
                     .map(file -> contract.relativize(file).toString().replace('\\', '/'))
                     .filter(name -> name.matches("README.md|(openapi|schemas|examples)/.*") && !name.contains("run-files"))
-                    .toList());
+                    .toList();
         }
     }
 

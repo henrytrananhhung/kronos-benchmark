@@ -15,9 +15,9 @@ DATA_SCHEMA=2
 image_ref() { printf '%s/%s:%s' "$REGISTRY" "$1" "$COMMIT"; }
 
 # What the two Dockerfiles copy. The images are tagged with the last commit that changed any of it, so a change of
-# infra/ or docs/ alone deploys without building again.
+# infra/ alone, or of a document that participants cannot download, deploys without building again.
 IMAGE_INPUTS=(gradlew settings.gradle.kts build.gradle.kts gradle.properties gradle contract core worker
-  mock-app/build.gradle.kts portal)
+  mock-app/build.gradle.kts portal docs/integration-guide.md docs/workloads.md)
 
 commit() {
   local repo
