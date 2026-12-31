@@ -1,0 +1,176 @@
+import { ParamMap } from '@angular/router';
+import { statusLabel } from '~/shared/components/status-indicator/status-indicator.component';
+import { RunCategory, RunSummary } from '~/shared/models/run.model';
+
+export type Period = 'ALL' | 'TODAY' | 'YESTERDAY' | 'LAST_7_DAYS' | 'LAST_30_DAYS' | 'CUSTOM';
+/** A custom benchmark is a race or a sustained load, but it never counts as the official one of this name. */
+export type WorkloadFilter =
+  'trial' | 'race' | 'sustained' | 'full' | 'custom-race' | 'custom-sustained';
+
+interface Option<T extends string> {
+  value: T;
+  label: string;
+}
+
+export const PERIODS: Option<Period>[] = [
+  { value: 'ALL', label: 'All time' },
+  { value: 'TODAY', label: 'Today' },
+  { value: 'YESTERDAY', label: 'Yesterday' },
+  { value: 'LAST_7_DAYS', label: 'Last 7 days' },
+  { value: 'LAST_30_DAYS', label: 'Last 30 days' },
+  { value: 'CUSTOM', label: 'Custom range' },
+];
+export const CATEGORIES: Option<RunCategory>[] = [
+  { value: 'OFFICIAL', label: 'Official' },
+  { value: 'TRIAL', label: 'Trial' },
+  { value: 'CUSTOM', label: 'Custom' },
+];
+export const WORKLOADS: Option<WorkloadFilter>[] = [
+  { value: 'trial', label: 'trial' },
+  { value: 'race', label: 'race' },
+  { value: 'sustained', label: 'sustained' },
+  { value: 'full', label: 'full' },
+  { value: 'custom-race', label: 'custom race' },
+  { value: 'custom-sustained', label: 'custom sustained' },
+];
+/** The verdicts, then the states that stand in their column while a run has none. */
+export const VERDICTS: Option<string>[] = [
+  'PASS',
+  'FAIL',
+  'INCOMPLETE',
+  'INVALID',
+  'QUEUED',
+  'RUNNING',
+  'NOT_STARTED',
+].map((value) => ({ value, label: statusLabel(value) }));
+
+/** What the list of runs shows. An empty text leaves this filter out; all others have to fit together. */
+export interface RunFilters {
+  /** A part of the name or the ID of the application, or of the run ID. */
+  search: string;
+  applicationId: string;
+  /** The verdict, or the state of a run that has none yet. */
+  verdict: string;
+  category: RunCategory | '';
+  workload: WorkloadFilter | '';
+  /** When the run was started, in the time zone of the browser, like every time on the page. */
+  period: Period;
+  /** Only for the period CUSTOM: "2026-12-31T18:30". Empty: no limit on this side. */
+  from: string;
+  to: string;
+}
+
+export const NO_FILTERS: RunFilters = {
+  search: '',
+  applicationId: '',
+  verdict: '',
+  category: '',
+  workload: '',
+  period: 'ALL',
+  from: '',
+  to: '',
+};
+
+const NAMES = Object.keys(NO_FILTERS) as (keyof RunFilters)[];
+
+/** The filters as parameters of the address. Only what narrows the list is there. */
+export function queryOf(filters: RunFilters): Partial<Record<keyof RunFilters, string>> {
+  return Object.fromEntries(
+    NAMES.filter((name) => filters[name] !== NO_FILTERS[name]).map((name) => [name, filters[name]]),
+  );
+}
+
+export function isFiltered(filters: RunFilters): boolean {
+  return Object.keys(queryOf(filters)).length > 0;
+}
+
+/** The filters in an address. Somebody may have changed it by hand, so what is not known is left out. */
+export function filtersOf(query: ParamMap): RunFilters {
+  const text = (name: keyof RunFilters) => query.get(name) ?? '';
+  const one = <T extends string>(name: keyof RunFilters, options: Option<T>[]) =>
+    options.find(({ value }) => value === text(name))?.value;
+  const period = one('period', PERIODS) ?? 'ALL';
+  const minute = (name: 'from' | 'to') =>
+    period === 'CUSTOM' &&
+    /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(text(name)) &&
+    !Number.isNaN(Date.parse(text(name)))
+      ? text(name)
+      : '';
+  return {
+    search: text('search'),
+    applicationId: text('applicationId'),
+    verdict: one('verdict', VERDICTS) ?? '',
+    category: one('category', CATEGORIES) ?? '',
+    workload: one('workload', WORKLOADS) ?? '',
+    period,
+    from: minute('from'),
+    to: minute('to'),
+  };
+}
+
+/** From the first moment up to, but without, the second. Null: no limit on this side. */
+export interface TimeRange {
+  from: Date | null;
+  before: Date | null;
+}
+
+const MINUTE = 60_000;
+
+/** Midnight that begins the day so many days after today. A day with a clock change has 23 or 25 hours. */
+function midnight(now: Date, days: number): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + days);
+}
+
+/** Whole days for the fixed periods, today included. Of a custom range, the last minute belongs to it as a whole. */
+export function rangeOf({ period, from, to }: RunFilters, now: Date): TimeRange {
+  switch (period) {
+    case 'ALL':
+      return { from: null, before: null };
+    case 'TODAY':
+      return { from: midnight(now, 0), before: midnight(now, 1) };
+    case 'YESTERDAY':
+      return { from: midnight(now, -1), before: midnight(now, 0) };
+    case 'LAST_7_DAYS':
+      return { from: midnight(now, -6), before: midnight(now, 1) };
+    case 'LAST_30_DAYS':
+      return { from: midnight(now, -29), before: midnight(now, 1) };
+    case 'CUSTOM':
+      return {
+        from: from ? new Date(from) : null,
+        before: to ? new Date(new Date(to).getTime() + MINUTE) : null,
+      };
+  }
+}
+
+/** The last minute that belongs to the range. */
+export function lastMinute({ before }: TimeRange): Date | null {
+  return before && new Date(before.getTime() - MINUTE);
+}
+
+function workloadOf({ preset, shape }: RunSummary): string | null {
+  return preset === 'custom' ? shape && `custom-${shape.toLowerCase()}` : preset;
+}
+
+/** The runs that fit every filter, in their order. */
+export function filterRuns(
+  runs: readonly RunSummary[],
+  filters: RunFilters,
+  { from, before }: TimeRange,
+): RunSummary[] {
+  const text = filters.search.trim().toLowerCase();
+  return runs.filter((run) => {
+    const started = Date.parse(run.requestedAt);
+    return (
+      (!filters.applicationId || run.applicationId === filters.applicationId) &&
+      (!filters.verdict || (run.verdict ?? run.state) === filters.verdict) &&
+      (!filters.category || run.category === filters.category) &&
+      (!filters.workload || workloadOf(run) === filters.workload) &&
+      (!from || started >= from.getTime()) &&
+      (!before || started < before.getTime()) &&
+      (!text ||
+        [run.applicationName, run.applicationId, run.runId].some((value) =>
+          value?.toLowerCase().includes(text),
+        ))
+    );
+  });
+}

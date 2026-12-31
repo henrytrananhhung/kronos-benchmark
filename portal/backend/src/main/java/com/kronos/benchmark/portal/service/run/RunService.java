@@ -12,6 +12,7 @@ import com.kronos.benchmark.core.model.run.RunRequest;
 import com.kronos.benchmark.core.model.run.RunStage;
 import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
+import com.kronos.benchmark.core.model.run.WorkloadType;
 import com.kronos.benchmark.core.model.run.Workloads;
 import com.kronos.benchmark.portal.dto.application.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse;
@@ -652,6 +653,7 @@ public class RunService {
                 .verdict(status == null ? null : status.verdict())
                 .official(category == PresetCategory.OFFICIAL)
                 .size(size(run.workloads()))
+                .shape(shape(run))
                 .cleanup(cleanup)
                 .owner(run.ownership().owner())
                 .visibility(run.ownership().visibility())
@@ -695,6 +697,15 @@ public class RunService {
             parts.add(executions(executions, sustained));
         }
         return String.join("; then ", parts);
+    }
+
+    /** A custom benchmark is either a race or a sustained load, in every execution. Null before the worker has planned it. */
+    private static WorkloadType shape(RunRecord run) {
+        if (run.preset() != Preset.CUSTOM || run.workloads() == null) {
+            return null;
+        }
+        String type = run.workloads().path(0).path("type").asString();
+        return Stream.of(WorkloadType.values()).filter(shape -> shape.name().equals(type)).findFirst().orElse(null);
     }
 
     /** In the order of the file, which the worker writes in the order of the benchmark. */

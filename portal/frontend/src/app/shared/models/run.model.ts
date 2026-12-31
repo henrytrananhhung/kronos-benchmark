@@ -44,6 +44,8 @@ export interface RunSummary {
   official: boolean;
   /** Its size as the worker planned it, with the mix and the number of executions. */
   size: string | null;
+  /** Of a custom benchmark, once it is planned. Null for every other kind. */
+  shape: WorkloadType | null;
   /** Null while the run is active, when it did not start, and for a report that somebody else shared. */
   cleanup: CleanupState | null;
   /** The owner of the application when the run was started, or null when that is not known. */

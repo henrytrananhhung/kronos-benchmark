@@ -1,5 +1,6 @@
 <nav class="mb-3 flex justify-between print:hidden">
-  <a routerLink="/reports">← All reports</a><kronos-guide-link compact section="reports" />
+  <a routerLink="/reports" queryParamsHandling="preserve">← All reports</a
+  ><kronos-guide-link compact section="reports" />
 </nav>
 
 @if (error(); as problem) {

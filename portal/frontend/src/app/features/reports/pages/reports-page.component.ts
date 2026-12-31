@@ -4,15 +4,14 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   linkedSignal,
   signal,
 } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
-import { MatFormFieldModule } from '@angular/material/form-field';
-import { MatSelectModule } from '@angular/material/select';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { forkJoin, tap } from 'rxjs';
 import { ApiError, toApiError } from '~/core/services/api-error';
 import { showRemembered } from '~/core/services/latest';
@@ -25,6 +24,16 @@ import { MessageComponent } from '~/shared/components/message/message.component'
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { PendingCleanup, RunSummary, WorkerStatus } from '~/shared/models/run.model';
 import { poll } from '~/shared/utils/polling';
+import { ReportFiltersComponent } from '../components/report-filters/report-filters.component';
+import { ReportFilters } from '../services/report-filters';
+import {
+  filterRuns,
+  filtersOf,
+  isFiltered,
+  lastMinute,
+  queryOf,
+  rangeOf,
+} from '../utils/run-filters';
 
 const POLL_MILLIS = 5_000;
 /** How many runs the table shows at first, and with each click more. Drawing all of them takes long when there are many. */
@@ -42,10 +51,9 @@ function pendingByRun(worker: WorkerStatus | null): Map<string, PendingCleanup> 
     DatePipe,
     GuideLinkComponent,
     MatButtonModule,
-    MatFormFieldModule,
-    MatSelectModule,
     MessageComponent,
     PendingCleanupComponent,
+    ReportFiltersComponent,
     RouterLink,
     StatusIndicatorComponent,
   ],
@@ -57,7 +65,7 @@ export class ReportsPageComponent {
 
   protected readonly runs = signal<RunSummary[] | null>(null);
   protected readonly error = signal<ApiError | null>(null);
-  protected readonly filter = signal('');
+  protected readonly filters = inject(ReportFilters).current;
   /** Test data that runs still keep, by run ID. */
   protected readonly pending = signal(pendingByRun(this.service.latestWorker()));
 
@@ -65,25 +73,30 @@ export class ReportsPageComponent {
   /** Whether several people use this Kronos. Only then owners and visibility matter. */
   protected readonly severalPeople = computed(() => this.session()?.mode === 'IAP');
 
-  protected readonly applications = computed(() => {
-    const names = new Map<string, string>();
-    for (const run of this.runs() ?? []) {
-      if (run.applicationId && !names.has(run.applicationId)) {
-        names.set(run.applicationId, run.applicationName ?? run.applicationId);
-      }
-    }
-    return [...names].map(([id, name]) => ({ id, name }));
+  /** The time that "Today" counts from. New with every answer, so that a page left open goes on after midnight. */
+  private readonly now = signal(new Date());
+  private readonly period = computed(() => rangeOf(this.filters(), this.now()));
+  /** The first and the last minute of the chosen period. Null when there is no limit. */
+  protected readonly range = computed(() => {
+    const period = this.period();
+    return period.from || period.before ? { from: period.from, to: lastMinute(period) } : null;
   });
-  /** Every run of the chosen application, also those that the table does not show yet. */
+  protected readonly backwards = computed(() => {
+    const { from, before } = this.period();
+    return !!from && !!before && from >= before;
+  });
+  protected readonly timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  /** Every run that fits the filters, also those that the table does not show yet. */
   protected readonly matching = computed(() =>
-    (this.runs() ?? []).filter((run) => !this.filter() || run.applicationId === this.filter()),
+    filterRuns(this.runs() ?? [], this.filters(), this.period()),
   );
-  /** Another application starts with its newest runs again. */
-  private readonly limit = linkedSignal({ source: this.filter, computation: () => RUNS_AT_ONCE });
+  /** Other filters start with their newest runs again. */
+  private readonly limit = linkedSignal({ source: this.filters, computation: () => RUNS_AT_ONCE });
   protected readonly shown = computed(() => this.matching().slice(0, this.limit()));
 
   /** Asked again every few seconds, so that states of runs and of their test data stay current. */
   constructor() {
+    this.keepInAddress();
     const remembered = this.service.latest();
     showRemembered(this.service.latest, this.runs);
     poll(POLL_MILLIS, () =>
@@ -102,9 +115,32 @@ export class ReportsPageComponent {
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe(({ runs, worker }) => {
         this.error.set(null);
+        this.now.set(new Date());
         this.runs.set(runs);
         this.pending.set(pendingByRun(worker));
       });
+  }
+
+  /** Filters in the address count first, then those of the last visit. After that the address follows the filters. */
+  private keepInAddress(): void {
+    const route = inject(ActivatedRoute);
+    const router = inject(Router);
+    const asked = filtersOf(route.snapshot.queryParamMap);
+    if (isFiltered(asked)) {
+      this.filters.set(asked);
+    }
+    const query = toSignal(route.queryParamMap);
+    effect(() => {
+      // Also when the address loses them, for example by a click on the tab Reports.
+      query();
+      const address = router.createUrlTree([], {
+        relativeTo: route,
+        queryParams: queryOf(this.filters()),
+      });
+      if (router.serializeUrl(address) !== router.url) {
+        void router.navigateByUrl(address, { replaceUrl: true, scroll: 'manual' });
+      }
+    });
   }
 
   protected showMore(): void {

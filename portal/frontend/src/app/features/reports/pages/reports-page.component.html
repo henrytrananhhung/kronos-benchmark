@@ -1,26 +1,15 @@
-<header class="mb-4 flex flex-wrap items-start gap-4">
-  <div class="mr-auto max-w-3xl">
+<header class="mb-4 max-w-3xl">
+  <div class="flex items-center gap-2">
     <h1>Reports</h1>
-    <p class="lead">
-      Every run that was started, the newest first. Open one to see what was measured and whether
-      everything was stored correctly.
-      @if (severalPeople()) {
-        A report is private until its owner shares it.
-      }
-      <kronos-guide-link section="reports" />
-    </p>
+    <kronos-guide-link compact section="reports" />
   </div>
-  @if (applications().length > 1) {
-    <mat-form-field class="w-80">
-      <mat-label>Application</mat-label>
-      <mat-select [value]="filter()" (valueChange)="filter.set($event)">
-        <mat-option value="">All</mat-option>
-        @for (application of applications(); track application.id) {
-          <mat-option [value]="application.id">{{ application.name }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-  }
+  <p class="lead">
+    Every run that was started, the newest first. Open one to see what was measured and whether
+    everything was stored correctly.
+    @if (severalPeople()) {
+      A report is private until its owner shares it.
+    }
+  </p>
 </header>
 
 @if (error(); as problem) {
@@ -28,85 +17,116 @@
 }
 @if (runs()?.length === 0) {
   <p>No benchmark has run yet. <a routerLink="/run">Start the first one</a>.</p>
-} @else if (runs()) {
-  <div class="overflow-x-auto">
-    <table class="data-table">
-      <thead>
-        <tr>
-          <th scope="col">Verdict</th>
-          <th scope="col">Application</th>
-          <th scope="col">Kind</th>
-          <th scope="col">Workload</th>
-          <th scope="col">Started</th>
-          <th scope="col">Run ID</th>
-          @if (severalPeople()) {
-            <th scope="col">Report</th>
-          }
-          <th scope="col">Test data</th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (run of shown(); track run.runId) {
-          <tr>
-            <td><kronos-status-indicator [status]="run.verdict ?? run.state" /></td>
-            <td>
-              @if (run.applicationId) {
-                <kronos-app-identity
-                  [applicationId]="run.applicationId"
-                  [baseUrl]="run.managed ? run.baseUrl : undefined"
-                  [name]="run.applicationName"
-                />
-              } @else {
-                –
-              }
-            </td>
-            <td>
-              @if (run.official) {
-                <strong>Official</strong>
-              } @else if (run.category === 'CUSTOM') {
-                Custom <span class="muted">· never official</span>
-              } @else {
-                Trial <span class="muted">· not official</span>
-              }
-            </td>
-            <td>
-              {{ run.preset ?? '–' }}
-              @if (run.size) {
-                <div class="muted">{{ run.size }}</div>
-              }
-            </td>
-            <td>{{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}</td>
-            <td>
-              @if (run.state === 'FINISHED') {
-                <a [routerLink]="['/reports', run.runId]">{{ run.runId }}</a>
-              } @else {
-                <a routerLink="/run" [queryParams]="{ run: run.runId }">{{ run.runId }}</a>
-              }
-            </td>
-            @if (severalPeople()) {
-              <td>
-                {{ run.visibility === 'SHARED' ? 'Shared' : 'Private' }}
-                <div class="muted">{{ run.owner ?? 'Owner not known' }}</div>
-              </td>
-            }
-            <td>
-              @if (pending().get(run.runId); as data) {
-                <kronos-pending-cleanup
-                  [pending]="data"
-                  [compact]="true"
-                  (requested)="cleanupRequested(run.runId, $event.pendingCleanup)"
-                />
-              } @else if (run.cleanup) {
-                <kronos-status-indicator [status]="run.cleanup" />
-              } @else {
-                <span class="muted">–</span>
-              }
-            </td>
-          </tr>
+} @else if (runs(); as all) {
+  <kronos-report-filters [runs]="all" [(filters)]="filters" />
+  <p class="my-3" role="status">
+    <strong>{{ matching().length }}</strong> of {{ all.length }} runs
+    @if (range(); as limits) {
+      <span class="muted">
+        · started
+        @if (limits.from) {
+          from {{ limits.from | date: 'd MMM y, HH:mm' }}
         }
-      </tbody>
-    </table>
-  </div>
+        @if (limits.to) {
+          to {{ limits.to | date: 'd MMM y, HH:mm' }}
+        }
+        ({{ timeZone }})
+      </span>
+    }
+  </p>
+  @if (backwards()) {
+    <kronos-message kind="warning">The end of the range is before its start.</kronos-message>
+  } @else if (matching().length === 0) {
+    <p>No run fits all of these filters.</p>
+  } @else {
+    <div class="overflow-x-auto">
+      <table class="data-table">
+        <thead>
+          <tr>
+            <th scope="col">Verdict</th>
+            <th scope="col">Application</th>
+            <th scope="col">Kind</th>
+            <th scope="col">Workload</th>
+            <th scope="col">Started</th>
+            <th scope="col">Run ID</th>
+            @if (severalPeople()) {
+              <th scope="col">Report</th>
+            }
+            <th scope="col">Test data</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (run of shown(); track run.runId) {
+            <tr>
+              <td><kronos-status-indicator [status]="run.verdict ?? run.state" /></td>
+              <td>
+                @if (run.applicationId) {
+                  <kronos-app-identity
+                    [applicationId]="run.applicationId"
+                    [baseUrl]="run.managed ? run.baseUrl : undefined"
+                    [name]="run.applicationName"
+                  />
+                } @else {
+                  –
+                }
+              </td>
+              <td>
+                @switch (run.category) {
+                  @case ('OFFICIAL') {
+                    <strong>Official</strong>
+                  }
+                  @case ('CUSTOM') {
+                    Custom <span class="muted">· never official</span>
+                  }
+                  @case ('TRIAL') {
+                    Trial <span class="muted">· not official</span>
+                  }
+                  @default {
+                    –
+                  }
+                }
+              </td>
+              <td>
+                {{ run.preset ?? '–' }}
+                @if (run.size) {
+                  <div class="muted">{{ run.size }}</div>
+                }
+              </td>
+              <td>{{ run.requestedAt | date: 'd MMM y, HH:mm:ss' }}</td>
+              <td>
+                @if (run.state === 'FINISHED') {
+                  <a [routerLink]="['/reports', run.runId]" queryParamsHandling="preserve">{{
+                    run.runId
+                  }}</a>
+                } @else {
+                  <a routerLink="/run" [queryParams]="{ run: run.runId }">{{ run.runId }}</a>
+                }
+              </td>
+              @if (severalPeople()) {
+                <td>
+                  {{ run.visibility === 'SHARED' ? 'Shared' : 'Private' }}
+                  <div class="muted">{{ run.owner ?? 'Owner not known' }}</div>
+                </td>
+              }
+              <td>
+                @if (pending().get(run.runId); as data) {
+                  <kronos-pending-cleanup
+                    [pending]="data"
+                    [compact]="true"
+                    (requested)="cleanupRequested(run.runId, $event.pendingCleanup)"
+                  />
+                } @else if (run.cleanup) {
+                  <kronos-status-indicator [status]="run.cleanup" />
+                } @else {
+                  <span class="muted">–</span>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
   @if (shown().length < matching().length) {
     <p class="mt-4 flex items-center gap-4">
       <button mat-stroked-button class="print:hidden" type="button" (click)="showMore()">

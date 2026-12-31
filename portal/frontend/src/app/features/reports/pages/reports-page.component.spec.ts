@@ -1,8 +1,12 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { provideRouter, Router } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { RunsService } from '~/core/services/runs.service';
+import { ReportFilters } from '../services/report-filters';
+import { NO_FILTERS, RunFilters } from '../utils/run-filters';
 import { ReportsPageComponent } from './reports-page.component';
 
 const KEPT = {
@@ -35,6 +39,9 @@ function run(runId: string, changes: object = {}): object {
     ...changes,
   };
 }
+
+@Component({ selector: 'kronos-report-stub', template: '' })
+class ReportStubComponent {}
 
 describe('ReportsPageComponent', () => {
   let http: HttpTestingController;
@@ -219,6 +226,169 @@ describe('ReportsPageComponent', () => {
 
       expect(shown()).toHaveLength(100);
       expect(shown()[0]).toBe('r121');
+    });
+  });
+
+  describe('with filters', () => {
+    const status = () =>
+      page().querySelector('p[role="status"]')?.textContent?.replace(/\s+/g, ' ').trim();
+    const search = (text: string) => {
+      const input = page().querySelector<HTMLInputElement>('input[type="search"]')!;
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    const filter = (filters: Partial<RunFilters>) => {
+      TestBed.inject(ReportFilters).current.set({ ...NO_FILTERS, ...filters });
+      fixture.detectChanges();
+    };
+
+    it('counts the runs that fit, says when none does, and asks the portal nothing more', () => {
+      answer([run('r2', { applicationName: 'City Garage' }), run('r1')]);
+      expect(status()).toBe('2 of 2 runs');
+
+      search('garage');
+      expect(shown()).toEqual(['r2']);
+      expect(status()).toBe('1 of 2 runs');
+
+      search('nobody');
+      expect(status()).toBe('0 of 2 runs');
+      expect(page().textContent).toContain('No run fits all of these filters.');
+      expect(page().querySelector('table')).toBeNull();
+      http.expectNone('/api/runs');
+    });
+
+    it('keeps the filters when somebody opens a report and comes back', () => {
+      answer([run('r2'), run('r1', { verdict: 'FAIL' })]);
+      filter({ verdict: 'FAIL' });
+      fixture.destroy();
+      open();
+      nextFrame();
+
+      expect(shown()).toEqual(['r1']);
+      expect(status()).toBe('1 of 2 runs');
+    });
+
+    it('filters first and then shows 50 of what is left', () => {
+      answer(
+        Array.from({ length: 200 }, (_, i) =>
+          run(`r${200 - i}`, { verdict: i % 2 ? 'FAIL' : 'PASS' }),
+        ),
+      );
+      filter({ verdict: 'FAIL' });
+
+      expect(shown()).toHaveLength(50);
+      expect(shown().slice(0, 2)).toEqual(['r199', 'r197']);
+      expect(status()).toBe('100 of 200 runs');
+      expect(page().textContent).toContain('The newest 50 of 100 runs');
+    });
+
+    it('names the days of a period, and goes on to the next day while it is open', () => {
+      vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 58));
+      const late = run('r1', { requestedAt: new Date(2026, 11, 31, 23, 0).toISOString() });
+      vi.advanceTimersByTime(5_000);
+      answer([late]);
+      filter({ period: 'TODAY' });
+      expect(status()).toContain(
+        '0 of 1 runs · started from 1 Jan 2027, 00:00 to 1 Jan 2027, 23:59',
+      );
+
+      filter({ period: 'YESTERDAY' });
+      expect(shown()).toEqual(['r1']);
+
+      vi.setSystemTime(new Date(2027, 0, 2, 0, 0, 1));
+      vi.advanceTimersByTime(5_000);
+      answer([late]);
+      expect(status()).toContain('0 of 1 runs · started from 1 Jan 2027, 00:00');
+    });
+
+    it('says when a range ends before it begins', () => {
+      answer([run('r1')]);
+      filter({ period: 'CUSTOM', from: '2026-12-20T10:00', to: '2026-12-20T09:00' });
+
+      expect(page().textContent).toContain('The end of the range is before its start.');
+      expect(page().querySelector('table')).toBeNull();
+    });
+
+    it('does not call a run a trial when its kind is not known', () => {
+      answer([run('r1', { preset: null, category: null, verdict: null, state: 'NOT_STARTED' })]);
+
+      expect(page().querySelector('tbody')!.textContent).not.toContain('Trial');
+    });
+  });
+
+  describe('in the address', () => {
+    const PLACE = '/reports?verdict=FAIL&period=LAST_7_DAYS';
+    let harness: RouterTestingHarness;
+
+    /** A new visit: nothing is remembered, as after a reload of the browser. */
+    async function visit(address: string): Promise<void> {
+      fixture.destroy();
+      TestBed.resetTestingModule();
+      TestBed.configureTestingModule({
+        providers: [
+          provideRouter([
+            { path: 'reports', component: ReportsPageComponent },
+            { path: 'reports/:runId', component: ReportStubComponent },
+          ]),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+        ],
+      });
+      http = TestBed.inject(HttpTestingController);
+      harness = await RouterTestingHarness.create();
+      await harness.navigateByUrl(address);
+    }
+    const settle = async () => {
+      harness.detectChanges();
+      await vi.advanceTimersByTimeAsync(1);
+      harness.detectChanges();
+    };
+    const address = () => TestBed.inject(Router).url;
+    const filters = () => TestBed.inject(ReportFilters).current();
+
+    it('reads the filters after a reload', async () => {
+      await visit(PLACE);
+      await settle();
+
+      expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL', period: 'LAST_7_DAYS' });
+      expect(address()).toBe(PLACE);
+    });
+
+    it('follows the filters without a new entry in the history, and is empty after a reset', async () => {
+      await visit('/reports');
+      const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl');
+      TestBed.inject(ReportFilters).current.set({ ...NO_FILTERS, search: 'garage' });
+      await settle();
+
+      expect(address()).toBe('/reports?search=garage');
+      expect(navigate).toHaveBeenCalledTimes(1);
+      expect(navigate.mock.calls[0][1]).toEqual({ replaceUrl: true, scroll: 'manual' });
+
+      TestBed.inject(ReportFilters).current.set(NO_FILTERS);
+      await settle();
+      expect(address()).toBe('/reports');
+    });
+
+    it('gets the filters again when a link to Reports leaves them out', async () => {
+      await visit(PLACE);
+      await settle();
+      await harness.navigateByUrl('/reports');
+      await settle();
+
+      expect(address()).toBe(PLACE);
+    });
+
+    it('goes with a report that is opened, so that a reload there keeps the way back', async () => {
+      await visit('/reports?verdict=FAIL');
+      await settle();
+      await vi.advanceTimersByTimeAsync(0);
+      http.expectOne('/api/runs').flush([run('r1', { verdict: 'FAIL' })]);
+      http.expectOne('/api/worker').flush({ available: true, busy: false, pendingCleanups: [] });
+      await settle();
+
+      const link = harness.routeNativeElement!.querySelector('tbody a')!;
+      expect(link.getAttribute('href')).toBe('/reports/r1?verdict=FAIL');
     });
   });
 

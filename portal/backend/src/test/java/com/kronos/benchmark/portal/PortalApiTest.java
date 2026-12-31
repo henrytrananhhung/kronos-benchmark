@@ -467,7 +467,7 @@ class PortalApiTest {
     }
 
     @Test
-    @DisplayName("a custom benchmark is never official, and the history shows its category and size")
+    @DisplayName("a custom benchmark is never official, and the history shows its category, shape and size")
     void customRun() throws IOException {
         ready();
         Answer answer = send(HttpMethod.POST, "/api/runs", Map.of("applicationId", "mock-standard", "preset",
@@ -478,10 +478,18 @@ class PortalApiTest {
         assertThat(answer.status()).as(answer.text()).isEqualTo(202);
         assertThat(answer.json().at("/run/category").asString()).isEqualTo("CUSTOM");
         assertThat(answer.json().at("/run/official").asBoolean()).isFalse();
+        assertThat(answer.json().at("/run/shape").isNull()).as("not planned yet").isTrue();
         String runId = answer.json().at("/run/runId").asString();
         finish(runId);
         assertThat(get("/api/runs").json().get(0).path("size").asString())
                 .isEqualTo("50 users, 20 per second for 15 s, mix 70/20/10");
+
+        for (String shape : List.of("RACE", "SUSTAINED")) {
+            JsonFiles.write(data.runSpec(runId), Map.of("createdAt", "2026-12-19T09:59:00Z", "preset", "custom",
+                    "configuration", JsonMappers.standard().readTree(standard()),
+                    "workloads", List.of(Map.of("id", "custom-1", "type", shape, "users", 100))));
+            assertThat(get("/api/runs").json().get(0).path("shape").asString()).isEqualTo(shape);
+        }
     }
 
     @Test
@@ -766,6 +774,7 @@ class PortalApiTest {
         assertThat(finished.path("applicationName").asString()).contains("Kronos mock");
         assertThat(finished.path("official").asBoolean()).isFalse();
         assertThat(finished.path("size").asString()).isEqualTo("50 users, 20 per second for 15 s, mix 70/20/10");
+        assertThat(finished.path("shape").isNull()).as("only a custom benchmark has a shape").isTrue();
         assertThat(send(HttpMethod.POST, "/api/runs/" + runId + "/cancel", null).status()).isEqualTo(409);
     }
 

@@ -35,6 +35,11 @@ const APPEARANCES: Record<string, Appearance> = {
   OPTIONAL: { symbol: '–', tone: 'neutral', label: 'Optional' },
 };
 
+/** The usual text of a state. */
+export function statusLabel(status: string): string {
+  return APPEARANCES[status]?.label ?? status;
+}
+
 /** A state as symbol and text, so that it never depends on colour alone. */
 @Component({
   selector: 'kronos-status-indicator',
