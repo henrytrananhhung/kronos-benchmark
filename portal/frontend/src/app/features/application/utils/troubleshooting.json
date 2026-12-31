@@ -52,7 +52,7 @@
         [401, 401],
         [403, 403]
       ],
-      "hint": "Your API refused the login. Check the login headers that Seed returns, and whether this API needs one."
+      "hint": "This status alone does not say why. Check the login: the headers that Seed returns, and whether this API needs one. Check also the path and the method in the setup: some applications answer an unknown path like this."
     },
     {
       "status": "404, 405",

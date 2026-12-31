@@ -97,7 +97,8 @@ describe('trialFindings', () => {
   it.each([
     [{ '404': 12, '500': 7 }, 'HTTP 404: 12, HTTP 500: 7', 'Compare the path and the method'],
     [{ '500': 19 }, 'HTTP 500: 19', 'only in the logs of your application'],
-    [{ '401': 19 }, 'HTTP 401: 19', 'refused the login'],
+    [{ '401': 19 }, 'HTTP 401: 19', 'Check the login'],
+    [{ '403': 2 }, 'HTTP 403: 2', 'Check also the path and the method in the setup'],
     [{ '422': 19 }, 'HTTP 422: 19', 'did not accept the request itself'],
     [{ '302': 19 }, 'HTTP 302: 19', 'follows no redirect'],
     [{ '200': 19 }, 'HTTP 200: 19', 'the fields of the answer fit no case'],
