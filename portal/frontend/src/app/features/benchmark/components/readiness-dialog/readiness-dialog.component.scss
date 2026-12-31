@@ -1,0 +1,56 @@
+h3 {
+  margin: 1.25rem 0 0.25rem;
+  font: var(--mat-sys-title-small);
+}
+
+details {
+  margin-top: 1.25rem;
+}
+
+summary {
+  cursor: pointer;
+  font: var(--mat-sys-title-small);
+}
+
+.conditions,
+.ready {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ready li {
+  padding-top: 0.5rem;
+}
+
+.conditions {
+  // What it is on the left, where to correct it on the right. On phones the button is below.
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+    padding: 0.625rem 0;
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+  }
+}
+
+.what {
+  flex: 1 1 18rem;
+  overflow-wrap: anywhere;
+}
+
+.name {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+}
+
+.footer-problem {
+  flex: 1 1 100%;
+  margin-bottom: 0.75rem;
+}
+
+.checking {
+  margin-right: auto;
+}

@@ -1,0 +1,27 @@
+// At the bottom of the window wherever somebody reads, and at its own place at the end of the page.
+:host {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  display: block;
+  margin-inline: -1.5rem;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+  background: var(--mat-sys-surface);
+  box-shadow: 0 -4px 12px rgb(0 0 0 / 8%);
+}
+
+section {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem 1.5rem;
+}
+
+.state {
+  display: flex;
+  flex: 1 1 20rem;
+  flex-direction: column;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}

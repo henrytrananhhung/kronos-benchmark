@@ -72,9 +72,7 @@ describe('RunFormComponent', () => {
     element.querySelector('form')!.dispatchEvent(new Event('submit'));
   }
 
-  function button(): HTMLButtonElement {
-    return element.querySelector<HTMLButtonElement>('[type="submit"]')!;
-  }
+  const planned = () => fixture.componentInstance.planned();
 
   function type(selector: string, value: string): void {
     const field = element.querySelector<HTMLInputElement>(selector)!;
@@ -112,14 +110,14 @@ describe('RunFormComponent', () => {
       .querySelectorAll<HTMLInputElement>('kronos-preset-choice input[type="radio"]')[2]
       .click();
     fixture.detectChanges();
-    expect(button().disabled).toBe(true);
+    expect(planned()).toBe(false);
     vi.advanceTimersByTime(0);
 
     expect(answer(plan('sustained', [])).preset).toBe('sustained');
-    expect(button().disabled).toBe(false);
+    expect(planned()).toBe(true);
     settle();
     http.expectNone('/api/workloads/preview');
-    expect(button().disabled).toBe(false);
+    expect(planned()).toBe(true);
   });
 
   it('asks only when somebody who types pauses, and starts nothing before', () => {
@@ -139,7 +137,7 @@ describe('RunFormComponent', () => {
     expect(answer(plan('sustained', [])).options).toEqual(
       expect.objectContaining({ executions: 3 }),
     );
-    expect(button().disabled).toBe(false);
+    expect(planned()).toBe(true);
   });
 
   it('never shows the plan of the values before beside new ones', () => {
@@ -201,7 +199,7 @@ describe('RunFormComponent', () => {
     type('[data-share="reserve"]', '60');
     type('[data-share="spaces"]', '30');
     http.expectNone('/api/workloads/preview');
-    expect(button().disabled).toBe(true);
+    expect(planned()).toBe(false);
     expect(element.textContent).toContain('Correct the marked fields');
 
     click('Restore recommended');
@@ -211,7 +209,7 @@ describe('RunFormComponent', () => {
       maxVUs: 4000,
       mix: MIX,
     });
-    expect(button().disabled).toBe(false);
+    expect(planned()).toBe(true);
   });
 
   it('accepts another official mix and more executions, and shows the reason when the backend refuses', () => {
@@ -232,7 +230,8 @@ describe('RunFormComponent', () => {
       mix: { reserve: 80, spaces: 10, deposit: 10 },
     });
     expect(element.querySelector('.plan-problem')!.textContent).toContain('Not allowed here');
-    expect(button().disabled).toBe(true);
+    expect(fixture.componentInstance.mistake()).toBe('Not allowed here');
+    expect(planned()).toBe(false);
   });
 
   it('makes a custom single-operation load in one click, and labels it as never official', () => {
@@ -278,16 +277,31 @@ describe('RunFormComponent', () => {
     });
   });
 
-  it('does not start twice or with an obstacle', () => {
+  it('starts nothing while it is locked', () => {
     answer(plan('trial', []));
-    fixture.componentRef.setInput('obstacle', 'No worker');
-    fixture.detectChanges();
-    submit();
-    fixture.componentRef.setInput('obstacle', null);
-    fixture.componentRef.setInput('busy', true);
+    fixture.componentRef.setInput('locked', true);
     fixture.detectChanges();
     submit();
 
     expect(started).toEqual([]);
+  });
+
+  it('shows the entered values again, and marks those that are wrong', () => {
+    answer(plan('trial', []));
+    choose(2);
+    answer(plan('sustained', []));
+    type('[formControlName="executions"]', '900');
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(RunFormComponent);
+    fixture.componentRef.setInput('applicationId', 'team-x');
+    element = fixture.nativeElement as HTMLElement;
+    settle();
+
+    expect(element.querySelector<HTMLInputElement>('[formControlName="executions"]')!.value).toBe(
+      '900',
+    );
+    expect(element.querySelector('mat-error')).not.toBeNull();
+    expect(fixture.componentInstance.mistake()).toBe('Correct the marked fields.');
   });
 });

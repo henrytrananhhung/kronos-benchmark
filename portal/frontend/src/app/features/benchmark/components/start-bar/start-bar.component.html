@@ -1,0 +1,14 @@
+<section aria-label="Start">
+  <div class="state" role="status">
+    <kronos-status-indicator [status]="state().status" [label]="state().label" />
+    @if (state().text; as text) {
+      <span class="muted">{{ text }}</span>
+    }
+  </div>
+  <button mat-stroked-button type="button" aria-haspopup="dialog" (click)="explained.emit()">
+    {{ readiness()?.ready === false ? 'Show what is missing' : 'Show the checks' }}
+  </button>
+  <button mat-flat-button type="submit" form="run-form" [disabled]="!canStart()">
+    Start benchmark
+  </button>
+</section>

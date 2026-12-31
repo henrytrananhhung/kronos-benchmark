@@ -23,7 +23,7 @@ import { MatExpansionModule } from '@angular/material/expansion';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
-import { catchError, map, merge, Observable, of, switchMap, tap, timer } from 'rxjs';
+import { catchError, filter, map, merge, Observable, of, switchMap, tap, timer } from 'rxjs';
 import { toApiError } from '~/core/services/api-error';
 import { forEachOperation, OPERATIONS, WITH_MINIMUM } from '~/shared/models/operations';
 import {
@@ -37,6 +37,7 @@ import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.mode
 import { WorkloadsService } from '~/core/services/workloads.service';
 import { MixPipe } from '~/shared/pipes/mix.pipe';
 import { CATEGORY_NAMES, PRESETS } from '~/features/benchmark/utils/presets';
+import { RunDraft } from '~/features/benchmark/services/run-draft';
 import { LoadTermsComponent } from '../load-terms/load-terms.component';
 import { MixFieldsComponent, MixForm, totalOfHundred } from '../mix-fields/mix-fields.component';
 import { PresetChoiceComponent } from '../preset-choice/preset-choice.component';
@@ -98,18 +99,18 @@ function mixOf(group: MixForm): OperationMix {
 export class RunFormComponent {
   private readonly builder = inject(NonNullableFormBuilder);
   private readonly workloads = inject(WorkloadsService);
+  private readonly draft = inject(RunDraft);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
   readonly applicationId = input.required<string>();
-  /** Why a benchmark cannot start now. */
-  readonly obstacle = input<string | null>(null);
-  readonly busy = input(false);
+  /** Whether nothing can start now. The page says why, beside its button for the start. */
+  readonly locked = input(false);
   readonly started = output<StartRun>();
 
   protected readonly names = CATEGORY_NAMES;
   /** "reservations / space reads / deposits", what the numbers of a mix mean. */
   protected readonly operations = OPERATIONS.map(({ counted }) => counted).join(' / ');
-  protected readonly preset = signal<Preset>('trial');
+  protected readonly preset = this.draft.preset;
   protected readonly category = computed(
     () => PRESETS.find(({ id }) => id === this.preset())!.category,
   );
@@ -212,6 +213,12 @@ export class RunFormComponent {
 
   protected readonly preview = signal<WorkloadPreview | null>(null);
   protected readonly problem = signal<string | null>(null);
+  /** Why a benchmark cannot start with these settings, or null. */
+  readonly mistake = computed(() => this.settingsError() ?? this.problem());
+  /** Whether the backend has planned exactly these settings, so that a benchmark could start with them. */
+  readonly planned = computed(
+    () => this.mistake() === null && this.request() !== null && this.preview() !== null,
+  );
 
   constructor() {
     this.workloads
@@ -229,10 +236,17 @@ export class RunFormComponent {
             executions: 1,
           });
           this.custom.controls.mix.setValue(settings.custom.mix);
+          this.restoreDraft();
           this.settings.set(settings);
         },
         error: (error: unknown) => this.settingsError.set(toApiError(error).message),
       });
+    merge(this.official.valueChanges, this.custom.valueChanges, this.balance.valueChanges)
+      .pipe(
+        filter(() => this.settings() !== null),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.keepDraft());
     toObservable(this.request)
       .pipe(
         tap(() => {
@@ -263,6 +277,27 @@ export class RunFormComponent {
         this.preview.set(preview);
         this.problem.set(problem);
       });
+  }
+
+  /** What was entered before somebody left the page. Fields that are wrong are marked again. */
+  private restoreDraft(): void {
+    const entered = this.draft.settings;
+    if (entered) {
+      this.official.setValue(entered.official);
+      this.custom.setValue(entered.custom);
+      this.balance.setValue(entered.balance);
+      this.official.markAllAsTouched();
+      this.custom.markAllAsTouched();
+      this.balance.markAsTouched();
+    }
+  }
+
+  private keepDraft(): void {
+    this.draft.settings = {
+      official: this.official.getRawValue(),
+      custom: this.custom.getRawValue(),
+      balance: this.balance.value,
+    };
   }
 
   /** More digits may follow while the cursor is in a field of numbers. Every choice is planned at once. */
@@ -310,19 +345,9 @@ export class RunFormComponent {
     upTo(custom.maxVUs, limits.virtualUsers);
   }
 
-  protected canStart(): boolean {
-    return (
-      !this.busy() &&
-      this.obstacle() === null &&
-      this.request() !== null &&
-      this.preview() !== null &&
-      this.problem() === null
-    );
-  }
-
   protected start(): void {
     const request = this.request();
-    if (!this.canStart() || request === null) {
+    if (this.locked() || !this.planned() || request === null) {
       return;
     }
     this.started.emit({ applicationId: this.applicationId(), ...request });

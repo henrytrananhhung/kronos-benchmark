@@ -3,9 +3,11 @@ import { inject, Injectable, signal } from '@angular/core';
 import { Observable, tap } from 'rxjs';
 import {
   PendingCleanup,
+  Preset,
   RunCases,
   RunProgress,
   RunSummary,
+  StartReadiness,
   StartRun,
   Visibility,
   WorkerStatus,
@@ -34,6 +36,13 @@ export class RunsService {
 
   start(run: StartRun): Observable<RunProgress> {
     return this.http.post<RunProgress>('/api/runs', run);
+  }
+
+  /** Everything that Kronos looks at before a start: what stops it, and what is only worth knowing. */
+  readiness(applicationId: string, preset: Preset): Observable<StartReadiness> {
+    return this.http.get<StartReadiness>('/api/runs/readiness', {
+      params: { applicationId, preset },
+    });
   }
 
   /** The response cases the run tested, and whether the saved setup has changed since. */

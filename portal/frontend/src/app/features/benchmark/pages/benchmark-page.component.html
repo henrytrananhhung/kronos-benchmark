@@ -101,7 +101,8 @@
     <kronos-busy-notice [worker]="worker()" [applicationId]="application.id" />
     @if (targetWaits()) {
       <kronos-message kind="warning" heading="Waiting for target approval">
-        {{ obstacle() }} Kronos notices the approval by itself: this page updates without a reload.
+        {{ targetWaits() }} Kronos notices the approval by itself: this page updates without a
+        reload.
       </kronos-message>
     }
 
@@ -136,9 +137,17 @@
     <kronos-demo-start [applicationId]="application.id" />
     <kronos-run-form
       [applicationId]="application.id"
-      [obstacle]="obstacle()"
-      [busy]="starting() || !upToDate()"
+      [locked]="starting() || !upToDate() || readiness()?.ready !== true"
       (started)="start($event)"
+    />
+    <kronos-start-bar
+      [readiness]="readiness()"
+      [problem]="readinessProblem()"
+      [planned]="form()?.planned() ?? false"
+      [mistake]="form()?.mistake() ?? null"
+      [starting]="starting()"
+      [waiting]="!upToDate()"
+      (explained)="explain()"
     />
   </div>
 }

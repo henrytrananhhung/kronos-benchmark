@@ -152,6 +152,44 @@ export interface RunCases {
   operations: Partial<Record<OperationName, { as: string | null; reason: string | null }[]>>;
 }
 
+/** Whether a benchmark could start now. The start checks all of it again, and decides. */
+export interface StartReadiness {
+  ready: boolean;
+  conditions: StartCondition[];
+}
+
+export interface StartCondition {
+  kind: ConditionKind;
+  /** The kind in words. */
+  title: string;
+  state: ConditionState;
+  /** What is wrong or worth knowing, in sentences. */
+  details: string[];
+  /** Who can change it. Null when nobody has to do anything. */
+  who: 'YOU' | 'OWNER' | 'ADMINISTRATOR' | null;
+}
+
+export type ConditionKind =
+  | 'ROLE'
+  | 'CONFIGURATION'
+  | 'PRICE'
+  | 'KEY'
+  | 'TARGET'
+  | 'HOSTING'
+  | 'PROJECT'
+  | 'CLOUD_RUN'
+  | 'CLOUD_SQL'
+  | 'ACCESS_CHECK'
+  | 'CONFIRMATION'
+  | 'MONITOR'
+  | 'REDIS'
+  | 'TEST_DATA'
+  | 'RUN_LIMIT'
+  | 'KRONOS';
+
+/** MISSING, INVALID and WAITING stop a start. WARNING and OPTIONAL do not. */
+export type ConditionState = 'READY' | 'MISSING' | 'INVALID' | 'WAITING' | 'WARNING' | 'OPTIONAL';
+
 export interface StartRun {
   applicationId: string;
   preset: Preset;

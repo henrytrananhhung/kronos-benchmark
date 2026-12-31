@@ -1,0 +1,86 @@
+<h2 mat-dialog-title>{{ title() }}</h2>
+<mat-dialog-content>
+  <p class="muted">{{ application.name || application.id }} · {{ preset.name }}</p>
+  @if (refusal(); as reason) {
+    <kronos-problem class="mt-3" [problem]="reason" />
+  }
+
+  @if (readiness(); as current) {
+    @if (!current.ready) {
+      <p class="mt-2">
+        Your benchmark settings are kept while you correct this.
+        @if (onlyMonitoring()) {
+          An integration trial and a custom benchmark are possible without the monitoring.
+        }
+      </p>
+    } @else if (!refusal()) {
+      <kronos-message class="mt-3" kind="success">
+        Nothing stops this benchmark. Close this window and choose “Start benchmark”.
+      </kronos-message>
+    }
+    @for (group of groups(); track group.title) {
+      <h3>{{ group.title }} ({{ group.conditions.length }})</h3>
+      <ul class="conditions">
+        @for (condition of group.conditions; track condition.kind) {
+          <li>
+            <div class="what">
+              <div class="name">
+                <strong>{{ condition.title }}</strong>
+                <kronos-status-indicator
+                  [status]="states[condition.state].status"
+                  [label]="states[condition.state].label"
+                />
+              </div>
+              @for (detail of condition.details; track detail) {
+                <p>{{ detail }}</p>
+              }
+              @if (condition.who && who[condition.who]; as somebody) {
+                <p class="muted">{{ somebody }}</p>
+              }
+            </div>
+            @if (placeOf(condition); as place) {
+              @if (place === 'MONITORING') {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  mat-dialog-close="MONITORING"
+                  [aria-label]="'Open monitoring: ' + condition.title"
+                >
+                  Open monitoring
+                </button>
+              } @else {
+                <a
+                  mat-stroked-button
+                  mat-dialog-close
+                  [routerLink]="place.route"
+                  [queryParams]="{ app: application.id }"
+                  >{{ place.label }}</a
+                >
+              }
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (fulfilled().length > 0) {
+      <details>
+        <summary>Ready ({{ fulfilled().length }})</summary>
+        <ul class="ready">
+          @for (condition of fulfilled(); track condition.kind) {
+            <li><kronos-status-indicator status="OK" [label]="condition.title" /></li>
+          }
+        </ul>
+      </details>
+    }
+  } @else if (busy()) {
+    <p>Checking …</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  @if (error(); as problem) {
+    <kronos-message class="footer-problem" kind="error">{{ problem.message }}</kronos-message>
+  }
+  <span class="checking" role="status">{{ busy() && readiness() ? 'Checking …' : '' }}</span>
+  <button mat-button type="button" [disabled]="busy()" (click)="checkAgain()">Check again</button>
+  <button mat-flat-button type="button" mat-dialog-close>Close</button>
+</mat-dialog-actions>

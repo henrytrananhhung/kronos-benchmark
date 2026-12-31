@@ -3,12 +3,15 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
   input,
   signal,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
@@ -18,6 +21,7 @@ import {
   filter,
   finalize,
   Observable,
+  pairwise,
   startWith,
   Subject,
   switchMap,
@@ -35,6 +39,7 @@ import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.co
 import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
 import { BusyNoticeComponent } from '~/shared/components/busy-notice/busy-notice.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
+import { openMonitoring } from '~/shared/components/monitoring-dialog/monitoring-dialog.component';
 import { StatementsComponent } from '~/shared/components/statements/statements.component';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import {
@@ -42,9 +47,15 @@ import {
   keyReady,
   sharedWithMe,
   targetObstacle,
-  viewOnly,
 } from '~/shared/models/application.model';
-import { PendingCleanup, RunProgress, StartRun, WorkerStatus } from '~/shared/models/run.model';
+import {
+  PendingCleanup,
+  Preset,
+  RunProgress,
+  StartReadiness,
+  StartRun,
+  WorkerStatus,
+} from '~/shared/models/run.model';
 import { pendingNear, startAfterCleanup } from '~/shared/utils/cleanup';
 import {
   officialSummary,
@@ -57,11 +68,22 @@ import { RunProgressComponent } from '~/shared/components/run-progress/run-progr
 import { poll } from '~/shared/utils/polling';
 import { followWorker } from '~/shared/utils/worker';
 import { ProblemComponent } from '~/shared/components/problem/problem.component';
+import { explainReadiness } from '../components/readiness-dialog/readiness-dialog.component';
 import { RunFormComponent } from '../components/run-form/run-form.component';
+import { StartBarComponent } from '../components/start-bar/start-bar.component';
+import { RunDraft } from '../services/run-draft';
 
 const POLL_MILLIS = 2_000;
 /** How often the applications are read again while the chosen one waits for the approval of its target. */
 const TARGET_POLL_MILLIS = 5_000;
+/** How often the backend is asked again while something stops the start: somebody else may be correcting it. */
+const READINESS_POLL_MILLIS = 10_000;
+
+interface Question {
+  applicationId: string;
+  preset: Preset;
+  state: string;
+}
 
 /** Run Benchmark: starts a benchmark and follows it. The address contains the run, so a reload loses nothing. */
 @Component({
@@ -79,6 +101,7 @@ const TARGET_POLL_MILLIS = 5_000;
     RouterLink,
     RunFormComponent,
     RunProgressComponent,
+    StartBarComponent,
     StatementsComponent,
     StatusIndicatorComponent,
   ],
@@ -89,6 +112,8 @@ export class BenchmarkPageComponent {
   private readonly applicationsService = inject(ApplicationsService);
   private readonly runs = inject(RunsService);
   private readonly confirmation = inject(ConfirmationService);
+  private readonly dialog = inject(MatDialog);
+  private readonly draft = inject(RunDraft);
   private readonly router = inject(Router);
   private readonly session = inject(SessionService).current();
 
@@ -108,9 +133,10 @@ export class BenchmarkPageComponent {
   protected readonly starting = signal(false);
 
   private readonly chosen = signal<string | null>(null);
+  private readonly administers = computed(() => this.session()?.admin === true);
   protected readonly selected = computed(() => {
     const applications = this.applications() ?? [];
-    const id = this.chosen() ?? this.application();
+    const id = this.chosen() ?? this.application() ?? this.draft.application();
     return applications.find((candidate) => candidate.id === id) ?? applications[0] ?? null;
   });
   /**
@@ -128,15 +154,12 @@ export class BenchmarkPageComponent {
   private readonly followAgain = new Subject<void>();
   /** The answer to the start, shown at once on the page of the new run. Used only once, because it grows old. */
   private startAnswer: RunProgress | null = null;
-  /** Its own banner, because somebody else has to act. */
+  /** Who has to approve the target, in a banner of its own, because somebody else has to act. */
   protected readonly targetWaits = computed(() => {
     const application = this.selected();
-    return (
-      application?.target.status === 'WAITING' &&
-      application.valid &&
-      keyReady(application) &&
-      targetObstacle(application, this.session()?.admin === true) !== null
-    );
+    return application?.target.status === 'WAITING' && application.valid && keyReady(application)
+      ? targetObstacle(application, this.administers())
+      : null;
   });
   /** The statements of My App, without previews: those need the setup, and are shown in its step "Review". */
   protected readonly statements = computed<Statement[]>(() => {
@@ -177,37 +200,46 @@ export class BenchmarkPageComponent {
     const application = this.selected();
     return application !== null && !trialStatement(application.lastRuns).current;
   });
-  protected readonly obstacle = computed(() => {
-    const application = this.selected();
-    const owner = application && sharedWithMe(application) ? 'Its owner has to ' : null;
-    if (application && viewOnly(application)) {
-      return 'As a viewer you can read the reports of this application, but not start runs.';
-    }
-    if (!application?.valid) {
-      return owner
-        ? `${owner}complete the setup first.`
-        : 'Correct the configuration under My App first.';
-    }
-    if (!keyReady(application)) {
-      return owner
-        ? `${owner}enter the management key first.`
-        : 'Enter the management key under My App first.';
-    }
-    const target = targetObstacle(application, this.session()?.admin === true);
-    if (target) {
-      return target;
-    }
-    if (this.worker()?.available === false) {
-      return 'No worker is running.';
-    }
-    const worker = this.worker();
-    return worker?.busy || (worker?.activeRunId && worker.activeRunId !== this.run())
-      ? 'Kronos is busy with a benchmark, see above. You can start when it has ended.'
-      : null;
-  });
+  /** What the backend says about a start of the chosen application and workload. Null until it has answered. */
+  protected readonly readiness = signal<StartReadiness | null>(null);
+  protected readonly readinessProblem = signal<string | null>(null);
+  protected readonly form = viewChild(RunFormComponent);
+  /** What the answer depends on, as far as this page knows it: when it changes, the backend is asked again. */
+  private readonly question = computed<Question | null>(
+    () => {
+      const application = this.selected();
+      if (this.run() || !application) {
+        return null;
+      }
+      const worker = this.worker();
+      return {
+        applicationId: application.id,
+        preset: this.draft.preset(),
+        state: JSON.stringify([
+          application.revision,
+          application.keySaved,
+          application.role,
+          application.target.status,
+          application.monitoring,
+          worker?.available,
+          worker?.busy,
+          worker?.pendingCleanups?.length,
+        ]),
+      };
+    },
+    { equal: (one, other) => JSON.stringify(one) === JSON.stringify(other) },
+  );
+  /** Asks again although nothing on this page has changed, such as after a dialog. */
+  private readonly askAgain = new Subject<void>();
 
   constructor() {
     const destroyed = inject(DestroyRef);
+    effect(() => {
+      const shown = this.selected();
+      if (shown) {
+        this.draft.application.set(shown.id);
+      }
+    });
     showRemembered(this.applicationsService.latest, this.applications);
     this.applicationsService.findAll().subscribe({
       next: (applications) => this.applications.set(applications),
@@ -231,6 +263,27 @@ export class BenchmarkPageComponent {
       this.worker,
       () => this.readApplications(),
     );
+    toObservable(this.question)
+      .pipe(
+        startWith(null),
+        pairwise(),
+        tap(([before, now]) => {
+          // The answer for another application or workload says nothing about this one.
+          if (before?.applicationId !== now?.applicationId || before?.preset !== now?.preset) {
+            this.readiness.set(null);
+          }
+        }),
+        switchMap(([, now]) =>
+          now
+            ? this.askAgain.pipe(
+                startWith(undefined),
+                switchMap(() => this.followReadiness(now)),
+              )
+            : EMPTY,
+        ),
+        takeUntilDestroyed(destroyed),
+      )
+      .subscribe();
     toObservable(this.run)
       .pipe(
         tap((runId) => {
@@ -254,12 +307,26 @@ export class BenchmarkPageComponent {
     this.chosen.set(id);
   }
 
-  /** Asks first when test data of earlier runs is in the way, see {@link startAfterCleanup}. */
+  /**
+   * Checks once more whether it can start, because an answer grows old. Then it asks when test data of earlier runs is in
+   * the way, see {@link startAfterCleanup}. A refusal is explained where the person is, with everything that is open.
+   */
   protected start(run: StartRun): void {
     this.error.set(null);
     this.starting.set(true);
-    startAfterCleanup(this.runs, this.confirmation, run, () => this.starting.set(false))
-      .pipe(finalize(() => this.starting.set(false)))
+    this.askReadiness(run.applicationId, run.preset)
+      .pipe(
+        switchMap((readiness) => {
+          if (!readiness.ready) {
+            this.explain();
+            return EMPTY;
+          }
+          return startAfterCleanup(this.runs, this.confirmation, run, () =>
+            this.starting.set(false),
+          );
+        }),
+        finalize(() => this.starting.set(false)),
+      )
       .subscribe({
         next: (progress) => {
           this.startAnswer = progress;
@@ -267,11 +334,49 @@ export class BenchmarkPageComponent {
         },
         error: (error: unknown) => {
           const refused = toApiError(error);
-          this.error.set(refused);
+          this.starting.set(false);
+          this.explain(refused);
           if (refused.code === 'TARGET_NOT_APPROVED') {
             this.readApplications();
           }
         },
+      });
+  }
+
+  /**
+   * Shows everything that Kronos looks at before a start. The monitoring is corrected in its own dialog, and what is
+   * still open afterwards is shown again.
+   *
+   * @param refusal why a start was just refused. Everything is then checked anew
+   */
+  protected explain(refusal: ApiError | null = null): void {
+    const application = this.selected();
+    if (!application) {
+      return;
+    }
+    const preset = this.draft.preset();
+    const readiness = refusal ? null : this.readiness();
+    explainReadiness(this.dialog, { application, preset, readiness, refusal })
+      .pipe(
+        tap((place) => {
+          if (!place) {
+            this.askAgain.next();
+          }
+        }),
+        filter(Boolean),
+        switchMap(() =>
+          openMonitoring(this.dialog, { application, administers: this.administers() }),
+        ),
+        tap(() => this.readApplications()),
+        switchMap(() => this.askReadiness(application.id, preset)),
+      )
+      .subscribe({
+        next: ({ ready }) => {
+          if (!ready) {
+            this.explain();
+          }
+        },
+        error: () => this.askAgain.next(),
       });
   }
 
@@ -304,6 +409,30 @@ export class BenchmarkPageComponent {
     void this.router.navigate([], {
       queryParams: { run: runId, application: this.selected()?.id },
     });
+  }
+
+  private askReadiness(applicationId: string, preset: Preset): Observable<StartReadiness> {
+    return this.runs.readiness(applicationId, preset).pipe(
+      tap((readiness) => {
+        this.readiness.set(readiness);
+        this.readinessProblem.set(null);
+      }),
+    );
+  }
+
+  /** Asks once, and then again and again for as long as something stops the start. */
+  private followReadiness({ applicationId, preset }: Question): Observable<StartReadiness> {
+    let asked = false;
+    return poll(
+      READINESS_POLL_MILLIS,
+      () => {
+        asked = true;
+        return this.askReadiness(applicationId, preset).pipe(
+          tap({ error: (error) => this.readinessProblem.set(toApiError(error).message) }),
+        );
+      },
+      { when: () => !asked || this.readiness()?.ready !== true },
+    );
   }
 
   private follow(runId: string): Observable<RunProgress> {

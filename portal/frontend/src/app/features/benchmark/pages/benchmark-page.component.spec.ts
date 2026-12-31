@@ -5,7 +5,9 @@ import { provideRouter } from '@angular/router';
 import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
 import { SETTINGS } from '~/shared/testing/workload-settings';
 import { demoAvailability } from '~/shared/testing/demo-availability';
+import { ConditionKind, Preset, StartCondition, StartReadiness } from '~/shared/models/run.model';
 import { provideConfirmation } from '~/shared/testing/confirmation';
+import { RunDraft } from '../services/run-draft';
 import { BenchmarkPageComponent } from './benchmark-page.component';
 
 const APPLICATION = {
@@ -30,6 +32,32 @@ const KEPT = {
   problem: null,
   problemAt: null,
 };
+
+const READY: StartReadiness = {
+  ready: true,
+  conditions: [
+    { kind: 'CONFIGURATION', title: 'Configuration', state: 'READY', details: [], who: null },
+  ],
+};
+
+function open(
+  kind: ConditionKind,
+  title: string,
+  details: string[],
+  changes: Partial<StartCondition> = {},
+): StartCondition {
+  return { kind, title, state: 'MISSING', details, who: 'YOU', ...changes };
+}
+
+const SQL = open('CLOUD_SQL', 'Cloud SQL monitoring', ['Name at least one Cloud SQL instance']);
+const CHECK = open('ACCESS_CHECK', 'Access check', ['Check the access']);
+const REDIS = open('REDIS', 'Redis monitoring', ['Kronos has no permission to read the cache'], {
+  state: 'WARNING',
+});
+const notReady = (...conditions: StartCondition[]): StartReadiness => ({
+  ready: false,
+  conditions: [...READY.conditions, ...conditions],
+});
 
 describe('BenchmarkPageComponent', () => {
   let http: HttpTestingController;
@@ -71,9 +99,165 @@ describe('BenchmarkPageComponent', () => {
     return { run, stage: 'SEED', workerResponds: true, cancellable: true, executionCount: 1 };
   }
 
+  /** Answers every open question whether a benchmark can start. Returns how many there were. */
+  function ready(answer: StartReadiness = READY): number {
+    const questions = http
+      .match(({ url }) => url === '/api/runs/readiness')
+      .filter(({ cancelled }) => !cancelled);
+    questions.forEach((question) => question.flush(answer));
+    fixture.detectChanges();
+    return questions.length;
+  }
+
+  const page = () => fixture.nativeElement as HTMLElement;
+  const bar = () => page().querySelector('kronos-start-bar')!.textContent.replace(/\s+/g, ' ');
+
+  /** Shows the application, and what the backend says about a start. */
+  function show(answer: StartReadiness, preset: Preset = 'trial'): void {
+    TestBed.inject(RunDraft).preset.set(preset);
+    pass(0);
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    http
+      .expectOne('/api/worker')
+      .flush({ available: true, activeRunId: null, pendingCleanups: [] });
+    fixture.detectChanges();
+    http.expectOne('/api/workloads').flush(SETTINGS);
+    pass(0);
+    http.expectOne('/api/workloads/preview').flush({
+      preset,
+      category: 'OFFICIAL',
+      official: true,
+      executions: [SETTINGS.trial],
+      scheduledOperations: 300,
+      planned: SETTINGS.trial.planned,
+    });
+    pass(0);
+    ready(answer);
+  }
+
+  function click(label: string): void {
+    [...document.querySelectorAll<HTMLElement>('button, a')]
+      .find(
+        (control) =>
+          control.getAttribute('aria-label') === label || control.textContent.trim() === label,
+      )!
+      .click();
+    fixture.detectChanges();
+  }
+
+  const dialog = () =>
+    document.querySelector('mat-dialog-container')?.textContent.replace(/\s+/g, ' ') ?? null;
+
+  /** Dialogs close with an animation. */
+  async function closed(): Promise<void> {
+    await vi.advanceTimersByTimeAsync(500);
+    fixture.detectChanges();
+  }
+
+  it('allows the start when the backend says so, and names warnings that stop nothing', () => {
+    show({ ready: true, conditions: [...READY.conditions, REDIS] }, 'sustained');
+
+    expect(submit(page())!.disabled).toBe(false);
+    expect(bar()).toContain('Ready to start');
+    expect(bar()).toContain('1 warning: Redis monitoring');
+  });
+
+  it('says beside the start what stops it, and explains all of it at once', () => {
+    show(notReady(SQL, CHECK, REDIS), 'sustained');
+
+    expect(submit(page())!.disabled).toBe(true);
+    expect(bar()).toContain('Not ready: 2 open points');
+    expect(bar()).toContain('Cloud SQL monitoring · Access check');
+    click('Show what is missing');
+    expect(dialog()).toContain('This benchmark cannot start yet');
+    expect(dialog()).toContain('To do before it can start (2)');
+    expect(dialog()).toContain('Name at least one Cloud SQL instance');
+    expect(dialog()).toContain('Warnings, they do not stop the start (1)');
+    expect(dialog()).toContain('possible without the monitoring');
+  });
+
+  it('gives the sentence itself when only one thing stops the start', () => {
+    show(notReady(open('KEY', 'Management key', ['Enter the management key under My App first'])));
+    expect(bar()).toContain('Not ready: 1 open point');
+    expect(bar()).toContain('Enter the management key under My App first');
+  });
+
+  it('asks for each workload anew, and allows nothing with the answer for another one', () => {
+    show(READY);
+    TestBed.inject(RunDraft).preset.set('race');
+    pass(0);
+    fixture.detectChanges();
+    expect(submit(page())!.disabled).toBe(true);
+    const question = http.expectOne(({ url }) => url === '/api/runs/readiness');
+    expect(question.request.params.get('preset')).toBe('race');
+    expect(question.request.params.get('applicationId')).toBe('team-x');
+  });
+
+  it('asks again by itself only while something stops the start', () => {
+    show(notReady(CHECK));
+    pass(10_000);
+    expect(ready()).toBe(1);
+    pass(30_000);
+    expect(ready()).toBe(0);
+  });
+
+  it('says that it could not check when the backend does not answer', () => {
+    show(READY);
+    TestBed.inject(RunDraft).preset.set('race');
+    pass(0);
+    http
+      .expectOne(({ url }) => url === '/api/runs/readiness')
+      .flush({ message: 'Something failed' }, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(bar()).toContain('could not check whether this benchmark can start');
+    expect(submit(page())!.disabled).toBe(true);
+  });
+
+  it('checks again at the start, and explains instead of starting when something has changed', () => {
+    show(READY);
+    submit(page())!.click();
+    fixture.detectChanges();
+    expect(ready(notReady(CHECK))).toBe(1);
+
+    http.expectNone({ method: 'POST', url: '/api/runs' });
+    http.expectNone('/api/runs/in-the-way?applicationId=team-x');
+    expect(dialog()).toContain('Check the access');
+  });
+
+  it('opens the monitoring from the list, and shows afterwards what is still open', async () => {
+    show(notReady(SQL, CHECK), 'race');
+    click('Show what is missing');
+    click('Open monitoring: Cloud SQL monitoring');
+    await closed();
+    http.expectOne('/api/applications/team-x/monitoring').error(new ProgressEvent('error'));
+    fixture.detectChanges();
+    expect(dialog()).toContain('Infrastructure monitoring for “Team X”');
+
+    click('Close');
+    await closed();
+    ready(notReady(CHECK));
+    expect(dialog()).toContain('To do before it can start (1)');
+    expect(dialog()).not.toContain('Cloud SQL');
+  });
+
+  it('keeps the application, the workload and the settings when somebody comes back', () => {
+    show(READY, 'custom');
+    const users = () => page().querySelector<HTMLInputElement>('input[formControlName="users"]')!;
+    users().value = '77';
+    users().dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    fixture.destroy();
+
+    fixture = TestBed.createComponent(BenchmarkPageComponent);
+    pass(100);
+    http.match('/api/applications').forEach((request) => request.flush([APPLICATION]));
+    fixture.detectChanges();
+    http.match('/api/workloads').forEach((request) => request.flush(SETTINGS));
+    fixture.detectChanges();
+    expect(users().value).toBe('77');
+  });
+
   it.each([
-    [{ ...APPLICATION, keySaved: false }, { available: true }, 'Enter the management key'],
-    [{ ...APPLICATION, valid: false }, { available: true }, 'Correct the configuration'],
     [APPLICATION, { available: false }, 'No worker is running'],
     [APPLICATION, { available: true, activeRunId: 'other' }, 'A benchmark is running'],
     [APPLICATION, { available: true, busy: true }, 'Kronos is busy with another benchmark'],
@@ -82,12 +266,7 @@ describe('BenchmarkPageComponent', () => {
       { available: true },
       'An administrator has to approve https://x once',
     ],
-    [
-      { ...APPLICATION, target: { origin: 'http://x', status: 'NOT_ALLOWED' } },
-      { available: true },
-      'only to https:// addresses',
-    ],
-  ])('says why a benchmark cannot start', (application, worker, reason) => {
+  ])('shows what is going on at the top of the page', (application, worker, notice) => {
     pass(0);
     http.expectOne('/api/applications').flush([application]);
     http.expectOne('/api/worker').flush({
@@ -96,12 +275,12 @@ describe('BenchmarkPageComponent', () => {
       pendingCleanups: [KEPT],
       ...worker,
     });
-    fixture.detectChanges();
+    pass(0);
+    ready(notReady(CHECK));
 
-    const element = fixture.nativeElement as HTMLElement;
-    expect(element.textContent).toContain(reason);
-    expect(element.textContent).toContain('Test data of an earlier benchmark');
-    expect(element.querySelector<HTMLButtonElement>('[type="submit"]')!.disabled).toBe(true);
+    expect(page().textContent).toContain(notice);
+    expect(page().textContent).toContain('Test data of an earlier benchmark');
+    expect(submit(page())!.disabled).toBe(true);
   });
 
   it('reads a waiting target again and allows the start once it is approved', () => {
@@ -169,7 +348,6 @@ describe('BenchmarkPageComponent', () => {
     );
     expect(headings).toContain('Shared with you by anna@x as a runner');
     expect(headings).toContain('Another person is running a benchmark of this application');
-    expect(element.textContent).toContain('Kronos is busy with a benchmark, see above');
 
     pass(2_000);
     http
@@ -183,7 +361,6 @@ describe('BenchmarkPageComponent', () => {
     fixture.detectChanges();
 
     expect(element.textContent).not.toContain('is running a benchmark');
-    expect(element.textContent).not.toContain('Kronos is busy');
   });
 
   it('tells a viewer that they can read the reports but start nothing', () => {
@@ -202,9 +379,7 @@ describe('BenchmarkPageComponent', () => {
       (h) => h.textContent,
     );
     expect(headings).toContain('Shared with you by anna@x as a viewer');
-    expect(element.textContent).toContain(
-      'As a viewer you can read the reports of this application, but not start runs.',
-    );
+    expect(element.textContent).toContain('You cannot start runs.');
   });
 
   it('tells an administrator to approve the target under My App', () => {
@@ -234,6 +409,7 @@ describe('BenchmarkPageComponent', () => {
       applicationId: 'team-x',
       preset: 'trial',
     });
+    expect(ready()).toBeGreaterThan(0);
     http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([KEPT]);
     fixture.detectChanges();
   }
@@ -309,21 +485,29 @@ describe('BenchmarkPageComponent', () => {
 
   it('shows what it knew when it is opened again, but starts nothing before it has asked', () => {
     const element = visitAgain();
+    ready();
     expect(submit(element)!.disabled).toBe(true);
 
     http.expectOne('/api/applications').flush([APPLICATION]);
     fixture.detectChanges();
+    ready();
 
     expect(submit(element)!.disabled).toBe(false);
   });
 
   it('starts nothing when the application was changed since the last visit', () => {
     const element = visitAgain();
+    ready();
     http.expectOne('/api/applications').flush([{ ...APPLICATION, role: 'VIEWER' }]);
-    fixture.detectChanges();
+    pass(0);
+    const refused = open('ROLE', 'Your role', ['As a viewer you cannot start runs'], {
+      state: 'INVALID',
+      who: 'OWNER',
+    });
+    expect(ready(notReady(refused))).toBe(1);
 
     expect(submit(element)!.disabled).toBe(true);
-    expect(element.textContent).toContain('As a viewer you can read the reports');
+    expect(bar()).toContain('As a viewer you cannot start runs');
   });
 
   it('shows only the problem when the applications may not be read any more', () => {
@@ -353,6 +537,7 @@ describe('BenchmarkPageComponent', () => {
       applicationId: 'team-x',
       preset: 'trial',
     });
+    expect(ready()).toBeGreaterThan(0);
     http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
     http.expectOne({ method: 'POST', url: '/api/runs' }).flush(progress('QUEUED'));
 
@@ -379,6 +564,7 @@ describe('BenchmarkPageComponent', () => {
       applicationId: 'team-x',
       preset: 'trial',
     });
+    expect(ready()).toBeGreaterThan(0);
     http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
 
     expect(asked).toHaveLength(0);
@@ -388,29 +574,28 @@ describe('BenchmarkPageComponent', () => {
     });
   });
 
-  it('shows why an official benchmark was not started when its monitoring is not ready', () => {
-    pass(0);
-    http.expectOne('/api/applications').flush([APPLICATION]);
-    http
-      .expectOne('/api/worker')
-      .flush({ available: true, activeRunId: null, pendingCleanups: [] });
-    (fixture.componentInstance as unknown as { start(run: object): void }).start({
-      applicationId: 'team-x',
-      preset: 'sustained',
-    });
+  it('explains a refusal where the person is, with everything that is open', () => {
+    show(READY, 'sustained');
+    submit(page())!.click();
+    fixture.detectChanges();
+    ready();
     http.expectOne('/api/runs/in-the-way?applicationId=team-x').flush([]);
     http.expectOne({ method: 'POST', url: '/api/runs' }).flush(
       {
         code: 'MONITORING_NOT_READY',
-        message:
-          'An official benchmark needs ready infrastructure monitoring of the application, so it was not started: Check the access. Trial and custom benchmarks are possible without it',
+        message: 'It was not started: Check the access',
+        issues: [],
       },
       { status: 409, statusText: 'Conflict' },
     );
     fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent;
-    expect(text).toContain('so it was not started: Check the access');
-    expect(text).toContain('Trial and custom benchmarks are possible without it');
+    ready(notReady(CHECK));
+
+    expect(dialog()).toContain('The benchmark was not started');
+    expect(dialog()).toContain('It was not started: Check the access');
+    expect(dialog()).toContain('To do before it can start (1)');
+    // Said once: not at the top of the page as well.
+    expect(page().querySelector('kronos-problem')).toBeNull();
   });
 
   it('keeps following a finished run while its test data is being removed', () => {
@@ -488,7 +673,7 @@ describe('BenchmarkPageComponent', () => {
       scheduledOperations: 300,
       planned: SETTINGS.trial.planned,
     });
-    fixture.detectChanges();
+    ready();
     const element = fixture.nativeElement as HTMLElement;
 
     expect(element.textContent).toContain('Recommended first: an integration trial');
