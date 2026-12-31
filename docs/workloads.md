@@ -91,7 +91,7 @@ the official record of a run, never its verdict ([architecture](architecture.md#
 |---|---|---|
 | Load generator (`generator.json`, `generator` in `result.json`) | Every run, also locally | Every second: processor and memory of the computer and of k6, network bytes, TCP segments sent again, failed connections, open connections. Per execution: the most virtual users and the kinds of requests without an answer (DNS, connection, TLS, timeout) |
 | Load times (`timing`) | Every run | Start and end of the load and of its measured part, by the clock of Kronos |
-| Cloud Run, Cloud SQL and Memorystore for Redis | Only in the shared deployment, when the owner set it up and the project is approved; required for official runs there | Configuration before and after each execution's load; use per minute |
+| Cloud Run, Cloud SQL, and optionally Memorystore for Redis | Only in the shared deployment, when the owner set it up and the project is approved. Cloud Run and Cloud SQL are required for official runs there, Redis never | Configuration before and after each execution's load; use per minute |
 | The computer of Kronos as Google sees it | Every run in the shared deployment | Processor, network and packets dropped by Cloud NAT per minute |
 
 - **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no

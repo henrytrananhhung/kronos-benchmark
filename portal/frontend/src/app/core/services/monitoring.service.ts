@@ -6,7 +6,6 @@ import {
   Infrastructure,
   MonitoredResource,
   MonitoringSettings,
-  ResourceType,
 } from '~/shared/models/monitoring.model';
 
 /** The infrastructure monitoring: its settings for each application, and what it found for each run. */
@@ -58,15 +57,9 @@ export class MonitoringService {
     });
   }
 
-  /**
-   * That the named resources serve all of the application's requests. Counts for the settings of now.
-   *
-   * @param notUsed kinds that the application does not use, for which Kronos could not look
-   */
-  confirm(applicationId: string, notUsed: ResourceType[] = []): Observable<MonitoringSettings> {
-    return this.http.post<MonitoringSettings>(`${this.url(applicationId)}/confirmation`, {
-      notUsed,
-    });
+  /** That the named resources serve all of the application's requests. Counts for the settings of now. */
+  confirm(applicationId: string): Observable<MonitoringSettings> {
+    return this.http.post<MonitoringSettings>(`${this.url(applicationId)}/confirmation`, null);
   }
 
   /** Only for administrators: the application runs outside Google Cloud. */

@@ -1,0 +1,23 @@
+<h2 mat-dialog-title>Manage “{{ application.name || application.id }}”</h2>
+<mat-dialog-content>
+  <kronos-app-identity [applicationId]="application.id" [baseUrl]="application.baseUrl" />
+  @for (section of sections; track section.title) {
+    <section>
+      <h3>{{ section.title }}</h3>
+      @for (entry of section.entries; track entry.action) {
+        <div class="entry">
+          <div>
+            <div class="title">{{ entry.title }}</div>
+            <div class="muted">{{ entry.text }}</div>
+          </div>
+          <button mat-stroked-button type="button" [mat-dialog-close]="entry.action">
+            {{ entry.button }}
+          </button>
+        </div>
+      }
+    </section>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button mat-button type="button" mat-dialog-close>Close</button>
+</mat-dialog-actions>

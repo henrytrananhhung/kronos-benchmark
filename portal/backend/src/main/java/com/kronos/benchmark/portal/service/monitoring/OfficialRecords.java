@@ -132,7 +132,7 @@ final class OfficialRecords {
             return new Evidence(EvidenceStatus.PENDING, List.of("The measurements are still being collected"),
                     result.map(MonitoringResult::nextAttemptAt).orElse(null));
         }
-        List<String> gaps = gaps(run.workloads(), executions, result.get());
+        List<String> gaps = gaps(run, executions, result.get());
         if (gaps.isEmpty()) {
             return new Evidence(EvidenceStatus.COMPLETE, List.of(), null);
         }
@@ -160,12 +160,14 @@ final class OfficialRecords {
     }
 
     /**
-     * What the evidence of an official run lacks: for every resource, the computer of Kronos included, its configuration
-     * before and after each execution's load, and every essential measurement of every execution; for a constant load, a value for
-     * every full minute of the measured load (zero is a value). The race lasts less than a minute, so its minute is
-     * context only. And the generator's own samples of every execution.
+     * What the evidence of an official run lacks: for every resource that the run needs, the computer of Kronos included, its
+     * configuration before and after each execution's load, and every essential measurement of every execution; for a
+     * constant load, a value for every full minute of the measured load (zero is a value). The race lasts less than a
+     * minute, so its minute is context only. And the generator's own samples of every execution. The rule of its start
+     * decides which kinds it needs: an optional one, such as Redis, is shown in the report with what is missing, and
+     * counts only in runs from before it became optional.
      */
-    static List<String> gaps(JsonNode workloads, List<MeasuredExecution> executions, MonitoringResult result) {
+    static List<String> gaps(RunRecord run, List<MeasuredExecution> executions, MonitoringResult result) {
         List<String> gaps = new ArrayList<>();
         List<MeasuredExecution> loads = executions.stream().filter(execution -> execution.timing() != null
                         && execution.timing().loadStartedAt() != null && execution.timing().loadEndedAt() != null)
@@ -174,6 +176,9 @@ final class OfficialRecords {
             gaps.add("The load generator of Kronos was not measured");
         }
         for (ResourceResult resource : result.resources()) {
+            if (!run.ownership().evidence().needs(resource.type())) {
+                continue;
+            }
             String label = label(resource);
             configurationGaps(label, loads, resource.snapshots().stream().flatMap(Snapshot::readings).toList(), gaps);
             for (MeasuredExecution execution : executions) {
@@ -186,7 +191,7 @@ final class OfficialRecords {
                     gaps.add(label + ", " + execution.id() + ": no measurements");
                     continue;
                 }
-                boolean race = isRace(workloads, execution.id());
+                boolean race = isRace(run.workloads(), execution.id());
                 long measured = Duration.between(execution.timing().measuredFrom(), execution.timing().measuredTo())
                         .toSeconds();
                 for (Metric metric : metrics.get().metrics()) {

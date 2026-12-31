@@ -1,0 +1,345 @@
+<h2 mat-dialog-title>Infrastructure monitoring for “{{ application.name || application.id }}”</h2>
+<mat-dialog-content>
+  <p class="intro">
+    Kronos reads the size and the use of the application's Google Cloud resources during the load,
+    and shows them in the report. It only reads, and nothing of it changes a verdict. Official
+    benchmarks need it. Trial and custom benchmarks work without it.
+  </p>
+  @if (settings(); as current) {
+    <section class="readiness" aria-label="Official benchmarks">
+      @if (openPoints().length === 0) {
+        <kronos-status-indicator status="OK" label="Official benchmarks can start" />
+      } @else {
+        <kronos-status-indicator status="WAITING" label="Before an official benchmark can start" />
+        <ul>
+          @for (point of openPoints(); track point) {
+            <li>{{ point }}</li>
+          }
+        </ul>
+      }
+    </section>
+
+    <form id="monitoring-form" [formGroup]="form" (ngSubmit)="save()">
+      <h3>1. Where the application runs</h3>
+      <mat-radio-group
+        class="flex flex-col"
+        aria-label="Where the application runs"
+        [formControl]="where"
+      >
+        <mat-radio-button value="GOOGLE_CLOUD">
+          Google Cloud, on Cloud Run with Cloud SQL
+        </mat-radio-button>
+        <mat-radio-button value="GOOGLE_CLOUD_UNSUPPORTED">
+          Google Cloud, on something else, such as GKE or Compute Engine
+        </mat-radio-button>
+        <mat-radio-button value="OUTSIDE_GOOGLE_CLOUD">Outside Google Cloud</mat-radio-button>
+      </mat-radio-group>
+      @if (place() === 'GOOGLE_CLOUD_UNSUPPORTED') {
+        <mat-form-field class="mt-2 w-full">
+          <mat-label>What it runs on</mat-label>
+          <input matInput [formControl]="platform" maxlength="60" autocomplete="off" />
+          <mat-hint>Kronos cannot monitor it yet, so official benchmarks are not possible</mat-hint>
+        </mat-form-field>
+      }
+      @if (place() === 'OUTSIDE_GOOGLE_CLOUD') {
+        <p>
+          No infrastructure evidence is possible then. An administrator confirms it once, and
+          official benchmarks say so in their report.
+        </p>
+        @if (current.where === 'OUTSIDE_GOOGLE_CLOUD') {
+          <p class="line">
+            @if (current.outsideApprovedBy) {
+              <kronos-status-indicator status="OK" label="Confirmed by an administrator" />
+              <span class="muted"
+                >{{ current.outsideApprovedBy }},
+                {{ current.outsideApprovedAt | date: 'd MMM y' }}</span
+              >
+              @if (administers) {
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="withdrawOutside()"
+                >
+                  Withdraw the confirmation
+                </button>
+              }
+            } @else {
+              <kronos-status-indicator status="WAITING" label="Waits for an administrator" />
+              @if (administers) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="busy()"
+                  (click)="approveOutside()"
+                >
+                  Confirm: runs outside Google Cloud
+                </button>
+              }
+            }
+          </p>
+        }
+      } @else {
+        <mat-form-field class="mt-2 w-full max-w-xl">
+          <mat-label>Google Cloud project ID</mat-label>
+          <input matInput formControlName="projectId" autocomplete="off" spellcheck="false" />
+          <mat-hint>The ID, not the name or the number. All resources are in this project</mat-hint>
+        </mat-form-field>
+        @if (current.status !== 'NOT_SET_UP') {
+          <p class="line">
+            @if (current.status === 'APPROVED') {
+              <kronos-status-indicator status="OK" label="Project approved" />
+              <span class="muted"
+                >by {{ current.approvedBy }}, {{ current.approvedAt | date: 'd MMM y' }}</span
+              >
+              @if (administers) {
+                <button mat-stroked-button type="button" [disabled]="busy()" (click)="withdraw()">
+                  Withdraw the approval
+                </button>
+              }
+            } @else {
+              <kronos-status-indicator
+                status="WAITING"
+                label="Project waits for an administrator"
+              />
+              @if (administers && current.projectId) {
+                <button
+                  mat-flat-button
+                  type="button"
+                  [disabled]="busy() || unsaved()"
+                  (click)="approve(current.projectId)"
+                >
+                  Approve project {{ current.projectId }}
+                </button>
+              }
+            }
+          </p>
+          @if (administers) {
+            <p class="muted">
+              The approval counts for this project and all applications of
+              {{ application.owner ?? 'this owner' }}. It gives nobody access to an application or a
+              report.
+            </p>
+          } @else if (current.status === 'WAITING') {
+            <p class="muted">
+              An administrator of Kronos approves each project once. Until then Kronos reads nothing
+              there. You can already give read access in step 4.
+            </p>
+          }
+        }
+
+        @for (group of groups; track group.key) {
+          @let component = states()[group.type];
+          @if (group.heading) {
+            <h3>{{ group.heading }}</h3>
+          }
+          <section class="component" [attr.aria-label]="group.title">
+            <div class="line heading">
+              <h4>{{ group.title }}</h4>
+              @if (component) {
+                <kronos-status-indicator [status]="component.status" [label]="component.label" />
+              }
+            </div>
+            <p class="muted">{{ group.purpose }}</p>
+            @if (component && component.problems.length > 0) {
+              <ul class="problems">
+                @for (problem of component.problems; track problem) {
+                  <li>{{ problem }}</li>
+                }
+                @if (component.optional) {
+                  <li>
+                    Official benchmarks can start without it. Its measurements will be missing in
+                    the report.
+                  </li>
+                }
+              </ul>
+            }
+            <div [formArrayName]="group.key">
+              @for (resource of group.list.controls; track resource; let index = $index) {
+                <div class="resource" [formGroupName]="index">
+                  <mat-form-field subscriptSizing="dynamic">
+                    <mat-label>{{ group.name }}</mat-label>
+                    <input matInput formControlName="name" autocomplete="off" spellcheck="false" />
+                  </mat-form-field>
+                  @if (group.region) {
+                    <mat-form-field subscriptSizing="dynamic">
+                      <mat-label>Region, such as asia-southeast1</mat-label>
+                      <input
+                        matInput
+                        formControlName="region"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                    </mat-form-field>
+                  }
+                  <button
+                    mat-button
+                    type="button"
+                    [attr.aria-label]="'Remove ' + group.one + ' ' + (index + 1)"
+                    (click)="remove(group.list, index)"
+                  >
+                    Remove
+                  </button>
+                </div>
+              }
+            </div>
+            @if (group.list.length < (current.limits[group.type] ?? 0)) {
+              <button mat-button type="button" (click)="add(group.list)">
+                {{ group.list.length === 0 ? group.first : 'Add another ' + group.one }}
+              </button>
+            }
+            @for (resource of unnamed(group.type); track $index) {
+              <p class="line">
+                <span>{{ describe(resource) }}</span>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [attr.aria-label]="describe(resource) + ' is not part of this application'"
+                  [disabled]="busy() || unsaved() || !current.where"
+                  (click)="markNotPart(resource, true)"
+                >
+                  Not part of this application
+                </button>
+              </p>
+            }
+            @for (resource of notPart(group.type); track $index) {
+              <p class="line">
+                <span class="muted"
+                  >{{ describe(resource) }}: marked as not part of this application</span
+                >
+                <button
+                  mat-button
+                  type="button"
+                  [attr.aria-label]="'Undo the mark of ' + describe(resource)"
+                  [disabled]="busy() || unsaved()"
+                  (click)="markNotPart(resource, false)"
+                >
+                  Undo
+                </button>
+              </p>
+            }
+          </section>
+        }
+      }
+    </form>
+
+    @if (place() !== 'OUTSIDE_GOOGLE_CLOUD' && current.status !== 'NOT_SET_UP') {
+      <h3>4. Access and confirmation</h3>
+      <section class="component" aria-label="Read access in Google Cloud">
+        <h4>Give Kronos read access</h4>
+        <p class="muted">
+          Somebody who may change the access of the project runs these commands once. They give the
+          Kronos account read-only roles of Google for the kinds you have named, and no key.
+        </p>
+        <kronos-copy-block title="Give read access" [text]="current.grantCommands.join('\n')" />
+        <kronos-copy-block
+          title="Take it back later"
+          [text]="current.revokeCommands.join('\n')"
+          [collapsed]="true"
+        />
+        <details>
+          <summary>What these roles allow</summary>
+          <p class="mt-2">
+            They allow Kronos to read all measurements of this project, to list its Cloud Run
+            services and Cloud SQL instances, and to read the configuration of the kinds you have
+            named, but no data of a database or a cache. Google also returns the plain environment
+            values of a service with its configuration. Kronos keeps only the sizes and limits that
+            the report shows, and neither stores nor logs the rest.
+          </p>
+          <p>
+            A custom role can allow less: <code>monitoring.timeSeries.list</code>,
+            <code>run.services.list</code>, <code>run.services.get</code>,
+            <code>cloudsql.instances.list</code>, <code>cloudsql.instances.get</code>, and only with
+            Redis monitoring <code>redis.instances.get</code>.
+          </p>
+        </details>
+      </section>
+
+      <section class="component" aria-label="Check the access">
+        <h4>Check the access</h4>
+        <p class="line">
+          <button
+            mat-stroked-button
+            type="button"
+            [disabled]="
+              busy() ||
+              unsaved() ||
+              current.checking ||
+              current.status !== 'APPROVED' ||
+              !current.monitorRunning
+            "
+            (click)="check()"
+          >
+            Check access
+          </button>
+          @if (current.checking) {
+            <span role="status">Checking …</span>
+          } @else if (current.status !== 'APPROVED') {
+            <span>Possible after the approval of the project</span>
+          } @else if (!current.monitorRunning) {
+            <span>The monitor of Kronos does not run at the moment. Ask an administrator</span>
+          } @else if (current.check; as check) {
+            <span class="muted"
+              >Checked {{ check.checkedAt | date: 'd MMM, HH:mm' }}. The result of each kind is in
+              steps 2 and 3</span
+            >
+          }
+        </p>
+        @if (!current.checking && refused()) {
+          <p>A new role can take a few minutes to work. Run the commands, then check again.</p>
+        }
+      </section>
+
+      @if (current.where === 'GOOGLE_CLOUD') {
+        <section class="component" aria-label="Confirmation">
+          <h4>Confirm that nothing is left out</h4>
+          <p class="muted">
+            Confirm that the resources of step 2 serve all of the application's requests, and that
+            no other Cloud Run service or Cloud SQL instance does. A change of step 2 needs a new
+            confirmation. Redis is not part of it.
+          </p>
+          <p class="line">
+            <button
+              mat-flat-button
+              type="button"
+              [disabled]="busy() || unsaved() || current.confirmed"
+              (click)="confirm()"
+            >
+              Confirm
+            </button>
+            @if (current.confirmed) {
+              <kronos-status-indicator status="OK" label="Confirmed" />
+              <span class="muted"
+                >by {{ current.confirmedBy }},
+                {{ current.confirmedAt | date: 'd MMM y, HH:mm' }}</span
+              >
+            } @else if (current.confirmedBy) {
+              <span>The settings changed after the last confirmation</span>
+            }
+          </p>
+        </section>
+      }
+
+      <p class="line">
+        <button mat-button type="button" [disabled]="busy()" (click)="turnOff()">
+          Turn off monitoring
+        </button>
+        <span class="muted">Official benchmarks cannot start then</span>
+      </p>
+    }
+  } @else if (!error()) {
+    <p>Loading …</p>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  @if (error(); as problem) {
+    <kronos-message class="footer-problem" kind="error">{{ problem.message }}</kronos-message>
+  }
+  @if (unsaved()) {
+    <span class="unsaved">Not saved yet</span>
+  }
+  <button mat-button type="button" mat-dialog-close>Close</button>
+  <button mat-flat-button type="submit" form="monitoring-form" [disabled]="busy() || !unsaved()">
+    Save
+  </button>
+</mat-dialog-actions>

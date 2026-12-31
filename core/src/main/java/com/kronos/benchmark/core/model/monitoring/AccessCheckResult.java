@@ -20,9 +20,4 @@ public record AccessCheckResult(
     public AccessCheckResult(String token, Instant checkedAt, List<ResourceAccess> resources) {
         this(token, checkedAt, resources, null);
     }
-
-    /** Whether every named resource can be read. */
-    public boolean readable() {
-        return resources.stream().allMatch(ResourceAccess::readable);
-    }
 }

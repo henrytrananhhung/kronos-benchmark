@@ -52,6 +52,16 @@ h3.mat-mdc-card-title {
   padding-inline: 0.5rem;
 }
 
+// See LARGE_DIALOG: the height comes from the dialog, not from its content.
+.large-dialog .mat-mdc-dialog-content {
+  max-height: none;
+}
+
+// Its title takes the focus, so that a screen reader starts there. It is no control and needs no frame.
+.large-dialog .mat-mdc-dialog-title:focus {
+  outline: none;
+}
+
 // An action inside a sentence.
 .plain-link {
   padding: 0;

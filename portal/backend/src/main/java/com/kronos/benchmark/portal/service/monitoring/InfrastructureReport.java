@@ -16,6 +16,8 @@ import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Resourc
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Status;
 import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution.Second;
+import com.kronos.benchmark.portal.model.monitoring.EvidenceDecision;
+import com.kronos.benchmark.portal.model.run.RunRecord;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -50,25 +52,27 @@ final class InfrastructureReport {
     }
 
     static List<Resource> resources(
-            MonitoringRequest request, MonitoringResult result, boolean withNames) {
+            RunRecord run, MonitoringRequest request, MonitoringResult result, boolean withNames) {
         return result.resources().stream().filter(resource -> resource.type() != ResourceType.KRONOS_VM)
-                .map(resource -> resource(resource, request, result, withNames)).toList();
+                .map(resource -> resource(resource, run, request, result, withNames)).toList();
     }
 
-    static Resource kronos(MonitoringRequest request, MonitoringResult result) {
+    static Resource kronos(RunRecord run, MonitoringRequest request, MonitoringResult result) {
         return result.resources().stream().filter(resource -> resource.type() == ResourceType.KRONOS_VM).findFirst()
-                .map(resource -> resource(resource, request, result, false)).orElse(null);
+                .map(resource -> resource(resource, run, request, result, false)).orElse(null);
     }
 
     private static Resource resource(
-            ResourceResult resource, MonitoringRequest request, MonitoringResult result, boolean withNames) {
+            ResourceResult resource, RunRecord run, MonitoringRequest request, MonitoringResult result,
+            boolean withNames) {
         List<Snapshot> snapshots = resource.snapshots();
         // Any difference counts, also a change that was undone later.
         Boolean changed = snapshots.size() < 2 && snapshots.stream().allMatch(found -> found.readAgainAt().isEmpty())
                 ? null : snapshots.stream().anyMatch(found -> !found.isSameAs(snapshots.getFirst()));
         String number = resource.type() == ResourceType.KRONOS_VM ? ""
                 : " " + resource.id().substring(resource.id().lastIndexOf('-') + 1);
-        return new Resource(resource.id(), resource.type(), resource.type().label() + number,
+        return new Resource(resource.id(), resource.type(), isOptional(resource.type(), run.ownership().evidence()),
+                resource.type().label() + number,
                 !withNames ? null : new Names(resource.projectId(), resource.name(), resource.region(),
                         snapshots.isEmpty() ? null : snapshots.getFirst().revision()),
                 status(resource, result.finished()),
@@ -76,6 +80,11 @@ final class InfrastructureReport {
                         moment(snapshot.capturedAt(), request.executions()), snapshot.settings(),
                         snapshot.readAgainAt())).toList(),
                 changed, resource.configurationProblem(), resource.executions());
+    }
+
+    /** In runs from before Redis became optional, its measurements count for the official record. */
+    private static boolean isOptional(ResourceType type, EvidenceDecision evidence) {
+        return !type.required() && (evidence == null || !evidence.needs(type));
     }
 
     private static Moment moment(Instant captured, List<LoadWindow> windows) {

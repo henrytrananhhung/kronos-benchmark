@@ -1,7 +1,6 @@
 package com.kronos.benchmark.portal.controller;
 
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
-import com.kronos.benchmark.portal.dto.monitoring.ConfirmationRequest;
 import com.kronos.benchmark.portal.dto.monitoring.HostingRequest;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringResponse;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringSettingsRequest;
@@ -70,13 +69,10 @@ public class MonitoringController {
         return monitoring.saveHosting(id, request, user);
     }
 
-    /** That the named resources serve all of the application's requests, and which kinds it does not use. */
+    /** That no other Cloud Run service or Cloud SQL instance serves the application. */
     @PostMapping("/confirmation")
-    public MonitoringResponse confirm(@PathVariable String id,
-            @Valid @RequestBody(required = false) ConfirmationRequest request,
-            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
-        return monitoring.confirm(id, request == null || request.notUsed() == null ? List.of() : request.notUsed(),
-                user);
+    public MonitoringResponse confirm(@PathVariable String id, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return monitoring.confirm(id, user);
     }
 
     /** Only for administrators: the application runs outside Google Cloud, so no evidence is possible. */

@@ -4,6 +4,7 @@ import com.kronos.benchmark.core.exception.InvalidOptionsException;
 import com.kronos.benchmark.core.mapper.LoadedConfiguration;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.ParkingBenchmark;
+import com.kronos.benchmark.core.model.run.Preset;
 import com.kronos.benchmark.core.model.run.PresetCategory;
 import com.kronos.benchmark.core.model.run.RunIds;
 import com.kronos.benchmark.core.model.run.RunOptions;
@@ -12,8 +13,6 @@ import com.kronos.benchmark.core.model.run.RunStage;
 import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Workloads;
-import com.kronos.benchmark.core.validator.InvalidConfigurationException;
-import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.portal.dto.application.ApplicationAccess;
 import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse;
 import com.kronos.benchmark.portal.dto.run.CleanupState;
@@ -21,6 +20,11 @@ import com.kronos.benchmark.portal.dto.run.PendingCleanup;
 import com.kronos.benchmark.portal.dto.run.RunCases;
 import com.kronos.benchmark.portal.dto.run.RunProgress;
 import com.kronos.benchmark.portal.dto.run.RunSummary;
+import com.kronos.benchmark.portal.dto.run.StartCondition;
+import com.kronos.benchmark.portal.dto.run.StartCondition.Kind;
+import com.kronos.benchmark.portal.dto.run.StartCondition.State;
+import com.kronos.benchmark.portal.dto.run.StartCondition.Who;
+import com.kronos.benchmark.portal.dto.run.StartReadiness;
 import com.kronos.benchmark.portal.dto.run.StartRunRequest;
 import com.kronos.benchmark.portal.dto.run.WorkerResponse;
 import com.kronos.benchmark.portal.exception.PortalException;
@@ -40,12 +44,14 @@ import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.security.RunAccess;
 import com.kronos.benchmark.portal.security.RunRights;
 import com.kronos.benchmark.portal.service.ApplicationService;
+import com.kronos.benchmark.portal.service.StartChecks;
 import com.kronos.benchmark.portal.service.monitoring.MonitoringService;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -229,25 +235,15 @@ public class RunService {
         LoadedConfiguration application = ready.configuration();
         try {
             Workloads.of(request.preset(), options);
-            OfficialPrice.check(request.preset(), application.configuration().money());
         } catch (InvalidOptionsException e) {
             throw PortalException.invalid("INVALID_OPTIONS", e.getMessage());
-        } catch (InvalidConfigurationException e) {
-            throw PortalException.invalidConfiguration("This preset cannot run with the configuration", e.issues());
         }
+        applications.requireOfficialPrice(request.preset(), application);
         refuseWhilePaused();
-        if (freshHeartbeat().isEmpty()) {
-            throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
-        }
-        if (runs.hasRequests()) {
-            throw PortalException.conflict("BUSY", "Another benchmark is waiting or running. Only one can run at a time");
-        }
+        requireWorker();
+        refuseWhileBusy();
         List<PendingCleanup> inTheWay = allInTheWay(request.applicationId(), user);
-        if (!inTheWay.stream().allMatch(pending -> manages(pending, user))) {
-            throw PortalException.conflict("KEPT_BY_SOMEBODY_ELSE", "Test data of somebody else's benchmark is still at "
-                    + "this address, so no benchmark can start. Ask the owner of the application or a Kronos "
-                    + "administrator to clean it up");
-        }
+        refuseDataOfOthers(inTheWay, user);
         refuseOverLimit(user);
         List<String> withoutConsent = inTheWay.stream()
                 .filter(pending -> pending.state() != CleanupState.LEFTOVER)
@@ -269,6 +265,65 @@ public class RunService {
                 request.cleanUpFirst(), evidence.required() ? new RunRequest.Evidence(true) : null));
         monitoring.runStarted(runId, request.applicationId(), ready.owner(), evidence);
         return find(runId, user);
+    }
+
+    /**
+     * Everything that {@link #start} looks at, each with its own answer, so that a person sees all of it at once and
+     * before the start. The start checks again and decides. Who may not start runs of the application learns only that:
+     * the setup and what else is in the Google Cloud project are not for viewers (decision 106).
+     */
+    public StartReadiness readiness(String applicationId, String presetName, CurrentUser user) {
+        Preset preset = Arrays.stream(Preset.values()).filter(one -> one.name().equalsIgnoreCase(presetName)).findFirst()
+                .orElseThrow(() -> PortalException.invalid("INVALID_OPTIONS", "There is no benchmark with this name"));
+        StartCondition role = applications.roleCondition(applicationId, user);
+        if (role.state().blocks()) {
+            return new StartReadiness(List.of(role));
+        }
+        List<StartCondition> conditions = new ArrayList<>(List.of(role));
+        conditions.addAll(applications.startConditions(applicationId, preset, user));
+        conditions.addAll(monitoring.startConditions(applicationId, preset, user));
+        List<PendingCleanup> inTheWay = allInTheWay(applicationId, user);
+        StartCondition data = StartChecks.of(Kind.TEST_DATA, State.INVALID,
+                StartChecks.manager(applications.ownerOf(applicationId, user), user),
+                () -> refuseDataOfOthers(inTheWay, user));
+        if (data.state().blocks()) {
+            conditions.add(data);
+        } else if (inTheWay.stream().anyMatch(pending -> pending.state() != CleanupState.LEFTOVER)) {
+            conditions.add(new StartCondition(Kind.TEST_DATA, State.WARNING, List.of("Test data of an earlier run is "
+                    + "still in the application. Kronos asks before it removes it"), null));
+        }
+        StartCondition limit =
+                StartChecks.of(Kind.RUN_LIMIT, State.WAITING, Who.ADMINISTRATOR, () -> refuseOverLimit(user));
+        if (limit.state().blocks()) {
+            conditions.add(limit);
+        }
+        conditions.add(Stream.<StartCondition>of(
+                        StartChecks.of(Kind.KRONOS, State.WAITING, null, this::refuseWhilePaused),
+                        StartChecks.of(Kind.KRONOS, State.INVALID, StartChecks.administrator(user), this::requireWorker),
+                        StartChecks.of(Kind.KRONOS, State.WAITING, null, this::refuseWhileBusy))
+                .filter(condition -> condition.state().blocks()).findFirst()
+                .orElseGet(() -> StartCondition.ready(Kind.KRONOS)));
+        return new StartReadiness(conditions);
+    }
+
+    private void requireWorker() {
+        if (freshHeartbeat().isEmpty()) {
+            throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
+        }
+    }
+
+    private void refuseWhileBusy() {
+        if (runs.hasRequests()) {
+            throw PortalException.conflict("BUSY", "Another benchmark is waiting or running. Only one can run at a time");
+        }
+    }
+
+    private void refuseDataOfOthers(List<PendingCleanup> inTheWay, CurrentUser user) {
+        if (!inTheWay.stream().allMatch(pending -> manages(pending, user))) {
+            throw PortalException.conflict("KEPT_BY_SOMEBODY_ELSE", "Test data of somebody else's benchmark is still at "
+                    + "this address, so no benchmark can start. Ask the owner of the application or a Kronos "
+                    + "administrator to clean it up");
+        }
     }
 
     /** An optional limit for participants, set by an administrator. There is none unless it is set. */
@@ -293,9 +348,7 @@ public class RunService {
                     "This run has no test data left, or it is still running");
         }
         refuseWhilePaused();
-        if (freshHeartbeat().isEmpty()) {
-            throw PortalException.conflict("NO_WORKER", "No worker is running. Start it with: docker compose up -d runner");
-        }
+        requireWorker();
         runs.requestCleanup(runId);
         return find(runId, user);
     }

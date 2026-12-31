@@ -63,6 +63,16 @@ describe('StartPageComponent', () => {
     fixture.detectChanges();
   }
 
+  /** Opens "Manage" of Team X, chooses there, and waits until that dialog is closed. */
+  async function manage(choice?: string): Promise<void> {
+    click('Manage Team X');
+    if (choice) {
+      click(choice);
+      await vi.waitFor(() => expect(document.querySelector('mat-dialog-container')).toBeNull());
+      fixture.detectChanges();
+    }
+  }
+
   function click(label: string): void {
     const controls = [...document.querySelectorAll<HTMLElement>('button, a')];
     controls
@@ -167,7 +177,7 @@ describe('StartPageComponent', () => {
     expect(element.textContent).not.toContain('Owner:');
   });
 
-  it('shows an application shared with this person to run it, without setup, export or menu', () => {
+  it('shows an application shared with this person to run it, without setup or "Manage"', () => {
     show([summaryOf({ owner: 'anna@x', managed: false, role: 'RUNNER', sharing: null })]);
     signIn(false);
 
@@ -179,7 +189,7 @@ describe('StartPageComponent', () => {
       'a[aria-label="Run a trial or a benchmark with Team X"]',
     );
     expect(run!.getAttribute('href')).toBe('/run?application=team-x');
-    expect(element.querySelector('[aria-label="More for Team X"]')).toBeNull();
+    expect(element.querySelector('[aria-label="Manage Team X"]')).toBeNull();
     expect(element.querySelector('[aria-label="Open Team X"]')).toBeNull();
     expect(element.querySelector('[aria-label="Continue with Team X"]')).toBeNull();
   });
@@ -199,9 +209,10 @@ describe('StartPageComponent', () => {
     ).toBeNull();
   });
 
-  it('offers monitoring only where Kronos can read from Google Cloud', () => {
+  it('offers monitoring only where Kronos can read from Google Cloud', async () => {
     show([summaryOf({ monitoring: null })]);
-    click('More for Team X');
+    await manage();
+    expect(document.body.textContent).toContain('Manage “Team X”');
     expect(document.body.textContent).not.toContain('Infrastructure monitoring');
   });
 
@@ -216,7 +227,7 @@ describe('StartPageComponent', () => {
     expect(document.body.textContent).toContain('Infrastructure monitoring for “Team X”');
   });
 
-  it('tells the owner with how many people the application is shared, and offers to share it', () => {
+  it('tells the owner with how many people the application is shared, and offers to share it', async () => {
     const shared = summaryOf({
       sharing: {
         grants: [
@@ -230,15 +241,15 @@ describe('StartPageComponent', () => {
     show([shared]);
     signIn(false);
     expect(element.textContent).toContain('Shared with 2 people and all participants');
-    click('More for Team X');
+    await manage();
     expect(document.body.textContent).toContain('Share …');
   });
 
-  it('offers no sharing on a computer without login', () => {
+  it('offers no sharing on a computer without login', async () => {
     show([summaryOf()]);
     http.expectOne('/api/me').flush({ email: 'local', admin: true, mode: 'LOCAL' });
     fixture.detectChanges();
-    click('More for Team X');
+    await manage();
     expect(document.body.textContent).toContain('Duplicate');
     expect(document.body.textContent).not.toContain('Share …');
   });
@@ -358,10 +369,9 @@ describe('StartPageComponent', () => {
     expect(navigate).not.toHaveBeenCalled();
   });
 
-  it('duplicates with a new ID and without saving', () => {
+  it('duplicates with a new ID and without saving', async () => {
     show([summaryOf(), summaryOf({ id: 'team-x-copy' })]);
-    click('More for Team X');
-    click('Duplicate');
+    await manage('Duplicate');
     http.expectOne('/api/applications/team-x').flush({
       summary: summaryOf(),
       configuration: '{"application":{"id":"team-x","name":"Team X"},"unknown":[1]}',
@@ -375,10 +385,9 @@ describe('StartPageComponent', () => {
     http.expectNone(({ method }) => method !== 'GET');
   });
 
-  it('does not duplicate a number that the browser would change', () => {
+  it('does not duplicate a number that the browser would change', async () => {
     show([summaryOf()]);
-    click('More for Team X');
-    click('Duplicate');
+    await manage('Duplicate');
     http.expectOne('/api/applications/team-x').flush({
       summary: summaryOf(),
       configuration: '{"application":{"id":"team-x"},"n":12345678901234567890}',
@@ -389,11 +398,10 @@ describe('StartPageComponent', () => {
     expect(element.textContent).toContain('would round');
   });
 
-  it.each([true, false])('deletes only after a confirmation (%s)', (answer) => {
+  it.each([true, false])('deletes only after a confirmation (%s)', async (answer) => {
     confirmed = answer;
     show([summaryOf()]);
-    click('More for Team X');
-    click('Delete …');
+    await manage('Delete …');
 
     if (answer) {
       http.expectOne({ method: 'DELETE', url: '/api/applications/team-x' }).flush(null);

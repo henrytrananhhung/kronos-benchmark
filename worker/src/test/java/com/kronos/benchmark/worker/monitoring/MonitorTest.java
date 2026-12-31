@@ -36,6 +36,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
@@ -358,7 +359,8 @@ class MonitorTest {
     }
 
     @Test
-    @DisplayName("the access check lists what else the project holds, the linked Cloud SQL instances, and what it could not list")
+    @DisplayName("the access check lists what else the project holds of the required kinds, the linked Cloud SQL instances, "
+            + "and what it could not list; it never looks for Redis")
     void discovery() {
         google.configurations.put("/services/parking-api", """
                 {"template":{"volumes":[{"cloudSqlInstance":{"instances":["parking-project-1:asia-southeast1:parking-db",
@@ -368,7 +370,6 @@ class MonitorTest {
                  {"name":"projects/x/locations/asia-southeast1/services/parking-worker"}]}""");
         google.configurations.put("/v1/projects/" + PROJECT + "/instances",
                 "{\"items\":[{\"name\":\"parking-db\"},{\"name\":\"audit-db\"}]}");
-        google.answerFirst("/locations/-/instances", 403, "{\"error\":{\"message\":\"no redis.instances.list\"}}", 3);
         JsonFiles.write(data.accessCheckRequest("citypark"), new AccessCheckRequest("c", TARGET));
         monitor.step();
 
@@ -378,7 +379,14 @@ class MonitorTest {
                 tuple(ResourceType.CLOUD_RUN, "parking-api"), tuple(ResourceType.CLOUD_RUN, "parking-worker"),
                 tuple(ResourceType.CLOUD_SQL, "parking-db"), tuple(ResourceType.CLOUD_SQL, "audit-db"));
         assertThat(discovery.linked()).extracting(DatabaseLink::instance).containsExactly("parking-db", "audit-db");
-        assertThat(discovery.unlisted()).containsExactly(java.util.Map.entry(ResourceType.REDIS, MissingReason.NO_PERMISSION));
+        assertThat(discovery.unlisted()).isEmpty();
+        assertThat(google.asked).noneMatch(address -> address.contains("/locations/-/instances"));
+
+        google.answerFirst("/v1/projects/" + PROJECT + "/instances", 403, "{}", 3);
+        JsonFiles.write(data.accessCheckRequest("citypark"), new AccessCheckRequest("d", TARGET));
+        monitor.step();
+        assertThat(JsonFiles.read(data.accessCheckResult("citypark"), AccessCheckResult.class).discovery().unlisted())
+                .containsKey(ResourceType.CLOUD_SQL);
     }
 
     private MonitoringRequest official(String token, TargetState state) {
@@ -411,6 +419,22 @@ class MonitorTest {
         stepAt("10:00:01");
         assertThat(readiness().ready()).isFalse();
         assertThat(readiness().resources().get(1).configuration()).isEqualTo(MissingReason.NO_PERMISSION);
+    }
+
+    @Test
+    @DisplayName("a Redis instance that cannot be read is reported, and the official run is ready all the same")
+    void readinessWithoutRedis() {
+        everythingIsVisible();
+        List<MonitoredResource> resources = new ArrayList<>(TARGET.resources());
+        resources.add(new MonitoredResource(ResourceType.REDIS, "parking-cache", "asia-southeast1"));
+        JsonFiles.write(data.monitoringRequest(RUN), new MonitoringRequest("1", RUN, "a", TargetState.INCLUDED,
+                new MonitoringTarget(PROJECT, resources), null, true));
+        google.answerFirst("/instances/parking-cache", 403, "{}", 10);
+        stepAt("09:59:00");
+
+        assertThat(readiness().ready()).isTrue();
+        assertThat(readiness().resources()).filteredOn(entry -> !entry.readable())
+                .extracting(entry -> entry.resource().type()).containsExactly(ResourceType.REDIS);
     }
 
     @Test

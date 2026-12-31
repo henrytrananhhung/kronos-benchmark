@@ -12,6 +12,7 @@ import com.kronos.benchmark.core.validator.ConfigurationValidator;
 import com.kronos.benchmark.core.validator.FinishedParts;
 import com.kronos.benchmark.core.validator.HeaderRules;
 import com.kronos.benchmark.core.validator.InvalidConfigurationException;
+import com.kronos.benchmark.core.validator.OfficialPrice;
 import com.kronos.benchmark.core.validator.TargetOrigin;
 import com.kronos.benchmark.core.validator.ValidationIssue;
 import com.kronos.benchmark.portal.config.PortalProperties;
@@ -23,6 +24,10 @@ import com.kronos.benchmark.portal.dto.application.ApplicationTarget;
 import com.kronos.benchmark.portal.dto.application.TargetStatus;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.run.RunCases;
+import com.kronos.benchmark.portal.dto.run.StartCondition;
+import com.kronos.benchmark.portal.dto.run.StartCondition.Kind;
+import com.kronos.benchmark.portal.dto.run.StartCondition.State;
+import com.kronos.benchmark.portal.dto.run.StartCondition.Who;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.mapper.ApplicationMapper;
 import com.kronos.benchmark.portal.model.AuditEntry;
@@ -351,29 +356,98 @@ public class ApplicationService {
      */
     public ReadyApplication requireReady(String id, CurrentUser user) {
         StoredApplication stored = stored(id, user);
+        requireRunner(id, user);
+        LoadedConfiguration loaded = requireValid(stored);
+        String baseUrl = loaded.configuration().application().baseUrl();
+        requireKey(id, loaded.configuration().managementAuth().needsKey(), baseUrl);
+        requireTarget(stored.owner(), baseUrl);
+        return new ReadyApplication(loaded, stored.owner());
+    }
+
+    /** Whether the person may start runs of it. Whoever may not has no need for the other conditions. */
+    public StartCondition roleCondition(String id, CurrentUser user) {
+        stored(id, user);
+        return StartChecks.of(Kind.ROLE, State.INVALID, Who.OWNER, () -> requireRunner(id, user));
+    }
+
+    /**
+     * What {@link #requireReady} looks at besides the role, each with its own answer instead of only the first refusal.
+     * Only for who may start runs of it.
+     */
+    public List<StartCondition> startConditions(String id, Preset preset, CurrentUser user) {
+        StoredApplication stored = stored(id, user);
+        CheckedConfiguration checked = reader.check(stored.configuration());
+        String baseUrl = applicationField(checked.document(), "baseUrl");
+        Who manager = StartChecks.manager(stored.owner(), user);
+        long mistakes = checked.issues().stream().filter(ValidationIssue::isError).count();
+        List<StartCondition> conditions = new ArrayList<>();
+        if (mistakes == 0) {
+            conditions.add(StartCondition.ready(Kind.CONFIGURATION));
+            if (preset.isOfficial()) {
+                conditions.add(StartChecks.of(Kind.PRICE, State.INVALID, manager,
+                        () -> requireOfficialPrice(preset, requireValid(stored))));
+            }
+        } else {
+            conditions.add(new StartCondition(Kind.CONFIGURATION, State.INVALID, List.of((mistakes == 1
+                    ? "One part of the configuration is missing or wrong. " : mistakes
+                    + " parts of the configuration are missing or wrong. ") + "My App shows each one"), manager));
+        }
+        conditions.add(StartChecks.of(Kind.KEY, State.MISSING, manager,
+                () -> requireKey(id, needsKey(checked.document()), baseUrl)));
+        TargetStatus target = target(stored.owner(), baseUrl).status();
+        // Without an address the configuration is unfinished, and that is said above.
+        if (target != TargetStatus.NO_ADDRESS) {
+            boolean waiting = target == TargetStatus.WAITING;
+            conditions.add(StartChecks.of(Kind.TARGET, waiting ? State.WAITING : State.INVALID,
+                    waiting ? StartChecks.administrator(user) : manager, () -> requireTarget(stored.owner(), baseUrl)));
+        }
+        return conditions;
+    }
+
+    private void requireRunner(String id, CurrentUser user) {
         if (access.role(id, user).filter(role -> role.atLeast(ApplicationRole.RUNNER)).isEmpty()) {
             throw PortalException.forbidden("You may read the reports of this application, but not start runs of it. "
                     + "Ask its owner for the role of a runner");
         }
-        LoadedConfiguration loaded;
+    }
+
+    private LoadedConfiguration requireValid(StoredApplication stored) {
         try {
-            loaded = reader.read(stored.configuration());
+            return reader.read(stored.configuration());
         } catch (InvalidConfigurationException e) {
             throw PortalException.invalidConfiguration("Correct the configuration under My App first", e.issues());
         }
-        if (loaded.configuration().managementAuth().needsKey()
-                && !keys.isSaved(id, loaded.configuration().application().baseUrl())) {
+    }
+
+    /** Official presets are in US dollars. The price itself is known only after Seed, and is checked there. */
+    public void requireOfficialPrice(Preset preset, LoadedConfiguration loaded) {
+        try {
+            OfficialPrice.check(preset, loaded.configuration().money());
+        } catch (InvalidConfigurationException e) {
+            throw PortalException.invalidConfiguration("This preset cannot run with the configuration", e.issues());
+        }
+    }
+
+    private void requireKey(String id, boolean needed, String baseUrl) {
+        if (needed && !keys.isSaved(id, baseUrl)) {
             throw PortalException.invalid("NO_KEY", "Enter the management key for this address under My App, step Connection, "
                     + "or choose there that Seed, Audit and Cleanup need none");
         }
-        ApplicationTarget target = target(stored.owner(), loaded.configuration().application().baseUrl());
+    }
+
+    private void requireTarget(String owner, String baseUrl) {
+        ApplicationTarget target = target(owner, baseUrl);
         switch (target.status()) {
             case NOT_NEEDED, APPROVED -> { }
             case WAITING -> throw PortalException.conflict("TARGET_NOT_APPROVED", "An administrator has to approve "
                     + target.origin() + " once before Kronos sends load to it");
             case NOT_ALLOWED, NO_ADDRESS -> throw PortalException.invalid("TARGET_NOT_ALLOWED", NOT_ALLOWED);
         }
-        return new ReadyApplication(loaded, stored.owner());
+    }
+
+    /** The owner, for what belongs to the application. Null when nobody is known. */
+    public String ownerOf(String id, CurrentUser user) {
+        return stored(id, user).owner();
     }
 
     /** An application that the person may use: manage it, or have a role on it. */

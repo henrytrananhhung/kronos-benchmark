@@ -8,7 +8,8 @@ import java.util.List;
  * worker (decision 108). The worker starts such a run only with a fresh answer for the current token of its request.
  *
  * @param token     of the {@link MonitoringRequest} it answers
- * @param ready     whether every resource, also the computer of Kronos, can be read
+ * @param ready     whether every required resource, also the computer of Kronos, can be read. An optional one that
+ *                  cannot be read is among the resources, but does not count
  * @param resources what was found for each resource
  * @param problem   why it is not ready although every resource can be read, or null
  */

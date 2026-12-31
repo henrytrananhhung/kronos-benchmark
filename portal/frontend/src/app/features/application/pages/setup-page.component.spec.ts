@@ -6,6 +6,7 @@ import { summaryOf } from '~/shared/testing/application-summary';
 import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
 import { provideConfirmation } from '~/shared/testing/confirmation';
 import { ConfigurationStore } from '../services/configuration.store';
+import { SetupFlow } from '../services/setup-flow.service';
 import { SetupPageComponent } from './setup-page.component';
 
 const text = (id: string, name: string) => JSON.stringify({ application: { id, name } });
@@ -171,6 +172,61 @@ describe('SetupPageComponent', () => {
     store.set(['application', 'name'], 'Changed');
 
     expect(leave()).toBe(true);
+  });
+
+  describe('with "Manage"', () => {
+    function open(): void {
+      show('connection', 'team-x');
+      http
+        .expectOne({ method: 'GET', url: '/api/applications/team-x' })
+        .flush({ summary: summaryOf(), configuration: text('team-x', 'Team X') });
+      fixture.detectChanges();
+      click('Manage');
+    }
+
+    /** The page acts on a choice when the dialog is closed. */
+    async function choose(name: string): Promise<void> {
+      click(name);
+      await vi.waitFor(() => expect(document.querySelector('mat-dialog-container')).toBeNull());
+      fixture.detectChanges();
+    }
+
+    it('offers for a saved application what the list of applications offers', () => {
+      open();
+      const dialog = document.querySelector('mat-dialog-container')!;
+      expect(dialog.textContent).toContain('Manage “Team X”');
+      expect(dialog.textContent).toContain('Duplicate');
+      expect(
+        [...element.querySelectorAll('header button')].map((b) => b.textContent.trim()),
+      ).toEqual(['Edit as JSON', 'Manage']);
+    });
+
+    it('exports the text on the screen, also when it is not saved', async () => {
+      const exported = vi.spyOn(TestBed.inject(SetupFlow), 'exportOpen').mockReturnValue();
+      open();
+      store.set(['application', 'name'], 'Not saved');
+      await choose('Export');
+
+      expect(exported).toHaveBeenCalledOnce();
+      http.expectNone({ method: 'GET', url: '/api/applications/team-x' });
+    });
+
+    it('goes back to My App after the application on the screen was deleted', async () => {
+      open();
+      await choose('Delete …');
+      http.expectOne({ method: 'DELETE', url: '/api/applications/team-x' }).flush(null);
+
+      expect(store.opened()).toBe(false);
+      expect(navigate).toHaveBeenCalledWith(['/my-app']);
+    });
+
+    it('is not there before the first save, but the text can be exported', () => {
+      store.startNew();
+      show('connection');
+      expect(
+        [...element.querySelectorAll('header button')].map((b) => b.textContent.trim()),
+      ).toEqual(['Edit as JSON', 'Export']);
+    });
   });
 
   it('offers the JSON editor when the steps could lose something', () => {

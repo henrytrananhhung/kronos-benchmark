@@ -43,20 +43,27 @@ export interface MonitoringSettings {
   confirmedAt: string | null;
   /** Whether the confirmation is for exactly the settings of now. */
   confirmed: boolean;
-  /** Kinds that the confirmation says the application does not use, because Kronos could not look for them. */
-  notUsed: ResourceType[];
   outsideApprovedBy: string | null;
   outsideApprovedAt: string | null;
-  /**
-   * Kinds that the last check could not look for, because Google says that their API is disabled in the project. That is
-   * not the same as none found, so the confirmation has to name them.
-   */
-  apiDisabled: ResourceType[];
-  /** Resources that Google lists in the project, and that are neither named nor marked as not part of it. */
+  /** Every kind that can be named: how far its monitoring is, and what to correct. */
+  components: ComponentStatus[];
+  /** Resources of a required kind that Google lists in the project, and that are neither named nor marked. */
   unnamed: MonitoredResource[];
   /** Why an official run cannot start now, in sentences. Empty when it can. */
   officialProblems: string[];
 }
+
+export interface ComponentStatus {
+  type: ResourceType;
+  /** Whether official benchmarks need it. */
+  required: boolean;
+  state: ComponentState;
+  /** Sentences. For a kind that is not required they stop nothing. */
+  problems: string[];
+}
+
+export type ComponentState =
+  'NOT_CONFIGURED' | 'NOT_CHECKED' | 'READY' | 'ACCESS_DENIED' | 'MISCONFIGURED' | 'UNAVAILABLE';
 
 export interface AccessCheck {
   checkedAt: string;
@@ -147,6 +154,8 @@ export type ResourceStatus = 'PENDING' | 'COLLECTED' | 'PARTIAL' | 'UNAVAILABLE'
 export interface InfrastructureResource {
   id: string;
   type: ResourceType;
+  /** Whether missing measurements of it change nothing in the official record of this run. */
+  optional: boolean;
   /** Neutral, such as "Cloud Run service 1". */
   label: string;
   /** Only for the owner of the application and administrators. */

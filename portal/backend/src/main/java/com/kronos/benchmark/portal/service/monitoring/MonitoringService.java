@@ -4,20 +4,17 @@ import com.kronos.benchmark.core.exception.KronosException;
 import com.kronos.benchmark.core.json.JsonMappers;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckRequest;
 import com.kronos.benchmark.core.model.monitoring.AccessCheckResult;
-import com.kronos.benchmark.core.model.monitoring.DatabaseLink;
 import com.kronos.benchmark.core.model.monitoring.LoadWindow;
 import com.kronos.benchmark.core.model.monitoring.MissingReason;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringRequest;
 import com.kronos.benchmark.core.model.monitoring.MonitoringResult;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
-import com.kronos.benchmark.core.model.monitoring.ProjectDiscovery;
 import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import com.kronos.benchmark.core.model.monitoring.TargetState;
 import com.kronos.benchmark.core.model.run.Heartbeat;
 import com.kronos.benchmark.core.model.run.LoadTiming;
 import com.kronos.benchmark.core.model.run.Preset;
-import com.kronos.benchmark.core.model.run.PresetCategory;
 import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.storage.JsonFiles;
 import com.kronos.benchmark.portal.config.PortalProperties;
@@ -29,6 +26,7 @@ import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringResponse;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
+import com.kronos.benchmark.portal.dto.run.StartCondition;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.AuditEntry;
 import com.kronos.benchmark.portal.model.monitoring.EvidenceDecision;
@@ -42,6 +40,7 @@ import com.kronos.benchmark.portal.repository.RunRepository;
 import com.kronos.benchmark.portal.security.CurrentUser;
 import com.kronos.benchmark.portal.service.AdminService;
 import com.kronos.benchmark.portal.service.ApplicationService;
+import com.kronos.benchmark.portal.service.StartChecks;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Duration;
@@ -54,11 +53,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
@@ -84,8 +80,6 @@ public class MonitoringService {
     private static final String METRICS_ROLE = "roles/monitoring.viewer";
     /** The monitor gives a sign of life with every step, and one step can wait for slow answers. */
     private static final Duration SILENT = Duration.ofMinutes(5);
-    /** An access check says something about the settings it checked, for this long. */
-    static final Duration CHECK_VALID = Duration.ofMinutes(60);
     private static final String PLACEHOLDER_PROJECT = "placeholder-project";
 
     private final MonitoringRepository monitoring;
@@ -98,15 +92,14 @@ public class MonitoringService {
 
     public MonitoringResponse find(String id, CurrentUser user) {
         String owner = managedOwner(id, user);
-        Optional<MonitoringTarget> target = monitoring.settings(id);
+        OfficialReadiness readiness = readiness(id, owner);
+        Optional<MonitoringTarget> target = readiness.target();
         String projectId = target.map(MonitoringTarget::projectId).orElse(null);
         Optional<ProjectApproval> approval = target.flatMap(found -> monitoring.approval(owner, projectId));
-        Optional<AccessCheckRequest> check = monitoring.check(id);
         Map<ResourceType, Integer> limits = new EnumMap<>(ResourceType.class);
         Arrays.stream(ResourceType.values()).filter(type -> type.limit() > 0)
                 .forEach(type -> limits.put(type, type.limit()));
-        Optional<AccessCheckResult> answer = check.flatMap(asked -> monitoring.checkResult(id, asked));
-        Optional<Hosting> hosting = monitoring.hosting(id);
+        Optional<Hosting> hosting = readiness.hosting();
         Optional<Hosting.Confirmation> confirmation = hosting.map(Hosting::confirmation);
         Optional<Hosting.Approval> outside = hosting.map(Hosting::outsideApproval);
         return MonitoringResponse.builder()
@@ -116,161 +109,48 @@ public class MonitoringService {
                 .approvedBy(approval.map(ProjectApproval::approvedBy).orElse(null))
                 .approvedAt(approval.map(ProjectApproval::approvedAt).orElse(null))
                 .limits(limits)
-                .grantCommands(commands(target, "add-iam-policy-binding"))
-                .revokeCommands(commands(target, "remove-iam-policy-binding"))
+                .grantCommands(commands(target, "add-iam-policy-binding", type -> type.required()
+                        || target.stream().flatMap(found -> found.resources().stream())
+                                .anyMatch(resource -> resource.type() == type)))
+                .revokeCommands(commands(target, "remove-iam-policy-binding", type -> true))
                 .monitorRunning(isMonitorRunning())
-                .checking(check.filter(asked -> monitoring.checkResult(id, asked).isEmpty()).isPresent())
-                .check(answer.orElse(null))
+                .checking(readiness.checking())
+                .check(readiness.answer().orElse(null))
                 .where(hosting.map(Hosting::where).orElse(null))
                 .platform(hosting.map(Hosting::platform).orElse(null))
                 .notPart(hosting.map(Hosting::notPart).orElse(List.of()))
                 .confirmedBy(confirmation.map(Hosting.Confirmation::by).orElse(null))
                 .confirmedAt(confirmation.map(Hosting.Confirmation::at).orElse(null))
                 .confirmed(target.isPresent() && hosting.filter(found -> found.confirms(target.get())).isPresent())
-                .notUsed(confirmation.map(Hosting.Confirmation::notUsed).orElse(List.of()))
                 .outsideApprovedBy(outside.map(Hosting.Approval::by).orElse(null))
                 .outsideApprovedAt(outside.map(Hosting.Approval::at).orElse(null))
-                .apiDisabled(apiDisabled(answer))
-                .unnamed(unnamed(target, hosting, answer))
-                .officialProblems(officialProblems(owner, target, hosting, answer))
+                .components(readiness.components())
+                .unnamed(readiness.unnamed())
+                .officialProblems(readiness.problems())
                 .build();
     }
 
-    /** Kinds that the last check could not list because Google says that their API is disabled in the project. */
-    private static List<ResourceType> apiDisabled(Optional<AccessCheckResult> answer) {
-        return answer.map(AccessCheckResult::discovery).map(discovery -> discovery.unlisted().entrySet().stream()
-                .filter(entry -> entry.getValue() == MissingReason.API_DISABLED).map(Map.Entry::getKey).sorted()
-                .toList()).orElse(List.of());
+    private OfficialReadiness readiness(String id, String owner) {
+        Optional<MonitoringTarget> target = monitoring.settings(id);
+        Optional<AccessCheckRequest> check = monitoring.check(id);
+        Optional<AccessCheckResult> answer = check.flatMap(asked -> monitoring.checkResult(id, asked));
+        return new OfficialReadiness(target, monitoring.hosting(id),
+                target.filter(found -> isApproved(owner, found)).isPresent(), check.isPresent() && answer.isEmpty(),
+                answer, isMonitorRunning(), clock.instant());
     }
 
-    /** Resources that Google lists in the project, and that are neither named nor marked as not part of it. */
-    private static List<MonitoredResource> unnamed(Optional<MonitoringTarget> target, Optional<Hosting> hosting,
-            Optional<AccessCheckResult> answer) {
-        if (target.isEmpty() || answer.isEmpty() || answer.get().discovery() == null) {
+    /** What the monitoring says about a start with this preset. Nothing when the run needs no evidence. */
+    public synchronized List<StartCondition> startConditions(String id, Preset preset, CurrentUser user) {
+        if (!needsEvidence(preset)) {
             return List.of();
         }
-        Set<MonitoredResource> known = new HashSet<>(target.get().resources());
-        hosting.ifPresent(found -> known.addAll(found.notPart()));
-        return answer.get().discovery().found().stream().filter(resource -> !known.contains(resource)).toList();
+        String owner = applications.ownerOf(id, user);
+        return readiness(id, owner)
+                .conditions(StartChecks.manager(owner, user), StartChecks.administrator(user));
     }
 
-    /**
-     * Why an official run of this application cannot start now, in sentences for whoever manages it. Empty when it can
-     * (decision 108). The same list decides at the start.
-     */
-    private List<String> officialProblems(String owner, Optional<MonitoringTarget> target, Optional<Hosting> hosting,
-            Optional<AccessCheckResult> answer) {
-        List<String> problems = new ArrayList<>();
-        if (hosting.isEmpty()) {
-            problems.add("Say where the application runs");
-            return problems;
-        }
-        switch (hosting.get().where()) {
-            case GOOGLE_CLOUD_UNSUPPORTED -> problems.add("Official monitoring is not supported for "
-                    + (hosting.get().platform() == null || hosting.get().platform().isBlank() ? "this platform"
-                            : hosting.get().platform()) + " yet. Trial and custom benchmarks are possible");
-            case OUTSIDE_GOOGLE_CLOUD -> {
-                if (hosting.get().outsideApproval() == null) {
-                    problems.add("An administrator has to confirm that the application runs outside Google Cloud");
-                }
-            }
-            case GOOGLE_CLOUD -> googleCloudProblems(owner, target, hosting.get(), answer, problems);
-        }
-        return problems;
-    }
-
-    private void googleCloudProblems(String owner, Optional<MonitoringTarget> target, Hosting hosting,
-            Optional<AccessCheckResult> answer, List<String> problems) {
-        if (target.isEmpty()) {
-            problems.add("Name the application's resources in Google Cloud");
-            return;
-        }
-        if (target.get().resources().stream().noneMatch(resource -> resource.type() == ResourceType.CLOUD_RUN)) {
-            problems.add("Name at least one Cloud Run service: the compute that serves the application");
-        }
-        if (!isApproved(owner, target.get())) {
-            problems.add("An administrator has to approve the project");
-        }
-        if (answer.isEmpty()) {
-            problems.add("Check the access");
-        } else if (answer.get().checkedAt().plus(CHECK_VALID).isBefore(clock.instant())) {
-            problems.add("The last access check is older than " + CHECK_VALID.toMinutes() + " minutes. Check the "
-                    + "access again");
-        } else if (!answer.get().readable()) {
-            problems.add("Kronos cannot read every named resource. Fix the access, then check again");
-            answer.get().resources().stream().filter(entry -> !entry.readable())
-                    .filter(entry -> entry.configuration() == MissingReason.API_DISABLED
-                            || entry.metrics() == MissingReason.API_DISABLED)
-                    .forEach(entry -> problems.add(entry.resource().type().label() + " " + entry.resource().name()
-                            + " is named, but Google says that the API for it is disabled. Enable the API, then "
-                            + "check again"));
-        } else if (answer.get().discovery() == null) {
-            problems.add("Check the access again: the last check is from an older Kronos");
-        } else {
-            discoveryProblems(target.get(), hosting, answer.get(), problems);
-        }
-        if (!hosting.confirms(target.get())) {
-            problems.add("Confirm that the named resources serve all of the application's requests");
-        }
-        if (!isMonitorRunning()) {
-            problems.add("The monitor of Kronos is not running. Ask an administrator");
-        }
-    }
-
-    /** Everything that serves the application has to be named: what Google lists, and what the services connect to. */
-    private static void discoveryProblems(MonitoringTarget target, Hosting hosting, AccessCheckResult answer,
-            List<String> problems) {
-        ProjectDiscovery discovery = answer.discovery();
-        new TreeMap<>(discovery.unlisted()).forEach((type, reason) -> {
-            if (reason != MissingReason.API_DISABLED) {
-                problems.add("Kronos could not list the resources of kind " + type.label() + " in the project ("
-                        + reason + "). Give it read access, then check again");
-            } else {
-                apiDisabledProblem(target, hosting, discovery, type).ifPresent(problems::add);
-            }
-        });
-        for (DatabaseLink link : discovery.linked()) {
-            if (!link.projectId().equals(target.projectId())) {
-                problems.add("Cloud Run service " + link.service() + " connects to Cloud SQL instance "
-                        + link.instance() + " in another project. Kronos reads one project per application, so "
-                        + "official benchmarks of it are not possible yet");
-            } else if (!target.resources().contains(
-                    new MonitoredResource(ResourceType.CLOUD_SQL, link.instance(), null))) {
-                problems.add("Cloud Run service " + link.service() + " connects to Cloud SQL instance "
-                        + link.instance() + ", which is not named");
-            }
-        }
-        unnamed(Optional.of(target), Optional.of(hosting), Optional.of(answer)).forEach(resource -> problems.add(
-                resource.type().label() + " " + resource.name()
-                        + (resource.region() == null ? "" : " (" + resource.region() + ")")
-                        + " is in the project, but neither named nor marked as not part of this application"));
-    }
-
-    /**
-     * A kind whose API Google says is disabled in the project: Kronos could not look, which is not the same as having
-     * found nothing. Nothing named or connected may need it, and the owner has to say that the application uses none.
-     */
-    private static Optional<String> apiDisabledProblem(MonitoringTarget target, Hosting hosting,
-            ProjectDiscovery discovery, ResourceType type) {
-        if (target.resources().stream().anyMatch(resource -> resource.type() == type)) {
-            return Optional.of("A resource of kind " + type.label() + " is named, but Google says that its API is "
-                    + "disabled in the project. Enable the API, then check again");
-        }
-        if (type == ResourceType.CLOUD_SQL) {
-            Optional<DatabaseLink> needed = discovery.linked().stream()
-                    .filter(link -> link.projectId().equals(target.projectId())).findFirst();
-            if (needed.isPresent()) {
-                return Optional.of("Cloud Run service " + needed.get().service() + " connects to Cloud SQL instance "
-                        + needed.get().instance() + ", but Google says that the Cloud SQL Admin API is disabled in the "
-                        + "project, so Kronos cannot read it. Enable the API, then check again");
-            }
-        }
-        if (!hosting.confirmsNotUsed(target, type)) {
-            return Optional.of("Kronos could not look for resources of kind " + type.label() + ": Google says that "
-                    + "their API is disabled in the project. Confirm that the application uses none, or enable the API "
-                    + "and check again");
-        }
-        return Optional.empty();
+    private boolean needsEvidence(Preset preset) {
+        return preset.isOfficial() && properties.monitoring().enabled();
     }
 
     /**
@@ -290,8 +170,8 @@ public class MonitoringService {
         if (new HashSet<>(notPart).size() < notPart.size()) {
             throw PortalException.invalid("INVALID_HOSTING", "The same resource is marked twice");
         }
-        if (monitoring.settings(id).filter(target -> target.resources().stream().anyMatch(notPart::contains))
-                .isPresent()) {
+        if (monitoring.settings(id).filter(target -> target.requiredPart().resources().stream()
+                .anyMatch(notPart::contains)).isPresent()) {
             throw PortalException.invalid("INVALID_HOSTING",
                     "A resource cannot be named and marked as not part of the application at the same time");
         }
@@ -308,34 +188,20 @@ public class MonitoringService {
     }
 
     /**
-     * That the named resources serve all of the application's requests. Counts only for the settings of now.
-     *
-     * @param notUsed kinds that the application does not use, said explicitly because Kronos could not look for them
+     * That no other Cloud Run service and no other Cloud SQL instance serves the application. Counts only for the
+     * required resources of now; the owner may name or remove an optional one without confirming again.
      */
-    public synchronized MonitoringResponse confirm(String id, List<ResourceType> notUsed, CurrentUser user) {
+    public synchronized MonitoringResponse confirm(String id, CurrentUser user) {
         managedOwner(id, user);
         Hosting hosting = monitoring.hosting(id).filter(found -> found.where() == HostingLocation.GOOGLE_CLOUD)
                 .orElseThrow(() -> PortalException.conflict("NOT_GOOGLE_CLOUD",
                         "Say first that the application runs on Google Cloud"));
         MonitoringTarget target = monitoring.settings(id).orElseThrow(() -> PortalException.conflict(
                 "MONITORING_NOT_SET_UP", "Name the application's resources first"));
-        for (ResourceType type : notUsed) {
-            if (type != ResourceType.CLOUD_SQL && type != ResourceType.REDIS) {
-                throw PortalException.invalid("INVALID_CONFIRMATION",
-                        "Only Cloud SQL and Redis can be confirmed as not used");
-            }
-            if (target.resources().stream().anyMatch(resource -> resource.type() == type)) {
-                throw PortalException.invalid("INVALID_CONFIRMATION",
-                        type.label() + " is named, so the application uses it");
-            }
-        }
-        List<ResourceType> unused = notUsed.stream().distinct().sorted().toList();
         monitoring.saveHosting(id, hosting.withConfirmation(
-                new Hosting.Confirmation(user.email(), clock.instant(), target, hosting.notPart(), unused)));
+                new Hosting.Confirmation(user.email(), clock.instant(), target, hosting.notPart())));
         record(user, "INFRASTRUCTURE_CONFIRMED", id, target.resources().size() + " named, "
-                + hosting.notPart().size() + " not part of the application"
-                + (unused.isEmpty() ? "" : ", not used: " + unused.stream().map(ResourceType::label)
-                        .collect(Collectors.joining(", "))));
+                + hosting.notPart().size() + " not part of the application");
         return find(id, user);
     }
 
@@ -371,34 +237,29 @@ public class MonitoringService {
      * not ready, before anything is created (decision 108).
      */
     public synchronized EvidenceDecision evidence(String applicationId, String owner, Preset preset) {
-        if (preset.category() != PresetCategory.OFFICIAL) {
-            return EvidenceDecision.notRequired(EvidenceDecision.Basis.NOT_OFFICIAL);
+        if (!needsEvidence(preset)) {
+            return EvidenceDecision.notRequired(preset.isOfficial() ? EvidenceDecision.Basis.MONITORING_OFF
+                    : EvidenceDecision.Basis.NOT_OFFICIAL);
         }
-        if (!properties.monitoring().enabled()) {
-            return EvidenceDecision.notRequired(EvidenceDecision.Basis.MONITORING_OFF);
-        }
-        Optional<MonitoringTarget> target = monitoring.settings(applicationId);
-        Optional<Hosting> hosting = monitoring.hosting(applicationId);
-        Optional<AccessCheckResult> answer =
-                monitoring.check(applicationId).flatMap(asked -> monitoring.checkResult(applicationId, asked));
-        List<String> problems = officialProblems(owner, target, hosting, answer);
-        if (!problems.isEmpty()) {
+        OfficialReadiness readiness = readiness(applicationId, owner);
+        if (readiness.conditions(null, null).stream().anyMatch(condition -> condition.state().blocks())) {
             throw PortalException.conflict("MONITORING_NOT_READY", "An official benchmark needs ready infrastructure "
-                    + "monitoring of the application, so it was not started: " + String.join("; ", problems)
+                    + "monitoring of the application, so it was not started: " + String.join("; ", readiness.problems())
                     + ". Trial and custom benchmarks are possible without it");
         }
-        return hosting.get().where() == HostingLocation.OUTSIDE_GOOGLE_CLOUD
+        return readiness.hosting().orElseThrow().where() == HostingLocation.OUTSIDE_GOOGLE_CLOUD
                 ? EvidenceDecision.notRequired(EvidenceDecision.Basis.OUTSIDE_GOOGLE_CLOUD)
-                : new EvidenceDecision(true, EvidenceDecision.Basis.GOOGLE_CLOUD);
+                : EvidenceDecision.onGoogleCloud();
     }
 
     /**
-     * One line for each predefined role of Google that only reads: for every kind that can be named, also those that are
-     * not, because the access check lists every kind in the project (decision 108).
+     * One line for each predefined role of Google that only reads. To give access: the required kinds, because the access
+     * check lists all of them in the project (decision 108), and the optional ones that are named. To take it back: every
+     * kind, because an earlier version also asked for the role for Redis.
      */
-    private List<String> commands(Optional<MonitoringTarget> target, String action) {
+    private List<String> commands(Optional<MonitoringTarget> target, String action, Predicate<ResourceType> kinds) {
         return target.map(found -> Stream.concat(Stream.of(METRICS_ROLE), Arrays.stream(ResourceType.values())
-                        .filter(type -> type.limit() > 0).map(ResourceType::viewerRole)).distinct()
+                        .filter(type -> type.limit() > 0).filter(kinds).map(ResourceType::viewerRole)).distinct()
                 .map(role -> "gcloud projects " + action + " " + found.projectId() + " --member=serviceAccount:"
                         + properties.monitoring().serviceAccount() + " --role=" + role + " --condition=None").toList())
                 .orElse(List.of());
@@ -569,13 +430,14 @@ public class MonitoringService {
             try {
                 Optional<MonitoringResult> result = monitoring.result(request).filter(MonitoringResult::finished);
                 Optional<RunRecord> run = runs.find(request.runId());
-                if (result.isEmpty() || run.isEmpty() || !isApproved(run.get().ownership().owner(), request.target())) {
+                if (result.isEmpty() || run.isEmpty() || !required(run.get())
+                        || !isApproved(run.get().ownership().owner(), request.target())) {
                     continue;
                 }
                 List<MeasuredExecution> executions = executions(request.runId());
                 Instant next = OfficialRecords.nextRetry(executions, result.get(), now);
                 if (next != null && !next.isAfter(now)
-                        && !OfficialRecords.gaps(run.get().workloads(), executions, result.get()).isEmpty()) {
+                        && !OfficialRecords.gaps(run.get(), executions, result.get()).isEmpty()) {
                     LOG.info("{}: asking again for missing evidence", request.runId());
                     monitoring.saveRequest(request.withToken(newToken()));
                 }
@@ -630,7 +492,7 @@ public class MonitoringService {
         Optional<MonitoringRequest> request = monitoring.request(run.runId());
         Optional<MonitoringResult> result = request.flatMap(monitoring::result);
         List<Resource> resources = result.map(found ->
-                InfrastructureReport.resources(request.get(), found, withNames)).orElse(List.of());
+                InfrastructureReport.resources(run, request.get(), found, withNames)).orElse(List.of());
         Status status = InfrastructureReport.status(properties.monitoring().enabled(), request, resources);
         List<MeasuredExecution> executions = hasEnded(run) ? executions(run.runId()) : List.of();
         OfficialStatus official = OfficialRecords.assess(run, executions, request, result, clock.instant());
@@ -639,7 +501,7 @@ public class MonitoringService {
                         && result.filter(MonitoringResult::finished).isEmpty(),
                 result.map(MonitoringResult::nextAttemptAt).orElse(null), isMonitorRunning(),
                 mine && again(run).request() != null, resources,
-                result.map(found -> InfrastructureReport.kronos(request.get(), found)).orElse(null),
+                result.map(found -> InfrastructureReport.kronos(run, request.get(), found)).orElse(null),
                 executions, official);
     }
 

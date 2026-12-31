@@ -195,6 +195,8 @@ export class SetupFlow {
           forgetInTab(application.id);
           if (this.store.summary()?.id === application.id) {
             this.store.close();
+            // Its setup may be on the screen.
+            void this.router.navigate(['/my-app']);
           }
           this.refresh();
         },

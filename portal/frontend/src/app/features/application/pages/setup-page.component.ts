@@ -12,19 +12,20 @@ import {
   viewChild,
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
-import { MatMenuModule } from '@angular/material/menu';
 import { Router, RouterLink } from '@angular/router';
 import { ApiError, toApiError } from '~/core/services/api-error';
 import { IssueListComponent } from '~/shared/components/issue-list/issue-list.component';
 import { JsonEditorComponent } from '~/shared/components/json-editor/json-editor.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { ProblemComponent } from '~/shared/components/problem/problem.component';
+import { ApplicationSummary } from '~/shared/models/application.model';
 import { ApisSectionComponent } from '../components/apis-section/apis-section.component';
 import { ConnectionSectionComponent } from '../components/connection-section/connection-section.component';
 import { ReviewSectionComponent } from '../components/review-section/review-section.component';
 import { SeedSectionComponent } from '../components/seed-section/seed-section.component';
 import { SetupStepsComponent } from '../components/setup-steps/setup-steps.component';
 import { TrialSectionComponent } from '../components/trial-section/trial-section.component';
+import { ApplicationActions } from '../services/application-actions.service';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { STEPS } from '../utils/setup';
@@ -42,7 +43,6 @@ const CHANGED_ELSEWHERE = 'CHANGED_ELSEWHERE';
     IssueListComponent,
     JsonEditorComponent,
     MatButtonModule,
-    MatMenuModule,
     MessageComponent,
     ProblemComponent,
     ReviewSectionComponent,
@@ -53,12 +53,14 @@ const CHANGED_ELSEWHERE = 'CHANGED_ELSEWHERE';
   ],
   templateUrl: './setup-page.component.html',
   styleUrl: './setup-page.component.scss',
+  providers: [ApplicationActions],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { '(window:beforeunload)': 'warnBeforeLeaving($event)' },
 })
 export class SetupPageComponent {
   protected readonly store = inject(ConfigurationStore);
   protected readonly flow = inject(SetupFlow);
+  private readonly actions = inject(ApplicationActions);
   private readonly router = inject(Router);
 
   readonly step = input.required<string>();
@@ -118,6 +120,10 @@ export class SetupPageComponent {
     if (this.flow.saved() === null) {
       this.flow.refresh();
     }
+  }
+
+  protected manage(application: ApplicationSummary): void {
+    this.actions.manage(application, () => this.flow.exportOpen());
   }
 
   protected warnBeforeLeaving(event: BeforeUnloadEvent): void {

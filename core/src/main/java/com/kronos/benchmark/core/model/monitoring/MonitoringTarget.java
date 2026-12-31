@@ -19,6 +19,12 @@ public record MonitoringTarget(String projectId, List<MonitoredResource> resourc
         resources = resources == null ? List.of() : List.copyOf(resources);
     }
 
+    /** The part that official runs need, so that a change of an optional resource changes nothing for them. */
+    public MonitoringTarget requiredPart() {
+        return new MonitoringTarget(projectId,
+                resources.stream().filter(resource -> resource.type().required()).toList());
+    }
+
     /** Why it cannot be used, in sentences for the person who entered it. Empty when it can. */
     public List<String> problems() {
         List<String> problems = new ArrayList<>();

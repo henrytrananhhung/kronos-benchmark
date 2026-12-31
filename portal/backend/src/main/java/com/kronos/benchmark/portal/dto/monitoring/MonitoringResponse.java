@@ -21,10 +21,9 @@ import lombok.Builder;
  * @param where          where the application runs, or null when nobody said it (decision 108)
  * @param notPart        resources of the project that do not serve this application
  * @param confirmed      whether the confirmation is for the settings of now
- * @param notUsed        kinds that the confirmation says the application does not use, because Kronos could not look
- * @param apiDisabled    kinds that Kronos could not look for in the last check, because Google says that their API is
- *                       disabled in the project. Not the same as none found: the confirmation has to say them
- * @param unnamed        resources that Google lists in the project and that are neither named nor in {@code notPart}
+ * @param components     every kind that can be named, with its state and what to correct
+ * @param unnamed        resources of a required kind that Google lists in the project, neither named nor in
+ *                       {@code notPart}
  * @param officialProblems why an official run cannot start now; empty when it can
  */
 @Builder
@@ -33,6 +32,6 @@ public record MonitoringResponse(
         Instant approvedAt, Map<ResourceType, Integer> limits, List<String> grantCommands, List<String> revokeCommands,
         boolean monitorRunning, boolean checking, AccessCheckResult check, HostingLocation where, String platform,
         List<MonitoredResource> notPart, String confirmedBy, Instant confirmedAt, boolean confirmed,
-        List<ResourceType> notUsed, String outsideApprovedBy, Instant outsideApprovedAt, List<ResourceType> apiDisabled,
+        String outsideApprovedBy, Instant outsideApprovedAt, List<ComponentStatus> components,
         List<MonitoredResource> unnamed, List<String> officialProblems) {
 }

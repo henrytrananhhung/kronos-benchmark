@@ -30,6 +30,7 @@ export function resourceOf(changes: Partial<InfrastructureResource> = {}): Infra
   return {
     id: 'cloud-run-1',
     type: 'CLOUD_RUN',
+    optional: false,
     label: 'Cloud Run service 1',
     names: null,
     status: 'COLLECTED',

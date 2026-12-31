@@ -43,14 +43,16 @@ public record InfrastructureResponse(
     }
 
     /**
+     * @param optional whether missing measurements of it change nothing in the official record of this run
      * @param label  a neutral name, such as "Cloud Run service 1"
      * @param names  only for the owner of the application and administrators, otherwise null
      * @param status {@code PENDING}, {@code COLLECTED}, {@code PARTIAL} or {@code UNAVAILABLE}
      * @param configurationChanged whether it was different after the load, or null when it was read only once
      */
     public record Resource(
-            String id, ResourceType type, String label, Names names, Status status, List<Configuration> configurations,
-            Boolean configurationChanged, MissingReason configurationProblem, List<ExecutionMetrics> executions) {
+            String id, ResourceType type, boolean optional, String label, Names names, Status status,
+            List<Configuration> configurations, Boolean configurationChanged, MissingReason configurationProblem,
+            List<ExecutionMetrics> executions) {
     }
 
     /** @param revision of a Cloud Run service when its configuration was read */

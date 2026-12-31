@@ -212,7 +212,7 @@
                         mat-stroked-button
                         type="button"
                         [attr.aria-label]="'Review the monitoring of ' + row.application.name"
-                        (click)="monitor(row.application)"
+                        (click)="actions.monitor(row.application)"
                       >
                         Review monitoring …
                       </button>
@@ -281,42 +281,13 @@
                     <button
                       mat-button
                       type="button"
-                      [matMenuTriggerFor]="more"
-                      [attr.aria-label]="'More for ' + row.application.name"
+                      aria-haspopup="dialog"
+                      [attr.aria-label]="'Manage ' + row.application.name"
+                      (click)="actions.manage(row.application)"
                     >
-                      More
+                      Manage
                     </button>
                   }
-                  <mat-menu #more>
-                    @if (inCloud()) {
-                      <button mat-menu-item type="button" (click)="share(row.application)">
-                        Share …
-                      </button>
-                    }
-                    @if (row.application.monitoring) {
-                      <button mat-menu-item type="button" (click)="monitor(row.application)">
-                        Infrastructure monitoring …
-                      </button>
-                    }
-                    <button mat-menu-item type="button" (click)="flow.duplicate(row.application)">
-                      Duplicate
-                    </button>
-                    <button mat-menu-item type="button" (click)="flow.export(row.application)">
-                      Export
-                    </button>
-                    @if (administers() && row.application.target.status === 'APPROVED') {
-                      <button
-                        mat-menu-item
-                        type="button"
-                        (click)="flow.revokeTarget(row.application)"
-                      >
-                        Revoke the target approval
-                      </button>
-                    }
-                    <button mat-menu-item type="button" (click)="flow.delete(row.application)">
-                      Delete …
-                    </button>
-                  </mat-menu>
                 </td>
               </tr>
             }

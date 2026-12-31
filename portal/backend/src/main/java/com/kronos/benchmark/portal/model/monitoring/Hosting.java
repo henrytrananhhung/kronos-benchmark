@@ -3,7 +3,6 @@ package com.kronos.benchmark.portal.model.monitoring;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.kronos.benchmark.core.model.monitoring.MonitoredResource;
 import com.kronos.benchmark.core.model.monitoring.MonitoringTarget;
-import com.kronos.benchmark.core.model.monitoring.ResourceType;
 import java.time.Instant;
 import java.util.List;
 import lombok.With;
@@ -13,8 +12,8 @@ import lombok.With;
  *
  * @param where           chosen by whoever manages the application
  * @param platform        what it runs on when Kronos cannot monitor it yet, such as "GKE"; otherwise null
- * @param notPart         resources in the project that do not serve this application
- * @param confirmation    that the named resources serve all of the application's requests, or null
+ * @param notPart         resources of the required kinds in the project that do not serve this application
+ * @param confirmation    that no other resource of the required kinds serves the application, or null
  * @param outsideApproval an administrator's confirmation that the application runs outside Google Cloud, or null
  */
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -23,24 +22,15 @@ public record Hosting(
         @With Approval outsideApproval) {
 
     /**
-     * Counts only for what it confirmed: a change of the settings or of {@code notPart} needs a new one.
+     * Counts only for what it confirmed: a change of a required resource or of {@code notPart} needs a new one.
      *
      * @param target  the settings at that moment
      * @param notPart the resources marked as not part of the application at that moment
-     * @param notUsed kinds that the application does not use, said explicitly because Kronos could not look for them:
-     *                Google said that their API is disabled in the project. Absence that Kronos verified needs no word
      */
-    public record Confirmation(
-            String by, Instant at, MonitoringTarget target, List<MonitoredResource> notPart,
-            @JsonInclude(JsonInclude.Include.NON_EMPTY) List<ResourceType> notUsed) {
+    public record Confirmation(String by, Instant at, MonitoringTarget target, List<MonitoredResource> notPart) {
 
         public Confirmation {
-            notPart = notPart == null ? List.of() : List.copyOf(notPart);
-            notUsed = notUsed == null ? List.of() : List.copyOf(notUsed);
-        }
-
-        public Confirmation(String by, Instant at, MonitoringTarget target, List<MonitoredResource> notPart) {
-            this(by, at, target, notPart, List.of());
+            notPart = required(notPart);
         }
     }
 
@@ -48,16 +38,17 @@ public record Hosting(
     }
 
     public Hosting {
-        notPart = notPart == null ? List.of() : List.copyOf(notPart);
+        notPart = required(notPart);
     }
 
-    /** Whether the confirmation is for exactly these settings. */
+    /** Whether the confirmation is for exactly these settings, apart from optional resources. */
     public boolean confirms(MonitoringTarget target) {
-        return confirmation != null && confirmation.target().equals(target) && confirmation.notPart().equals(notPart);
+        return confirmation != null && confirmation.target().requiredPart().equals(target.requiredPart())
+                && confirmation.notPart().equals(notPart);
     }
 
-    /** Whether the owner said, in a confirmation that still counts, that the application uses nothing of this kind. */
-    public boolean confirmsNotUsed(MonitoringTarget target, ResourceType type) {
-        return confirms(target) && confirmation.notUsed().contains(type);
+    /** Nobody has to say anything about optional kinds, so marks of them in older files mean nothing any more. */
+    private static List<MonitoredResource> required(List<MonitoredResource> resources) {
+        return resources == null ? List.of() : resources.stream().filter(resource -> resource.type().required()).toList();
     }
 }

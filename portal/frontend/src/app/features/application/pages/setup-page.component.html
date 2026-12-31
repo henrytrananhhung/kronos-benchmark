@@ -13,13 +13,14 @@
         {{ summary.updatedAt | date: 'HH:mm' }}
       }
     </span>
-    <button mat-button type="button" [matMenuTriggerFor]="more">More</button>
-    <mat-menu #more>
-      <button mat-menu-item type="button" (click)="jsonMode.set(!jsonMode())">
-        {{ jsonMode() ? 'Back to the steps' : 'Edit as JSON' }}
-      </button>
-      <button mat-menu-item type="button" (click)="flow.exportOpen()">Export</button>
-    </mat-menu>
+    <button mat-button type="button" (click)="jsonMode.set(!jsonMode())">
+      {{ jsonMode() ? 'Back to the steps' : 'Edit as JSON' }}
+    </button>
+    @if (store.summary(); as application) {
+      <button mat-button type="button" (click)="manage(application)">Manage</button>
+    } @else {
+      <button mat-button type="button" (click)="flow.exportOpen()">Export</button>
+    }
   </header>
 
   @if (problem(); as problem) {

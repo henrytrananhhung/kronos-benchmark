@@ -5,6 +5,7 @@ import com.kronos.benchmark.portal.dto.run.PendingCleanup;
 import com.kronos.benchmark.portal.dto.run.RunCases;
 import com.kronos.benchmark.portal.dto.run.RunProgress;
 import com.kronos.benchmark.portal.dto.run.RunSummary;
+import com.kronos.benchmark.portal.dto.run.StartReadiness;
 import com.kronos.benchmark.portal.dto.run.StartRunRequest;
 import com.kronos.benchmark.portal.dto.run.VisibilityRequest;
 import com.kronos.benchmark.portal.dto.run.WorkerResponse;
@@ -71,6 +72,13 @@ public class RunController {
     @GetMapping("/runs/{runId}/cases")
     public RunCases cases(@PathVariable String runId, @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
         return runs.cases(runId, user);
+    }
+
+    /** Whether a benchmark could start now, with every reason against it. A viewer learns only that they may not start. */
+    @GetMapping("/runs/readiness")
+    public StartReadiness readiness(@RequestParam String applicationId, @RequestParam String preset,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.readiness(applicationId, preset, user);
     }
 
     /** Test data of earlier runs that stands in the way of a run of this application. */

@@ -58,7 +58,7 @@ abstract class ResourceCollector {
 
     /**
      * Every resource of this kind in the project, for the check whether an application named all of them (decision 108).
-     * Kinds that nobody names list nothing.
+     * Kinds that nobody has to name list nothing.
      */
     List<MonitoredResource> list(String projectId) {
         return List.of();

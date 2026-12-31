@@ -19,9 +19,9 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 - **A participant application that Kronos can reach:** a public `https://` address on port 443 with a valid certificate, which
   answers without a Google identity token, with Seed, Audit and Cleanup, and its configuration JSON.
 - **The parking application** in `parking-project-demo-2026` is not reachable yet. Its service `parking-reservation` accepts
-  internal traffic only, its database `parking-db` is stopped, and the Kronos account has no `roles/redis.viewer` there. Do not
-  open it with `--ingress=all` alone: only Kronos may reach Seed and Cleanup. Recommended: a load balancer with Cloud Armor that
-  admits only the egress address that `smoke.sh` prints (about $23 a month while it exists).
+  internal traffic only, and its database `parking-db` is stopped. Do not open it with `--ingress=all` alone: only Kronos may
+  reach Seed and Cleanup. Recommended: a load balancer with Cloud Armor that admits only the egress address that `smoke.sh`
+  prints (about $23 a month while it exists).
 - **A test account** of the organization that is neither administrator nor participant, and a second participant.
 
 ### Stop
@@ -49,8 +49,8 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 |---|---|
 | Admin → Access with the test account | Added; enters after IAP's delay; removed; refused by Kronos at once. The monitor has not changed the live policy yet |
 | Runner and viewer sign in through IAP | Each sees and may do what [decision 106](decisions.md#shared-deployment) says |
-| Hosting and confirmation | The owner of the application says where it runs and confirms. Whoever gave read access before adds `roles/redis.viewer` |
-| Official run | Refused while monitoring is not ready; the readiness gate lets it start; the evidence is `PENDING`, then `COMPLETE` about 7 minutes after the load |
+| Hosting and confirmation | The owner of the application says where it runs and confirms Cloud Run and Cloud SQL. Without `roles/redis.viewer`, a named Redis instance gives a warning and nothing else |
+| Official run | The start page lists everything that is missing while monitoring is not ready, and nothing starts; the readiness gate lets it start; the evidence is `PENDING`, then `COMPLETE` about 7 minutes after the load |
 | Google's own answers | The text for a disabled API, and the names and values of the Redis measurements |
 
 ### Ownership and targets

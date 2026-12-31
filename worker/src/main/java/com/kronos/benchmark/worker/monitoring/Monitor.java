@@ -136,7 +136,8 @@ public final class Monitor {
 
     /**
      * While an official run on Google Cloud waits for the worker: whether everything it needs can be read, the computer of
-     * Kronos included. The worker starts the run only with a fresh answer for the current token (decision 108).
+     * Kronos included. An optional resource is read too, but it does not decide. The worker starts the run only with a
+     * fresh answer for the current token (decision 108).
      */
     private void ready(String runId) {
         Optional<MonitoringRequest> found = JsonFiles.find(data.monitoringRequest(runId), MonitoringRequest.class);
@@ -161,7 +162,8 @@ public final class Monitor {
         }
         readings.add(read(null, new MonitoredResource(ResourceType.KRONOS_VM, null, null), now));
         List<ResourceAccess> entries = readings.stream().map(Reading::entry).toList();
-        boolean ready = included && entries.stream().allMatch(ResourceAccess::readable);
+        boolean ready = included && entries.stream().filter(entry -> entry.resource().type().required())
+                .allMatch(ResourceAccess::readable);
         if (!isCurrent(request)) {
             return;
         }
@@ -236,14 +238,15 @@ public final class Monitor {
     }
 
     /**
-     * What else the project holds, so that the portal can tell whether the application named everything that serves it.
-     * A kind that cannot be listed is reported with its reason; nothing is guessed.
+     * What else the project holds of the required kinds, so that the portal can tell whether the application named
+     * everything that serves it. A kind that cannot be listed is reported with its reason; nothing is guessed. Optional
+     * kinds are not looked for: whether they are measured is the owner's choice.
      */
     private ProjectDiscovery discover(MonitoringTarget target) {
         List<MonitoredResource> found = new ArrayList<>();
         Map<ResourceType, MissingReason> unlisted = new EnumMap<>(ResourceType.class);
         for (ResourceCollector collector : collectors) {
-            if (collector.type().limit() == 0) {
+            if (collector.type().limit() == 0 || !collector.type().required()) {
                 continue;
             }
             try {

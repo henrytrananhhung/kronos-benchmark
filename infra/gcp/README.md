@@ -119,30 +119,29 @@ Official benchmarks on this Kronos need them (decision 108); trials and custom b
 is not ready is refused (`MONITORING_NOT_READY`). What is read and what it means is in
 [architecture](../../docs/architecture.md#infrastructure-monitoring) and [workloads](../../docs/workloads.md#evidence-about-causes).
 
-1. The owner of the application says where it runs and names the project with up to 5 Cloud Run services, 3 Cloud SQL
-   instances and 2 Memorystore for Redis instances: My App, "More", "Infrastructure monitoring …". Outside Google Cloud,
-   an administrator confirms it there instead, and steps 2 to 5 fall away; on another Google Cloud platform official runs
-   are not possible yet.
+1. The owner of the application says where it runs and names the project with its 1 to 5 Cloud Run services and 1 to 3 Cloud
+   SQL instances, and, only when they want it measured, up to 2 Memorystore for Redis instances: My App, "Manage",
+   "Infrastructure monitoring". Outside Google Cloud, an administrator confirms it there instead, and steps 2 to 5 fall
+   away; on another Google Cloud platform official runs are not possible yet.
 2. An administrator approves the project once for this owner, under "Review monitoring …". Kronos cannot prove who owns a
    project, so approve only what you know. The approval prevents reading somebody else's project through the shared account.
 3. Somebody with `resourcemanager.projects.setIamPolicy` **in the participant's project** runs the commands that the dialog
-   shows: `roles/monitoring.viewer`, `run.viewer`, `cloudsql.viewer` and `redis.viewer` for the existing Kronos account, never a
-   key. All four, also for a kind the application does not use, because the check lists what the project holds; no API has to be
-   enabled for such a kind. The same commands, or those for one custom role with only the seven needed permissions:
+   shows: `roles/monitoring.viewer`, `run.viewer` and `cloudsql.viewer` for the existing Kronos account, never a key, and
+   `redis.viewer` only to measure a named Redis instance. The same commands, or those for one custom role with only the
+   needed permissions:
 
    ```bash
-   infra/gcp/monitoring/participant-access.sh grant  <project> [--custom-role]
+   infra/gcp/monitoring/participant-access.sh grant  <project> [--custom-role] [--with-redis]
    infra/gcp/monitoring/participant-access.sh revoke <project> [--custom-role]
    ```
 
-4. "Check access" in the dialog says for each resource whether it can be read, and lists the other Cloud Run services,
-   Cloud SQL instances and Redis instances of the project and the Cloud SQL instances that the services connect to. Each
-   has to be named or marked as not part of the application. A new role can take a few minutes. A check counts for 60
-   minutes and for the settings it saw.
-5. The owner confirms that the named resources serve all of the application's requests. Where Google says that the API of
-   a kind is disabled in the project, Kronos could not look, and the owner also ticks that the application uses none; a
-   named resource of that kind, or a Cloud SQL instance that a service connects to, blocks until the API is enabled. A
-   change of the settings or of the marks needs a new confirmation.
+4. "Check access" in the dialog says for each resource whether it can be read, and lists the other Cloud Run services and
+   Cloud SQL instances of the project and the Cloud SQL instances that the services connect to. Each has to be named or
+   marked as not part of the application. Redis instances are not looked for. A new role can take a few minutes. A check
+   counts for 60 minutes and for the settings it saw.
+5. The owner confirms that no other Cloud Run service or Cloud SQL instance serves the application. Without the API of one
+   of the two, Kronos cannot look, and official runs wait until it is enabled. A change of the settings or of the marks
+   needs a new confirmation.
 
 The viewer roles cover the measurements of the whole project. Google also returns the plain environment values of a Cloud Run
 service; Kronos neither stores nor logs them. **To take the access back,** the participant removes the roles, an administrator
@@ -350,6 +349,12 @@ infra/gcp/verify/smoke.sh outside     # checks among other things that nobody ge
 idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
 why, and [Rollback](#rollback) says how to return. When `kronosctl.sh` or `vm-startup.sh` changed, run `provision/vm.sh` and
 `operations/platform.sh refresh` before it.
+
+**Portal, runner and monitor are released together, from one commit, and rolled back together.** The runner and the monitor are the
+same image, `worker`. They share files and rules with the portal, such as what an official run needs: an older monitor would keep an
+official run from starting because of a Redis that it cannot read, although the portal calls it a warning. `deploy.sh up` and
+`rollback` always switch all three; never change one of the two images in `kronos.env` by hand. Locally, build them together:
+`docker compose build portal runner`. Pages that are still open show the old portal until they are loaded again.
 
 `teardown/teardown.sh` refuses while test data is kept at a participant's application, and keeps the data disk and its
 snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources or the project. The custom

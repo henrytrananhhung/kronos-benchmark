@@ -91,6 +91,12 @@ class ReadinessGateTest {
         assertThatThrownBy(() -> gate.await(RUN, stop, () -> false))
                 .hasMessageContaining("Cloud Run service: measurements NO_PERMISSION")
                 .hasMessageNotContaining("secret-service-name");
+
+        JsonFiles.write(data.monitoringReadiness(RUN), new Readiness(RUN, "a", NOW, false, List.of(
+                new ResourceAccess(SERVICE, null, MissingReason.ERROR), new ResourceAccess(new MonitoredResource(
+                        ResourceType.REDIS, "cache", "asia-southeast1"), MissingReason.NO_PERMISSION, null)), null));
+        assertThatThrownBy(() -> gate.await(RUN, stop, () -> false)).as("an optional kind is no reason")
+                .hasMessageContaining("Cloud Run service: measurements ERROR").hasMessageNotContaining("Redis");
     }
 
     @Test

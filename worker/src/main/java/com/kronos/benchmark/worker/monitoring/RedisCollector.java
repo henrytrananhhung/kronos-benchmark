@@ -95,13 +95,4 @@ final class RedisCollector extends ResourceCollector {
                 MetricInfo.MEGABYTES_PER_SECOND, empty)));
         return all;
     }
-
-    @Override
-    List<MonitoredResource> list(String projectId) {
-        List<MonitoredResource> found = new ArrayList<>();
-        pages(client().addresses().redis(), "/v1/projects/" + projectId + "/locations/-/instances", "instances",
-                instance -> located(instance.path("name").asString(""), "instances")
-                        .ifPresent(named -> found.add(new MonitoredResource(type(), named.name(), named.region()))));
-        return found;
-    }
 }

@@ -974,10 +974,13 @@ class SharedPortalTest {
 
         Answer saved = setUp(ANNA, "parking-anna", PROJECT);
         assertThat(saved.json().path("status").asString()).isEqualTo("WAITING");
-        assertThat(saved.json().path("grantCommands")).hasSize(4).allSatisfy(command -> assertThat(command.asString())
+        assertThat(saved.json().path("grantCommands")).hasSize(3).allSatisfy(command -> assertThat(command.asString())
                 .contains("add-iam-policy-binding " + PROJECT, "kronos@example.iam.gserviceaccount.com", ".viewer"));
-        assertThat(saved.json().path("grantCommands").toString()).as("every kind is listed, also those not named")
-                .contains("roles/monitoring.viewer", "roles/run.viewer", "roles/cloudsql.viewer", "roles/redis.viewer");
+        assertThat(saved.json().path("grantCommands").toString()).as("required kinds, also those not named")
+                .contains("roles/monitoring.viewer", "roles/run.viewer", "roles/cloudsql.viewer");
+        assertThat(saveResources(ANNA, SERVICE, CACHE).json().path("grantCommands").toString())
+                .as("the role for Redis only for who names one").contains("roles/redis.viewer");
+        setUp(ANNA, "parking-anna", PROJECT);
         assertThat(get(BEN, path).outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(setUp(BEN, "parking-anna", PROJECT).outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(get(CARL, path).outcome()).isEqualTo("404 NOT_FOUND");
@@ -1235,6 +1238,69 @@ class SharedPortalTest {
             new MonitoredResource(ResourceType.CLOUD_RUN, "private-service", "asia-southeast1");
     private static final MonitoredResource OTHER =
             new MonitoredResource(ResourceType.CLOUD_RUN, "other-service", "asia-southeast1");
+    private static final MonitoredResource DATABASE = new MonitoredResource(ResourceType.CLOUD_SQL, "private-db", null);
+    private static final MonitoredResource CACHE =
+            new MonitoredResource(ResourceType.REDIS, "private-cache", "asia-southeast1");
+
+    private static final String NO_OTHER =
+            "Confirm that no other Cloud Run service or Cloud SQL instance serves the application";
+
+    private Answer saveResources(String person, MonitoredResource... resources) {
+        return send(person, HttpMethod.PUT, "/api/applications/parking-anna/monitoring", Map.of("projectId", PROJECT,
+                "resources", Stream.of(resources).map(resource -> resource.region() == null
+                        ? Map.of("type", resource.type(), "name", resource.name())
+                        : Map.of("type", resource.type(), "name", resource.name(), "region", resource.region())).toList()));
+    }
+
+    private void confirm() {
+        assertThat(post(ANNA, "/api/applications/parking-anna/monitoring/confirmation").outcome()).isEqualTo("200");
+    }
+
+    /** The monitor's answer with a problem for one resource, such as a permission that is missing. */
+    private void checkedWith(MonitoredResource unreadable, MissingReason configuration, MissingReason metrics,
+            ProjectDiscovery discovery) {
+        checked(Instant.now(), true, discovery);
+        AccessCheckResult answer = JsonFiles.read(data.accessCheckResult("parking-anna"), AccessCheckResult.class);
+        JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult(answer.token(), answer.checkedAt(),
+                answer.resources().stream().map(entry -> entry.resource().equals(unreadable)
+                        ? new ResourceAccess(unreadable, configuration, metrics) : entry).toList(), discovery));
+    }
+
+    private String component(ResourceType type) {
+        for (JsonNode component : monitoringOf(ANNA).path("components")) {
+            if (component.path("type").asString().equals(type.name())) {
+                return component.path("state").asString();
+            }
+        }
+        throw new AssertionError("no component " + type);
+    }
+
+    private JsonNode readiness(String person, String preset) {
+        Answer answer = get(person, "/api/runs/readiness?applicationId=parking-anna&preset=" + preset);
+        assertThat(answer.outcome()).as(answer.text()).isEqualTo("200");
+        return answer.json();
+    }
+
+    /** Every condition as "KIND STATE". */
+    private static List<String> conditions(JsonNode readiness) {
+        List<String> conditions = new ArrayList<>();
+        readiness.path("conditions").forEach(condition -> conditions.add(
+                condition.path("kind").asString() + " " + condition.path("state").asString()));
+        return conditions;
+    }
+
+    private static JsonNode condition(JsonNode readiness, String kind) {
+        for (JsonNode condition : readiness.path("conditions")) {
+            if (condition.path("kind").asString().equals(kind)) {
+                return condition;
+            }
+        }
+        throw new AssertionError("no condition " + kind + " in " + readiness);
+    }
+
+    private void workerSeen(Instant at) {
+        JsonFiles.write(data.heartbeat(), new Heartbeat(at, null));
+    }
 
     private static ProjectDiscovery found(MonitoredResource... resources) {
         return new ProjectDiscovery(List.of(resources), List.of(), Map.of());
@@ -1243,9 +1309,10 @@ class SharedPortalTest {
     /** Monitored, on Google Cloud, checked, with nothing unnamed, and confirmed: an official run may start. */
     private void readyForOfficialRuns() {
         monitored();
+        assertThat(saveResources(ANNA, SERVICE, DATABASE).outcome()).isEqualTo("200");
         assertThat(hosting(ANNA, "parking-anna", "GOOGLE_CLOUD").outcome()).isEqualTo("200");
-        checked(Instant.now(), true, found(SERVICE));
-        assertThat(post(ANNA, "/api/applications/parking-anna/monitoring/confirmation").outcome()).isEqualTo("200");
+        checked(Instant.now(), true, found(SERVICE, DATABASE));
+        confirm();
         assertThat(problems()).isEmpty();
     }
 
@@ -1303,7 +1370,7 @@ class SharedPortalTest {
         monitored();
         grant(ANNA, "parking-anna", BEN, "RUNNER");
         String path = "/api/applications/parking-anna/monitoring";
-        assertThat(problems()).containsExactly("Say where the application runs");
+        assertThat(problems()).singleElement().asString().startsWith("Say where the application runs. On Google Cloud");
         assertThat(post(ANNA, path + "/confirmation").outcome()).isEqualTo("409 NOT_GOOGLE_CLOUD");
         assertThat(hosting(BEN, "parking-anna", "GOOGLE_CLOUD").outcome()).isEqualTo("403 FORBIDDEN");
         assertThat(send(ANNA, HttpMethod.PUT, path + "/hosting", Map.of("where", "GOOGLE_CLOUD", "notPart",
@@ -1315,12 +1382,12 @@ class SharedPortalTest {
         assertThat(send(ANNA, HttpMethod.PUT, path + "/hosting", Map.of("where", "GOOGLE_CLOUD", "notPart",
                 List.of(other, other))).outcome()).isEqualTo("422 INVALID_HOSTING");
 
+        saveResources(ANNA, SERVICE, DATABASE);
         assertThat(hosting(ANNA, "parking-anna", "GOOGLE_CLOUD").outcome()).isEqualTo("200");
-        checked(Instant.now(), true, found(SERVICE, OTHER));
+        checked(Instant.now(), true, found(SERVICE, OTHER, DATABASE));
         assertThat(monitoringOf(ANNA).at("/unnamed/0/name").asString()).isEqualTo("other-service");
         assertThat(problems()).containsExactly("Cloud Run service other-service (asia-southeast1) is in the project, but "
-                + "neither named nor marked as not part of this application",
-                "Confirm that the named resources serve all of the application's requests");
+                + "neither named nor marked as not part of this application", NO_OTHER);
 
         assertThat(send(ANNA, HttpMethod.PUT, path + "/hosting", Map.of("where", "GOOGLE_CLOUD", "notPart",
                 List.of(other))).outcome()).isEqualTo("200");
@@ -1332,12 +1399,11 @@ class SharedPortalTest {
                 .path("confirmed").asBoolean()).as("not part changed").isFalse();
         send(ANNA, HttpMethod.PUT, path + "/hosting", Map.of("where", "GOOGLE_CLOUD", "notPart", List.of(other)));
         assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).as("the same settings again").isTrue();
-        send(ANNA, HttpMethod.PUT, path, Map.of("projectId", PROJECT, "resources", List.of(
-                Map.of("type", "CLOUD_RUN", "name", "private-service", "region", "asia-southeast1"),
-                Map.of("type", "CLOUD_SQL", "name", "private-db"))));
-        assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).as("the settings changed").isFalse();
-        assertThat(problems()).contains("Check the access",
-                "Confirm that the named resources serve all of the application's requests");
+        saveResources(ANNA, SERVICE, DATABASE, CACHE);
+        assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).as("Redis is optional").isTrue();
+        saveResources(ANNA, SERVICE, new MonitoredResource(ResourceType.CLOUD_SQL, "another-db", null));
+        assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).as("the database changed").isFalse();
+        assertThat(problems()).contains("Check the access", NO_OTHER);
         assertThat(audit()).contains("\"action\":\"HOSTING_CHANGED\"", "\"action\":\"INFRASTRUCTURE_CONFIRMED\"",
                 "\"actor\":\"" + ANNA + "\"");
     }
@@ -1392,8 +1458,9 @@ class SharedPortalTest {
         assertThat(request(trial).evidenceRequired()).isFalse();
         finish(trial);
 
-        checked(Instant.now(), true, found(SERVICE));
-        post(ANNA, "/api/applications/parking-anna/monitoring/confirmation");
+        saveResources(ANNA, SERVICE, DATABASE);
+        checked(Instant.now(), true, found(SERVICE, DATABASE));
+        confirm();
         Answer started = officialStart(ANNA, "parking-anna");
         assertThat(started.outcome()).as(started.text()).isEqualTo("202");
         String runId = started.json().at("/run/runId").asString();
@@ -1405,44 +1472,37 @@ class SharedPortalTest {
     }
 
     @Test
-    @DisplayName("everything that serves the application has to be named, readable, checked lately and monitored")
+    @DisplayName("everything required that serves the application has to be named, readable, checked lately and monitored")
     void readinessProblems() {
         readyForOfficialRuns();
-        MonitoredResource sql = new MonitoredResource(ResourceType.CLOUD_SQL, "private-db", null);
-        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE),
+        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE, DATABASE),
                 List.of(new DatabaseLink("private-service", PROJECT, "private-db"),
+                        new DatabaseLink("private-service", PROJECT, "second-db"),
                         new DatabaseLink("private-service", "foreign-project-1", "foreign-db")),
-                Map.of(ResourceType.REDIS, MissingReason.NO_PERMISSION, ResourceType.CLOUD_SQL, MissingReason.API_DISABLED)));
+                Map.of(ResourceType.CLOUD_RUN, MissingReason.NO_PERMISSION)));
         assertThat(problems()).containsExactly(
-                "Cloud Run service private-service connects to Cloud SQL instance private-db, but Google says that the "
-                        + "Cloud SQL Admin API is disabled in the project, so Kronos cannot read it. Enable the API, "
-                        + "then check again",
-                "Kronos could not list the resources of kind Memorystore for Redis instance in the project "
-                        + "(NO_PERMISSION). Give it read access, then check again",
-                "Cloud Run service private-service connects to Cloud SQL instance private-db, which is not named",
+                "Kronos has no permission to list every Cloud Run service of the project. Give it the role "
+                        + "roles/run.viewer, then check again",
+                "Cloud Run service private-service connects to Cloud SQL instance second-db, which is not named",
                 "Cloud Run service private-service connects to Cloud SQL instance foreign-db in another project. "
                         + "Kronos reads one project per application, so official benchmarks of it are not possible yet");
+        assertThat(component(ResourceType.CLOUD_RUN)).isEqualTo("ACCESS_DENIED");
+        assertThat(component(ResourceType.CLOUD_SQL)).isEqualTo("MISCONFIGURED");
         assertThat(officialStart(ANNA, "parking-anna").outcome()).isEqualTo("409 MONITORING_NOT_READY");
-        assertThat(sql.region()).isNull();
 
-        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE));
+        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE, DATABASE));
         assertThat(problems()).containsExactly(
                 "The last access check is older than 60 minutes. Check the access again");
-        checked(Instant.now(), false, found(SERVICE));
-        assertThat(problems()).containsExactly(
-                "Kronos cannot read every named resource. Fix the access, then check again");
+        assertThat(component(ResourceType.CLOUD_SQL)).isEqualTo("NOT_CHECKED");
         checked(Instant.now(), true, null);
         assertThat(problems()).containsExactly("Check the access again: the last check is from an older Kronos");
 
-        checked(Instant.now(), true, found(SERVICE));
+        checked(Instant.now(), true, found(SERVICE, DATABASE));
         JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now().minus(Duration.ofMinutes(6)), null));
         assertThat(problems()).containsExactly("The monitor of Kronos is not running. Ask an administrator");
         assertThat(officialStart(ANNA, "parking-anna").outcome()).isEqualTo("409 MONITORING_NOT_READY");
 
         JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now(), null));
-        send(ANNA, HttpMethod.PUT, "/api/applications/parking-anna/monitoring", Map.of("projectId", PROJECT,
-                "resources", List.of(Map.of("type", "CLOUD_SQL", "name", "private-db"))));
-        assertThat(problems()).contains("Name at least one Cloud Run service: the compute that serves the application");
         hosting(ANNA, "parking-anna", "GOOGLE_CLOUD_UNSUPPORTED");
         assertThat(send(ANNA, HttpMethod.PUT, "/api/applications/parking-anna/monitoring/hosting",
                 Map.of("where", "GOOGLE_CLOUD_UNSUPPORTED", "platform", "GKE")).outcome()).isEqualTo("200");
@@ -1453,52 +1513,171 @@ class SharedPortalTest {
     }
 
     @Test
-    @DisplayName("a disabled API is not verified absence: the owner says the kind is unused, unless something needs it")
-    void disabledApis() {
+    @DisplayName("without Cloud Run or without Cloud SQL no official run starts, and each one says what to correct")
+    void requiredKinds() {
         readyForOfficialRuns();
-        String path = "/api/applications/parking-anna/monitoring/confirmation";
-        assertThat(monitoringOf(ANNA).path("notUsed").isEmpty()).as("absence that Kronos verified needs no word")
-                .isTrue();
-
-        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE), List.of(),
-                Map.of(ResourceType.REDIS, MissingReason.API_DISABLED)));
-        assertThat(problems()).containsExactly("Kronos could not look for resources of kind Memorystore for Redis "
-                + "instance: Google says that their API is disabled in the project. Confirm that the application uses "
-                + "none, or enable the API and check again");
+        saveResources(ANNA, SERVICE);
+        checked(Instant.now(), true, found(SERVICE, DATABASE));
+        confirm();
+        assertThat(problems()).containsExactly("Name at least one Cloud SQL instance: the database of the application",
+                "Cloud SQL instance private-db is in the project, but neither named nor marked as not part of this "
+                        + "application");
+        assertThat(component(ResourceType.CLOUD_SQL)).isEqualTo("NOT_CONFIGURED");
         assertThat(officialStart(ANNA, "parking-anna").outcome()).isEqualTo("409 MONITORING_NOT_READY");
-        assertThat(send(ANNA, HttpMethod.POST, path, Map.of("notUsed", List.of("CLOUD_RUN"))).outcome())
-                .isEqualTo("422 INVALID_CONFIRMATION");
-        JsonNode confirmed = send(ANNA, HttpMethod.POST, path, Map.of("notUsed", List.of("REDIS"))).json();
-        assertThat(confirmed.path("notUsed").toString()).isEqualTo("[\"REDIS\"]");
-        assertThat(confirmed.path("officialProblems").isEmpty()).isTrue();
 
-        checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE),
-                List.of(new DatabaseLink("private-service", PROJECT, "private-db")),
-                Map.of(ResourceType.CLOUD_SQL, MissingReason.API_DISABLED)));
-        send(ANNA, HttpMethod.POST, path, Map.of("notUsed", List.of("CLOUD_SQL")));
-        assertThat(problems()).as("a known dependency needs the API, whatever the owner says").containsExactly(
-                "Cloud Run service private-service connects to Cloud SQL instance private-db, but Google says that the "
-                        + "Cloud SQL Admin API is disabled in the project, so Kronos cannot read it. Enable the API, "
-                        + "then check again",
-                "Cloud Run service private-service connects to Cloud SQL instance private-db, which is not named");
+        saveResources(ANNA, DATABASE);
+        checked(Instant.now(), true, found(DATABASE));
+        confirm();
+        assertThat(problems())
+                .containsExactly("Name at least one Cloud Run service: the compute that serves the application");
+        assertThat(officialStart(ANNA, "parking-anna").outcome()).isEqualTo("409 MONITORING_NOT_READY");
 
-        send(ANNA, HttpMethod.PUT, "/api/applications/parking-anna/monitoring", Map.of("projectId", PROJECT,
-                "resources", List.of(Map.of("type", "CLOUD_RUN", "name", "private-service", "region", "asia-southeast1"),
-                        Map.of("type", "REDIS", "name", "private-cache", "region", "asia-southeast1"))));
-        assertThat(send(ANNA, HttpMethod.POST, path, Map.of("notUsed", List.of("REDIS"))).outcome())
-                .as("a named kind is used").isEqualTo("422 INVALID_CONFIRMATION");
-        post(ANNA, "/api/applications/parking-anna/monitoring/check");
-        AccessCheckRequest asked = JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class);
-        JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult(asked.token(), Instant.now(),
-                List.of(new ResourceAccess(SERVICE, null, null), new ResourceAccess(
-                        asked.target().resources().get(1), MissingReason.API_DISABLED, MissingReason.API_DISABLED)),
-                new ProjectDiscovery(List.of(SERVICE), List.of(),
-                        Map.of(ResourceType.REDIS, MissingReason.API_DISABLED))));
-        post(ANNA, path);
-        assertThat(problems()).as("a configured resource needs the API").containsExactly(
-                "Kronos cannot read every named resource. Fix the access, then check again",
-                "Memorystore for Redis instance private-cache is named, but Google says that the API for it is "
-                        + "disabled. Enable the API, then check again");
+        saveResources(ANNA, SERVICE, DATABASE);
+        confirm();
+        Map<MissingReason, String> states = Map.of(MissingReason.NO_PERMISSION, "ACCESS_DENIED",
+                MissingReason.NOT_FOUND, "MISCONFIGURED", MissingReason.API_DISABLED, "UNAVAILABLE",
+                MissingReason.ERROR, "UNAVAILABLE");
+        states.forEach((reason, state) -> {
+            checkedWith(DATABASE, reason, null, found(SERVICE, DATABASE));
+            assertThat(component(ResourceType.CLOUD_SQL)).as(reason.name()).isEqualTo(state);
+            assertThat(problems()).as(reason.name()).singleElement().asString().contains("private-db");
+            assertThat(officialStart(ANNA, "parking-anna").outcome()).as(reason.name())
+                    .isEqualTo("409 MONITORING_NOT_READY");
+        });
+        checkedWith(DATABASE, null, MissingReason.NO_PERMISSION, found(SERVICE, DATABASE));
+        assertThat(problems()).containsExactly("Kronos has no permission to read the measurements of Cloud SQL instance "
+                + "private-db. Give it the role roles/monitoring.viewer, then check again");
+    }
+
+    @Test
+    @DisplayName("Redis never stops an official run: not named, found, not listed, denied, wrong or without its API")
+    void redisIsOptional() throws IOException {
+        readyForOfficialRuns();
+        assertThat(component(ResourceType.REDIS)).isEqualTo("NOT_CONFIGURED");
+        assertThat(condition(readiness(ANNA, "sustained"), "REDIS").path("state").asString()).isEqualTo("OPTIONAL");
+
+        // An older monitor still lists Redis, or says why it cannot.
+        checked(Instant.now(), true, found(SERVICE, DATABASE, CACHE));
+        assertThat(problems()).as("found and not named").isEmpty();
+        assertThat(monitoringOf(ANNA).path("unnamed").isEmpty()).isTrue();
+        for (MissingReason reason : MissingReason.values()) {
+            checked(Instant.now(), true, new ProjectDiscovery(List.of(SERVICE, DATABASE), List.of(),
+                    Map.of(ResourceType.REDIS, reason)));
+            assertThat(problems()).as("not listed: " + reason).isEmpty();
+        }
+
+        saveResources(ANNA, SERVICE, DATABASE, CACHE);
+        assertThat(problems()).as("a changed setting is checked, but not confirmed again")
+                .containsExactly("Check the access");
+        for (MissingReason reason : List.of(MissingReason.NO_PERMISSION, MissingReason.NOT_FOUND,
+                MissingReason.API_DISABLED, MissingReason.ERROR)) {
+            checkedWith(CACHE, reason, reason, found(SERVICE, DATABASE));
+            JsonNode readiness = readiness(ANNA, "sustained");
+            assertThat(readiness.path("ready").asBoolean()).as(reason.name()).isTrue();
+            JsonNode warning = condition(readiness, "REDIS");
+            assertThat(warning.path("state").asString()).as(reason.name()).isEqualTo("WARNING");
+            assertThat(warning.at("/details/0").asString()).contains("private-cache");
+            assertThat(warning.at("/details/1").asString()).contains("can start without it");
+            assertThat(problems()).as(reason.name()).isEmpty();
+        }
+        Answer started = officialStart(ANNA, "parking-anna");
+        assertThat(started.outcome()).as(started.text()).isEqualTo("202");
+        String runId = started.json().at("/run/runId").asString();
+        assertThat(request(runId).target().resources()).as("it is asked for all the same").contains(CACHE);
+        assertThat(request(runId).evidenceRequired()).isTrue();
+    }
+
+    @Test
+    @DisplayName("settings from before, with Redis marked and said to be unused, are still confirmed")
+    void olderHosting() {
+        readyForOfficialRuns();
+        JsonNode stored = JsonFiles.read(data.hosting("parking-anna"), JsonNode.class);
+        ObjectNode older = (ObjectNode) stored.deepCopy();
+        ObjectNode redis = older.putArray("notPart").addObject().put("type", "REDIS").put("name", "old-cache")
+                .put("region", "asia-southeast1");
+        ObjectNode confirmation = (ObjectNode) older.path("confirmation");
+        confirmation.putArray("notPart").add(redis.deepCopy());
+        confirmation.putArray("notUsed").add("REDIS");
+        JsonFiles.write(data.hosting("parking-anna"), older);
+
+        assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).isTrue();
+        assertThat(monitoringOf(ANNA).path("notPart").isEmpty()).isTrue();
+        assertThat(problems()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("the readiness names every reason at once, also to a runner, and says who can change it")
+    void readinessOfAStart() throws IOException {
+        withCarl();
+        monitored();
+        grant(ANNA, "parking-anna", BEN, "RUNNER");
+        workerSeen(Instant.now().minus(Duration.ofHours(1)));
+        JsonNode undecided = readiness(ANNA, "sustained");
+        assertThat(undecided.path("ready").asBoolean()).isFalse();
+        assertThat(conditions(undecided)).containsExactly("ROLE READY", "CONFIGURATION READY", "PRICE READY", "KEY READY",
+                "TARGET READY", "HOSTING MISSING", "KRONOS INVALID");
+
+        delete(ANNA, "/api/applications/parking-anna/monitoring");
+        hosting(ANNA, "parking-anna", "GOOGLE_CLOUD");
+        JsonNode nothing = readiness(BEN, "sustained");
+        assertThat(conditions(nothing)).as("everything that is missing, not only the first").contains("PROJECT MISSING",
+                "CLOUD_RUN MISSING", "CLOUD_SQL MISSING", "ACCESS_CHECK MISSING", "CONFIRMATION MISSING",
+                "MONITOR INVALID", "REDIS OPTIONAL");
+        assertThat(condition(nothing, "CLOUD_SQL").path("who").asString()).as("for a runner").isEqualTo("OWNER");
+        assertThat(condition(nothing, "MONITOR").path("who").asString()).isEqualTo("ADMINISTRATOR");
+        assertThat(condition(readiness(ANNA, "sustained"), "CLOUD_SQL").path("who").asString()).isEqualTo("YOU");
+        assertThat(condition(readiness(ADMIN, "sustained"), "MONITOR").path("who").asString()).isEqualTo("YOU");
+
+        assertThat(conditions(readiness(BEN, "trial"))).as("a trial needs no monitoring").containsExactly("ROLE READY",
+                "CONFIGURATION READY", "KEY READY", "TARGET READY", "KRONOS INVALID");
+        assertThat(startRun(BEN, "parking-anna").outcome()).isEqualTo("409 NO_WORKER");
+        workerSeen(Instant.now());
+        assertThat(readiness(BEN, "trial").path("ready").asBoolean()).isTrue();
+        assertThat(readiness(BEN, "custom").path("ready").asBoolean()).isTrue();
+
+        assertThat(get(CARL, "/api/runs/readiness?applicationId=parking-anna&preset=trial").outcome())
+                .isEqualTo("404 NOT_FOUND");
+        grant(ANNA, "parking-anna", CARL, "VIEWER");
+        JsonNode viewer = condition(readiness(CARL, "trial"), "ROLE");
+        assertThat(viewer.path("state").asString()).isEqualTo("INVALID");
+        assertThat(viewer.path("who").asString()).isEqualTo("OWNER");
+        assertThat(conditions(readiness(CARL, "sustained")))
+                .as("who may not start learns nothing about the setup or the Google project")
+                .containsExactly("ROLE INVALID");
+        assertThat(get(ANNA, "/api/runs/readiness?applicationId=parking-anna&preset=nonsense").outcome())
+                .isEqualTo("422 INVALID_OPTIONS");
+    }
+
+    @Test
+    @DisplayName("the readiness and the start refuse for the same reasons, with the same words")
+    void readinessAgreesWithTheStart() throws IOException {
+        String target = "https://new.example.org";
+        assertThat(create(ANNA, "parking-anna", target).outcome()).isEqualTo("200");
+        JsonNode open = readiness(ANNA, "trial");
+        assertThat(conditions(open)).containsExactly("ROLE READY", "CONFIGURATION READY", "KEY MISSING",
+                "TARGET WAITING", "KRONOS READY");
+        assertThat(condition(open, "TARGET").path("who").asString()).isEqualTo("ADMINISTRATOR");
+        Answer noKey = startRun(ANNA, "parking-anna");
+        assertThat(noKey.outcome()).isEqualTo("422 NO_KEY");
+        assertThat(condition(open, "KEY").at("/details/0").asString()).isEqualTo(noKey.json().path("message").asString());
+
+        saveKey(ANNA, "parking-anna");
+        Answer notApproved = startRun(ANNA, "parking-anna");
+        assertThat(notApproved.outcome()).isEqualTo("409 TARGET_NOT_APPROVED");
+        assertThat(condition(readiness(ANNA, "trial"), "TARGET").at("/details/0").asString())
+                .isEqualTo(notApproved.json().path("message").asString());
+
+        approve(ADMIN, "parking-anna", target);
+        assertThat(readiness(ANNA, "trial").path("ready").asBoolean()).isTrue();
+        String runId = queuedRun(ANNA, "parking-anna");
+        assertThat(condition(readiness(ANNA, "trial"), "KRONOS").path("state").asString()).isEqualTo("WAITING");
+        assertThat(startRun(ANNA, "parking-anna").outcome()).isEqualTo("409 BUSY");
+        finish(runId);
+        keepTestData(runId, "parking-anna", target);
+        JsonNode kept = readiness(ANNA, "trial");
+        assertThat(condition(kept, "TEST_DATA").path("state").asString()).as("asked before the start")
+                .isEqualTo("WARNING");
+        assertThat(kept.path("ready").asBoolean()).isTrue();
     }
 
     @Test
@@ -1941,6 +2120,7 @@ class SharedPortalTest {
             Map.entry("GET /api/runs", all("ok")),
             Map.entry("POST /api/runs", row("ok ok ok 403 403 404 404")),
             Map.entry("GET /api/runs/in-the-way", row("ok ok ok ok ok 404 404")),
+            Map.entry("GET /api/runs/readiness", row("ok ok ok ok ok 404 404")),
             Map.entry("GET /api/runs/{runId}", row("ok ok ok ok ok 404 ok")),
             Map.entry("GET /api/runs/{runId}/cases", row("ok ok ok ok ok 404 403")),
             Map.entry("GET /api/runs/{runId}/result", row("ok ok ok ok ok 404 403")),
@@ -2022,7 +2202,8 @@ class SharedPortalTest {
                 Map.of("add", List.of("new@example.com"))).json().path("id").asString() : "";
         String[] parts = endpoint.split(" ", 2);
         String path = parts[1].replace("{id}", "parking-anna").replace("{runId}", runId).replace("{changeId}", changeId)
-                .replace("{email}", DAVE).replace("in-the-way", "in-the-way?applicationId=parking-anna");
+                .replace("{email}", DAVE).replace("in-the-way", "in-the-way?applicationId=parking-anna")
+                .replace("readiness", "readiness?applicationId=parking-anna&preset=trial");
         Object body = switch (endpoint) {
             case "PUT /api/applications/{id}" -> Map.of("configuration", configuration("parking-anna", TARGET));
             case "PUT /api/applications/{id}/management-key" -> Map.of("key", "another-key");

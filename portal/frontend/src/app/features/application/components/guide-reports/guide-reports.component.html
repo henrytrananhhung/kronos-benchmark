@@ -132,13 +132,13 @@
 <h3>Infrastructure</h3>
 <p>
   This part helps to find a cause. <strong>It never changes the result.</strong> In a shared Kronos,
-  the owner of an application says where it runs and names its Cloud Run services, Cloud SQL
-  instances and Memorystore for Redis instances under My App → More → Infrastructure monitoring. An
-  administrator approves the project once, the owner gives Kronos read access, checks it, and
-  confirms that nothing else serves the application. Where Google says that the API of a kind is
-  disabled, Kronos could not look, so the owner also confirms that the application uses none. With
-  several executions, Kronos reads the configuration before and after each one. Trials and custom
-  benchmarks work without it.
+  the owner of an application says where it runs and names its Cloud Run services and Cloud SQL
+  instances under My App → Manage → Infrastructure monitoring. An administrator approves the project
+  once, the owner gives Kronos read access, checks it, and confirms that no other Cloud Run service
+  or Cloud SQL instance serves the application. Memorystore for Redis is optional: name it when you
+  want its measurements in the report. Without it, or when Kronos cannot read it, official
+  benchmarks start all the same. With several executions, Kronos reads the configuration before and
+  after each one. Trials and custom benchmarks work without any monitoring.
 </p>
 <p>
   <strong>Official benchmarks need it</strong> on a Kronos with monitoring: an official run whose

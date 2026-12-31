@@ -25,6 +25,7 @@ import com.kronos.benchmark.core.model.run.RunStage;
 import com.kronos.benchmark.core.model.run.RunState;
 import com.kronos.benchmark.core.model.run.RunStatus;
 import com.kronos.benchmark.core.model.run.Verdict;
+import com.kronos.benchmark.portal.dto.monitoring.InfrastructureResponse.Resource;
 import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution.Second;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
@@ -48,7 +49,10 @@ class OfficialRecordsTest {
     private static final LoadTiming TIMING = new LoadTiming(START, START.plusSeconds(3), START.plusSeconds(183),
             START.plusSeconds(185));
     private static final Instant NOW = START.plus(Duration.ofHours(1));
-    private static final EvidenceDecision REQUIRED = new EvidenceDecision(true, EvidenceDecision.Basis.GOOGLE_CLOUD);
+    private static final EvidenceDecision REQUIRED = EvidenceDecision.onGoogleCloud();
+    /** As a portal wrote it before Redis became optional: without the kinds. */
+    private static final EvidenceDecision BEFORE = JsonMappers.standard().readValue(
+            "{\"required\": true, \"basis\": \"GOOGLE_CLOUD\"}", EvidenceDecision.class);
     private static final MonitoringTarget TARGET = new MonitoringTarget("private-project-1",
             List.of(new MonitoredResource(ResourceType.CLOUD_RUN, "private-service", "asia-southeast1")));
 
@@ -58,10 +62,19 @@ class OfficialRecordsTest {
 
     private static RunRecord run(Preset preset, RunState state, Verdict verdict, String detail,
             EvidenceDecision evidence) {
+        return run(preset, state, verdict, detail, evidence, workloads("SUSTAINED"));
+    }
+
+    private static RunRecord with(JsonNode workloads) {
+        return run(Preset.SUSTAINED, RunState.FINISHED, Verdict.PASS, null, REQUIRED, workloads);
+    }
+
+    private static RunRecord run(Preset preset, RunState state, Verdict verdict, String detail,
+            EvidenceDecision evidence, JsonNode workloads) {
         RunStatus status = new RunStatus("1", "20261220-100000-aaaaaa", state, RunStage.PUBLISH, null, 1, 1, NOW,
                 verdict, detail);
         return new RunRecord("20261220-100000-aaaaaa", "parking-anna", "Anna's parking", preset, START, false, status,
-                null, workloads("SUSTAINED"), null, null, RunOwnership.of("anna@example.com", "anna@example.com", START,
+                null, workloads, null, null, RunOwnership.of("anna@example.com", "anna@example.com", START,
                 evidence));
     }
 
@@ -209,7 +222,7 @@ class OfficialRecordsTest {
     @Test
     @DisplayName("a missing full minute, snapshot, metric, resource or generator sample is a gap; zero is a value")
     void gaps() {
-        JsonNode sustained = workloads("SUSTAINED");
+        RunRecord sustained = finished(Verdict.PASS, REQUIRED);
         assertThat(OfficialRecords.gaps(sustained, executions(), complete())).isEmpty();
 
         MonitoringResult minute = result(NOW, resource(ResourceType.CLOUD_RUN, "cloud-run-1", bracketing(),
@@ -217,7 +230,7 @@ class OfficialRecordsTest {
         assertThat(OfficialRecords.gaps(sustained, executions(), minute)).singleElement().asString()
                 .isEqualTo("Cloud Run service 1, sustained-1: CPU per instance, mean has no value for a full minute of "
                         + "the measured load");
-        assertThat(OfficialRecords.gaps(workloads("RACE"), executions(), minute)).as("the race is context only")
+        assertThat(OfficialRecords.gaps(with(workloads("RACE")), executions(), minute)).as("the race is context only")
                 .isEmpty();
 
         MonitoringResult before = result(NOW, resource(ResourceType.CLOUD_RUN, "cloud-run-1",
@@ -240,6 +253,50 @@ class OfficialRecordsTest {
     }
 
     @Test
+    @DisplayName("Redis without measurements or configuration is no gap; the same for Cloud SQL is one")
+    void optionalResource() {
+        RunRecord sustained = finished(Verdict.PASS, REQUIRED);
+        Metric denied = cpu().missing(MissingReason.NO_PERMISSION);
+        ResourceResult service = complete().resources().getFirst();
+        ResourceResult kronos = complete().resources().getLast();
+        MonitoringResult cache = result(NOW, service, resource(ResourceType.REDIS, "redis-1", List.of(), denied), kronos);
+        assertThat(OfficialRecords.gaps(sustained, executions(), cache)).isEmpty();
+        assertThat(assess(finished(Verdict.PASS, REQUIRED), cache).record()).isEqualTo(RecordStatus.COMPLETE);
+
+        MonitoringResult database =
+                result(NOW, service, resource(ResourceType.CLOUD_SQL, "cloud-sql-1", List.of(), denied), kronos);
+        assertThat(OfficialRecords.gaps(sustained, executions(), database)).containsExactly(
+                "Cloud SQL instance 1: no configuration from before the load",
+                "Cloud SQL instance 1: no configuration from after the load",
+                "Cloud SQL instance 1, sustained-1: CPU per instance, mean is missing (NO_PERMISSION)");
+    }
+
+    @Test
+    @DisplayName("a run from before Redis became optional keeps its record: there missing measurements of Redis are a gap")
+    void recordFromBefore() {
+        ResourceResult redis = resource(ResourceType.REDIS, "redis-1", bracketing(),
+                cpu().missing(MissingReason.NO_PERMISSION));
+        Instant late = TIMING.loadEndedAt().plus(OfficialRecords.RETRY_FOR);
+        MonitoringResult result = result(late, complete().resources().getFirst(), redis,
+                complete().resources().getLast());
+
+        OfficialStatus before = assess(finished(Verdict.PASS, BEFORE), result);
+        assertThat(before.record()).isEqualTo(RecordStatus.EVIDENCE_INCOMPLETE);
+        assertThat(before.reasons()).containsExactly(
+                ResourceType.REDIS.label() + " 1, sustained-1: CPU per instance, mean is missing (NO_PERMISSION)");
+        assertThat(assess(finished(Verdict.PASS, BEFORE), complete()).record()).isEqualTo(RecordStatus.COMPLETE);
+        assertThat(assess(finished(Verdict.PASS, REQUIRED), result).record()).isEqualTo(RecordStatus.COMPLETE);
+        assertThat(InfrastructureReport.resources(finished(Verdict.PASS, BEFORE), request(), result, false))
+                .extracting(Resource::optional).as("the report does not call it optional there").containsExactly(false, false);
+        assertThat(InfrastructureReport.resources(finished(Verdict.PASS, REQUIRED), request(), result, false))
+                .extracting(Resource::optional).containsExactly(false, true);
+
+        String stored = JsonMappers.standard().writeValueAsString(REQUIRED);
+        assertThat(JsonMappers.standard().readValue(stored, EvidenceDecision.class)).as(stored).isEqualTo(REQUIRED);
+        assertThat(JsonMappers.standard().writeValueAsString(BEFORE)).doesNotContain("kinds");
+    }
+
+    @Test
     @DisplayName("with several executions each one needs a reading before and after it; a repeated reading counts")
     void snapshotsPerExecution() {
         Instant secondStart = TIMING.loadEndedAt().plusSeconds(120);
@@ -249,20 +306,20 @@ class OfficialRecordsTest {
                 20L, 0L, 0L, 5L);
         List<MeasuredExecution> two = List.of(new MeasuredExecution("sustained-1", TIMING, List.of(new Second(5, sample))),
                 new MeasuredExecution("sustained-2", second, List.of(new Second(5, sample))));
-        JsonNode workloads = JsonMappers.standard().readTree(
-                "[{\"id\": \"sustained-1\", \"type\": \"SUSTAINED\"}, {\"id\": \"sustained-2\", \"type\": \"SUSTAINED\"}]");
+        RunRecord run = with(JsonMappers.standard().readTree(
+                "[{\"id\": \"sustained-1\", \"type\": \"SUSTAINED\"}, {\"id\": \"sustained-2\", \"type\": \"SUSTAINED\"}]"));
         Snapshot before = new Snapshot(START.minusSeconds(60), null, List.of());
         Snapshot after = new Snapshot(second.loadEndedAt().plusSeconds(60), null, List.of());
 
-        assertThat(OfficialRecords.gaps(workloads, two, bothExecutions(List.of(before, after)))).containsExactly(
+        assertThat(OfficialRecords.gaps(run, two, bothExecutions(List.of(before, after)))).containsExactly(
                 "Cloud Run service 1: no configuration between sustained-1 and sustained-2",
                 ResourceType.KRONOS_VM.label() + ": no configuration between sustained-1 and sustained-2");
         Snapshot duringLoad = before.readAgain(secondStart.plusSeconds(10));
-        assertThat(OfficialRecords.gaps(workloads, two, bothExecutions(List.of(duringLoad, after))))
+        assertThat(OfficialRecords.gaps(run, two, bothExecutions(List.of(duringLoad, after))))
                 .as("a reading during the next load is not before it").hasSize(2);
         Snapshot between = before.readAgain(TIMING.loadEndedAt().plusSeconds(30));
-        assertThat(OfficialRecords.gaps(workloads, two, bothExecutions(List.of(between, after)))).isEmpty();
-        assertThat(OfficialRecords.gaps(workloads, two, bothExecutions(List.of(between)))).containsExactly(
+        assertThat(OfficialRecords.gaps(run, two, bothExecutions(List.of(between, after)))).isEmpty();
+        assertThat(OfficialRecords.gaps(run, two, bothExecutions(List.of(between)))).containsExactly(
                 "Cloud Run service 1: no configuration from after the load",
                 ResourceType.KRONOS_VM.label() + ": no configuration from after the load");
     }

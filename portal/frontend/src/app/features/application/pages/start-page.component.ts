@@ -3,15 +3,12 @@ import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@a
 import { toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatDialog } from '@angular/material/dialog';
-import { MatMenuModule } from '@angular/material/menu';
 import { MatRadioModule } from '@angular/material/radio';
 import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 import { toApiError } from '~/core/services/api-error';
 import { ApplicationsService } from '~/core/services/applications.service';
 import { RunsService } from '~/core/services/runs.service';
-import { SessionService } from '~/core/services/session.service';
 import { AppIdentityComponent } from '~/shared/components/app-identity/app-identity.component';
 import { PendingCleanupComponent } from '~/shared/components/pending-cleanup/pending-cleanup.component';
 import { BusyNoticeComponent } from '~/shared/components/busy-notice/busy-notice.component';
@@ -31,11 +28,7 @@ import { officialStatements, trialStatement } from '~/shared/utils/statements';
 import { poll } from '~/shared/utils/polling';
 import { followWorker } from '~/shared/utils/worker';
 import { ProblemComponent } from '~/shared/components/problem/problem.component';
-import {
-  MonitoringDialogComponent,
-  MonitoringDialogData,
-} from '../components/monitoring-dialog/monitoring-dialog.component';
-import { ShareDialogComponent } from '../components/share-dialog/share-dialog.component';
+import { ApplicationActions } from '../services/application-actions.service';
 import { ConfigurationStore } from '../services/configuration.store';
 import { SetupFlow } from '../services/setup-flow.service';
 import { ENTRY_STEPS, firstOpenStep, openPoints, stepState } from '../utils/setup';
@@ -71,7 +64,6 @@ const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
     DemoStartComponent,
     MatButtonModule,
     MatCardModule,
-    MatMenuModule,
     MatRadioModule,
     MessageComponent,
     PendingCleanupComponent,
@@ -81,6 +73,7 @@ const MODES: { mode: DemoMode; label: string; explanation: string }[] = [
   ],
   templateUrl: './start-page.component.html',
   styleUrl: './start-page.component.scss',
+  providers: [ApplicationActions],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class StartPageComponent {
@@ -91,14 +84,8 @@ export class StartPageComponent {
 
   protected readonly worker = signal<WorkerStatus | null>(null);
 
-  private readonly session = inject(SessionService).current();
-  /** Administrators of a shared Kronos see the applications of everybody, and approve their targets. */
-  protected readonly administers = computed(
-    () => this.session()?.mode === 'IAP' && this.session()?.admin === true,
-  );
-  /** Applications can be shared only in a shared Kronos. */
-  protected readonly inCloud = computed(() => this.session()?.mode === 'IAP');
-  private readonly dialog = inject(MatDialog);
+  protected readonly actions = inject(ApplicationActions);
+  protected readonly administers = this.actions.administers;
 
   protected readonly modes = MODES;
   protected readonly mode = signal<DemoMode>('SYNCHRONOUS');
@@ -226,23 +213,6 @@ export class StartPageComponent {
     if (file) {
       void file.text().then((text) => this.flow.startWith(text));
     }
-  }
-
-  /** Asks the backend who may run the application, and reads the list again afterwards. */
-  protected share(application: ApplicationSummary): void {
-    this.dialog
-      .open(ShareDialogComponent, { data: application, width: '36rem' })
-      .afterClosed()
-      .subscribe(() => this.flow.refresh());
-  }
-
-  /** The monitoring of the Google Cloud resources, which official benchmarks need. Administrators approve there. */
-  protected monitor(application: ApplicationSummary): void {
-    const data: MonitoringDialogData = { application, administers: this.administers() };
-    this.dialog
-      .open(MonitoringDialogComponent, { data, width: '48rem', maxWidth: '95vw' })
-      .afterClosed()
-      .subscribe(() => this.flow.refresh());
   }
 
   protected continueWith(application: ApplicationSummary): void {

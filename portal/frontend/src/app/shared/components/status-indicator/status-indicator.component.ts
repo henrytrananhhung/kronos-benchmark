@@ -30,6 +30,9 @@ const APPEARANCES: Record<string, Appearance> = {
   WAITING: { symbol: '…', tone: 'neutral', label: 'Waiting' },
   DISCONNECTED: { symbol: '!', tone: 'serious', label: 'Worker not responding' },
   PROBLEM: { symbol: '!', tone: 'serious', label: 'Problem' },
+  MISSING: { symbol: '✕', tone: 'critical', label: 'Missing' },
+  WARNING: { symbol: '!', tone: 'warning', label: 'Warning' },
+  OPTIONAL: { symbol: '–', tone: 'neutral', label: 'Optional' },
 };
 
 /** A state as symbol and text, so that it never depends on colour alone. */

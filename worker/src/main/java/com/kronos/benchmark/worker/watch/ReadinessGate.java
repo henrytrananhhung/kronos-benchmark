@@ -131,7 +131,7 @@ final class ReadinessGate {
             reasons.add(readiness.problem());
         }
         for (ResourceAccess entry : readiness.resources()) {
-            if (!entry.readable()) {
+            if (entry.resource().type().required() && !entry.readable()) {
                 reasons.add(entry.resource().type().label() + ": "
                         + (entry.configuration() != null ? "configuration " + entry.configuration() : "")
                         + (entry.configuration() != null && entry.metrics() != null ? ", " : "")

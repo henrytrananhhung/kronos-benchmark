@@ -2,11 +2,30 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { MonitoringSettings } from '~/shared/models/monitoring.model';
+import {
+  ComponentState,
+  ComponentStatus,
+  MonitoringSettings,
+  ResourceType,
+} from '~/shared/models/monitoring.model';
 import { summaryOf } from '~/shared/testing/application-summary';
 import { MonitoringDialogComponent } from './monitoring-dialog.component';
 
 const URL = '/api/applications/team-x/monitoring';
+
+/** Every kind as the backend answers it, with the given states. */
+function components(
+  states: Partial<Record<ResourceType, ComponentState>>,
+  problems: Partial<Record<ResourceType, string[]>> = {},
+): ComponentStatus[] {
+  return (['CLOUD_RUN', 'CLOUD_SQL', 'REDIS'] as const).map((type) => ({
+    type,
+    required: type !== 'REDIS',
+    state: states[type] ?? 'NOT_CONFIGURED',
+    problems: problems[type] ?? [],
+  }));
+}
+
 const EMPTY: MonitoringSettings = {
   status: 'NOT_SET_UP',
   projectId: null,
@@ -25,10 +44,9 @@ const EMPTY: MonitoringSettings = {
   confirmedBy: null,
   confirmedAt: null,
   confirmed: false,
-  notUsed: [],
   outsideApprovedBy: null,
   outsideApprovedAt: null,
-  apiDisabled: [],
+  components: components({}),
   unnamed: [],
   officialProblems: ['Say where the application runs'],
 };
@@ -89,6 +107,13 @@ describe('MonitoringDialogComponent', () => {
     fixture.detectChanges();
   }
 
+  /** What the part of one kind says. */
+  function card(title: string): string {
+    return element
+      .querySelector(`.component[aria-label="${title}"]`)!
+      .textContent.replace(/\s+/g, ' ');
+  }
+
   function text(): string {
     return element.textContent.replace(/\s+/g, ' ');
   }
@@ -97,14 +122,12 @@ describe('MonitoringDialogComponent', () => {
 
   it('saves the project with its services and databases, and nothing before that', () => {
     open(EMPTY);
-    expect(text()).not.toContain('3. Approval');
+    expect(text()).not.toContain('4. Access and confirmation');
     expect(button('Save')!.disabled).toBe(true);
 
     type(0, ' team-x-project ');
     type(1, 'parking-api');
     type(2, 'asia-southeast1');
-    button('Add a Cloud SQL instance')!.click();
-    fixture.detectChanges();
     type(3, 'parking-db');
     button('Save')!.click();
 
@@ -115,7 +138,7 @@ describe('MonitoringDialogComponent', () => {
     });
     request.flush(WAITING);
     fixture.detectChanges();
-    expect(text()).toContain('Waits for an administrator');
+    expect(text()).toContain('Project waits for an administrator');
     expect(text()).toContain('gcloud grant one gcloud grant two');
     expect(button('Check access')!.disabled).toBe(true);
     expect(button('Approve project team-x-project')).toBeUndefined();
@@ -123,12 +146,12 @@ describe('MonitoringDialogComponent', () => {
 
   it('allows no more resources than the backend says', () => {
     open({ ...EMPTY, limits: { CLOUD_RUN: 2, CLOUD_SQL: 2, REDIS: 2 } });
-    button('Add a Cloud Run service')!.click();
+    button('Add another Cloud Run service')!.click();
     fixture.detectChanges();
-    expect(button('Add a Cloud Run service')).toBeUndefined();
+    expect(button('Add another Cloud Run service')).toBeUndefined();
     button('Remove Cloud Run service 2')!.click();
     fixture.detectChanges();
-    expect(button('Add a Cloud Run service')).toBeDefined();
+    expect(button('Add another Cloud Run service')).toBeDefined();
   });
 
   it('keeps what was typed when the backend refuses it', () => {
@@ -142,7 +165,10 @@ describe('MonitoringDialogComponent', () => {
         { status: 422, statusText: 'Unprocessable' },
       );
     fixture.detectChanges();
-    expect(text()).toContain('The project ID has 6 to 30 characters');
+    // The reason stands beside the button that was pressed, so nobody has to scroll to it.
+    expect(element.querySelector('mat-dialog-actions [role="alert"]')!.textContent).toContain(
+      'The project ID has 6 to 30 characters',
+    );
     expect(element.querySelector<HTMLInputElement>('input:not([type="radio"])')!.value).toBe('X');
   });
 
@@ -181,13 +207,24 @@ describe('MonitoringDialogComponent', () => {
           { resource: DATABASE, configuration: 'NO_PERMISSION', metrics: 'NO_DATA' },
         ],
       },
+      where: 'GOOGLE_CLOUD',
+      components: components(
+        { CLOUD_RUN: 'READY', CLOUD_SQL: 'ACCESS_DENIED' },
+        { CLOUD_SQL: ['Kronos has no permission to read Cloud SQL instance parking-db'] },
+      ),
+      officialProblems: ['Kronos has no permission to read Cloud SQL instance parking-db'],
     });
     fixture.detectChanges();
 
-    expect(text()).toContain('Configuration and measurements can be read');
-    expect(text()).toContain('Configuration: Kronos has no permission to read it');
-    expect(text()).toContain('Measurements: Google has no measurement for this time');
-    expect(text()).toContain('Run the commands of step 4, then check again');
+    expect(card('Cloud Run')).toContain('Ready');
+    expect(card('Cloud SQL')).toContain('Access denied');
+    expect(card('Cloud SQL')).toContain('Kronos has no permission to read');
+    // At the top only what to look at, not the sentence once more.
+    expect(element.querySelector('.readiness')!.textContent).toContain(
+      'Cloud SQL: access denied, see step 2',
+    );
+    expect(text().match(/has no permission to read/g)).toHaveLength(1);
+    expect(text()).toContain('A new role can take a few minutes to work');
     vi.advanceTimersByTime(10_000);
     http.expectNone(URL);
   });
@@ -200,10 +237,10 @@ describe('MonitoringDialogComponent', () => {
 
   it('turns the monitoring off', () => {
     open(APPROVED);
-    button('Turn off')!.click();
+    button('Turn off monitoring')!.click();
     http.expectOne({ method: 'DELETE', url: URL }).flush(EMPTY);
     fixture.detectChanges();
-    expect(text()).not.toContain('3. Approval');
+    expect(text()).not.toContain('4. Access and confirmation');
   });
 
   function choose(value: string): void {
@@ -216,11 +253,11 @@ describe('MonitoringDialogComponent', () => {
     open(EMPTY);
     expect(text()).toContain('Before an official benchmark can start');
     expect(text()).toContain('Say where the application runs');
-    expect(button('Save the place')!.disabled).toBe(true);
+    expect(button('Save')!.disabled).toBe(true);
 
     choose('GOOGLE_CLOUD_UNSUPPORTED');
     type(0, ' GKE ');
-    button('Save the place')!.click();
+    button('Save')!.click();
     const request = http.expectOne({ method: 'PUT', url: `${URL}/hosting` });
     expect(request.request.body).toEqual({
       where: 'GOOGLE_CLOUD_UNSUPPORTED',
@@ -235,23 +272,85 @@ describe('MonitoringDialogComponent', () => {
     });
     fixture.detectChanges();
     expect(text()).toContain('Official monitoring is not supported for GKE yet');
-    expect(button('Save the place')!.disabled).toBe(true);
+    expect(button('Save')!.disabled).toBe(true);
   });
 
-  it('names Redis instances with their region', () => {
-    open({ ...EMPTY, where: 'GOOGLE_CLOUD' });
-    type(0, 'team-x-project');
-    type(1, 'parking-api');
-    type(2, 'asia-southeast1');
-    button('Add a Redis instance')!.click();
+  it('saves the place and the names with one button, and keeps the names when they are refused', () => {
+    open(EMPTY);
+    choose('GOOGLE_CLOUD');
+    type(0, 'X');
+    button('Save')!.click();
+    http.expectOne({ method: 'PUT', url: `${URL}/hosting` }).flush({
+      ...EMPTY,
+      where: 'GOOGLE_CLOUD',
+    });
+    http
+      .expectOne({ method: 'PUT', url: URL })
+      .flush(
+        { code: 'INVALID_MONITORING', message: 'The project ID has 6 to 30 characters' },
+        { status: 422, statusText: 'Unprocessable' },
+      );
     fixture.detectChanges();
-    type(3, 'parking-cache');
-    type(4, 'asia-southeast1');
+    expect(text()).toContain('Not saved yet');
+
+    // The place is saved: only the names are sent again. A row in which nothing was entered is no resource.
+    type(0, 'team-x-project');
+    type(3, 'parking-db');
+    button('Save')!.click();
+    http.expectNone({ method: 'PUT', url: `${URL}/hosting` });
+    expect(http.expectOne({ method: 'PUT', url: URL }).request.body).toEqual({
+      projectId: 'team-x-project',
+      resources: [DATABASE],
+    });
+  });
+
+  it('shows Redis as optional, without fields and without a claim, until somebody adds it', () => {
+    open({
+      ...APPROVED,
+      where: 'GOOGLE_CLOUD',
+      confirmed: true,
+      components: components({ CLOUD_RUN: 'READY', CLOUD_SQL: 'READY' }),
+      officialProblems: [],
+    });
+    expect(text()).toContain('Official benchmarks can start');
+    expect(card('Memorystore for Redis')).toContain('Not configured');
+    expect(card('Memorystore for Redis')).toContain('they never stop a benchmark');
+    expect(card('Memorystore for Redis')).not.toMatch(/not used|does not use/i);
+    expect(element.querySelectorAll('[aria-label="Memorystore for Redis"] input')).toHaveLength(0);
+
+    button('Add Redis monitoring')!.click();
+    fixture.detectChanges();
+    type(4, 'parking-cache');
+    type(5, 'asia-southeast1');
     button('Save')!.click();
     expect(http.expectOne({ method: 'PUT', url: URL }).request.body).toEqual({
       projectId: 'team-x-project',
-      resources: [SERVICE, CACHE],
+      resources: [SERVICE, DATABASE, CACHE],
     });
+  });
+
+  it('shows Redis that cannot be read as a warning that stops nothing', () => {
+    open({
+      ...APPROVED,
+      where: 'GOOGLE_CLOUD',
+      resources: [SERVICE, DATABASE, CACHE],
+      confirmed: true,
+      components: components(
+        { CLOUD_RUN: 'READY', CLOUD_SQL: 'READY', REDIS: 'ACCESS_DENIED' },
+        {
+          REDIS: ['Kronos has no permission to read Memorystore for Redis instance parking-cache'],
+        },
+      ),
+      officialProblems: [],
+    });
+    expect(text()).toContain('Official benchmarks can start');
+    expect(card('Memorystore for Redis')).toContain('Access denied');
+    expect(card('Memorystore for Redis')).toContain('no permission to read');
+    expect(card('Memorystore for Redis')).toContain('Official benchmarks can start without it');
+    expect(element.querySelector('[aria-label="Memorystore for Redis"] .symbol')!).toHaveProperty(
+      'dataset.tone',
+      'warning',
+    );
   });
 
   it('marks what else the project holds as not part of the application, and confirms', () => {
@@ -265,7 +364,9 @@ describe('MonitoringDialogComponent', () => {
     };
     open(checked);
     expect(text()).toContain('Cloud Run service other-api (asia-southeast1)');
-    button('Not part of this application')!.click();
+    button(
+      'Cloud Run service other-api (asia-southeast1) is not part of this application',
+    )!.click();
     const marked = http.expectOne({ method: 'PUT', url: `${URL}/hosting` });
     expect(marked.request.body).toEqual({
       where: 'GOOGLE_CLOUD',
@@ -274,7 +375,7 @@ describe('MonitoringDialogComponent', () => {
     });
     marked.flush({ ...checked, unnamed: [], notPart: [OTHER], officialProblems: ['Confirm'] });
     fixture.detectChanges();
-    expect(button('Undo')).toBeDefined();
+    expect(card('Cloud Run')).toContain('marked as not part of this application');
 
     button('Confirm')!.click();
     http.expectOne({ method: 'POST', url: `${URL}/confirmation` }).flush({
@@ -291,38 +392,6 @@ describe('MonitoringDialogComponent', () => {
     expect(button('Confirm')!.disabled).toBe(true);
   });
 
-  it('asks to tick each kind that Kronos could not look for before the confirmation', () => {
-    const disabled: MonitoringSettings = {
-      ...APPROVED,
-      resources: [SERVICE],
-      where: 'GOOGLE_CLOUD',
-      confirmed: true,
-      confirmedBy: 'anna@x',
-      apiDisabled: ['REDIS'],
-      officialProblems: [
-        'Kronos could not look for resources of kind Memorystore for Redis instance',
-      ],
-    };
-    open(disabled);
-    expect(text()).toContain('That is not the same as finding none');
-    expect(text()).toContain(
-      'The confirmation does not say yet which kinds the application does not use',
-    );
-    expect(button('Confirm')!.disabled).toBe(true);
-
-    const box = element.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
-    box.click();
-    fixture.detectChanges();
-    expect(button('Confirm')!.disabled).toBe(false);
-    button('Confirm')!.click();
-    const confirmed = http.expectOne({ method: 'POST', url: `${URL}/confirmation` });
-    expect(confirmed.request.body).toEqual({ notUsed: ['REDIS'] });
-    confirmed.flush({ ...disabled, notUsed: ['REDIS'], officialProblems: [] });
-    fixture.detectChanges();
-    expect(text()).toContain('Confirmed');
-    expect(button('Confirm')!.disabled).toBe(true);
-  });
-
   it('lets only an administrator confirm that an application runs outside Google Cloud', () => {
     const outside: MonitoringSettings = {
       ...EMPTY,
@@ -332,7 +401,7 @@ describe('MonitoringDialogComponent', () => {
     open(outside);
     expect(text()).toContain('Waits for an administrator');
     expect(button('Confirm: runs outside Google Cloud')).toBeUndefined();
-    expect(text()).not.toContain('2. What Kronos reads');
+    expect(text()).not.toContain('2. Required for official benchmarks');
   });
 
   it('shows an administrator the confirmation for outside Google Cloud, and its withdrawal', () => {
