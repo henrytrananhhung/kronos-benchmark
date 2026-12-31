@@ -1,1 +1,15 @@
-<a [routerLink]="['/my-app/guide', section()]">Integration Guide: {{ title() }}</a>
+@if (compact()) {
+  <a
+    class="help print:hidden"
+    target="_blank"
+    [href]="address()"
+    [attr.aria-label]="description()"
+    [matTooltip]="description()"
+    ><span aria-hidden="true">?</span></a
+  >
+} @else {
+  <a target="_blank" [href]="address()"
+    >Integration Guide: {{ title()
+    }}<span class="cdk-visually-hidden"> (opens in a new tab)</span></a
+  >
+}

@@ -1,4 +1,7 @@
-<h2 mat-dialog-title>Infrastructure monitoring for “{{ application.name || application.id }}”</h2>
+<div class="title">
+  <h2 mat-dialog-title>Infrastructure monitoring for “{{ application.name || application.id }}”</h2>
+  <kronos-guide-link compact section="monitoring" />
+</div>
 <mat-dialog-content>
   <p class="intro">
     Kronos reads the size and the use of the application's Google Cloud resources during the load,

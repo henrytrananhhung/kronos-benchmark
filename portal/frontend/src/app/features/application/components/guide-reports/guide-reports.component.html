@@ -44,7 +44,9 @@
 </p>
 <p>
   <strong>Errors</strong> are something else: no response in time, status 500, “too much load”, or a
-  response that no rule describes.
+  response that no rule describes. The report counts their HTTP status under “Detailed
+  verification”. Older reports say “Not recorded” there. The reason of an error is only in the logs
+  of your application: <a routerLink="/my-app/guide/troubleshooting">where to look</a>.
 </p>
 
 <h3>The numbers</h3>
@@ -117,10 +119,8 @@
   </dd>
   <dt>Not verified</dt>
   <dd>
-    Kronos cannot know it. This is always so for “first come, first served”: your application may
-    order requests with a lock or a queue, and the network may change their order, so the send times
-    of Kronos do not show it. It does not mean that the rule is missing; that needs a review of your
-    application's design.
+    Kronos cannot know it. This is always so for “first come, first served”; the reasons are below.
+    It is neither a pass nor a fail.
   </dd>
   <dt>Reported, not judged</dt>
   <dd>
@@ -129,62 +129,39 @@
   </dd>
 </dl>
 
+<h3>Why “first come, first served” is never verified</h3>
+<p>
+  The rule is about the order in which requests <strong>arrive in your application</strong>. Kronos
+  sees only when it sent a request and when the answer came:
+</p>
+<ul>
+  <li>
+    <strong>Send times are no arrival times.</strong> In a race, all requests are on their way at
+    the same moment, and the network or a load balancer may change their order.
+  </li>
+  <li>
+    <strong>Answer times are no order either.</strong> A request that came first can be answered
+    last, because it waited longer.
+  </li>
+  <li>
+    <strong>Increasing reservation numbers prove nothing.</strong> A number is given when your
+    application works on a request. If it takes a later one first, the numbers still increase.
+  </li>
+</ul>
+<p>
+  So “Not verified” does not mean that the rule is missing, and it changes no result. Your
+  application may keep the order with a fair lock, a database lock or a queue. Whether it does needs
+  a review of its design. What Kronos does verify is that no space went to two users.
+</p>
+
 <h3>Infrastructure</h3>
 <p>
-  This part helps to find a cause. <strong>It never changes the result.</strong> In a shared Kronos,
-  the owner of an application says where it runs and names its Cloud Run services and Cloud SQL
-  instances under My App → Manage → Infrastructure monitoring. An administrator approves the project
-  once, the owner gives Kronos read access, checks it, and confirms that no other Cloud Run service
-  or Cloud SQL instance serves the application. Memorystore for Redis is optional: name it when you
-  want its measurements in the report. Without it, or when Kronos cannot read it, official
-  benchmarks start all the same. With several executions, Kronos reads the configuration before and
-  after each one. Trials and custom benchmarks work without any monitoring.
+  This part helps to find a cause. <strong>It never changes the result.</strong> It shows the load
+  generator of Kronos in every report, and your Google Cloud resources when their monitoring is set
+  up. Official benchmarks on a Kronos with monitoring need it. What is read, when it appears and
+  what a missing value means:
+  <a routerLink="/my-app/guide/monitoring">infrastructure monitoring</a>.
 </p>
-<p>
-  <strong>Official benchmarks need it</strong> on a Kronos with monitoring: an official run whose
-  monitoring is not ready is not started. The report header shows, apart from the verdict, whether
-  the run is a complete official benchmark and whether its infrastructure evidence is complete,
-  pending or incomplete, and why. Kronos asks Google again for missing measurements every 6 hours,
-  for 7 days after the load. A run that ended before all its executions ran is never a complete
-  official benchmark, whatever its evidence. An application outside Google Cloud needs an
-  administrator's confirmation, and its official runs say that no evidence was possible. Runs from
-  before this rule, and runs started from the command line, show that their official record was not
-  assessed.
-</p>
-<p>The report then shows:</p>
-<dl class="terms">
-  <dt>Your Google Cloud resources</dt>
-  <dd>
-    Their configured sizes, and their instances, concurrent requests, processor, memory, connections
-    and requests during the load. Google publishes these some minutes after the load, so the report
-    first says “Pending” and fills in by itself. Everything else in the report is there at once.
-  </dd>
-  <dt>Average and highest minute</dt>
-  <dd>
-    Google measures once per minute. Shorter peaks stay invisible, and a race is shorter than one
-    minute: it often has no average, and its values cannot show the burst.
-  </dd>
-  <dt>Latency measured by Cloud Run</dt>
-  <dd>
-    Time inside Google, for every request of the service, also Seed and Audit. The answer times of
-    Kronos also contain the network. The two are shown apart and are not the same number.
-  </dd>
-  <dt>Load generator of Kronos</dt>
-  <dd>
-    In every report, also without Google Cloud: the processor, memory, network and virtual users of
-    Kronos itself, and whether there is a sign that Kronos was the limit. “No sign” is not a proof.
-  </dd>
-  <dt>Not available</dt>
-  <dd>
-    A value that is missing says why, for example a missing role. It is never shown as zero. After a
-    correction, “Collect again” reads the values of the same run without repeating it.
-  </dd>
-  <dt>Published reports</dt>
-  <dd>
-    They show the sizes and measurements, but no project, service or instance name. Everybody with a
-    role on the application sees the names.
-  </dd>
-</dl>
 
 <h3>Test data</h3>
 <p>

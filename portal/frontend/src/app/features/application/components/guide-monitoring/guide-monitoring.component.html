@@ -1,0 +1,165 @@
+<p>
+  A shared Kronos can read how much your Google Cloud resources were used during a load, and shows
+  it in the report. It helps to find a cause. <strong>It never changes the verdict.</strong> A local
+  Kronos has no such monitoring.
+</p>
+
+<h3>What is required</h3>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Service</th>
+      <th scope="col">Official benchmarks</th>
+      <th scope="col">Trials and custom benchmarks</th>
+      <th scope="col">Role that Kronos needs</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>Cloud Run</strong></th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+      <td><code>roles/run.viewer</code></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Cloud SQL</strong></th>
+      <td><span class="need" data-need="required">Required</span></td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+      <td><code>roles/cloudsql.viewer</code></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>Memorystore for Redis</strong></th>
+      <td><span class="need" data-need="optional">Optional</span></td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+      <td><code>roles/redis.viewer</code>, only when you name an instance</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  For the measurements themselves, Kronos also needs <code>roles/monitoring.viewer</code>. All roles
+  only read. The dialog names a smaller custom role that is enough. Other services, such as GKE,
+  Compute Engine or other databases, cannot be monitored.
+</p>
+
+<h3>Set it up once</h3>
+<p>
+  Under <a routerLink="/my-app">My App</a>, “Manage”, “Infrastructure monitoring”. The owner of the
+  application does it before the first official benchmark.
+</p>
+<ol>
+  <li>Say <strong>where the application runs</strong>, and enter the project ID.</li>
+  <li>
+    <strong>Name</strong> its Cloud Run services and Cloud SQL instances, and a Redis instance if
+    you want its measurements.
+  </li>
+  <li>An administrator of Kronos <strong>approves the project</strong>, once.</li>
+  <li>
+    Somebody who may change the access of the project runs
+    <strong>the commands of the dialog</strong>
+    in Google Cloud. They give roles to the account of Kronos. There is no key.
+  </li>
+  <li>
+    Press <strong>“Check access”</strong>. Kronos tries to read every resource, and says for each
+    kind whether it works.
+  </li>
+  <li>
+    <strong>Confirm</strong> that no other Cloud Run service or Cloud SQL instance serves the
+    application. A change of the resources needs a new confirmation.
+  </li>
+</ol>
+<p>
+  An official benchmark whose monitoring is not ready does not start, and Run Benchmark lists what
+  is missing. An access check counts for one hour; when it is older, check again. For an application
+  <strong>outside Google Cloud</strong>, an administrator confirms this once. Its official reports
+  then say that no infrastructure evidence was possible.
+</p>
+
+<h3>What Kronos reads, and when</h3>
+<dl class="terms">
+  <dt>From where</dt>
+  <dd>
+    From four Google APIs: Cloud Monitoring for the measurements; Cloud Run Admin, Cloud SQL Admin
+    and Memorystore for Redis for the configuration. Kronos reads <strong>no logs</strong>, no
+    dashboards and no data of your database, and it changes nothing.
+  </dd>
+  <dt>Configuration</dt>
+  <dd>
+    The sizes and limits of each resource, before and after the load of every execution, so a change
+    in between is seen.
+  </dd>
+  <dt>Measurements</dt>
+  <dd>
+    Instances, concurrent requests, processor, memory, connections and requests, one value for each
+    minute. Google publishes them late, so Kronos asks first
+    <strong>7 minutes after the load</strong>
+    and then every 2 minutes, at most 10 times. The report says “Pending” until then and fills in by
+    itself.
+  </dd>
+  <dt>Missing evidence of an official run</dt>
+  <dd>Kronos asks again every 6 hours, for 7 days after the load.</dd>
+</dl>
+
+<h3>How to read it</h3>
+<dl class="terms">
+  <dt>Average and highest minute</dt>
+  <dd>
+    Google measures once per minute. Shorter peaks stay invisible, and a race is shorter than one
+    minute: it often has no average, and its values cannot show the burst.
+  </dd>
+  <dt>Latency measured by Cloud Run</dt>
+  <dd>
+    Time inside Google, for every request of the service, also Seed and Audit. The answer times of
+    Kronos also contain the network. The two are shown apart and are not the same number.
+  </dd>
+  <dt>Load generator of Kronos</dt>
+  <dd>
+    In every report, also without Google Cloud: the processor, memory, network and virtual users of
+    Kronos itself, and whether there is a sign that Kronos was the limit. “No sign” is not a proof.
+  </dd>
+  <dt>Two high values at the same time</dt>
+  <dd>They make a cause likely. They do not prove it.</dd>
+  <dt>Published reports</dt>
+  <dd>
+    They show the sizes and measurements, but no project, service or instance name. Everybody with a
+    role on the application sees the names.
+  </dd>
+</dl>
+
+<h3>When a value is missing</h3>
+<p>
+  A missing value says why. It is never shown as zero. “Collect again” reads the values of the same
+  run, without repeating it.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">The report says</th>
+      <th scope="col">What to do</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (reason of missing; track reason.text) {
+      <tr>
+        <th scope="row">{{ reason.text }}</th>
+        <td>{{ reason.action }}</td>
+      </tr>
+    }
+  </tbody>
+</table>
+
+<h3>The official record</h3>
+<p>
+  The header of a report shows, apart from the verdict, whether the run is a complete official
+  benchmark and whether its infrastructure evidence is complete, pending or incomplete, and why. A
+  run that ended before all its executions ran is never a complete official benchmark, whatever its
+  evidence. Runs from before this rule, and runs started from the command line, show that their
+  official record was not assessed.
+</p>
+
+<h3>Your own tools in Google Cloud</h3>
+<p>
+  For more detail, look into your project yourself: Metrics Explorer for measurements, Logs Explorer
+  for the logs of a service, Query Insights for slow database queries. The report gives the start
+  and the end of the load to search for. These are tools of Google. Kronos does not open, read or
+  need them.
+</p>

@@ -13,7 +13,20 @@
   background: transparent;
 }
 
+// The help stands beside the button, because a link inside a button cannot be used.
+.top {
+  display: flex;
+  align-items: center;
+
+  kronos-guide-link {
+    flex: none;
+    margin-right: 1rem;
+  }
+}
+
 .header {
+  flex: 1;
+  min-width: 0;
   margin: 0;
   font: inherit;
 }

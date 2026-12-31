@@ -1,6 +1,60 @@
 <p>
-  These rules are the same for <strong>Seed, Audit and Cleanup</strong>. The next three sections
-  describe what is different.
+  Seed, Audit and Cleanup are the <strong>management APIs</strong>. A benchmark needs known users
+  and free spaces before it, and the stored facts after it. Only your application can create and
+  report them, because Kronos never connects to your database.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">API</th>
+      <th scope="col">What it does</th>
+      <th scope="col">When Kronos calls it</th>
+      <th scope="col">What you set in Kronos</th>
+      <th scope="col">Own fields?</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/seed">Seed</a></th>
+      <td>Creates test users and 80 free spaces, and returns them</td>
+      <td>Before every execution, once for each 250 users</td>
+      <td>The path, the format, the amounts and the login of the users</td>
+      <td>
+        <strong>Yes, you can map them:</strong>&ngsp;<a routerLink="/my-app/guide/formats"
+          >standard or custom format</a
+        >
+      </td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/audit">Audit</a></th>
+      <td>Reports what is stored</td>
+      <td>After every load, and once after a cleanup</td>
+      <td>Only the path</td>
+      <td><strong>No.</strong> The format is fixed</td>
+    </tr>
+    <tr>
+      <th scope="row"><a routerLink="/my-app/guide/cleanup">Cleanup</a></th>
+      <td>Removes the test data of one batch</td>
+      <td>
+        Between two executions, after a cancelled run, and when you click “Clean up”. The data of
+        the last execution stays until then, also after a fail
+      </td>
+      <td>Only the path</td>
+      <td><strong>No.</strong> The format is fixed</td>
+    </tr>
+  </tbody>
+</table>
+<p>
+  <strong>A mapping connects names, nothing more.</strong> It says which value of Kronos goes into
+  which field of your Seed request, and in which field of your Seed response Kronos finds what it
+  needs. It cannot create a missing value and never changes your application. The management key is
+  one for all three: <a routerLink="/my-app/guide/authentication">authentication</a>.
+</p>
+<p>
+  The <strong>Kronos plugin for Claude Code</strong> can write this configuration, and add the three
+  APIs to your application after you approve its plan. It is optional:
+  <a routerLink="/my-app/guide/tools">tools for development</a>. The rules below are the same for
+  all three APIs.
 </p>
 
 <h3>The request</h3>
@@ -125,4 +179,19 @@
     accounts. Offer them only in an isolated test environment, never next to real customers.
   </li>
   <li>Never write the management key or the logins of users into your logs.</li>
+</ul>
+
+<h3>Common mistakes</h3>
+<ul>
+  <li>Answering 201 or 204. Only 200 with a JSON body means success.</li>
+  <li>
+    A path that is right alone, but is added to a base URL that already contains a part of it.
+  </li>
+  <li>
+    Trying to map Audit or Cleanup. Give your application a small API that answers in the fixed
+    format instead.
+  </li>
+  <li>
+    A gateway or a login page before the three APIs, which answers in place of your application.
+  </li>
 </ul>

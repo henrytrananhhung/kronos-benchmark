@@ -21,6 +21,7 @@ import { LARGE_DIALOG } from '~/shared/utils/dialogs';
 import { poll } from '~/shared/utils/polling';
 import { PortalCall } from '~/shared/utils/portal-call';
 import { CopyBlockComponent } from '../copy-block/copy-block.component';
+import { GuideLinkComponent } from '../guide-link/guide-link.component';
 import { MessageComponent } from '../message/message.component';
 import { StatusIndicatorComponent } from '../status-indicator/status-indicator.component';
 
@@ -73,6 +74,7 @@ const STATES: Record<ComponentState, { status: string; label: string }> = {
   imports: [
     CopyBlockComponent,
     DatePipe,
+    GuideLinkComponent,
     MatButtonModule,
     MatDialogModule,
     MatFormFieldModule,

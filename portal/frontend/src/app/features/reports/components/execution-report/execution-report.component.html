@@ -601,7 +601,9 @@
         class="error-statuses mt-3"
         [attr.aria-label]="'HTTP status of the errors: ' + workload.id"
       >
-        <h4 class="mb-1">HTTP status of the errors</h4>
+        <h4 class="mb-1 flex items-center gap-2">
+          HTTP status of the errors <kronos-guide-link compact section="troubleshooting" />
+        </h4>
         @if (errors.shared) {
           <p>Only people with a role on the application see it.</p>
         } @else if (!errors.recorded) {

@@ -1,3 +1,17 @@
+// The help beside the title. Material leaves out the space above the content only directly below its own title.
+.title {
+  display: flex;
+  align-items: center;
+
+  kronos-guide-link {
+    margin-right: 1.5rem;
+  }
+
+  + mat-dialog-content {
+    padding-top: 0;
+  }
+}
+
 h3 {
   margin: 1.5rem 0 0.5rem;
   font: var(--mat-sys-title-medium);

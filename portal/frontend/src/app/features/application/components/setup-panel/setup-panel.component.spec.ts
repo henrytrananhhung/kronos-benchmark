@@ -1,5 +1,6 @@
 import { Component, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { GuideSectionId } from '~/shared/utils/guide-sections';
 import { PanelState, SetupPanelComponent } from './setup-panel.component';
 
 @Component({
@@ -10,6 +11,7 @@ import { PanelState, SetupPanelComponent } from './setup-panel.component';
     [state]="state()"
     [stateLabel]="label()"
     [expanded]="expanded()"
+    [guide]="guide()"
     (toggled)="expanded.set(!expanded())"
     ><input aria-label="Inside"
   /></kronos-setup-panel>`,
@@ -18,6 +20,7 @@ class HostComponent {
   readonly state = signal<PanelState>('open');
   readonly label = signal('1 to do');
   readonly expanded = signal(false);
+  readonly guide = signal<GuideSectionId | undefined>(undefined);
 }
 
 describe('SetupPanelComponent', () => {
@@ -47,6 +50,19 @@ describe('SetupPanelComponent', () => {
     const region = element.querySelector('[role="region"]')!;
     expect(toggle().getAttribute('aria-controls')).toBe(region.id);
     expect(region.querySelector('[aria-label="Inside"]')).not.toBeNull();
+  });
+
+  it('shows help beside the button, which opens the guide and not the section', () => {
+    expect(element.querySelector('kronos-guide-link')).toBeNull();
+
+    fixture.componentInstance.guide.set('formats');
+    fixture.detectChanges();
+
+    const help = element.querySelector<HTMLAnchorElement>('kronos-guide-link a')!;
+    expect(help.getAttribute('href')).toBe('/my-app/guide/formats');
+    expect(help.target).toBe('_blank');
+    expect(toggle().contains(help)).toBe(false);
+    expect(toggle().getAttribute('aria-expanded')).toBe('false');
   });
 
   it('offers to edit a complete section and gives help sections no state', () => {

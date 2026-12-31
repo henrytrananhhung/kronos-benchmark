@@ -1,7 +1,10 @@
 @let result = execution();
 @let id = result.workload.id;
 <section class="mb-6" [attr.aria-labelledby]="'infrastructure-' + id">
-  <h3 id="infrastructure-{{ id }}" class="section-heading">Google Cloud infrastructure</h3>
+  <div class="flex items-center gap-2">
+    <h3 id="infrastructure-{{ id }}" class="section-heading">Google Cloud infrastructure</h3>
+    <kronos-guide-link compact section="monitoring" />
+  </div>
   <p class="mb-2">
     Evidence for finding a cause, measured by Google. It never changes the result, and a value that
     was not collected is shown as missing, never as zero.

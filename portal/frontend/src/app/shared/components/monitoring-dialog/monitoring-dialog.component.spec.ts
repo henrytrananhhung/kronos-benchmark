@@ -144,6 +144,15 @@ describe('MonitoringDialogComponent', () => {
     expect(button('Approve project team-x-project')).toBeUndefined();
   });
 
+  it('has help beside its title that opens a new tab, so nothing that was typed is lost', () => {
+    open(EMPTY);
+    const help = element.querySelector<HTMLAnchorElement>('.title kronos-guide-link a')!;
+
+    expect(help.getAttribute('href')).toBe('/my-app/guide/monitoring');
+    expect(help.target).toBe('_blank');
+    expect(element.querySelector('h2')!.contains(help)).toBe(false);
+  });
+
   it('allows no more resources than the backend says', () => {
     open({ ...EMPTY, limits: { CLOUD_RUN: 2, CLOUD_SQL: 2, REDIS: 2 } });
     button('Add another Cloud Run service')!.click();

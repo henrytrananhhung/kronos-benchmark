@@ -119,8 +119,9 @@ full qualification.
 ## Claude Code plugin
 
 - **A release after 0.3.1 is due** ([decision 90](decisions.md#claude-code-plugin)) and not approved: the shipped integration guide and
-  workloads now say that Cloud Run and Cloud SQL are required for official runs, that Redis is optional, and how the report is built.
-  Until then, teams with the plugin read the older text. The portal and its answers to the plugin did not change.
+  workloads now say that Cloud Run and Cloud SQL are required for official runs, that Redis is optional, how the report is built, when
+  Kronos really calls Cleanup, where to look when something fails (sections 9 to 11), and why first come, first served is not
+  verified. Until then, teams with the plugin read the older text. The portal's answers to the plugin did not change.
 - **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `async`, `hybrid`, `async-audit`, `variant` and
   `implement-lifecycle`: the last two before the last changes of the skills, and all of them before the types and the rule for
   `null` in section 5 of the integration guide and before the packages of the mock changed. No case has run against its current

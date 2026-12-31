@@ -88,10 +88,8 @@
     <li>Your price must be USD 10 for a reservation.</li>
     <li>
       The report shows how close together the requests started. Kronos does not check who was first:
-      “first come, first served” is never reported as verified. Your application may decide the
-      order with a fair lock, a database lock or a queue, and the network may change the order on
-      the way, so the send times of Kronos do not show it. “Not verified” does not mean that the
-      rule is missing; whether it is implemented needs a review of your application's design.
+      “first come, first served” is never reported as verified.
+      <a routerLink="/my-app/guide/reports">Understanding reports</a> says why.
     </li>
   </ul>
 

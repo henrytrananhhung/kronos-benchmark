@@ -1,4 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
+import { GuideSectionId } from '~/shared/utils/guide-sections';
 
 /** How far a section is. "info" sections hold help and never count as unfinished. */
 export type PanelState = 'done' | 'open' | 'wrong' | 'optional' | 'info';
@@ -11,6 +13,7 @@ let next = 0;
  */
 @Component({
   selector: 'kronos-setup-panel',
+  imports: [GuideLinkComponent],
   templateUrl: './setup-panel.component.html',
   styleUrl: './setup-panel.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -26,6 +29,8 @@ export class SetupPanelComponent {
   /** Short text of the state, such as "3 to do". */
   readonly stateLabel = input('');
   readonly expanded = input(false);
+  /** The section of the Integration Guide that explains this group. */
+  readonly guide = input<GuideSectionId>();
   readonly toggled = output();
 
   protected readonly id = `setup-panel-${next++}`;

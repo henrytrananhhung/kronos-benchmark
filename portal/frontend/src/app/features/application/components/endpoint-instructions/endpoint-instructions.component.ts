@@ -37,7 +37,7 @@ const INSTRUCTIONS: Record<ManagementCall, Instructions> = {
   },
   cleanup: {
     purpose:
-      'Kronos calls it after each test, also after a failed one. The format is the same for every application.',
+      'Kronos calls it between the executions of a benchmark, after a cancelled run, and when you click “Clean up”: the test data of the last execution stays until then, whatever its result was. The format is the same for every application.',
     rules: [
       'Remove only the data of this batchId: records, cache entries and waiting messages.',
       'Still working? Answer IN_PROGRESS, and Kronos asks again.',

@@ -50,9 +50,9 @@ teams, behind a Google sign-in. Contract, configuration and benchmarks are the s
    10% deposits", or "only deposits", describes only this step.
 5. **Audit** reports the stored facts, and Kronos compares them with the answers.
 6. The report is shown. **The test data of the last execution stays** in your application for investigation.
-7. **Cleanup** removes it when you ask: "Clean up" in the report, under Reports or under My App. Between the executions
-   of one benchmark, and after a cancelled or failed one, Kronos calls Cleanup by itself. The cleanup never changes the
-   verdict.
+7. **Cleanup** removes it when you ask: "Clean up" in the report, under Reports or under My App. This also holds after a
+   fail. Kronos calls Cleanup by itself only between the executions of one benchmark, after a cancelled run, and for data
+   left over by a crash of Kronos. The cleanup never changes the verdict.
 
 Editing, saving and previews never call your application. Only "Start the trial" and "Start benchmark" do.
 
@@ -62,9 +62,19 @@ Editing, saving and previews never call your application. Only "Start the trial"
 | [`contract/schemas/`](../contract/schemas) | JSON Schemas, to check your messages and your configuration automatically |
 | [`contract/examples/`](../contract/examples) | Responses and complete configurations. [`contract/README.md`](../contract/README.md) says which are shortened |
 
-The portal offers the same files as a ZIP, under "Technical references" of its guide.
-
 ## 2. Rules for Seed, Audit and Cleanup
+
+These three are the **management APIs**. A benchmark needs known users and free spaces before it, and the stored facts after
+it, and only your application can create and report them.
+
+| API | When Kronos calls it | What you set in Kronos | Own fields? |
+|---|---|---|---|
+| **Seed** | Before every execution, once for each 250 users | Path, format, amounts, login of the users | **Yes**, you can map them (section 4) |
+| **Audit** | After every load, and once after a cleanup | Only the path | **No**, the format is fixed |
+| **Cleanup** | Between two executions, after a cancelled run, and when you click "Clean up" | Only the path | **No**, the format is fixed |
+
+A mapping connects names, nothing more: which value of Kronos goes into which field of your Seed request, and where Kronos
+finds what it needs in your Seed response. It cannot create a missing value.
 
 **Address:** base URL + path. With the base URL `https://parking.example.com/bench`, Seed is
 `https://parking.example.com/bench/api/seed`. Kronos uses the base URL exactly as written, for every request, and follows
@@ -423,10 +433,13 @@ and changes nothing in a benchmark.
    failure of your application). When Kronos sent less than planned and knows why, the report shows the shortfall and says
    that the target was not reached, but the verdict stays. A refusal such as "space taken" is correct behaviour, not an error. The verdict judges
    what your application stored. Errors, missing answers and answer times are shown beside it, "reported, not judged",
-   until limits for them are approved. First come, first served is not verified by Kronos: the order is decided inside
-   your application, for example by a lock or a queue, and needs a separate review of its design.
+   until limits for them are approved.
 
-The guide in the portal lists the messages of Kronos with their likely cause under "Troubleshooting".
+**First come, first served is always "Not verified"**, neither a pass nor a fail. The rule is about the order in which
+requests arrive in your application, and Kronos sees only when it sent them and when the answers came. Requests of a race
+overlap, the network may reorder them, and the one that came first may be answered last. Increasing reservation numbers prove
+nothing either: a number is given when your application works on a request, not when it arrives. Whether your lock or queue
+keeps the order needs a separate review of its design.
 
 ### Checklist before the first trial
 
@@ -436,6 +449,66 @@ The guide in the portal lists the messages of Kronos with their likely cause und
 - [ ] The totals of Audit equal the number of records in its lists
 - [ ] Cleanup can be repeated, and Audit then shows only zeros
 - [ ] Other data in the environment is untouched
+
+## 9. When something fails
+
+Kronos records what it sent and what came back, but **never the body of a response**, because that could contain personal data or
+a login. Why your application answered so is only in its own logs, and writing them is the task of your team.
+
+The report and the trial show how many requests failed, for which API and with which HTTP status. An answer that no rule
+describes is an error too. **What a status says, every message of Kronos with its likely cause, and what only your own logs can
+show** are in the guide of the portal under "Troubleshooting".
+
+- **Write into your logs:** `runId` and `batchId` for Seed, Audit and Cleanup; time, path, user ID, space, status and exception for
+  your business APIs. Never the management key, a login header or a password.
+- **To tell requests apart,** put `{{operation.uuid}}` into a header of your request, such as `X-Request-Id`, and log it. Requests of
+  the load have the user agent `kronos-benchmark`.
+- **Single requests:** the evidence ZIP of a report has a file `records.txt` with one line for each request: number, time sent, time
+  ended (milliseconds since 1970, UTC), HTTP status (0 without an answer), result, reason, duration in milliseconds, the ID from
+  your answer, and the error code of k6.
+
+## 10. Infrastructure monitoring
+
+Only a **shared** Kronos has it. It reads how much your Google Cloud resources were used during a load and shows it in the
+report, to help finding a cause. It never changes the verdict.
+
+| Service | Official benchmarks | Trials, custom benchmarks | Role of the Kronos account |
+|---|---|---|---|
+| Cloud Run | **Required** | Optional | `roles/run.viewer` |
+| Cloud SQL | **Required** | Optional | `roles/cloudsql.viewer` |
+| Memorystore for Redis | Optional | Optional | `roles/redis.viewer`, only when you name an instance |
+
+The measurements need `roles/monitoring.viewer` as well. All roles only read, a smaller custom role is possible, and there is no
+key. Other services, such as GKE or other databases, cannot be monitored.
+
+- **Set it up once,** under My App, "Manage", "Infrastructure monitoring": say where the application runs, name the resources, let an
+  administrator approve the project, run the shown commands in Google Cloud, press "Check access", and confirm that nothing is
+  left out. An access check counts for one hour.
+- **What Kronos reads:** Cloud Monitoring for the measurements, one value for each minute; the APIs of Cloud Run, Cloud SQL and
+  Memorystore for the configured sizes, before and after each load. It reads no logs, no dashboards and no data of a
+  database.
+- **When:** first 7 minutes after the load, because Google publishes late, then every 2 minutes, at most 10 times. For an official run
+  with missing evidence, again every 6 hours for 7 days.
+- **A missing value says why** and is never shown as zero: not published yet, no permission, not found, no measurement for this time, API not
+  enabled, or an unexpected answer. "Collect again" reads the values of the same run.
+- **For more detail,** use Google's own tools in your project, such as Metrics Explorer, Logs Explorer and Query Insights, for the times in
+  the report. Kronos does not open or need them.
+
+## 11. Tools for development
+
+**None of them is needed.** Follow the rules of your company.
+
+- **An API client** such as Postman, Bruno or curl, to try Seed, Audit and Cleanup before the first trial.
+- **The OpenAPI file and the JSON Schemas,** to create classes, and to check your responses in your own tests.
+- **A coding agent** with these files, or the Kronos plugin for Claude Code.
+- **A tunneling tool that your company allows,** ngrok for example, lets a **shared** Kronos reach an application on your own
+  computer. A local Kronos needs none: use `host.docker.internal`.
+  - Only for integration trials. A benchmark would measure the tunnel, and the plans of such tools have limits: ngrok's free
+    plan allowed 20,000 requests a month in December 2026, and an official sustained load sends 270,000.
+  - Kronos checks the address like every other one, and an administrator approves it first. A new address needs a new
+    approval and the management key again.
+  - The address is public, and the provider can read the traffic with the key and the logins. Use invented data and a key of its
+    own, never `NONE`, and stop the tunnel afterwards.
 
 ## Not supported yet
 

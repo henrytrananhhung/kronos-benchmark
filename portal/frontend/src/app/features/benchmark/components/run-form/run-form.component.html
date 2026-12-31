@@ -1,6 +1,9 @@
 <form id="run-form" class="flex flex-col gap-4" (submit)="$event.preventDefault(); start()">
   <mat-card appearance="outlined">
-    <mat-card-header><h2 mat-card-title>Choose a workload</h2></mat-card-header>
+    <mat-card-header class="items-center gap-2">
+      <h2 mat-card-title>Choose a workload</h2>
+      <kronos-guide-link compact section="benchmarks" />
+    </mat-card-header>
     <mat-card-content class="flex flex-col gap-5 pt-4">
       <kronos-preset-choice [(preset)]="preset" />
 

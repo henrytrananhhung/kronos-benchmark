@@ -104,6 +104,14 @@ describe('RunFormComponent', () => {
     fixture.detectChanges();
   }
 
+  it('explains the workloads in a new tab, so the chosen settings stay', () => {
+    answer(plan('trial', []));
+    const help = element.querySelector<HTMLAnchorElement>('mat-card-header kronos-guide-link a')!;
+
+    expect(help.getAttribute('href')).toBe('/my-app/guide/benchmarks');
+    expect(help.target).toBe('_blank');
+  });
+
   it('asks for the plan of a chosen workload at once, and only once', () => {
     answer(plan('trial', []));
     element

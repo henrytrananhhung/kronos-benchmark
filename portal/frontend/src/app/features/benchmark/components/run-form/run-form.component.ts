@@ -35,6 +35,7 @@ import {
 } from '~/shared/models/run.model';
 import { WorkloadPreview, WorkloadSettings } from '~/shared/models/workload.model';
 import { WorkloadsService } from '~/core/services/workloads.service';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
 import { MixPipe } from '~/shared/pipes/mix.pipe';
 import { CATEGORY_NAMES, PRESETS } from '~/features/benchmark/utils/presets';
 import { RunDraft } from '~/features/benchmark/services/run-draft';
@@ -80,6 +81,7 @@ function mixOf(group: MixForm): OperationMix {
   selector: 'kronos-run-form',
   imports: [
     DecimalPipe,
+    GuideLinkComponent,
     LoadTermsComponent,
     MatButtonModule,
     MatCardModule,

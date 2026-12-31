@@ -40,6 +40,14 @@ describe('HeaderComponent', () => {
     expect(page.textContent).toContain('Sign out');
   });
 
+  it('opens the Integration Guide in a new tab, so that the page keeps what is not saved', () => {
+    const page = render((request) => request.flush({ email: 'local', admin: true, mode: 'LOCAL' }));
+    const link = page.querySelector<HTMLAnchorElement>('a.guide')!;
+
+    expect(link.getAttribute('href')).toBe('/my-app/guide');
+    expect(link.target).toBe('_blank');
+  });
+
   it('explains why an account cannot use Kronos', () => {
     const page = render((request) =>
       request.flush(

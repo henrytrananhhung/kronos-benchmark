@@ -1,10 +1,11 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 
 /** Section "Understanding reports" of the Integration Guide. */
 @Component({
   selector: 'kronos-guide-reports',
-  imports: [StatusIndicatorComponent],
+  imports: [RouterLink, StatusIndicatorComponent],
   templateUrl: './guide-reports.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })

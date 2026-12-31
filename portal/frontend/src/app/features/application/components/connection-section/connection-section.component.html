@@ -12,6 +12,7 @@
 
 <kronos-setup-panel
   heading="Application"
+  guide="before-you-begin"
   [summary]="applicationSummary()"
   [state]="applicationState().kind"
   [stateLabel]="applicationState().label"
@@ -112,6 +113,7 @@
 
 <kronos-setup-panel
   heading="Authentication of Seed, Audit and Cleanup"
+  guide="authentication"
   [summary]="authenticationSummary()"
   [state]="authenticationState().kind"
   [stateLabel]="authenticationState().label"
@@ -205,6 +207,7 @@
 
 <kronos-setup-panel
   heading="Paths of Seed, Audit and Cleanup"
+  guide="management-api"
   [summary]="endpointsSummary()"
   [state]="endpointsState().kind === 'done' ? 'optional' : endpointsState().kind"
   [stateLabel]="
@@ -221,6 +224,10 @@
     Kronos sends <code>POST</code> requests to these paths, and only during a trial or a benchmark.
     <strong>Leave a field empty to use the standard path.</strong> A path starts with
     <code>/</code> and is added to the base URL.
+  </p>
+  <p>
+    Only the paths are set here. Audit and Cleanup always use the format of Kronos; only the fields
+    of Seed can be mapped, in the step “Test data”.
   </p>
   @for (endpoint of endpoints; track endpoint.name) {
     <mat-form-field>

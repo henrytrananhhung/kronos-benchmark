@@ -51,11 +51,11 @@ export class GuideOverviewComponent {
       what: 'Kronos compares the answers of step 6 with the facts of step 7.',
       calls: null,
     },
+    { name: 'Report', what: 'The result appears under Reports.', calls: null },
     {
       name: 'Cleanup',
-      what: 'Your application removes the test data, also after a failed test.',
+      what: 'Your application removes the test data. That of the last execution stays for investigation, whatever the result was, until you click “Clean up”.',
       calls: 'Cleanup, then one Audit that has to show zeros',
     },
-    { name: 'Report', what: 'The result appears under Reports.', calls: null },
   ];
 }

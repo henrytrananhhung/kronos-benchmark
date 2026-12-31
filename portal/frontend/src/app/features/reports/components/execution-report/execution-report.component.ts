@@ -1,6 +1,7 @@
 import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { ApiError } from '~/core/services/api-error';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { Infrastructure } from '~/shared/models/monitoring.model';
@@ -69,6 +70,7 @@ const OUTCOMES: { outcome: Outcome; label: string }[] = [
   imports: [
     ChecksTableComponent,
     DatePipe,
+    GuideLinkComponent,
     InfrastructureSectionComponent,
     MeasuredPipe,
     MessageComponent,

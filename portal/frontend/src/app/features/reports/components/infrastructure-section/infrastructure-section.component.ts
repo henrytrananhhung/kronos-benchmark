@@ -2,6 +2,7 @@ import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { ApiError } from '~/core/services/api-error';
+import { GuideLinkComponent } from '~/shared/components/guide-link/guide-link.component';
 import { MessageComponent } from '~/shared/components/message/message.component';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import {
@@ -114,6 +115,7 @@ interface ChartView {
   selector: 'kronos-infrastructure-section',
   imports: [
     DatePipe,
+    GuideLinkComponent,
     MatButtonModule,
     MeasuredPipe,
     MessageComponent,

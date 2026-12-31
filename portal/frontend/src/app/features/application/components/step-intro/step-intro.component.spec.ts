@@ -36,8 +36,11 @@ describe('StepIntroComponent', () => {
         link.getAttribute('href'),
       ]),
     ).toEqual([
-      ['Integration Guide: Authentication', '/my-app/guide/authentication'],
-      ['Integration Guide: Rules for all three', '/my-app/guide/management-api'],
+      ['Integration Guide: Authentication (opens in a new tab)', '/my-app/guide/authentication'],
+      [
+        'Integration Guide: Rules for all three (opens in a new tab)',
+        '/my-app/guide/management-api',
+      ],
     ]);
   });
 });

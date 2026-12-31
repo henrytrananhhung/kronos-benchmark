@@ -68,6 +68,19 @@ describe('GuidePageComponent', () => {
     },
   );
 
+  it('starts with the walkthrough and the technical references among the first sections', async () => {
+    const page = await open('/my-app/guide/overview');
+    const first = [...page.querySelectorAll('nav ul:first-of-type a')].map((a) => a.textContent);
+
+    expect(first).toEqual([
+      'What Kronos does',
+      'Complete walkthrough',
+      'Before you begin',
+      'What your application needs',
+      'Technical references (OpenAPI)',
+    ]);
+  });
+
   it('goes through all sections with Next, and back with Previous', async () => {
     const page = await open('/my-app/guide/overview');
     const seen = [title()];

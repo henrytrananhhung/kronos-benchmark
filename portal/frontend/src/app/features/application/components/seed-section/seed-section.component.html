@@ -13,6 +13,7 @@
 
 <kronos-setup-panel
   heading="Format of your Seed API: standard or custom"
+  guide="formats"
   [summary]="formatSummary()"
   [state]="formatState().kind"
   [stateLabel]="formatState().label"
@@ -44,8 +45,8 @@
   </mat-radio-group>
   <p>
     <strong>In both cases, your team writes the Seed API.</strong> See the
-    <a routerLink="/my-app/guide/seed">standard request and response</a> or a
-    <a routerLink="/my-app/guide/formats">complete example of a custom format</a>.
+    <a routerLink="/my-app/guide/seed" target="_blank">standard request and response</a> or a
+    <a routerLink="/my-app/guide/formats" target="_blank">complete example of a custom format</a>.
   </p>
   <div>
     <button
@@ -61,6 +62,7 @@
 
 <kronos-setup-panel
   heading="Amounts of money: dollars or cents"
+  guide="formats"
   [summary]="amountsSummary()"
   [state]="amountsState().kind"
   [stateLabel]="amountsState().label"
@@ -75,6 +77,7 @@
 
 <kronos-setup-panel
   heading="Login of your business APIs"
+  guide="authentication"
   [summary]="store.needsLogin() ? 'Every request carries the login of its user' : 'No login'"
   state="done"
   [expanded]="expanded() === 'login'"
@@ -91,6 +94,7 @@
 @if (own()) {
   <kronos-setup-panel
     heading="Request mapping: what Kronos sends to your Seed API"
+    guide="formats"
     [summary]="requestSummary()"
     [state]="requestState().kind"
     [stateLabel]="requestState().label"
@@ -100,7 +104,8 @@
     <p>
       <strong>Kronos → your Seed API.</strong> For each field of your request, choose the value that
       Kronos puts in. Kronos asks for at most 250 users per call, so a request needs a place for
-      “Users to skip” and “Users to create”.
+      “Users to skip” and “Users to create”. Only Seed is mapped: Audit and Cleanup have a fixed
+      format.
     </p>
     @if (!ownRequest()) {
       <kronos-message>
@@ -166,6 +171,7 @@
 
   <kronos-setup-panel
     heading="Response mapping: what your Seed API returns"
+    guide="formats"
     [summary]="responseSummary()"
     [state]="responseState().kind"
     [stateLabel]="responseState().label"

@@ -22,11 +22,13 @@ import { GuideCleanupComponent } from '../components/guide-cleanup/guide-cleanup
 import { GuideFormatsComponent } from '../components/guide-formats/guide-formats.component';
 import { GuideImplementationComponent } from '../components/guide-implementation/guide-implementation.component';
 import { GuideManagementComponent } from '../components/guide-management/guide-management.component';
+import { GuideMonitoringComponent } from '../components/guide-monitoring/guide-monitoring.component';
 import { GuideOverviewComponent } from '../components/guide-overview/guide-overview.component';
 import { GuidePreparationComponent } from '../components/guide-preparation/guide-preparation.component';
 import { GuideReferencesComponent } from '../components/guide-references/guide-references.component';
 import { GuideReportsComponent } from '../components/guide-reports/guide-reports.component';
 import { GuideSeedComponent } from '../components/guide-seed/guide-seed.component';
+import { GuideToolsComponent } from '../components/guide-tools/guide-tools.component';
 import { GuideTrialComponent } from '../components/guide-trial/guide-trial.component';
 import { GuideTroubleshootingComponent } from '../components/guide-troubleshooting/guide-troubleshooting.component';
 import { GuideWalkthroughComponent } from '../components/guide-walkthrough/guide-walkthrough.component';
@@ -44,9 +46,11 @@ const CONTENT: Record<GuideSectionId, Type<unknown>> = {
   formats: GuideFormatsComponent,
   'business-apis': GuideBusinessApisComponent,
   walkthrough: GuideWalkthroughComponent,
+  tools: GuideToolsComponent,
   trial: GuideTrialComponent,
   benchmarks: GuideBenchmarksComponent,
   reports: GuideReportsComponent,
+  monitoring: GuideMonitoringComponent,
   troubleshooting: GuideTroubleshootingComponent,
   references: GuideReferencesComponent,
 };

@@ -1,0 +1,101 @@
+<p>
+  <strong>Kronos needs none of these tools.</strong> They make it easier to write Seed, Audit and
+  Cleanup and to find a mistake. Follow the rules of your company when you choose one.
+</p>
+<table class="data-table">
+  <thead>
+    <tr>
+      <th scope="col">Tool</th>
+      <th scope="col">Use it to</th>
+      <th scope="col">Needed</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row"><strong>An API client</strong>, such as Postman, Bruno or curl</th>
+      <td>
+        Send the example requests of <a routerLink="/my-app/guide/seed">Seed</a>, Audit and Cleanup
+        to your application before the first trial, and copy a working request of your business APIs
+        into the setup
+      </td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>The OpenAPI file</strong></th>
+      <td>
+        Import it into the API client, or create classes from it:
+        <a routerLink="/my-app/guide/references">technical references</a>
+      </td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>The JSON Schemas</strong></th>
+      <td>
+        Check your own responses in your automated tests, with the schema library of your language
+      </td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>A coding agent</strong>, such as Claude Code or ChatGPT</th>
+      <td>
+        Give it the contract of the technical references. For Claude Code there is also a Kronos
+        plugin: it reads your application, writes the Kronos configuration, and can
+        add Seed, Audit and Cleanup after you approve its plan
+      </td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>The logs of your application</strong></th>
+      <td>
+        See why a request failed. Kronos keeps no response bodies:
+        <a routerLink="/my-app/guide/troubleshooting">where to look when something fails</a>
+      </td>
+      <td><span class="need" data-need="recommended">Recommended</span></td>
+    </tr>
+    <tr>
+      <th scope="row"><strong>A tunneling tool</strong> that your company allows</th>
+      <td>Let a shared Kronos reach an application on your own computer. See below</td>
+      <td><span class="need" data-need="optional">Optional</span></td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Your application runs on your own computer</h3>
+<p>
+  <strong>With a local Kronos you need no tunnel.</strong> Use the host name
+  <code>host.docker.internal</code> and the port of your application.
+</p>
+<p>
+  A <strong>shared</strong> Kronos accepts only a public <code>https://</code> address on port 443.
+  A tunneling tool that your company allows can give your computer such an address for an
+  <strong>integration trial</strong>. ngrok is one example.
+</p>
+<ul>
+  <li>
+    <strong>Nothing is bypassed.</strong> Kronos checks the address like every other one, and an
+    administrator approves it before the first run. A new address of the tunnel needs a new
+    approval, and the management key has to be entered again. Tools that keep one address save this
+    work.
+  </li>
+  <li>
+    <strong>Not for benchmarks.</strong> The tunnel would be measured instead of your application,
+    and most plans have limits. ngrok's free plan, for example, allowed 20,000 requests a month and
+    4,000 a minute in December 2026 (<a
+      href="https://ngrok.com/docs/pricing-limits/free-plan-limits"
+      target="_blank"
+      rel="noopener"
+      >current limits of ngrok</a
+    >). An official sustained load sends 270,000 requests in three minutes, and official benchmarks
+    on a shared Kronos also need <a routerLink="/my-app/guide/monitoring">monitoring</a>.
+  </li>
+  <li>
+    <strong>Not for a page before the application.</strong> Some tools show visitors a warning page
+    first. Kronos needs the direct answer of your application.
+  </li>
+</ul>
+<kronos-message kind="warning">
+  <strong>A tunnel makes your computer public.</strong> Everybody who learns the address can call
+  it, and the provider of the tunnel can read the traffic, also the management key and the logins of
+  the test users. Use invented data and a key of its own, never management authentication None, and
+  stop the tunnel after the trial.
+</kronos-message>
