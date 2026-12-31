@@ -18,6 +18,7 @@ const RUNNING: RunProgress = {
     verdict: null,
     official: true,
     size: null,
+    shape: null,
     cleanup: null,
     owner: 'local',
     visibility: 'PRIVATE',
