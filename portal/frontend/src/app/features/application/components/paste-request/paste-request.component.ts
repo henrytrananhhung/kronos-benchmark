@@ -130,10 +130,6 @@ export class PasteRequestComponent {
     const operation = this.operation();
     return operation ? ['operations', operation] : SEED_BODY;
   });
-  protected readonly apiName = computed(() => {
-    const operation = this.operation();
-    return operation ? 'this API' : 'your Seed API';
-  });
   /** Seed requests have fields, business requests also parts of the address and URL parameters. */
   protected readonly usesAmount = computed(() => {
     const operation = this.operation();

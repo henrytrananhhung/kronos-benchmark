@@ -267,13 +267,6 @@ export class InfrastructureSectionComponent {
     const resources = this.infrastructure()?.resources ?? [];
     return resources.length > 0 && resources.every(({ type }) => type !== 'REDIS');
   });
-  /** A load shorter than about two minutes may contain no full minute of Google's measurements. */
-  protected readonly noFullMinute = computed(() => {
-    const measured = this.resources()
-      .flatMap(({ metrics }) => metrics)
-      .filter(({ missing }) => !missing);
-    return measured.length > 0 && measured.every(({ overall }) => (overall ?? null) === null);
-  });
   /** The configuration of some resource was only read after the load, so it may have been another one then. */
   protected readonly readLate = computed(() =>
     (this.infrastructure()?.resources ?? []).some(

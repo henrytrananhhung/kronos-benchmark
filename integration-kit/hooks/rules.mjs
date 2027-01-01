@@ -35,7 +35,6 @@ const within = (p, dir) => {
   const r = path.relative(norm(dir), norm(p));
   return r === '' || (!r.startsWith('..') && !path.isAbsolute(r));
 };
-const strictlyInside = (p, dir) => within(p, dir) && !same(path.resolve(p), path.resolve(dir));
 
 /** The real path of p; for a path that does not exist yet, the real path of its nearest existing parent plus the rest. */
 export function realPath(p) {
