@@ -121,13 +121,16 @@ export class ReportsPageComponent {
       });
   }
 
-  /** Filters in the address count first, then those of the last visit. After that the address follows the filters. */
+  /**
+   * Filters in the address count first, then those of the last visit. After that the address follows the filters. The
+   * owner never stands in it, so the one that was chosen stays.
+   */
   private keepInAddress(): void {
     const route = inject(ActivatedRoute);
     const router = inject(Router);
     const asked = filtersOf(route.snapshot.queryParamMap);
     if (isFiltered(asked)) {
-      this.filters.set(asked);
+      this.filters.set({ ...asked, owner: this.filters().owner });
     }
     const query = toSignal(route.queryParamMap);
     effect(() => {

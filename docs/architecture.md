@@ -148,7 +148,10 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   nothing. The time range is the start of a run in the time zone of the browser, like every time on the page, in whole days, or in
   whole minutes where a time is typed. The filters are in the address of the page and of a report opened from it, so a reload and a
   bookmark keep them; `ReportFilters` keeps them while another page is open. Whether a custom benchmark was a race comes from the
-  workloads that the worker planned (`shape` of a run), not from its text.
+  workloads that the worker planned (`shape` of a run), not from its text. Where several people use Kronos, the owners to choose
+  from are those of the runs that the portal has sent, so nobody is named whose reports the person may not see. The chosen owner is
+  an e-mail address, and Kronos has no other name for a person, so it is the one filter that no address holds: the session storage
+  of the browser tab keeps it for a reload.
 - **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
 - **Every page load gets the version that runs, also after a deployment or a rollback.** No browser keeps the entry page
   (`WebConfiguration`), because it names the files of one release. Those may be kept: a changed file gets another name. A page

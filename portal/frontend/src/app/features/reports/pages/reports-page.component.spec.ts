@@ -48,6 +48,7 @@ describe('ReportsPageComponent', () => {
   let fixture: ComponentFixture<ReportsPageComponent>;
 
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers();
     TestBed.configureTestingModule({
       providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
@@ -286,6 +287,48 @@ describe('ReportsPageComponent', () => {
       expect(page().textContent).toContain('The newest 50 of 100 runs');
     });
 
+    describe('of several people', () => {
+      const owner = () => page().querySelector('#more-filters')!.textContent;
+      const signIn = (mode: string) => {
+        http.expectOne('/api/me').flush({ email: 'anna@example.org', admin: false, mode });
+        fixture.detectChanges();
+      };
+
+      it('filters all runs by their owner, together with the other filters', () => {
+        signIn('IAP');
+        answer(
+          Array.from({ length: 130 }, (_, i) =>
+            run(`r${130 - i}`, {
+              owner: i % 2 ? 'ben@example.org' : 'anna@example.org',
+              verdict: i < 120 ? 'PASS' : 'FAIL',
+            }),
+          ),
+        );
+        filter({ owner: 'ben@example.org' });
+        expect(owner()).toContain('Owner');
+        expect(status()).toBe('65 of 130 runs');
+        expect(shown()).toHaveLength(50);
+        expect(page().textContent).toContain('The newest 50 of 65 runs');
+
+        filter({ owner: 'ben@example.org', verdict: 'FAIL' });
+        expect(shown()).toEqual(['r9', 'r7', 'r5', 'r3', 'r1']);
+
+        page().querySelector<HTMLButtonElement>('button.reset')!.click();
+        fixture.detectChanges();
+        expect(status()).toBe('130 of 130 runs');
+      });
+
+      it('has no owner where one person uses Kronos', () => {
+        signIn('LOCAL');
+        answer([run('r1')]);
+        page().querySelector<HTMLButtonElement>('button.more')!.click();
+        fixture.detectChanges();
+
+        expect(owner()).toContain('Application');
+        expect(owner()).not.toContain('Owner');
+      });
+    });
+
     it('names the days of a period, and goes on to the next day while it is open', () => {
       vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 58));
       const late = run('r1', { requestedAt: new Date(2026, 11, 31, 23, 0).toISOString() });
@@ -371,6 +414,32 @@ describe('ReportsPageComponent', () => {
       TestBed.inject(ReportFilters).current.set(NO_FILTERS);
       await settle();
       expect(address()).toBe('/reports');
+    });
+
+    it('never names the owner, who stays for a reload and for the way back from a report', async () => {
+      const owner = 'anna@example.org';
+      await visit('/reports?verdict=FAIL');
+      TestBed.inject(ReportFilters).current.update((current) => ({ ...current, owner }));
+      await settle();
+      expect(address()).toBe('/reports?verdict=FAIL');
+
+      await harness.navigateByUrl('/reports/r1?verdict=FAIL');
+      await harness.navigateByUrl('/reports?verdict=FAIL');
+      await settle();
+      expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL', owner });
+
+      await visit(address());
+      await settle();
+      expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL', owner });
+      expect(address()).toBe('/reports?verdict=FAIL');
+    });
+
+    it('takes no owner from an address, and removes it there', async () => {
+      await visit('/reports?verdict=FAIL&owner=anna@example.org');
+      await settle();
+
+      expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL' });
+      expect(address()).toBe('/reports?verdict=FAIL');
     });
 
     it('gets the filters again when a link to Reports leaves them out', async () => {

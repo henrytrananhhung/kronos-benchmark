@@ -18,7 +18,7 @@
 @if (runs()?.length === 0) {
   <p>No benchmark has run yet. <a routerLink="/run">Start the first one</a>.</p>
 } @else if (runs(); as all) {
-  <kronos-report-filters [runs]="all" [range]="period()" />
+  <kronos-report-filters [runs]="all" [range]="period()" [severalPeople]="severalPeople()" />
   <p class="my-3" role="status">
     <strong>{{ matching().length }}</strong> of {{ all.length }} runs
     @if (range(); as limits) {

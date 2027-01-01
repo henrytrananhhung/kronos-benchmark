@@ -93,6 +93,14 @@
             }
           </mat-select>
         </mat-form-field>
+        @if (withOwner()) {
+          <kronos-owner-filter
+            class="w-72"
+            [runs]="runs()"
+            [owner]="filters().owner"
+            (ownerChange)="change({ owner: $event })"
+          />
+        }
         <mat-form-field class="w-44">
           <mat-label>Workload</mat-label>
           <mat-select [value]="filters().workload" (valueChange)="change({ workload: $event })">

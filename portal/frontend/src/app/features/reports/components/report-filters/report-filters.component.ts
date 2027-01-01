@@ -28,6 +28,7 @@ import {
   VERDICTS,
   WORKLOADS,
 } from '~/features/reports/utils/run-filters';
+import { OwnerFilterComponent } from '../owner-filter/owner-filter.component';
 import { PeriodShortcutsComponent } from '../period-shortcuts/period-shortcuts.component';
 
 type End = 'from' | 'to';
@@ -60,14 +61,17 @@ function dateOf(day: string): Date | null {
     MatFormFieldModule,
     MatInputModule,
     MatSelectModule,
+    OwnerFilterComponent,
   ],
   providers: provideDayFirstDates(),
   templateUrl: './report-filters.component.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ReportFiltersComponent {
-  /** All runs that the person may see, for the names of their applications. */
+  /** All runs that the person may see, for the names of their applications and owners. */
   readonly runs = input.required<RunSummary[]>();
+  /** Whether several people use this Kronos. Otherwise every run has the same owner. */
+  readonly severalPeople = input(false);
   /** What the period of the filters means now. */
   readonly range = input.required<TimeRange>();
 
@@ -97,6 +101,8 @@ export class ReportFiltersComponent {
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
+  /** What narrows the list is always visible, also before the portal has said whether several people use it. */
+  protected readonly withOwner = computed(() => this.severalPeople() || !!this.filters().owner);
   /** The first and the last day in the two fields, also of a period that was chosen with one click. */
   protected readonly ends = computed((): Record<End, Moment> => {
     const { period, from, to } = this.filters();
@@ -115,9 +121,9 @@ export class ReportFiltersComponent {
   protected readonly noDate = signal('');
   /** How many filters under "More filters" narrow the list. */
   protected readonly more = computed(() => {
-    const { applicationId, workload } = this.filters();
-    return [applicationId, workload, this.ends().from.time, this.ends().to.time].filter(Boolean)
-      .length;
+    const { applicationId, owner, workload } = this.filters();
+    const { from, to } = this.ends();
+    return [applicationId, owner, workload, from.time, to.time].filter(Boolean).length;
   });
   /** Open when a filter in it counts, for example after a reload. It can be closed again. */
   protected readonly open = linkedSignal<boolean, boolean>({

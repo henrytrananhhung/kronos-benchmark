@@ -57,7 +57,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 
 | Check | Passes when |
 |---|---|
-| Isolation, two accounts | The participant sees no application, report or run ID of the administrator; a copied report address says that it does not exist; the administrator's application ID is refused as taken; a save in an outdated tab is refused |
+| Isolation, two accounts | The participant sees no application, report or run ID of the administrator, and under "Owner" in the filters of Reports only owners of reports in their list; a copied report address says that it does not exist; the administrator's application ID is refused as taken; a save in an outdated tab is refused |
 | Target approval | The start is refused until the administrator has approved the destination; with another address it waits again |
 | First run by a participant at an approved target, one trial through Cloud NAT | All requests sent, 0 dropped, no technical error; Seed and Audit work. A FAIL that the application deserves also passes |
 | One benchmark at a time | While it runs, nobody else can start one; without a role on the application a person learns only "busy" |
@@ -200,6 +200,8 @@ Integration and portal:
   a person's list keeps the application until the page is reloaded; a start from it is refused.
 - Whoever goes from the progress of a running benchmark back to the form can press Start for up to 2 seconds, until the page has
   asked for the state of the worker. Such a start is refused.
+- Kronos knows a person only by the e-mail address. So the filter "Owner" of Reports offers no display names, and a link or a bookmark
+  never carries the chosen owner.
 - **Reports reads and sends every run,** also those that it does not draw yet, and asks for all of them again every 5 seconds, so it
   gets slower with each run. My App and Run Benchmark read every run too, for the last results of the applications.
 

@@ -44,11 +44,16 @@ export const VERDICTS: Option<string>[] = [
   'NOT_STARTED',
 ].map((value) => ({ value, label: statusLabel(value) }));
 
+/** Instead of an email address: a run from the command line, or from before owners were recorded. */
+export const UNKNOWN_OWNER = 'unknown';
+
 /** What the list of runs shows. An empty text leaves this filter out; all others have to fit together. */
 export interface RunFilters {
   /** A part of the name or the ID of the application, or of the run ID. */
   search: string;
   applicationId: string;
+  /** Of the application when the run was started, or UNKNOWN_OWNER. */
+  owner: string;
   /** The verdict, or the state of a run that has none yet. */
   verdict: string;
   category: RunCategory | '';
@@ -66,6 +71,7 @@ export interface RunFilters {
 export const NO_FILTERS: RunFilters = {
   search: '',
   applicationId: '',
+  owner: '',
   verdict: '',
   category: '',
   workload: '',
@@ -76,18 +82,30 @@ export const NO_FILTERS: RunFilters = {
 
 const NAMES = Object.keys(NO_FILTERS) as (keyof RunFilters)[];
 
-/** The filters as parameters of the address. Only what narrows the list is there. */
+function narrowing(filters: RunFilters): (keyof RunFilters)[] {
+  return NAMES.filter((name) => filters[name] !== NO_FILTERS[name]);
+}
+
+/**
+ * The filters as parameters of the address. Only what narrows the list is there, and never the owner: an address is
+ * copied, kept and logged, and the owner is the email address of a person.
+ */
 export function queryOf(filters: RunFilters): Partial<Record<keyof RunFilters, string>> {
   return Object.fromEntries(
-    NAMES.filter((name) => filters[name] !== NO_FILTERS[name]).map((name) => [name, filters[name]]),
+    narrowing(filters)
+      .filter((name) => name !== 'owner')
+      .map((name) => [name, filters[name]]),
   );
 }
 
 export function isFiltered(filters: RunFilters): boolean {
-  return Object.keys(queryOf(filters)).length > 0;
+  return narrowing(filters).length > 0;
 }
 
-/** The filters in an address. Somebody may have changed it by hand, so what is not known is left out. */
+/**
+ * The filters in an address, which never names an owner. Somebody may have changed it by hand, so what is not known is
+ * left out.
+ */
 export function filtersOf(query: ParamMap): RunFilters {
   const text = (name: keyof RunFilters) => query.get(name) ?? '';
   const one = <T extends string>(name: keyof RunFilters, options: Option<T>[]) =>
@@ -101,6 +119,7 @@ export function filtersOf(query: ParamMap): RunFilters {
   return {
     search: text('search'),
     applicationId: text('applicationId'),
+    owner: NO_FILTERS.owner,
     verdict: one('verdict', VERDICTS) ?? '',
     category: one('category', CATEGORIES) ?? '',
     workload: one('workload', WORKLOADS) ?? '',
@@ -163,6 +182,11 @@ export function lastMinute({ before }: TimeRange): Date | null {
   return before && new Date(before.getTime() - MINUTE);
 }
 
+/** How the filter names the owner of a run. */
+export function ownerOf({ owner }: RunSummary): string {
+  return owner ?? UNKNOWN_OWNER;
+}
+
 function workloadOf({ preset, shape }: RunSummary): string | null {
   return preset === 'custom' ? shape && `custom-${shape.toLowerCase()}` : preset;
 }
@@ -178,6 +202,7 @@ export function filterRuns(
     const started = Date.parse(run.requestedAt);
     return (
       (!filters.applicationId || run.applicationId === filters.applicationId) &&
+      (!filters.owner || ownerOf(run) === filters.owner) &&
       (!filters.verdict || (run.verdict ?? run.state) === filters.verdict) &&
       (!filters.category || run.category === filters.category) &&
       (!filters.workload || workloadOf(run) === filters.workload) &&

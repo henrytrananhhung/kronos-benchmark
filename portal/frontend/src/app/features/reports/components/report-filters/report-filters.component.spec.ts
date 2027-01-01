@@ -4,18 +4,21 @@ import { ReportFilters } from '~/features/reports/services/report-filters';
 import { NO_FILTERS, rangeOf, RunFilters } from '~/features/reports/utils/run-filters';
 import { ReportFiltersComponent } from './report-filters.component';
 
+const ANNA = 'anna@example.org';
+const BEN = 'ben@example.org';
 const RUNS = [
-  { applicationId: 'x-2', applicationName: 'Parking' },
-  { applicationId: 'x-1', applicationName: 'Parking' },
-  { applicationId: 'a', applicationName: 'Airport' },
-  { applicationId: 'a', applicationName: 'Airport, its older name' },
-  { applicationId: null, applicationName: null },
+  { applicationId: 'x-2', applicationName: 'Parking', owner: BEN },
+  { applicationId: 'x-1', applicationName: 'Parking', owner: ANNA },
+  { applicationId: 'a', applicationName: 'Airport', owner: BEN },
+  { applicationId: 'a', applicationName: 'Airport, its older name', owner: BEN },
+  { applicationId: null, applicationName: null, owner: null },
 ] as RunSummary[];
 
 describe('ReportFiltersComponent', () => {
   let fixture: ComponentFixture<ReportFiltersComponent>;
 
   beforeEach(() => {
+    sessionStorage.clear();
     vi.useFakeTimers({ now: new Date(2026, 11, 31, 15, 30), toFake: ['Date'] });
     fixture = TestBed.createComponent(ReportFiltersComponent);
     fixture.componentRef.setInput('runs', RUNS);
@@ -141,6 +144,35 @@ describe('ReportFiltersComponent', () => {
     press(more());
     expect(field('Application')).toBeUndefined();
     expect(more().textContent?.trim()).toBe('More filters (2)');
+  });
+
+  it('counts the owner among the other filters, and lets it go with the reset', () => {
+    fixture.componentRef.setInput('severalPeople', true);
+    press(more());
+    choose('Application', 'Airport');
+    press(input('Owner'));
+    press(
+      [...document.querySelectorAll<HTMLElement>('mat-option')].find(
+        (one) => one.textContent?.trim() === BEN,
+      )!,
+    );
+
+    expect(filters()).toEqual({ ...NO_FILTERS, applicationId: 'a', owner: BEN });
+    expect(input('Owner').value).toBe(BEN);
+    expect(more().textContent?.trim()).toBe('Fewer filters (2)');
+
+    press(reset());
+    expect(filters()).toEqual(NO_FILTERS);
+    expect(input('Owner').value).toBe('');
+  });
+
+  it('has no owner for one person, unless one narrows the list', () => {
+    press(more());
+    expect(field('Owner')).toBeUndefined();
+
+    show({ ...NO_FILTERS, owner: BEN });
+    expect(input('Owner').value).toBe(BEN);
+    expect(more().textContent?.trim()).toBe('Fewer filters (1)');
   });
 
   it('combines the filters and resets all of them at once', () => {

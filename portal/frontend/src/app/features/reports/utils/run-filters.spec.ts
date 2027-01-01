@@ -10,10 +10,13 @@ import {
   queryOf,
   rangeOf,
   RunFilters,
+  UNKNOWN_OWNER,
 } from './run-filters';
 
 /** Thursday, in the time zone of the browser. */
 const NOW = new Date(2026, 11, 31, 15, 30);
+const ANNA = 'anna@example.org';
+const BEN = 'ben@example.org';
 
 function run(runId: string, changes: Partial<RunSummary> = {}): RunSummary {
   return {
@@ -25,6 +28,7 @@ function run(runId: string, changes: Partial<RunSummary> = {}): RunSummary {
     requestedAt: NOW.toISOString(),
     state: 'FINISHED',
     verdict: 'PASS',
+    owner: ANNA,
     ...changes,
   } as RunSummary;
 }
@@ -39,9 +43,15 @@ function found(runs: RunSummary[], filters: Partial<RunFilters>, now = NOW): str
 
 describe('filterRuns', () => {
   const runs = [
-    run('20261231-1', { preset: 'race', category: 'OFFICIAL', verdict: 'FAIL' }),
-    run('20261231-2', { applicationId: 'garage-7', applicationName: 'City Garage' }),
-    run('20261231-3', { preset: 'custom', category: 'CUSTOM', shape: 'RACE', verdict: 'FAIL' }),
+    run('20261231-1', { preset: 'race', category: 'OFFICIAL', verdict: 'FAIL', owner: ANNA }),
+    run('20261231-2', { applicationId: 'garage-7', applicationName: 'City Garage', owner: BEN }),
+    run('20261231-3', {
+      preset: 'custom',
+      category: 'CUSTOM',
+      shape: 'RACE',
+      verdict: 'FAIL',
+      owner: null,
+    }),
     run('20261231-6', { preset: 'custom', category: 'CUSTOM', shape: 'SUSTAINED' }),
     run('20261231-4', { state: 'RUNNING', verdict: null }),
     run('20261231-5', {
@@ -60,6 +70,9 @@ describe('filterRuns', () => {
 
   it.each<[string, Partial<RunFilters>, string[]]>([
     ['application', { applicationId: 'garage-7' }, ['20261231-2']],
+    ['owner', { owner: BEN }, ['20261231-2']],
+    ['owner that is not known', { owner: UNKNOWN_OWNER }, ['20261231-3']],
+    ['an owner without a run', { owner: 'carl@example.org' }, []],
     ['verdict', { verdict: 'FAIL' }, ['20261231-1', '20261231-3']],
     ['state of a run without a verdict', { verdict: 'RUNNING' }, ['20261231-4']],
     ['kind', { category: 'OFFICIAL' }, ['20261231-1']],
@@ -70,6 +83,7 @@ describe('filterRuns', () => {
     ['application ID', { search: 'garage-7' }, ['20261231-2']],
     ['run ID', { search: '1231-3' }, ['20261231-3']],
     ['several filters together', { verdict: 'FAIL', category: 'CUSTOM' }, ['20261231-3']],
+    ['owner and verdict together', { owner: ANNA, verdict: 'FAIL' }, ['20261231-1']],
     ['filters that exclude each other', { applicationId: 'garage-7', verdict: 'FAIL' }, []],
   ])('filters by %s', (_, filters, expected) => {
     expect(found(runs, filters)).toEqual(expected);
@@ -153,6 +167,7 @@ describe('the filters in the address', () => {
     const filters: RunFilters = {
       search: 'garage & co',
       applicationId: 'team-x',
+      owner: '',
       verdict: 'FAIL',
       category: 'CUSTOM',
       workload: 'custom-race',
@@ -161,12 +176,21 @@ describe('the filters in the address', () => {
       to: '',
     };
 
-    expect(queryOf(filters)).toEqual({ ...filters, to: undefined });
+    expect(queryOf(filters)).toEqual({ ...filters, owner: undefined, to: undefined });
     expect(Object.keys(queryOf(filters))).not.toContain('to');
     expect(read(queryOf(filters))).toEqual(filters);
     expect(queryOf(NO_FILTERS)).toEqual({});
     expect(read({})).toEqual(NO_FILTERS);
     expect([isFiltered(filters), isFiltered(NO_FILTERS)]).toEqual([true, false]);
+  });
+
+  it('never name an owner, who still counts as a filter', () => {
+    const anna = { ...NO_FILTERS, owner: 'anna@example.org' };
+
+    expect(queryOf({ ...anna, verdict: 'FAIL' })).toEqual({ verdict: 'FAIL' });
+    expect(Object.keys(queryOf(anna))).toEqual([]);
+    expect(isFiltered(anna)).toBe(true);
+    expect(read({ owner: 'anna@example.org' })).toEqual(NO_FILTERS);
   });
 
   it('leave out what somebody has changed into something unknown', () => {

@@ -1,0 +1,32 @@
+<mat-form-field class="w-full" floatLabel="always">
+  <mat-label>Owner</mat-label>
+  <input
+    matInput
+    #field
+    type="search"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="All owners"
+    [value]="shown()"
+    [matAutocomplete]="suggestions"
+    (click)="field.select()"
+    (input)="search(field.value)"
+  />
+  <!-- The arrow of the choices beside it: this field also opens a list. -->
+  <svg matIconSuffix class="arrow" viewBox="0 0 24 24" aria-hidden="true">
+    <path d="M7 10l5 5 5-5z" />
+  </svg>
+  <mat-autocomplete
+    #suggestions
+    autoActiveFirstOption
+    [displayWith]="labelOf"
+    (optionSelected)="owner.set($event.option.value)"
+    (closed)="leave(field)"
+  >
+    @for (option of options(); track option) {
+      <mat-option class="wrap-anywhere" [value]="option">{{ labelOf(option) }}</mat-option>
+    } @empty {
+      <mat-option disabled>No owner fits</mat-option>
+    }
+  </mat-autocomplete>
+</mat-form-field>
