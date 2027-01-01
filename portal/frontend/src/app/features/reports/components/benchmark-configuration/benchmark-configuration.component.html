@@ -1,0 +1,18 @@
+<section class="print-together" aria-labelledby="configuration">
+  <h3 id="configuration">Benchmark configuration</h3>
+  @for (row of rows(); track $index) {
+    <div class="row">
+      @if (several()) {
+        <strong class="workloads">{{ row.workloads.join(', ') }}</strong>
+      }
+      <dl class="fact-row">
+        @for (setting of row.settings; track setting.label) {
+          <div>
+            <dt>{{ setting.label }}</dt>
+            <dd>{{ setting.value }}</dd>
+          </div>
+        }
+      </dl>
+    </div>
+  }
+</section>

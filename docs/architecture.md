@@ -195,7 +195,14 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **The evidence of a run** is one ZIP, built at each download from the files of the run. In the shared deployment the raw files may be in
   Cloud Storage: then the portal leaves a request and waits for the VM, see [below](#raw-evidence-in-cloud-storage).
 - **Reports show `result.json`** with the version of the benchmark definition that judged it, and mark each run as official, not
-  official or custom. Angular calculates no verdict and no percentile.
+  official or custom. Angular calculates no verdict and no percentile. A measurement gets its name by its ID
+  (`metric-labels.ts`), and the stored label only when the ID is unknown, so reports of every age use the same words. The stored text
+  of a check stays as it is, except for its numbers and for the cause that older results name for a shortfall of the load
+  (`check-text.ts`, decision 121). A resource is shown because somebody named it for the monitoring, never because Kronos expects it.
+- **The browser prints a report,** also as a PDF, with the same four parts and everything that the page holds: details are open, each
+  check stands once, in the appendix, and the appendix begins on a page of its own. The rules are in `_print.scss` and in the
+  styles of the components. Paper has no scroll bar: a table that is wider than a page would lose its last columns, so the minutes
+  of a long load are divided among several tables.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
   disturb the measurement.
 

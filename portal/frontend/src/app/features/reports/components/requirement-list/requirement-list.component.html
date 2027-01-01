@@ -1,0 +1,26 @@
+@for (row of found().rows; track row.id) {
+  <details
+    class="report-details requirement"
+    id="{{ rowId(row.id, section(), workload()) }}"
+    [attr.data-status]="row.status"
+    [open]="row.open"
+  >
+    <summary>
+      <span class="title">{{ row.title }}</span>
+      <kronos-status-indicator [status]="row.status" />
+      <span class="counts">{{ row.counts }}</span>
+      @if (row.gap) {
+        <span class="gap">Not verified: {{ row.gap }}</span>
+      }
+    </summary>
+    @if (row.checks.length > 0) {
+      <!-- The appendix has every check, so none of them is printed twice. -->
+      <kronos-checks-table class="print:hidden" [checks]="row.checks" [grouped]="false" />
+    }
+  </details>
+}
+@if (found().notTested.length > 0) {
+  <p class="not-tested muted">
+    Not part of this workload, so not tested: {{ found().notTested.join(', ') }}
+  </p>
+}

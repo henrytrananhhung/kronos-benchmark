@@ -1,0 +1,93 @@
+.verdict {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-left: 6px solid var(--state-neutral);
+  border-radius: 8px;
+
+  &[data-verdict='PASS'] {
+    border-left-color: var(--state-good);
+  }
+
+  &[data-verdict='FAIL'] {
+    border-left-color: var(--state-critical);
+  }
+
+  &[data-verdict='INCOMPLETE'] {
+    border-left-color: var(--state-warning);
+  }
+
+  &[data-verdict='INVALID'] {
+    border-left-color: var(--state-serious);
+  }
+
+  ul {
+    margin: 0;
+    padding-left: 1.25rem;
+  }
+
+  h3 {
+    font: var(--mat-sys-title-medium);
+  }
+}
+
+.large {
+  font: var(--mat-sys-title-large);
+}
+
+.meaning {
+  font: var(--mat-sys-body-large);
+  letter-spacing: normal;
+}
+
+// Each finding with its status, its rules as links to their row, and what was found.
+.failures {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: 8px;
+
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    margin-top: 0.5rem;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.125rem 0.75rem;
+  }
+
+  kronos-status-indicator {
+    min-width: 7rem;
+  }
+
+  .text {
+    flex: 1 1 20rem;
+  }
+
+  .found {
+    display: block;
+    overflow-wrap: anywhere;
+  }
+}
+
+.shortfall p {
+  margin-top: 0.375rem;
+}
+
+.provisional {
+  > summary {
+    font-weight: 500;
+  }
+
+  > :not(summary) {
+    margin-top: 0.5rem;
+  }
+}

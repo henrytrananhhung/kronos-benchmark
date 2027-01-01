@@ -1,0 +1,36 @@
+.minutes {
+  margin-top: 0.75rem;
+
+  caption {
+    padding-bottom: 0.25rem;
+    font-weight: 500;
+    text-align: left;
+    caption-side: top;
+  }
+
+  .phase {
+    font-weight: 400;
+  }
+
+  // Closer columns leave more room for the names of the metrics.
+  @media print {
+    th,
+    td {
+      padding-right: 0.375rem;
+    }
+  }
+}
+
+.place {
+  break-after: avoid;
+}
+
+.snapshot-title {
+  margin-top: 1rem;
+  font-weight: 500;
+}
+
+ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}

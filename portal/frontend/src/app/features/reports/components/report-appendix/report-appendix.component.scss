@@ -1,0 +1,53 @@
+.report-details {
+  margin-bottom: 0.5rem;
+}
+
+.counts {
+  margin-left: 0.5rem;
+  color: var(--mat-sys-on-surface-variant);
+  font-weight: 400;
+}
+
+caption {
+  padding-bottom: 0.25rem;
+  font-weight: 500;
+  text-align: left;
+  caption-side: top;
+}
+
+.seconds {
+  max-height: 24rem;
+  margin-top: 1rem;
+
+  thead th {
+    position: sticky;
+    top: 0;
+    background: var(--mat-sys-surface);
+  }
+}
+
+// "100 to 110" and a time stay in one line.
+.blocks td {
+  white-space: nowrap;
+}
+
+@media print {
+  // The parts of the appendix, as the sections of the other parts.
+  .report-details > summary {
+    font-size: 1.125rem;
+    line-height: 1.5rem;
+  }
+
+  .counts {
+    font-size: 0.875rem;
+  }
+
+  // Long tables continue on the next pages instead of being cut at the height of the screen.
+  .seconds {
+    max-height: none;
+
+    thead th {
+      position: static;
+    }
+  }
+}

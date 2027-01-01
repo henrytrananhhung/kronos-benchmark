@@ -3,14 +3,13 @@
   min-width: 0;
 }
 
-h4 {
-  margin: 0;
+figcaption {
   font: var(--mat-sys-title-small);
 }
 
 .area {
   position: relative;
-  height: 240px;
+  height: 250px;
 }
 
 @media print {

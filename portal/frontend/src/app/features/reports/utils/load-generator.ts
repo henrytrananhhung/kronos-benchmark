@@ -1,7 +1,8 @@
 import { InfrastructureResource } from '~/shared/models/monitoring.model';
-import { ExecutionResult, TransportError } from '~/shared/models/result.model';
+import { ExecutionResult, Metrics, TransportError } from '~/shared/models/result.model';
 import { whole } from '~/shared/utils/numbers';
 import { INVALID_MEASUREMENT } from '~/shared/utils/signed';
+import { deliveryOf, isLargeShortfall } from './delivery-share';
 
 const TRANSPORT_ERRORS: Record<TransportError, string> = {
   DNS: 'name not found',
@@ -12,11 +13,13 @@ const TRANSPORT_ERRORS: Record<TransportError, string> = {
 };
 
 /**
- * What the evidence says about a limit on the side of Kronos. SIGNS: facts that can only come from Kronos. UNCLEAR: facts
- * with more than one possible cause. NONE: no such fact, which proves nothing.
+ * What the evidence says about a limit on the side of Kronos. SIGNS: facts about Kronos itself, which make a limit possible
+ * and never prove a cause. UNCLEAR: facts that do not even point to a side. NONE: no such fact, which proves nothing.
  */
 export interface GeneratorConclusion {
   kind: 'SIGNS' | 'UNCLEAR' | 'NONE' | 'NOT_RECORDED';
+  /** Whether it stands out as a warning. Iterations that k6 dropped do only with a large shortfall (decision 121). */
+  alert: boolean;
   facts: string[];
 }
 
@@ -27,45 +30,43 @@ export function generatorConclusion(
 ): GeneratorConclusion {
   const { metrics, generator, workload } = execution;
   if (!metrics && !generator) {
-    return { kind: 'NOT_RECORDED', facts: [] };
+    return { kind: 'NOT_RECORDED', alert: false, facts: [] };
   }
   const signs: string[] = [];
   const unclear: string[] = [];
+  let alert = false;
   if (generator?.k6ExitCode) {
     const code = generator.k6ExitCode;
     signs.push(`The load tool k6 ended with ${code > 0 ? `the error code ${code}` : 'an error'}.`);
+    alert = true;
   }
   const natDrops = natDropsOf(kronos, workload.id);
   if (natDrops && natDrops > 0) {
     signs.push(
-      `Cloud NAT, the way of Kronos to the internet, dropped ${whole(natDrops)} packets in the minutes of the load.`,
+      `Cloud NAT, the way of Kronos to the internet, dropped ${whole(natDrops)} packets in the minutes that touch the load.`,
     );
+    alert = true;
   }
   if (metrics && metrics.dropped > 0) {
-    const dropped = `Kronos did not send ${whole(metrics.dropped)} planned operations`;
     const peak = generator?.peakVUs;
-    if (peak === undefined || peak < 0) {
-      unclear.push(`${dropped}. How many virtual users were busy is not recorded.`);
-    } else if (peak < workload.maxVUs) {
-      signs.push(
-        `${dropped}, although it had used only ${whole(peak)} of ${whole(workload.maxVUs)} virtual users.`,
-      );
+    if (peak !== undefined && peak >= 0 && peak < workload.maxVUs) {
+      signs.push(droppedIterations(execution, metrics, peak));
+      const delivery = deliveryOf(metrics);
+      alert ||= delivery !== null && isLargeShortfall(delivery);
     } else {
-      unclear.push(
-        `${dropped}, because all ${whole(workload.maxVUs)} virtual users were in use. Too few virtual users, a limit of Kronos and slow answers of the application all look like this.`,
-      );
+      unclear.push(droppedIterations(execution, metrics, peak));
     }
   }
   if (metrics && Math.min(metrics.scheduled, metrics.submitted, metrics.dropped) < 0) {
-    unclear.push('The numbers of planned, sent and dropped operations are invalid.');
+    unclear.push('The numbers of planned, sent and dropped requests are invalid.');
   } else if (metrics && metrics.scheduled > metrics.submitted + metrics.dropped) {
     const missing = metrics.scheduled - metrics.submitted - metrics.dropped;
-    unclear.push(`${whole(missing)} planned operations were neither sent nor reported as dropped.`);
+    unclear.push(`${whole(missing)} planned requests were neither sent nor reported as dropped.`);
   }
   const errors = transportErrors(execution);
   if (errors) {
     unclear.push(
-      `Requests without a usable answer: ${errors}. The network, Kronos or the application can be the cause.`,
+      `Requests without a usable response: ${errors}. The network, Kronos or the application can be the cause.`,
     );
   }
   if (!generator) {
@@ -73,8 +74,38 @@ export function generatorConclusion(
   }
   return {
     kind: signs.length > 0 ? 'SIGNS' : unclear.length > 0 ? 'UNCLEAR' : 'NONE',
+    alert,
     facts: [...signs, ...unclear],
   };
+}
+
+/**
+ * What k6 says about the iterations that it did not start. They are of the whole test, unlike the shortfall of the measured
+ * load. k6 drops one when no virtual user is free: then there were too few of them, or the answers came too slowly, and
+ * these numbers cannot tell which. The virtual users that it reports are allocated, not busy.
+ */
+function droppedIterations(
+  { workload }: ExecutionResult,
+  metrics: Metrics,
+  peak: number | undefined,
+): string {
+  const dropped = `k6 dropped ${whole(metrics.dropped)} iterations in the whole test, warm-up included`;
+  if (workload.type === 'RACE') {
+    return `${dropped}.`;
+  }
+  if (peak === undefined || peak < 0) {
+    return `${dropped}. How many virtual users it had is not recorded.`;
+  }
+  if (peak >= workload.maxVUs) {
+    return `${dropped}, because all ${whole(workload.maxVUs)} virtual users were busy. Too few virtual users, a limit of Kronos or slow responses can be the cause: these numbers do not show which.`;
+  }
+  const mostOpen = Math.max(0, ...(metrics.series ?? []).map(({ outstanding }) => outstanding));
+  // Work that is finished later stays open without keeping a virtual user busy.
+  const more =
+    !metrics.completion && mostOpen > workload.preAllocatedVUs
+      ? ` Up to ${whole(mostOpen)} operations were open at the same time, more than the ${whole(workload.preAllocatedVUs)} virtual users prepared before the load.`
+      : '';
+  return `${dropped}, because no virtual user was free. It had allocated ${whole(peak)} of at most ${whole(workload.maxVUs)}.${more} Too few prepared virtual users or slow responses can be the cause: these numbers do not show which.`;
 }
 
 /** "timeout 3, connection failed 1", or null without any. */
@@ -90,11 +121,8 @@ export function transportErrors(execution: ExecutionResult): string | null {
         .join(', ');
 }
 
-/** Null when Google has no value, which is not the same as zero. */
-export function natDropsOf(
-  kronos: InfrastructureResource | null,
-  executionId: string,
-): number | null {
+/** In all minutes that touch the load. Null when Google has no value, which is not the same as zero. */
+function natDropsOf(kronos: InfrastructureResource | null, executionId: string): number | null {
   return (
     kronos?.executions
       .find((execution) => execution.executionId === executionId)

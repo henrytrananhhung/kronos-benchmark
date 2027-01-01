@@ -1,0 +1,24 @@
+<section class="subsection print-together" aria-labelledby="unverified">
+  <h4 id="unverified">Requirements not verified</h4>
+  <p class="intro">Neither passed nor failed: this report says nothing about them.</p>
+  <div class="overflow-x-auto">
+    <table class="data-table compact">
+      <thead>
+        <tr>
+          <th scope="col">Requirement</th>
+          <th scope="col">What is not verified</th>
+          <th scope="col">Why</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (row of rows(); track $index) {
+          <tr>
+            <th scope="row">{{ row.title }}</th>
+            <td>{{ row.what }}</td>
+            <td>{{ row.why }}</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</section>

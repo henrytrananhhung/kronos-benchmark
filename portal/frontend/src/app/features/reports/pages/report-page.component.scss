@@ -1,100 +1,3 @@
-.verdict {
-  padding: 1rem 1.25rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-left: 6px solid var(--state-neutral);
-  border-radius: 8px;
-
-  &[data-verdict='PASS'] {
-    border-left-color: var(--state-good);
-  }
-
-  &[data-verdict='FAIL'] {
-    border-left-color: var(--state-critical);
-  }
-
-  &[data-verdict='INCOMPLETE'] {
-    border-left-color: var(--state-warning);
-  }
-
-  &[data-verdict='INVALID'] {
-    border-left-color: var(--state-serious);
-  }
-}
-
-.large {
-  font: var(--mat-sys-title-large);
-}
-
-.execution + .execution,
-.login-check {
-  margin-top: 2.5rem;
-  padding-top: 2rem;
-  border-top: 1px solid var(--mat-sys-outline-variant);
-}
-
-@media print {
-  .execution + .execution {
-    margin-top: 0;
-    padding-top: 0;
-    border-top: 0;
-  }
-}
-
-.meaning {
-  font: var(--mat-sys-body-large);
-  letter-spacing: normal;
-}
-
-.errors,
-.shortfall {
-  margin: 0.5rem 0 0;
-  padding: 0.5rem 0.75rem;
-  border-left: 4px solid var(--state-warning);
-  background: color-mix(in srgb, var(--state-warning) 10%, var(--mat-sys-surface));
-}
-
-// Each finding with its status, its rules as links to their row, and what was found.
-.failures {
-  margin: 0.75rem 0;
-  padding: 0.75rem 1rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 8px;
-
-  ul {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin: 0.5rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  li {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 0.125rem 0.75rem;
-  }
-
-  kronos-status-indicator {
-    min-width: 7rem;
-  }
-
-  .text {
-    flex: 1 1 20rem;
-  }
-
-  .found {
-    display: block;
-    overflow-wrap: anywhere;
-  }
-}
-
-.coverage {
-  margin-bottom: 0;
-  color: var(--mat-sys-on-surface-variant);
-}
-
 .eyebrow {
   margin: 0 0 0.25rem;
   color: var(--mat-sys-on-surface-variant);
@@ -108,50 +11,37 @@
   font: var(--mat-sys-headline-small);
 }
 
-.findings {
-  caption {
-    padding-bottom: 0.25rem;
-    font-weight: 600;
-    text-align: left;
-    caption-side: top;
-  }
-
-  .muted {
-    font: var(--mat-sys-body-small);
-  }
-
-  td[data-alert] {
-    color: var(--state-critical);
-    font-weight: 600;
-  }
-}
-
-.provisional > summary {
-  cursor: pointer;
-  font-weight: 500;
-}
-
-.sections {
-  position: sticky;
-  top: 0;
-  z-index: 2;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
+kronos-section-navigation {
   margin-bottom: 1.5rem;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--mat-sys-outline-variant);
-  border-radius: 8px;
-  background: var(--mat-sys-surface);
 }
 
-.section-links {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.25rem 1rem;
+// What the navigation leads to stays below it.
+.report-part,
+.workload {
+  scroll-margin-top: 5.5rem;
 }
 
-#overview {
-  scroll-margin-top: 4rem;
+.report-part {
+  margin-bottom: 2.5rem;
+
+  > h2 {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.25rem;
+    border-bottom: 2px solid var(--mat-sys-outline-variant);
+    font: var(--mat-sys-headline-small);
+  }
+}
+
+.purpose {
+  margin-bottom: 1rem;
+  break-after: avoid;
+}
+
+.workload > h3 {
+  margin-bottom: 0.75rem;
+  font: var(--mat-sys-title-large);
+}
+
+.login-check {
+  margin-top: 1.5rem;
 }

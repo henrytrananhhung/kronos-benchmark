@@ -1,5 +1,6 @@
 import { Check, ExecutionResult } from '~/shared/models/result.model';
 import { signsInWords } from '~/shared/utils/signed';
+import { affectedText, foundText } from './check-text';
 
 /** The part of an execution where a group stands. */
 export type ReportSection = 'FUNCTIONAL' | 'LOAD' | 'EVIDENCE';
@@ -11,7 +12,15 @@ interface Group {
   /** The checks of the worker that belong to it. Every known check is in exactly one group. */
   checks: string[];
   /** What the project asks for here and no check covers. Always shown, so that a pass claims no more than it proves. */
-  gap?: string;
+  gap?: Gap;
+}
+
+/** A part of a requirement that Kronos does not verify, or the whole of it. */
+interface Gap {
+  /** In a few words, beside the status of its requirement. Left out when it is the whole requirement. */
+  short?: string;
+  what: string;
+  why: string;
 }
 
 const GROUPS: Group[] = [
@@ -38,7 +47,11 @@ const GROUPS: Group[] = [
       'reservation.true-rejections',
       'reservation.expected-rejections',
     ],
-    gap: 'whether a reservation without enough money is refused. Every test user has enough.',
+    gap: {
+      short: 'refusal without enough money',
+      what: 'Whether a reservation without enough money is refused',
+      why: 'Every test user has enough money',
+    },
   },
   {
     id: 'payments',
@@ -51,14 +64,22 @@ const GROUPS: Group[] = [
       'financial.balance',
       'financial.charged-total',
     ],
-    gap: 'whether the money is taken at the moment of the reservation. The audit shows the balances after the load.',
+    gap: {
+      short: 'moment of the charge',
+      what: 'Whether the money is taken at the moment of the reservation',
+      why: 'The audit shows the balances only after the load',
+    },
   },
   {
     id: 'availability',
     section: 'FUNCTIONAL',
     title: 'Parking availability on the board',
     checks: ['reservation.board'],
-    gap: 'whether the board shows the end of the licence plate.',
+    gap: {
+      short: 'licence plate on the board',
+      what: 'Whether the board shows the end of the licence plate',
+      why: 'No check compares it',
+    },
   },
   { id: 'deposits', section: 'FUNCTIONAL', title: 'Deposits', checks: ['financial.deposits'] },
   {
@@ -66,7 +87,10 @@ const GROUPS: Group[] = [
     section: 'FUNCTIONAL',
     title: 'First come, first served',
     checks: ['reservation.first-come-first-served'],
-    gap: 'the order in which the application handles requests. It is decided inside the application and needs a review of its design.',
+    gap: {
+      what: 'The order in which the application handles requests',
+      why: 'It is decided inside the application and needs a review of its design',
+    },
   },
   {
     id: 'load',
@@ -100,6 +124,25 @@ const GROUPS: Group[] = [
 /** A check of another version of the worker has no group here. It stays visible in a row of its own. */
 const OTHERS = 'others';
 
+/** Requirements of the project that no benchmark looks at. */
+const NEVER_VERIFIED: Unverified[] = [
+  {
+    title: 'Opening at 8 PM',
+    what: 'Whether booking opens at this time',
+    why: 'No benchmark tests the opening time',
+  },
+  {
+    title: 'Security',
+    what: 'Encryption of passwords, protected connection to the database, use of a key service',
+    why: 'Not visible through the APIs that Kronos calls',
+  },
+  {
+    title: 'User interface',
+    what: 'Everything that users see',
+    why: 'Kronos calls only the APIs',
+  },
+];
+
 /** From what decides to what says least, so that a row never looks better than one of its checks. */
 const STATUS_ORDER: Check['status'][] = [
   'FAIL',
@@ -128,6 +171,7 @@ export interface RequirementRow {
   status: Check['status'];
   /** "1 failed · 4 passed" */
   counts: string;
+  /** What no check of this requirement covers, in a few words. */
   gap: string | null;
   checks: Check[];
   /** Whether something in it needs a look, so that it starts open. */
@@ -135,9 +179,17 @@ export interface RequirementRow {
 }
 
 export interface RequirementRows {
+  /** What was judged or reported. */
   rows: RequirementRow[];
   /** Groups whose checks all lie outside this workload. They were not tested, so they are no row with a result. */
   notTested: string[];
+}
+
+/** A requirement, or a part of one, that is neither passed nor failed. */
+export interface Unverified {
+  title: string;
+  what: string;
+  why: string;
 }
 
 /** The rows of one section. The status of a row only presents its checks: the verdict is the worker's. */
@@ -154,9 +206,63 @@ export function requirementRows(checks: Check[], section: ReportSection): Requir
     rows.push(row({ id: OTHERS, title: 'Other checks' }, others));
   }
   return {
-    rows: rows.filter(({ status }) => status !== 'NOT_APPLICABLE'),
+    // A requirement without a judgement is listed with everything else that is not verified.
+    rows: rows.filter(
+      (one) => one.status !== 'NOT_APPLICABLE' && !(section === 'FUNCTIONAL' && isOpen(one.checks)),
+    ),
     notTested: rows.filter(({ status }) => status === 'NOT_APPLICABLE').map(({ title }) => title),
   };
+}
+
+/** Whether the business rules of an execution were judged at all. A run can end before its verification. */
+export function isVerified({ checks }: ExecutionResult): boolean {
+  return checks.some((check) => sectionOf(check) === 'FUNCTIONAL');
+}
+
+/**
+ * Everything that the project asks for and this run does not verify: what its result has no judgement for, what no check
+ * covers, and what no benchmark looks at. What is the same for all workloads is said once.
+ */
+export function unverifiedRequirements(executions: ExecutionResult[]): Unverified[] {
+  const verified = executions.filter(isVerified);
+  return [
+    ...GROUPS.filter(({ section }) => section === 'FUNCTIONAL').flatMap((group) =>
+      openParts(group, verified),
+    ),
+    ...NEVER_VERIFIED,
+  ];
+}
+
+function openParts({ title, checks: ids, gap }: Group, executions: ExecutionResult[]) {
+  const own = executions.map(({ workload, checks }) => ({
+    workload: workload.id,
+    checks: checks.filter(({ id }) => ids.includes(id)),
+  }));
+  const open = own.filter(({ checks }) => isOpen(checks));
+  const parts: Unverified[] = [];
+  if (open.length > 0) {
+    const some = open.length < own.length;
+    const where = some ? ` (${open.map(({ workload }) => workload).join(', ')})` : '';
+    parts.push({ title: title + where, ...(gap && !gap.short ? gap : openChecks(open[0].checks)) });
+  }
+  if (gap && (own.length === 0 || (gap.short && open.length < own.length))) {
+    parts.push({ title, ...gap });
+  }
+  return parts.map(({ title: name, what, why }) => ({ title: name, what, why }));
+}
+
+function openChecks(checks: Check[]): Pick<Unverified, 'what' | 'why'> {
+  return checks.length > 0
+    ? {
+        what: checks.map(({ description }) => description).join('. '),
+        why: checks.map(({ actual }) => signsInWords(actual)).join('. '),
+      }
+    : { what: 'The whole requirement', why: 'This result has no check for it' };
+}
+
+/** No check at all, or only checks that say that they verify nothing. */
+function isOpen(checks: Check[]): boolean {
+  return checks.every(({ status }) => status === 'NOT_VERIFIED');
 }
 
 /** Findings first. */
@@ -207,7 +313,7 @@ export function findingsOf(executions: ExecutionResult[]): Finding[] {
           finding.workload === workload.id &&
           finding.status === check.status &&
           finding.status !== 'FAIL' &&
-          finding.found === signsInWords(check.actual),
+          finding.found === foundText(check.actual),
       );
       if (same) {
         same.checks.push(entry);
@@ -215,9 +321,9 @@ export function findingsOf(executions: ExecutionResult[]): Finding[] {
         findings.push({
           status: check.status,
           workload: workload.id,
-          found: signsInWords(check.actual),
+          found: foundText(check.actual),
           affected: check.offenderCount,
-          example: check.offenders.length > 0 ? signsInWords(check.offenders[0]) : null,
+          example: check.offenders.length > 0 ? affectedText(check.offenders[0]) : null,
           checks: [entry],
         });
       }
@@ -239,7 +345,7 @@ function row(group: Pick<Group, 'id' | 'title' | 'gap'>, checks: Check[]): Requi
     title: group.title,
     status,
     counts: checks.length > 0 ? countsInWords(checks) : 'this result has no check for it',
-    gap: group.gap ?? null,
+    gap: group.gap?.short ?? null,
     checks: sorted,
     open: FINDINGS.includes(status),
   };

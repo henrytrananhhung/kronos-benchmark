@@ -1,0 +1,18 @@
+<nav aria-label="Sections of the report">
+  @for (part of parts(); track part.id) {
+    <div class="part">
+      <button type="button" class="plain-link title" (click)="jump.emit(part.id)">
+        {{ part.label }}
+      </button>
+      @if (part.links.length > 0) {
+        <div class="links">
+          @for (link of part.links; track link.id) {
+            <button type="button" class="plain-link" (click)="jump.emit(link.id)">
+              {{ link.label }}
+            </button>
+          }
+        </div>
+      }
+    </div>
+  }
+</nav>

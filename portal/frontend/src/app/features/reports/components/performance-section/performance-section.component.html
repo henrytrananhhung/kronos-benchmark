@@ -1,0 +1,278 @@
+@let result = execution();
+@let id = result.workload.id;
+<section class="subsection" [attr.aria-labelledby]="'performance-' + id">
+  <h4 id="performance-{{ id }}">Performance</h4>
+  @if (result.metrics) {
+    @if (explained()) {
+      <p class="intro">
+        Measured by Kronos during the measured load. No limit is approved for latency or errors, so
+        they do not change the verdict.
+      </p>
+    }
+
+    <section class="part print-together" [attr.aria-label]="'Responses by operation: ' + id">
+      <h5>Responses by operation</h5>
+      <div class="overflow-x-auto">
+        <table class="data-table compact outcomes">
+          <thead>
+            <tr>
+              <th scope="col">Operation</th>
+              <th scope="col" class="number">Planned</th>
+              <th scope="col" class="number">Sent</th>
+              <th scope="col" class="number">Successful</th>
+              <th scope="col" class="number">Expected refusals</th>
+              <th scope="col" class="number">Errors</th>
+              <th scope="col" class="number">No response</th>
+              @if (total()?.open) {
+                <th scope="col" class="number">{{ completion() ? 'Not finished' : 'Accepted' }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of outcomes(); track row.label) {
+              <tr [class.overall]="row.overall">
+                <th scope="row">{{ row.label }}</th>
+                @if (row.excluded) {
+                  <td [attr.colspan]="total()?.open ? 7 : 6" class="muted">
+                    Not part of this workload
+                  </td>
+                } @else {
+                  <td class="number">{{ (row.planned | measured) ?? 'Not recorded' }}</td>
+                  <td class="number">{{ row.sent | measured }}</td>
+                  <td class="number">{{ row.successful | measured }}</td>
+                  <td class="number">{{ row.refused | measured }}</td>
+                  <td class="number">{{ row.errors | measured }}</td>
+                  <td class="number">{{ row.noAnswer | measured }}</td>
+                  @if (total()?.open) {
+                    <td class="number">{{ row.open | measured }}</td>
+                  }
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <dl class="facts">
+        @if (refusals().length > 0) {
+          <dt>Expected refusals</dt>
+          <dd>
+            @for (refusal of refusals(); track refusal.label; let last = $last) {
+              {{ refusal.label }} {{ refusal.count | measured }}{{ last ? '' : ', ' }}
+            }
+          </dd>
+        }
+        @if (errors(); as found) {
+          <dt class="error-title">
+            Errors by HTTP status <kronos-guide-link compact section="troubleshooting" />
+          </dt>
+          <dd class="error-statuses">
+            @if (found.shared) {
+              Only people with a role on the application see the status.
+            } @else if (!found.recorded) {
+              Not recorded in this older result. Who may download “All evidence (ZIP)” finds the
+              status of every request in its file <code>records.txt</code>.
+            } @else {
+              @for (row of found.rows; track row.label) {
+                <div>
+                  {{ row.label }}:
+                  @for (one of row.statuses; track $index; let last = $last) {
+                    HTTP {{ one.status }}{{ one.note }} {{ one.count | measured
+                    }}{{ last ? '' : ', ' }}
+                  }
+                </div>
+              }
+              @if (found.later > 0) {
+                <div>
+                  {{ found.later | measured }} without a status: accepted at first, and reported as
+                  failed by your Audit later
+                </div>
+              }
+              <div class="muted">
+                Kronos keeps no response body. The reason is only in the logs of the application.
+              </div>
+            }
+          </dd>
+        }
+        @if (total(); as all) {
+          @if (all.noAnswer > 0) {
+            <dt>No response</dt>
+            <dd>
+              {{ all.noAnswer | measured }} requests ended with a timeout or a transport error.
+              Kronos cannot tell whether they reached the application: the network, the load
+              generator and the application are all possible causes.
+            </dd>
+          }
+          @if (all.open > 0) {
+            <dt>{{ completion() ? 'Not finished' : 'Accepted' }}</dt>
+            <dd>{{ all.open | measured }} operations were accepted and have no final outcome.</dd>
+          }
+        }
+      </dl>
+    </section>
+
+    <section class="part print-together" [attr.aria-label]="'End-to-end latency: ' + id">
+      <h5>End-to-end latency</h5>
+      <div class="overflow-x-auto">
+        <table class="data-table compact latency">
+          <thead>
+            <tr>
+              <th scope="col">Operation</th>
+              <th scope="col" class="number">Requests</th>
+              <th scope="col" class="number">Avg (ms)</th>
+              <th scope="col" class="number">p50 (ms)</th>
+              <th scope="col" class="number">p95 (ms)</th>
+              <th scope="col" class="number">p99 (ms)</th>
+              <th scope="col" class="number">Max (ms)</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of latency(); track row.label) {
+              <tr [class.overall]="row.overall">
+                <th scope="row">{{ row.label }}</th>
+                <td class="number">{{ (row.requests | measured) ?? 'Not recorded' }}</td>
+                @for (value of [row.mean, row.p50, row.p95, row.p99, row.max]; track $index) {
+                  <td class="number">{{ (value | measured: '1.1-1') ?? 'Not recorded' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        From sending a request to its response, network and connection set-up included. Percentiles
+        are calculated from every single request.
+        @if (completion()) {
+          For work that was accepted first, these times end at the acceptance.
+        }
+      </p>
+    </section>
+
+    @if (completion(); as later) {
+      <section class="part print-together finished-later">
+        <h5>Work that was accepted first and finished later</h5>
+        <p class="intro">
+          These times end when the application had finished the work, as its audit reports it.
+        </p>
+        <div class="overflow-x-auto">
+          <table class="data-table compact">
+            <thead>
+              <tr>
+                <th scope="col">Operation</th>
+                <th scope="col" class="number">Accepted</th>
+                <th scope="col" class="number">Finished</th>
+                <th scope="col" class="number">Not finished</th>
+                <th scope="col" class="number">Time not usable</th>
+                <th scope="col" class="number">Avg (ms)</th>
+                <th scope="col" class="number">p50 (ms)</th>
+                <th scope="col" class="number">p95 (ms)</th>
+                <th scope="col" class="number">p99 (ms)</th>
+                <th scope="col" class="number">Max (ms)</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of finishedLater(); track row.label) {
+                <tr [class.overall]="row.label === 'All'">
+                  <th scope="row">{{ row.label }}</th>
+                  <td class="number">{{ row.accepted | measured }}</td>
+                  <td class="number">{{ row.completed | measured }}</td>
+                  <td class="number">{{ row.outstanding | measured }}</td>
+                  <td class="number">{{ row.withoutTime | measured }}</td>
+                  @if (row.latency.samples === 0) {
+                    <td class="number" colspan="5">No finished work with a usable time</td>
+                  } @else {
+                    @for (
+                      value of [
+                        row.latency.mean,
+                        row.latency.p50,
+                        row.latency.p95,
+                        row.latency.p99,
+                        row.latency.max,
+                      ];
+                      track $index
+                    ) {
+                      <td class="number">{{ (value | measured: '1.0-0') ?? 'Not recorded' }}</td>
+                    }
+                  }
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          @if (later.openAtLoadEnd !== null) {
+            Open when the load ended: {{ later.openAtLoadEnd | measured }}.
+          }
+          @if (later.backlogGrowthPerSecond !== null) {
+            Open work {{ changeInWords(later.backlogGrowthPerSecond) }} from minute 2 to minute 3.
+          }
+          @if (later.settlementMillis !== null && later.settlementMillis >= 0) {
+            The application reported that nothing is open
+            {{ later.settlementMillis / 1000 | measured: '1.1-1' : ' s' }} after the load.
+          } @else if (later.settlementMillis !== null) {
+            The application reported that nothing is open, but the recorded time is an invalid
+            measurement.
+          } @else {
+            The application never reported that nothing is open.
+          }
+          @if (later.clockUncertaintyMillis !== null) {
+            The times are only as exact as the clock of the audit, which was compared to within
+            {{ later.clockUncertaintyMillis | measured: '1.0-3' : ' ms' }}.
+          }
+        </p>
+      </section>
+    }
+
+    @if (charts().length > 0) {
+      <kronos-chart-list
+        class="part"
+        [charts]="charts()"
+        [load]="loadSeconds()"
+        [start]="result.timing?.measuredFrom ?? null"
+      />
+    }
+
+    @if (phases().length > 0) {
+      <section class="part print-together" [attr.aria-label]="'Opening of the load: ' + id">
+        <h5>Opening and the rest of the load</h5>
+        <div class="overflow-x-auto">
+          <table class="data-table compact opening">
+            <thead>
+              <tr>
+                <th scope="col">Period</th>
+                <th scope="col" class="number">Seconds</th>
+                <th scope="col" class="number">Sent of planned</th>
+                <th scope="col" class="number">Errors</th>
+                <th scope="col" class="number">Highest p95 of a second (ms)</th>
+                <th scope="col" class="number">Highest p99 of a second (ms)</th>
+                <th scope="col" class="number">Most open operations</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of phases(); track row.label) {
+                <tr>
+                  <th scope="row">{{ row.label }}</th>
+                  <td class="number">{{ row.from }} to {{ row.to }}</td>
+                  <td class="number">{{ row.sent | measured }} of {{ row.planned | measured }}</td>
+                  <td class="number">{{ row.errors | measured }}</td>
+                  <td class="number">{{ (row.highestP95 | measured: '1.1-1') ?? 'No value' }}</td>
+                  <td class="number">{{ (row.highestP99 | measured: '1.1-1') ?? 'No value' }}</td>
+                  <td class="number">{{ row.mostOpen | measured }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          The opening is the first {{ openingSeconds }} seconds, right after the warm-up. The
+          highest values are of single seconds, not percentiles of the period.
+          @if (crossing()) {
+            A request at the border of two periods can count in the other one, so a period can have
+            more sent than planned.
+          }
+        </p>
+      </section>
+    }
+  } @else {
+    <p>No measurements: the load was not finished, or its numbers could not be used.</p>
+  }
+</section>

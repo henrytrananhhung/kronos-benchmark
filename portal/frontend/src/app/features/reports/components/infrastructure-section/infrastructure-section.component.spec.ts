@@ -1,82 +1,153 @@
-import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Infrastructure } from '~/shared/models/monitoring.model';
-import { ExecutionResult } from '~/shared/models/result.model';
+import { Infrastructure, InfrastructureResource } from '~/shared/models/monitoring.model';
+import { executionOf, raceOf } from '~/shared/testing/execution';
 import { infrastructureOf, metricOf, resourceOf } from '~/shared/testing/infrastructure';
-import { ChartLine, TimeChartComponent } from '../time-chart/time-chart.component';
+import { cellsOf, wordsOf } from '~/shared/testing/text';
+import { ChartListComponent } from '../chart-list/chart-list.component';
+import { chartsOf, stubCharts } from '../time-chart/time-chart.stub';
 import { InfrastructureSectionComponent } from './infrastructure-section.component';
 
-@Component({
-  selector: 'kronos-time-chart',
-  template: '[{{ title() }}|{{ load() }}|{{ range()?.from }}..{{ range()?.to }}|{{ shown() }}]',
-})
-class ChartStubComponent {
-  readonly title = input<string>();
-  readonly unit = input<string>();
-  readonly lines = input<ChartLine[]>([]);
-  readonly load = input<number>();
-  readonly range = input<{ from: number; to: number }>();
-  protected readonly shown = () =>
-    this.lines()
-      .map(({ label, colour, points }) => `${label}#${colour}:${String(points?.map(({ y }) => y))}`)
-      .join(';');
-}
-
-const EXECUTION = {
-  workload: { id: 'sustained-1', type: 'SUSTAINED', maxVUs: 4_000 },
-  metrics: { scheduled: 100, submitted: 100, dropped: 0 },
-  generator: {
-    k6ExitCode: 0,
-    peakCpuPercent: 71.5,
-    peakMemoryMegabytes: 640,
-    availableProcessors: 6,
-    averageCpuPercent: 41,
-    peakVUs: 12,
-    network: {
-      receivedBytes: 5_000_000,
-      sentBytes: 2_500_000,
-      sentSegments: 1_000,
-      retransmittedSegments: 5,
-      failedConnections: 0,
-      peakConnections: 12,
+/** A service with the values of its instances, its requests and their limits. */
+const SERVICE = resourceOf({
+  configurations: [
+    {
+      capturedAt: '2026-12-20T09:59:00Z',
+      moment: 'BEFORE_LOAD',
+      settings: [
+        { id: 'cpu', label: 'CPU per instance', value: '2', unit: 'vCPU' },
+        { id: 'concurrency', label: 'Requests at the same time', value: '200' },
+        { id: 'minInstances', label: 'Minimum', value: '3' },
+        { id: 'maxInstances', label: 'Maximum', value: '20' },
+      ],
+      readAgainAt: [],
     },
-    transportErrors: {},
-  },
-} as unknown as ExecutionResult;
+  ],
+  executions: [
+    {
+      executionId: 'sustained-1',
+      metrics: [
+        metricOf({
+          id: 'concurrency',
+          unit: 'requests',
+          setting: 'concurrency',
+          overall: 36.7,
+          highestMinute: 97.5,
+        }),
+        metricOf({
+          id: 'concurrencyP99',
+          unit: 'requests',
+          setting: 'concurrency',
+          kind: 'ESTIMATED',
+          essential: false,
+          highestMinute: 205,
+        }),
+        metricOf({
+          id: 'instances',
+          unit: 'instances',
+          setting: 'maxInstances',
+          overall: 4,
+          highestMinute: 5,
+        }),
+        metricOf(),
+        metricOf({
+          id: 'answers2xx',
+          unit: 'requests/s',
+          essential: false,
+          points: [
+            { second: -30, value: 2 },
+            { second: 30, value: 10 },
+            { second: 90, value: 5 },
+          ],
+        }),
+        metricOf({
+          id: 'answers5xx',
+          unit: 'requests/s',
+          essential: false,
+          points: [
+            { second: -30, value: 0 },
+            { second: 30, value: 0.05 },
+            { second: 210, value: null },
+          ],
+        }),
+      ],
+    },
+  ],
+});
 
 describe('InfrastructureSectionComponent', () => {
-  function show(infrastructure: Infrastructure | null, execution = EXECUTION) {
-    TestBed.overrideComponent(InfrastructureSectionComponent, {
-      remove: { imports: [TimeChartComponent] },
-      add: { imports: [ChartStubComponent] },
-    });
+  beforeEach(() => stubCharts(ChartListComponent));
+
+  function show(infrastructure: Infrastructure | null, execution = executionOf()) {
     const fixture = TestBed.createComponent(InfrastructureSectionComponent);
     fixture.componentRef.setInput('execution', execution);
     fixture.componentRef.setInput('infrastructure', infrastructure);
     fixture.detectChanges();
     const element = fixture.nativeElement as HTMLElement;
-    return { fixture, element, text: element.textContent.replace(/\s+/g, ' ') };
+    const resources = [...element.querySelectorAll('.resource')];
+    return {
+      fixture,
+      element,
+      text: wordsOf(element),
+      resources,
+      tables: resources.map((resource) => cellsOf(resource.querySelector('table')).slice(1)),
+    };
   }
+  const withResources = (...resources: InfrastructureResource[]) => infrastructureOf({ resources });
 
-  it('shows configured, average and highest values with their kind, and charts along the load', () => {
-    const { element, text } = show(infrastructureOf());
+  it('shows average, highest sample, estimated percentile and limit of each measurement apart', () => {
+    const { element, tables, text } = show(withResources(SERVICE));
 
-    expect(text).toContain('Collected');
-    expect(text).toContain('CPU per instance 2 vCPU');
-    expect(text).toContain('CPU allocation only during requests');
-    expect(text).toContain('Read before the load');
-    expect(element.querySelector('.resource')!.textContent.replace(/\s+/g, ' ')).toContain(
-      'Highest sampled minute:CPU per instance, mean 63.5%',
-    );
-    const cells = [...element.querySelectorAll('details tbody td')]
-      .slice(0, 4)
-      .map((cell) => cell.textContent.trim());
-    expect(cells).toEqual(['41.3%', '63.5%', '2 vCPU', 'Observed, average']);
-    // A minute without a value stays a gap.
+    expect(cellsOf(element.querySelector('.resource table'))[0]).toEqual([
+      'Metric',
+      'Avg (full minutes)',
+      'Max 1-min sample',
+      'p99 (est.), max 1-min',
+      'Configured',
+    ]);
+    expect(tables).toEqual([
+      [
+        ['CPU utilization', '41.3%', '63.5%', 'n/a', '2 vCPU per instance'],
+        ['Instance count', '4', '5', 'n/a', '3 to 20'],
+        ['Peak concurrency per instance', '36.7', '97.5', '205', '200'],
+      ],
+    ]);
+    expect(text).toContain('Google samples once per minute, so a shorter peak stays invisible');
+    expect(text).toMatch(/Avg covers only the 2 full minutes, \d\d:\d0:00 to \d\d:\d2:00\./);
+    expect(text).toContain('Max is the highest 1-min value of the 2 minutes that touch');
     expect(text).toContain(
-      '[CPU, mean of the instances|180|-30..180|Cloud Run service 1#0:2,63.5,]',
+      'is estimated from groups of values, so it can lie slightly above a limit',
     );
-    expect([...element.querySelectorAll('details')].some(({ open }) => open)).toBe(false);
+  });
+
+  it('draws the samples and the limits along the load, in a closed part', () => {
+    const { fixture, element } = show(withResources(SERVICE));
+    const charts = chartsOf(fixture);
+
+    expect(
+      charts.map((chart) => [chart.title(), ...chart.lines().map(({ label }) => label)]),
+    ).toEqual([
+      ['CPU utilization', 'Cloud Run service 1'],
+      ['Instance count', 'Cloud Run service 1', 'Configured maximum'],
+      ['Peak concurrency per instance', 'Avg of the instances', 'p99 (est.)', 'Configured maximum'],
+    ]);
+    // Every chart has the same axis, and a minute without a value stays a gap.
+    expect(charts.map((chart) => chart.range())).toEqual(
+      charts.map(() => ({ from: -60, to: 240 })),
+    );
+    expect(charts[0].lines()[0].points!.at(-1)).toEqual({ x: 90, y: null });
+    expect(charts[0].sampleSeconds()).toBe(60);
+    expect([...element.querySelectorAll('details')].map(({ open }) => open)).toEqual([false]);
+  });
+
+  it('counts the responses of Google before, during and after the load, and tells no data from zero', () => {
+    const { element, text } = show(withResources(SERVICE));
+
+    expect(cellsOf(element.querySelector('table.responses'))).toEqual([
+      ['Status class', 'Pre-load', 'Benchmark', 'Post-load'],
+      ['HTTP 2xx', '120', '900', 'No data'],
+      ['HTTP 5xx', '0', '3', 'No data'],
+    ]);
+    expect(text).toContain('so they differ from the counts of Kronos');
   });
 
   it.each([
@@ -88,13 +159,11 @@ describe('InfrastructureSectionComponent', () => {
     ['WAITING', 'Waiting for the end of the run'],
     ['NO_LOAD', 'No load times recorded'],
     ['UNAVAILABLE', 'Google gave no usable measurement'],
-  ] as const)('explains the state %s and still shows the load generator', (status, words) => {
-    const { text } = show(infrastructureOf({ status, resources: [] }));
+  ] as const)('explains the state %s, without an empty table or chart', (status, words) => {
+    const { element, text } = show(infrastructureOf({ status, resources: [] }));
+
     expect(text).toContain(words);
-    expect(text).toContain('41% on average, 71.5% in its highest second');
-    expect(text).toContain('Configured: at most 4,000. Observed: 12 at most');
-    expect(text).toContain('5 TCP segments sent again (0.5%)');
-    expect(text).toContain('which does not prove that there was none');
+    expect(element.querySelector('table, details, .sampling')).toBeNull();
   });
 
   it('says when pending values are expected, and when the monitor does not run', () => {
@@ -102,131 +171,119 @@ describe('InfrastructureSectionComponent', () => {
       status: 'PENDING',
       pending: true,
       expectedAt: '2026-12-20T10:10:00Z',
-      kronos: resourceOf({ id: 'kronos-vm', type: 'KRONOS_VM', executions: [] }),
+      resources: [],
     });
-    const { text } = show(pending);
-    expect(text).toMatch(/Expected about \d\d:10\./);
-    // Nothing may look like an answer of Google before there is one.
-    expect(text).not.toContain('Packets dropped by Cloud NAT');
-    expect(text).not.toContain('The computer of Kronos, measured by Google');
-    TestBed.resetTestingModule();
+
+    expect(show(pending).text).toMatch(/Expected about \d\d:10\./);
     expect(show({ ...pending, monitorRunning: false }).text).toContain(
-      'The monitor of Kronos does not run at the moment',
+      'The monitor of Kronos does not run at the moment.',
     );
   });
 
-  it('gives the reason of a missing value instead of a number', () => {
-    const { text } = show(
-      infrastructureOf({
-        status: 'PARTIAL',
-        resources: [
-          resourceOf({
-            type: 'CLOUD_SQL',
-            label: 'Cloud SQL instance 1',
-            configurations: [
-              {
-                capturedAt: '2026-12-20T10:20:00Z',
-                moment: 'AFTER_LOAD',
-                settings: [],
-                readAgainAt: [],
-              },
-            ],
-            executions: [
-              {
-                executionId: 'sustained-1',
-                metrics: [
-                  metricOf({
-                    id: 'connections',
-                    label: 'Connections',
-                    setting: 'maxConnections',
-                    overall: undefined,
-                    highestMinute: undefined,
-                    points: [],
-                    missing: 'NO_PERMISSION',
-                  }),
-                ],
-              },
-            ],
-          }),
-        ],
-      }),
-    );
-    expect(text).toContain('Not available: Kronos has no permission to read it');
-    expect(text).toContain('Default of Cloud SQL, not set');
-    expect(text).toContain('Here it was read only after the load');
-  });
-
-  it('explains a race without a full minute, and shows the highest minute only', () => {
-    const { text } = show(
-      infrastructureOf({
-        resources: [
-          resourceOf({
-            executions: [{ executionId: 'race', metrics: [metricOf({ overall: null })] }],
-          }),
-        ],
-        executions: [],
-      }),
-      { ...EXECUTION, workload: { ...EXECUTION.workload, id: 'race', type: 'RACE' } },
-    );
-    expect(text).toContain('No full minute');
-    expect(text).toContain('63.5%');
-    expect(text).toContain(
-      'The minutes of a race also contain Seed and Audit, so they cannot show its burst',
-    );
-    expect(text).not.toContain('0 minutes');
-  });
-
-  it('shows names only when the portal sent them, and keeps latency apart', () => {
-    const latency = metricOf({
-      id: 'latencyP95',
-      label: 'Latency, p95',
-      group: 'LATENCY',
-      unit: 'ms',
-      setting: null,
-      kind: 'ESTIMATED',
-    });
-    const resource = resourceOf({
-      names: { projectId: 'p-1', name: 'parking-api', region: 'asia', revision: 'r-7' },
-      executions: [{ executionId: 'sustained-1', metrics: [metricOf(), latency] }],
-      configurationChanged: true,
-      configurations: [
+  it('gives the reason of a missing value instead of a number, and a limit that nobody set', () => {
+    const database = resourceOf({
+      type: 'CLOUD_SQL',
+      label: 'Cloud SQL instance 1',
+      status: 'PARTIAL',
+      executions: [
         {
-          capturedAt: '2026-12-20T09:59:00Z',
-          moment: 'BEFORE_LOAD',
-          settings: [{ id: 'cpu', label: 'CPU per instance', value: '1', unit: 'vCPU' }],
-          readAgainAt: ['2026-12-20T10:00:00Z', '2026-12-20T10:04:30Z'],
-        },
-        {
-          capturedAt: '2026-12-20T10:05:00Z',
-          moment: 'DURING_LOAD',
-          settings: [{ id: 'cpu', label: 'CPU per instance', value: '2', unit: 'vCPU' }],
-          readAgainAt: [],
-        },
-        {
-          capturedAt: '2026-12-20T10:10:00Z',
-          moment: 'AFTER_LOAD',
-          settings: [{ id: 'cpu', label: 'CPU per instance', value: '1', unit: 'vCPU' }],
-          readAgainAt: [],
+          executionId: 'sustained-1',
+          metrics: [
+            metricOf({
+              id: 'connections',
+              setting: 'maxConnections',
+              overall: undefined,
+              highestMinute: undefined,
+              points: [],
+              missing: 'NO_PERMISSION',
+            }),
+            metricOf({ id: 'memory', setting: null, overall: 0, highestMinute: 0 }),
+          ],
         },
       ],
     });
-    const { element, text } = show(infrastructureOf({ resources: [resource] }));
-    expect(text).toContain('Cloud Run service 1 · project p-1 · asia · revision r-7');
-    expect(text).toContain('CPU per instance: 1 vCPU → 2 vCPU; CPU per instance: 2 vCPU → 1 vCPU');
-    expect(text).toContain('(read again unchanged 2 times, last at');
-    expect(element.querySelector('.resource')!.textContent).not.toContain('Latency');
-    expect([...element.querySelectorAll('details')].at(-1)!.textContent).toContain(
-      'Not the answer times of this report',
+    const { resources, tables } = show(
+      infrastructureOf({ status: 'PARTIAL', resources: [database] }),
+    );
+
+    expect(wordsOf(resources[0].querySelector('.heading-row'))).toBe(
+      'Cloud SQL instance 1 ?Some data missing',
+    );
+    expect(tables[0]).toEqual([
+      ['Memory utilization', '0%', '0%', 'n/a'],
+      ['Connections', 'No data. Kronos has no permission to read it', 'Default, not set'],
+    ]);
+  });
+
+  it('explains a race without a full minute, and shows the highest sample only', () => {
+    const metrics = [metricOf({ overall: null, points: [{ second: 10, value: 63.5 }] })];
+    const resource = resourceOf({ executions: [{ executionId: 'race', metrics }] });
+    const { tables, text } = show(
+      infrastructureOf({ resources: [resource], executions: [] }),
+      raceOf(),
+    );
+
+    expect(tables[0]).toEqual([
+      ['CPU utilization', 'No full minute', '63.5%', '2 vCPU per instance'],
+    ]);
+    expect(text).toContain('No minute lies completely inside the measured load, so there is no');
+    expect(text).toContain('Max is the value of the only minute that touches the benchmark.');
+    expect(text).toContain('The minutes of a race also contain Seed and Audit');
+  });
+
+  it('shows several resources of the same kind, each by the name that the reader may see', () => {
+    const named = {
+      ...SERVICE,
+      names: { projectId: 'p-1', name: 'parking-api', region: 'asia', revision: 'r-7' },
+    };
+    const second = { ...SERVICE, id: 'cloud-run-2', label: 'Cloud Run service 2' };
+    const { fixture, resources, text } = show(withResources(named, second));
+
+    expect(resources.map((one) => wordsOf(one.querySelector('.heading-row')))).toEqual([
+      'parking-api Cloud Run service 1',
+      'Cloud Run service 2',
+    ]);
+    expect(
+      chartsOf(fixture).map((chart) => [chart.title(), chart.lines().map(({ label }) => label)]),
+    ).toEqual([
+      ['CPU utilization', ['parking-api', 'Cloud Run service 2']],
+      ['Instance count', ['parking-api', 'Cloud Run service 2', 'Configured maximum']],
+      [
+        'Peak concurrency per instance: parking-api',
+        ['Avg of the instances', 'p99 (est.)', 'Configured maximum'],
+      ],
+      [
+        'Peak concurrency per instance: Cloud Run service 2',
+        ['Avg of the instances', 'p99 (est.)', 'Configured maximum'],
+      ],
+    ]);
+    // Project, region and revision are details, and stand in the appendix.
+    expect(text).not.toMatch(/p-1|asia|r-7/);
+  });
+
+  it('warns when the configuration changed during the run', () => {
+    const reading = (moment: 'BEFORE_LOAD' | 'AFTER_LOAD', value: string) => ({
+      capturedAt: '2026-12-20T09:59:00Z',
+      moment,
+      settings: [{ id: 'cpu', label: 'CPU per instance', value, unit: 'vCPU' }],
+      readAgainAt: [],
+    });
+    const changed = resourceOf({
+      configurationChanged: true,
+      configurations: [reading('BEFORE_LOAD', '1'), reading('AFTER_LOAD', '2')],
+    });
+    const { resources } = show(withResources(changed));
+
+    expect(wordsOf(resources[0].querySelector('kronos-message'))).toContain(
+      'The configuration changed during the run: CPU per instance: 1 vCPU → 2 vCPU.',
     );
   });
 
-  it('says that Redis is not monitored, without a claim about its use', () => {
-    expect(show(infrastructureOf()).text).toContain(
-      'Memorystore for Redis: monitoring not enabled. It is optional. This report does not say whether the application uses Redis.',
-    );
+  it('leaves out an optional resource that nobody configured', () => {
+    expect(show(infrastructureOf()).text).not.toContain('Redis');
   });
 
-  it('warns about missing Redis measurements, which change nothing else', () => {
+  it('shows a monitored Redis without data as missing data, which changes nothing else', () => {
     const redis = resourceOf({
       id: 'redis-1',
       type: 'REDIS',
@@ -240,60 +297,50 @@ describe('InfrastructureSectionComponent', () => {
         },
       ],
     });
-    const { element, text } = show(infrastructureOf({ resources: [resourceOf(), redis] }));
+    const { resources } = show(withResources(resourceOf(), redis));
 
-    const warning = element.querySelector('.resource kronos-message[data-kind="warning"]')!;
-    expect(warning.textContent).toContain('changes neither the result nor the official record');
-    expect(text).toContain('Clients not available (Kronos has no permission to read it)');
-    expect(text).not.toContain('monitoring not enabled');
+    const text = wordsOf(resources[1]);
+    expect(text).toContain('Redis instance 1 ?No data');
+    expect(text).toContain('No data. Kronos has no permission to read it');
+    expect(text).toContain('changes neither the verdict nor the official record');
   });
 
   it.each([
     ['a required resource', { status: 'PARTIAL' }],
     ['a complete Redis', { type: 'REDIS', optional: true }],
     ['Redis in a run whose record still needs it', { type: 'REDIS', status: 'UNAVAILABLE' }],
-  ] as const)('gives no such warning for %s', (_, changes) => {
-    const { element } = show(infrastructureOf({ resources: [resourceOf(changes)] }));
-    expect(element.querySelector('.resource kronos-message')).toBeNull();
+  ] as const)('does not call missing data harmless for %s', (_, changes) => {
+    const { text } = show(withResources(resourceOf(changes)));
+
+    expect(text).not.toContain('Monitoring this resource is optional');
   });
 
-  it('shows no number below zero: a time before the load has words, a wrong value is named', () => {
-    const generator = {
-      ...EXECUTION.generator!,
-      k6ExitCode: -1,
-      availableProcessors: -6,
-      peakCpuPercent: -3,
-      averageCpuPercent: -2.5,
-      network: { ...EXECUTION.generator!.network!, receivedBytes: -7, retransmittedSegments: -1 },
-      transportErrors: { TIMEOUT: -4 },
-    };
-    const { element, text } = show(
-      infrastructureOf({
-        resources: [
-          resourceOf({
-            executions: [
-              {
-                executionId: 'sustained-1',
-                metrics: [
-                  metricOf({
-                    overall: -4,
-                    highestMinute: -2,
-                    points: [{ second: -30, value: -5 }],
-                  }),
-                  metricOf({ id: 'answers5xx', points: [{ second: -90, value: -1 }] }),
-                ],
-              },
-            ],
-          }),
-        ],
-      }),
-      { ...EXECUTION, generator },
-    );
-    expect(text).toContain('30 before');
-    expect(text).toContain('Invalid measurement');
-    // The replaced chart shows its raw input, which the real one leaves out.
-    element.querySelectorAll('kronos-time-chart').forEach((chart) => chart.remove());
-    expect(element.textContent).not.toMatch(/[-−]\d/);
+  it('shows what the collector calls essential of a kind of resource that it does not know', () => {
+    const queue = resourceOf({
+      type: 'PUBSUB' as InfrastructureResource['type'],
+      label: 'Queue 1',
+      configurations: [],
+      executions: [
+        {
+          executionId: 'sustained-1',
+          metrics: [
+            metricOf({
+              id: 'backlog',
+              label: 'Messages waiting',
+              unit: 'messages',
+              setting: null,
+              overall: 12,
+              highestMinute: 1_250,
+            }),
+            metricOf({ id: 'bytes', label: 'Bytes', essential: false }),
+          ],
+        },
+      ],
+    });
+
+    expect(show(withResources(queue)).tables[0]).toEqual([
+      ['Messages waiting', '12 messages', '1,250 messages', 'n/a'],
+    ]);
   });
 
   it('asks for another collection only where the portal allows it', () => {

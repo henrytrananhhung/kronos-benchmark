@@ -1,5 +1,5 @@
 <div class="overflow-x-auto">
-  <table class="data-table">
+  <table class="data-table checks">
     <thead>
       <tr>
         <th scope="col">Result</th>
@@ -24,13 +24,13 @@
             <td>{{ check.description }}</td>
             <td>{{ check.expected | signsInWords }}</td>
             <td>
-              {{ check.actual | signsInWords }}
+              {{ foundText(check.actual) }}
               @if (check.offenderCount > 0) {
                 <div class="mt-1">
                   <strong>{{ check.offenderCount | measured }} affected:</strong>
                   <ul class="m-0 pl-4">
                     @for (offender of check.offenders; track $index) {
-                      <li>{{ offender | signsInWords }}</li>
+                      <li>{{ affectedText(offender) }}</li>
                     }
                   </ul>
                   @if (check.offenders.length === 0) {

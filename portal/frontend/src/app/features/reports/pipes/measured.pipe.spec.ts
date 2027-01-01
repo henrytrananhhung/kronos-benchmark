@@ -15,6 +15,11 @@ describe('MeasuredPipe', () => {
     expect(shown(undefined)).toBeNull();
   });
 
+  it('keeps a number and its unit on one line', () => {
+    expect(shown(1494.03, '1.1-1', ' req/s')).toBe('1,494.0\u00a0req/s');
+    expect(shown(180, '1.0-0', ' s')).toBe('180\u00a0s');
+  });
+
   it('never shows a value below zero or one that could not be calculated', () => {
     expect(shown(-2)).toBe('Invalid measurement');
     expect(shown(-0.01, '1.0-1', '%')).toBe('Invalid measurement');

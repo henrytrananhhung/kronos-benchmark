@@ -15,12 +15,13 @@ export class GuideReportsComponent {
       status: 'PASS',
       means: 'No business rule was broken, and all evidence of what was stored is there.',
       action:
-        'Look at the errors and answer times under “Requests and performance”: they are shown, not judged.',
+        'Look at the errors and the latency under “Performance”: they are reported, not judged.',
     },
     {
       status: 'FAIL',
       means: 'Your application broke at least one business rule, and there is proof for it.',
-      action: 'Read “What went wrong”. It names users, spaces or amounts.',
+      action:
+        'Read “What failed” at the top. It names users, spaces or amounts, and leads to the check.',
     },
     {
       status: 'INCOMPLETE',
@@ -33,7 +34,7 @@ export class GuideReportsComponent {
       means:
         'The evidence of the load is missing or unreliable: operations are missing that Kronos cannot account for, a race did not get all its users, or something outside the test, such as another user of the spaces, interfered. It is not a failure of your application, and the cause is not yet known.',
       action:
-        'Read “Needs attention” and the load generator. Then repeat it, for example with more virtual users, or on a computer with more free memory and processor time.',
+        'Read “What could not be judged” at the top and “Load generator diagnostics”. Then repeat it, for example with more virtual users, or on a computer with more free memory and processor time.',
     },
   ];
 }

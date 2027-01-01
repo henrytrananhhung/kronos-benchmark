@@ -1,0 +1,187 @@
+@let shared = view();
+@for (resource of shared.resources; track resource.id) {
+  <section class="part" [attr.aria-label]="'All measurements of ' + resource.title">
+    <h5>{{ resource.title }}</h5>
+    @if (resource.place; as place) {
+      <p class="place muted">{{ place }}</p>
+    }
+    @if (resource.details.length + resource.latency.length > 0) {
+      <div class="overflow-x-auto">
+        <table class="data-table compact measurements print-together">
+          <caption class="cdk-visually-hidden">
+            All measurements of
+            {{
+              resource.title
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Metric</th>
+              <th scope="col" class="number">Full minutes</th>
+              <th scope="col" class="number">Max 1-min sample</th>
+              <th scope="col" class="configured">Configured</th>
+              <th scope="col">Source</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of resource.details.concat(resource.latency); track row.id) {
+              <tr>
+                <th scope="row">{{ row.label }}</th>
+                @if (row.missing) {
+                  <td colspan="2"><strong>No data.</strong> {{ row.missing }}</td>
+                } @else {
+                  <td class="number">{{ row.overall }}</td>
+                  <td class="number">{{ row.highest }}</td>
+                }
+                <td class="configured">
+                  @if (row.configured) {
+                    {{ row.configured }}
+                  } @else {
+                    <span class="muted">n/a</span>
+                  }
+                </td>
+                <td>{{ row.kind }}{{ row.aggregation ? ', ' + row.aggregation : '' }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+    @for (part of tables(resource.seconds.length); track part.from) {
+      <div class="overflow-x-auto">
+        <table class="data-table compact minutes print-together">
+          <caption>
+            Each minute{{
+              part.from > 0 ? ', continued' : ''
+            }}
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">{{ minuteTitle() }}</th>
+              @for (minute of minutes(resource.seconds.slice(part.from, part.to)); track $index) {
+                <th scope="col" class="number">
+                  {{ minute.name }}
+                  <div class="phase">{{ minute.phase }}</div>
+                </th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of resource.details.concat(resource.latency); track row.id) {
+              @if (!row.missing) {
+                <tr>
+                  <th scope="row">{{ row.label }}{{ row.unit ? ' (' + row.unit + ')' : '' }}</th>
+                  @for (value of row.minutes.slice(part.from, part.to); track $index) {
+                    <td class="number">
+                      @if (value === null) {
+                        <span class="muted">No data</span>
+                      } @else {
+                        {{ value }}
+                      }
+                    </td>
+                  }
+                </tr>
+              }
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+}
+
+@if (charts().length > 0) {
+  <kronos-chart-list
+    class="part"
+    [charts]="charts()"
+    [load]="shared.load"
+    [range]="shared.range"
+    [start]="shared.start"
+    [sampleSeconds]="sampleSeconds"
+  />
+}
+
+@if (explained()) {
+  <section class="part" aria-label="Configuration snapshots">
+    <h5>Configuration snapshots</h5>
+    @for (resource of shared.resources; track resource.id) {
+      <div class="print-together">
+        <p class="snapshot-title">{{ resource.title }}</p>
+        @for (snapshot of resource.configurations; track snapshot.capturedAt) {
+          <p class="muted">
+            {{ moments[snapshot.moment] }}, {{ snapshot.capturedAt | date: 'HH:mm:ss' }}
+            @if (!resource.readings[$index]) {
+              · the same values
+            }
+            @if (snapshot.readAgainAt.length > 0) {
+              · read again unchanged {{ snapshot.readAgainAt.length }}
+              {{ snapshot.readAgainAt.length === 1 ? 'time' : 'times' }}, last at
+              {{ snapshot.readAgainAt[snapshot.readAgainAt.length - 1] | date: 'HH:mm:ss' }}
+            }
+          </p>
+          @if (resource.readings[$index]; as settings) {
+            <dl class="fact-row">
+              @for (setting of settings; track setting.label) {
+                <div>
+                  <dt>{{ setting.label }}</dt>
+                  <dd>{{ setting.value | signsInWords }}</dd>
+                </div>
+              }
+            </dl>
+          }
+        } @empty {
+          <p>{{ resource.sizesNote }}</p>
+        }
+      </div>
+    }
+    @if (withoutRedis()) {
+      <p class="muted mt-4">
+        Memorystore for Redis: monitoring not configured. It is optional, and this says nothing
+        about whether the application uses a cache.
+      </p>
+    }
+  </section>
+
+  <section class="part print-together" aria-label="How to read these values">
+    <h5>How to read these values</h5>
+    <ul>
+      <li>
+        Google counts everything that a resource does: also the warm-up, Seed, Audit and other
+        users. So its numbers are not the counts of Kronos.
+      </li>
+      <li>
+        <strong>Full minutes</strong> is the average or the percentile of everything that was
+        measured in the minutes completely inside the measured load. It is never an average of
+        percentiles.
+      </li>
+      <li>
+        <strong>Observed</strong> was measured by Google. <strong>Derived</strong> was calculated by
+        Kronos from it. <strong>Estimated</strong> is a percentile from groups of values, so it is
+        only as exact as these groups.
+      </li>
+      @if (withLatency()) {
+        <li>
+          <strong>Request latency</strong> is measured by Cloud Run from the arrival of a request at
+          a running container to its response. It contains neither the network nor the start of a
+          container, so it is not the end-to-end latency of Kronos.
+        </li>
+      }
+      <li>
+        The configuration is what was set when Kronos read it.
+        @if (readLate()) {
+          <strong>Here it was read only after the load</strong>, so it may have been another one
+          during the load.
+        }
+      </li>
+      <li>
+        High utilization and high latency at the same time make a cause likely. They do not prove
+        it.
+      </li>
+    </ul>
+  </section>
+} @else {
+  <p class="part muted">
+    The configuration snapshots and how to read these values are the same for the whole run: see the
+    first workload.
+  </p>
+}

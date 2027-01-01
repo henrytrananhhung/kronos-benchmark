@@ -431,10 +431,10 @@ and changes nothing in a benchmark.
    [workloads](workloads.md).
 3. **Report:** `PASS`, `FAIL` (a broken rule is proven), `INCOMPLETE` (evidence is missing) or `INVALID`, shown as "Needs review"
    (the evidence of the load is missing or unreliable, so a person looks at the cause before the numbers are used; not a
-   failure of your application). When Kronos sent less than planned and knows why, the report shows the shortfall and says
-   that the target was not reached, but the verdict stays. A refusal such as "space taken" is correct behaviour, not an error. The verdict judges
-   what your application stored. Errors, missing answers and answer times are shown beside it, "reported, not judged",
-   until limits for them are approved.
+   failure of your application). When Kronos sent less than planned and can account for the rest, the report shows how much is
+   missing and warns from 5% on, but the verdict stays. A refusal such as "space taken" is correct behaviour, not an error.
+   The verdict judges what your application stored. Errors, missing answers and the latency are shown beside it, "reported,
+   not judged", until limits for them are approved.
 
 **First come, first served is always "Not verified"**, neither a pass nor a fail. The rule is about the order in which
 requests arrive in your application, and Kronos sees only when it sent them and when the answers came. Requests of a race

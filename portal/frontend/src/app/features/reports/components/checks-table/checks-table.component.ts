@@ -3,6 +3,7 @@ import { StatusIndicatorComponent } from '~/shared/components/status-indicator/s
 import { Check, CheckGroup } from '~/shared/models/result.model';
 import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
 import { SignsInWordsPipe } from '~/features/reports/pipes/signs-in-words.pipe';
+import { affectedText, foundText } from '~/features/reports/utils/check-text';
 
 const GROUPS: { group: CheckGroup; title: string }[] = [
   { group: 'RESERVATION', title: 'Reservations' },
@@ -24,6 +25,7 @@ const EVIDENCE: Record<Check['evidence'], string> = {
   selector: 'kronos-checks-table',
   imports: [MeasuredPipe, SignsInWordsPipe, StatusIndicatorComponent],
   templateUrl: './checks-table.component.html',
+  styleUrl: './checks-table.component.scss',
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block overflow-x-auto' },
 })
@@ -33,6 +35,8 @@ export class ChecksTableComponent {
   readonly grouped = input(true);
 
   protected readonly evidence = EVIDENCE;
+  protected readonly foundText = foundText;
+  protected readonly affectedText = affectedText;
   protected readonly groups = computed(() => {
     const known = new Set<string>(GROUPS.map(({ group }) => group));
     // A group of a newer worker is shown too, with its own name.

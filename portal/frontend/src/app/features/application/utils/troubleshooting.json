@@ -12,7 +12,7 @@
     },
     {
       "what": "A request without an answer",
-      "kronos": "How many, and whether the name, the connection, TLS or the time limit was the reason (load generator in the report)",
+      "kronos": "How many, and whether the name, the connection, TLS or the time limit was the reason (“Load generator diagnostics” in the report)",
       "logs": "Whether the request arrived at all, and what it waited for. Look at your gateway or load balancer too"
     },
     {
@@ -22,7 +22,7 @@
     },
     {
       "what": "Slow answers",
-      "kronos": "Answer times over the whole load, and the use of your Google Cloud resources if monitored",
+      "kronos": "The latency over the whole load, and the use of your Google Cloud resources if monitored",
       "logs": "Which part of a request takes the time: a query, a lock, another service"
     }
   ],
@@ -274,15 +274,15 @@
           "section": "reports"
         },
         {
-          "message": "Workload target not reached",
-          "cause": "Kronos dropped planned operations: too few virtual users, or the computer that sends the load is too busy. The result stands; the shortfall is shown with its size.",
-          "action": "Increase the virtual users, or close other programs. It is not your application.",
+          "message": "Workload delivery shortfall",
+          "cause": "Kronos sent at least 5% less than planned, because no virtual user was free. There were too few of them, the computer that sends the load was too busy, or the responses were slow. The result stands.",
+          "action": "Look at the latency and at “Load generator diagnostics” in the report. Then repeat the run with more virtual users, or close other programs.",
           "section": "benchmarks"
         },
         {
           "message": "Needs review: the evidence of the load is incomplete",
           "cause": "Operations are missing that k6 did not report as dropped, or k6 left no summary. Often the computer that sends the load ran out of memory or was stopped.",
-          "action": "Read the load generator in the report, then repeat the run. It is not your application.",
+          "action": "Read “Load generator diagnostics” in the report, then repeat the run. It is not your application.",
           "section": "benchmarks"
         }
       ]

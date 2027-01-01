@@ -1,0 +1,40 @@
+@let result = execution();
+@let id = result.workload.id;
+<section class="subsection" [attr.aria-labelledby]="'correctness-' + id">
+  <div class="heading-row">
+    <h4 id="correctness-{{ id }}">Business correctness</h4>
+    @if (result.correctness; as correctness) {
+      <kronos-status-indicator [status]="correctness" />
+    }
+  </div>
+  @if (verified()) {
+    @if (explained()) {
+      <p class="intro">
+        What the application stored, judged against the agreed rules.
+        <span class="print:hidden">Open a row to see its checks.</span>
+        <span class="hidden print:inline">The appendix has every check.</span>
+        @if (!result.correctness) {
+          This older result has no separate status for this part.
+        }
+      </p>
+    }
+    <kronos-requirement-list section="FUNCTIONAL" [workload]="id" [checks]="result.checks" />
+  } @else {
+    <p>Not verified: the run ended before the verification.</p>
+  }
+</section>
+
+<section class="subsection" [attr.aria-labelledby]="'evidence-' + id">
+  <h4 id="evidence-{{ id }}">Evidence and execution integrity</h4>
+  @if (result.checks.length > 0) {
+    @if (explained()) {
+      <p class="intro">
+        Supports the result above: whether the records of Kronos and the audit of the application
+        are complete enough to judge. Missing evidence is never a pass.
+      </p>
+    }
+    <kronos-requirement-list section="EVIDENCE" [workload]="id" [checks]="result.checks" />
+  } @else {
+    <p>Not verified: the run ended before the verification.</p>
+  }
+</section>

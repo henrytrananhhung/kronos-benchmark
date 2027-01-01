@@ -1,9 +1,30 @@
+<p>Every finished run has a report with four parts. Read them in this order:</p>
+<dl class="terms">
+  <dt>Summary</dt>
+  <dd>
+    The result and what it means, everything that failed or could not be judged, the configuration
+    of the benchmark, and its key figures: throughput, workload delivery, latency and unexpected
+    errors.
+  </dd>
+  <dt>Functional Evaluation</dt>
+  <dd>
+    <strong>Evaluated.</strong> This part decides the result: business correctness and the evidence
+    behind it. It also names the requirements that Kronos does not verify.
+  </dd>
+  <dt>Non-functional Evaluation</dt>
+  <dd>
+    <strong>Reported, not judged.</strong> Workload delivery, performance, infrastructure and the
+    load generator of Kronos.
+  </dd>
+  <dt>Appendix</dt>
+  <dd>
+    The evidence and the raw numbers: every check, the stored records, the conditions of the test,
+    every measurement of the infrastructure and every second of the load.
+  </dd>
+</dl>
 <p>
-  Every finished run has a report. Read it in this order: <strong>the summary and result</strong>,
-  then <strong>business correctness</strong>, then <strong>requests and performance</strong>, then
-  <strong>measurement limitations and findings that need review</strong>. The infrastructure part
-  and the detailed verification with all evidence come last; the details are closed until you open
-  them, and printed in full.
+  Details are closed until you open them. What failed or lacks evidence is already open.
+  <strong>Print or save as PDF</strong> shows all details, with every check in the appendix.
 </p>
 
 <h3>The four results</h3>
@@ -30,22 +51,22 @@
   for a response, are still proposals. The report lists the reasons.
 </p>
 <p>
-  The result judges <strong>what your application stored</strong>, and whether Kronos delivered the
-  load. Errors, missing answers and growing open work have no approved limit yet: the report shows
-  them as <kronos-status-indicator status="REPORTED" />, with their numbers, and they never change
-  the result. So a run can pass with errors; the summary then names how many there were.
+  The result judges <strong>what your application stored</strong>. Errors, missing responses and
+  growing open work have no approved limit yet: the report shows them as
+  <kronos-status-indicator status="REPORTED" />, with their numbers, and they never change the
+  result. So a run can pass with errors; the summary then names how many there were.
 </p>
 
 <h3>A refusal is not an error</h3>
 <p>
   When two users want space 12, one of them has to hear “space taken”. That is
-  <strong>correct behaviour</strong>, and the report counts it as “refused for a business reason”.
-  In the official race, 920 refusals are expected.
+  <strong>correct behaviour</strong>, and the report counts it as an “expected refusal”. In the
+  official race, 920 refusals are expected.
 </p>
 <p>
-  <strong>Errors</strong> are something else: no response in time, status 500, “too much load”, or a
-  response that no rule describes. The report counts their HTTP status under “Detailed
-  verification”. Older reports say “Not recorded” there. The reason of an error is only in the logs
+  <strong>Unexpected errors</strong> are something else: no response in time, status 500, “too much
+  load”, or a response that no rule describes. The report counts their HTTP status under
+  “Performance”. Older reports say “Not recorded” there. The reason of an error is only in the logs
   of your application: <a routerLink="/my-app/guide/troubleshooting">where to look</a>.
 </p>
 
@@ -53,49 +74,60 @@
 <dl class="terms">
   <dt>Planned and sent</dt>
   <dd>
-    Planned is the load that was agreed. Sent is what Kronos really sent. The difference is
-    <strong>dropped by Kronos</strong>: no virtual user was free at that moment. Dropped operations
-    never count against your application. A shortfall is shown with its size, and the report says
-    that the target was not reached, but it does not change the result. The proposed tolerance of 1%
-    is only a reference for its size: it is not approved and decides nothing. The run needs a review
-    only when operations are missing that Kronos cannot account for, because then the evidence of
-    the load itself is in doubt.
+    Planned is the load that was agreed. Sent is what Kronos really sent of it during the measured
+    load. The rest was not sent because no virtual user was free at that moment: there were too few
+    of them, or the responses were slow. It never counts against your application. The report always
+    shows how much was sent. From 5% on, it also warns about a
+    <strong>workload delivery shortfall</strong>, because then the numbers say less about the agreed
+    load. That changes no result. Neither these 5% nor the proposed tolerance of 1% is an approved
+    limit. The run needs a review only when requests are missing that Kronos cannot account for,
+    because then the evidence of the load itself is in doubt.
   </dd>
-  <dt>Answers received and valid business outcomes</dt>
+  <dt>Dropped k6 iterations</dt>
   <dd>
-    Answers are all responses, also errors. Valid business outcomes are successes and refusals for a
-    business reason. Requests without any answer timed out or broke on the way: Kronos cannot tell
-    whether they reached your application, so the report asks for a separate look at the network and
-    your logs instead of blaming the application.
+    What the load tool k6 could not start in the whole test, also during the warm-up. So this number
+    can be higher than that of the requests that are missing in the measured load.
   </dd>
-  <dt>Throughput and error rate</dt>
+  <dt>Completed and business result</dt>
   <dd>
-    Throughput is responses in each second; if it stays below the planned line, work is piling up.
-    The error rate is errors and missing answers of all sent requests.
+    Completed are the requests with any response, also an error. A business result is a success or
+    an expected refusal. Requests without any response timed out or broke on the way: Kronos cannot
+    tell whether they reached your application, so look at the network and your logs.
   </dd>
-  <dt>Answer times</dt>
+  <dt>Throughput and unexpected errors</dt>
   <dd>
-    For each operation and for all business operations together: the number of requests, the
-    average, and the times within which 50, 95 and 99 of 100 responses came. The overall numbers
-    come from every single answer, not from the rows. Warm-up, Seed, Audit and Cleanup are not
-    included. Kronos measures them at its load generator, so they include the network. Older reports
-    have no average: it shows as “Not recorded”.
+    Throughput is the number of requests that were completed in each second. If it stays below the
+    planned line, work is piling up. Unexpected errors are error responses and missing responses, of
+    all sent requests.
+  </dd>
+  <dt>End-to-end latency: p50, p95 and p99</dt>
+  <dd>
+    The time from sending a request to its response. Kronos measures it at its load generator, so it
+    includes the network. A p95 of 200 ms means that 95 of 100 requests took at most 200 ms. The
+    values of all operations together come from every single request, not from the rows. Warm-up,
+    Seed, Audit and Cleanup are not included. What an older report does not have shows as “Not
+    recorded”.
+  </dd>
+  <dt>Opening and the rest of the load</dt>
+  <dd>
+    The first 10 seconds stand apart, so that a slow start is neither hidden nor spread over the
+    whole load.
   </dd>
   <dt>Open operations</dt>
   <dd>
     Requests that wait for a response. A number that keeps growing means that the application does
     not keep up.
   </dd>
-  <dt>Time between first and last start</dt>
-  <dd>Only in a race: how close together all users started.</dd>
+  <dt>Start spread</dt>
+  <dd>Only in a race: the time between its first and its last request.</dd>
   <dt>Virtual users</dt>
   <dd>
     The senders of the load tool, from the number at the start to the largest possible number. They
-    are not your test users.
+    are not your test users. “Allocated” is how many k6 had created, not how many were busy.
   </dd>
 </dl>
 
-<h3>Verification: was everything stored correctly?</h3>
+<h3>Business correctness: was everything stored correctly?</h3>
 <p>
   Each rule shows what was expected, what was found, and where the evidence comes from: measured by
   Kronos, or reported by your Audit.
@@ -154,11 +186,12 @@
   a review of its design. What Kronos does verify is that no space went to two users.
 </p>
 
-<h3>Infrastructure</h3>
+<h3>Infrastructure and load generator</h3>
 <p>
-  This part helps to find a cause. <strong>It never changes the result.</strong> It shows the load
-  generator of Kronos in every report, and your Google Cloud resources when their monitoring is set
-  up. Official benchmarks on a Kronos with monitoring need it. What is read, when it appears and
+  These two sections help to find a cause. <strong>They never change the result.</strong>
+  “Infrastructure” shows the Google Cloud resources whose monitoring is set up, and only those.
+  Official benchmarks on a Kronos with monitoring need it. “Load generator diagnostics” is in every
+  report, and says whether Kronos itself may have been the limit. What is read, when it appears and
   what a missing value means:
   <a routerLink="/my-app/guide/monitoring">infrastructure monitoring</a>.
 </p>

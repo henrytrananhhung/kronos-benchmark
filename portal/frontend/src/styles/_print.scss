@@ -32,8 +32,10 @@
     overflow: visible !important;
   }
 
+  // Letters of 9 points, in rows that are closer together than on the screen.
   .data-table {
     font-size: 0.78rem;
+    line-height: 1.35;
 
     thead {
       display: table-header-group;
@@ -51,7 +53,14 @@
   h2,
   h3,
   h4,
+  h5,
   .data-table tr:has(> th[scope='colgroup']) {
     break-after: avoid;
+  }
+
+  // Nobody can click on paper: a link to another part of the page is its name there.
+  .plain-link {
+    color: inherit;
+    text-decoration: none;
   }
 }

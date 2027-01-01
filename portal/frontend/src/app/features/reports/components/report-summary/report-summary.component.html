@@ -1,0 +1,117 @@
+@let run = report();
+<div class="verdict print-together" [attr.data-verdict]="run.verdict">
+  <p class="flex flex-wrap items-center gap-3">
+    <kronos-status-indicator class="large" [status]="run.verdict" />
+    @if (run.provisional) {
+      <strong>Provisional</strong>
+    }
+    @if (run.cancelled) {
+      <strong>Cancelled</strong>
+    }
+    @if (shortfalls().length > 0) {
+      <strong class="shortfall-tag">Workload delivery shortfall</strong>
+    }
+  </p>
+  <p class="meaning">{{ meaning() }}</p>
+  @if (official(); as record) {
+    <kronos-official-record class="block" [official]="record" />
+  }
+
+  @if (failures(); as failed) {
+    <div class="failures print-together">
+      <h3>{{ failed.heading }}</h3>
+      <ul>
+        @for (finding of failed.findings; track $index) {
+          <li>
+            <kronos-status-indicator [status]="finding.status" />&ngsp;
+            <span class="text">
+              @if (several()) {
+                <span class="muted">{{ finding.workload }}:</span>&ngsp;
+              }
+              @for (check of finding.checks; track check.id; let last = $last) {
+                <button type="button" class="plain-link" (click)="jump.emit(check.row)">
+                  {{ check.description }}</button>{{ last ? '' : ', ' }}
+              }
+              <span class="found">
+                Found: {{ finding.found }}
+                @if (finding.affected > 0) {
+                  ({{ finding.affected | measured }} affected{{
+                    finding.example ? ', such as ' + finding.example : ''
+                  }})
+                }
+              </span>
+            </span>
+          </li>
+        }
+      </ul>
+    </div>
+  }
+  @if (run.problems.length > 0) {
+    <div class="problems">
+      <h3>Problems</h3>
+      <ul>
+        @for (problem of run.problems; track $index) {
+          <li>{{ problem | signsInWords }}</li>
+        }
+      </ul>
+    </div>
+  }
+
+  @if (shortfalls().length > 0) {
+    <kronos-message class="shortfall" kind="warning" heading="Workload delivery shortfall">
+      <ul>
+        @for (row of shortfalls(); track row.id) {
+          <li>
+            @if (several()) {
+              <strong>{{ row.id }}:</strong>&ngsp;
+            }
+            {{ row.sent | measured }} of {{ row.planned | measured }} planned requests sent ({{
+              row.share | measured: '1.2-2' : '%'
+            }}), {{ row.missing | measured }} not sent. See&ngsp;<button
+              type="button"
+              class="plain-link"
+              (click)="jump.emit('generator-' + row.id)"
+            >
+              “Load generator diagnostics”</button
+            >.
+          </li>
+        }
+      </ul>
+      <p>
+        The verdict covers business correctness only. It does not show that the application handled
+        the whole configured load.
+      </p>
+    </kronos-message>
+  }
+
+  <p class="muted coverage">
+    Not every requirement of the project is verified, for example first come, first served and the
+    opening at 8 PM. See&ngsp;<button
+      type="button"
+      class="plain-link"
+      (click)="jump.emit('unverified')"
+    >
+      “Requirements not verified”</button
+    >.
+  </p>
+
+  @if (run.provisional) {
+    <details class="report-details provisional">
+      <summary>
+        Why the result is provisional: {{ run.provisionalReasons.length }} proposed
+        {{ run.provisionalReasons.length === 1 ? 'limit waits' : 'limits wait' }} for approval
+      </summary>
+      <ul>
+        @for (reason of run.provisionalReasons; track $index) {
+          <li>{{ reason | signsInWords }}</li>
+        }
+      </ul>
+      <p>
+        Used limits: {{ run.limits.lossTolerancePercent | measured }}% loss,
+        {{ run.limits.requestTimeoutMillis / 1000 | measured: '1.0-3' : ' s' }} for a request,
+        {{ run.limits.settlementTimeoutSeconds | measured: '1.0-3' : ' s' }} for finishing open
+        work. They are references for review, not approved requirements.
+      </p>
+    </details>
+  }
+</div>

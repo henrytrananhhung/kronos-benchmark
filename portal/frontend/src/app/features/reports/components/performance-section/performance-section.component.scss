@@ -1,0 +1,22 @@
+.overall {
+  th,
+  td {
+    border-top: 2px solid var(--mat-sys-outline);
+    font-weight: 600;
+  }
+}
+
+// "13,927 of 15,000" stays in one line.
+.opening td {
+  white-space: nowrap;
+}
+
+.facts {
+  margin-top: 0.75rem;
+}
+
+.error-title {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.25rem;
+}

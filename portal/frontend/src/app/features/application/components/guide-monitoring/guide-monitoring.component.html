@@ -103,17 +103,30 @@
 
 <h3>How to read it</h3>
 <dl class="terms">
-  <dt>Average and highest minute</dt>
+  <dt>Avg and max 1-min sample</dt>
   <dd>
-    Google measures once per minute. Shorter peaks stay invisible, and a race is shorter than one
-    minute: it often has no average, and its values cannot show the burst.
+    Google measures once per minute, so shorter peaks stay invisible. The average covers only the
+    minutes that lie completely inside the measured load. The highest sample also counts the minutes
+    at its edges. A race is shorter than one minute: it often has no average, and its values cannot
+    show the burst.
   </dd>
-  <dt>Latency measured by Cloud Run</dt>
+  <dt>Peak concurrency per instance</dt>
   <dd>
-    Time inside Google, for every request of the service, also Seed and Audit. The answer times of
-    Kronos also contain the network. The two are shown apart and are not the same number.
+    The highest number of simultaneous requests of an instance in a minute, averaged over the
+    instances. So a single instance can have had more.
   </dd>
-  <dt>Load generator of Kronos</dt>
+  <dt>p99 (est.)</dt>
+  <dd>
+    Google keeps groups of values instead of single ones, so Kronos can only estimate this
+    percentile. It can lie slightly above a configured limit.
+  </dd>
+  <dt>Request latency of Cloud Run</dt>
+  <dd>
+    The time from the arrival of a request at a running container to its response, for every request
+    of the service, also Seed and Audit. The end-to-end latency of Kronos also contains the network
+    and the start of a container. The two are shown apart and are not the same number.
+  </dd>
+  <dt>Load generator diagnostics</dt>
   <dd>
     In every report, also without Google Cloud: the processor, memory, network and virtual users of
     Kronos itself, and whether there is a sign that Kronos was the limit. “No sign” is not a proof.
@@ -151,7 +164,7 @@
 
 <h3>The official record</h3>
 <p>
-  The header of a report shows, apart from the verdict, whether the run is a complete official
+  The summary of a report shows, apart from the verdict, whether the run is a complete official
   benchmark and whether its infrastructure evidence is complete, pending or incomplete, and why. A
   run that ended before all its executions ran is never a complete official benchmark, whatever its
   evidence. Runs from before this rule, and runs started from the command line, show that their

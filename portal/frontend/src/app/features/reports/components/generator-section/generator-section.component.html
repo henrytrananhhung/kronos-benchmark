@@ -1,0 +1,106 @@
+@let result = execution();
+@let id = result.workload.id;
+@let shared = view();
+<section class="subsection" [attr.aria-labelledby]="'generator-' + id">
+  <h4 id="generator-{{ id }}">Load generator diagnostics</h4>
+  <kronos-message
+    class="print-together conclusion print:break-after-avoid"
+    [kind]="conclusion().alert ? 'warning' : 'info'"
+    [heading]="conclusion().alert ? conclusion().heading : undefined"
+  >
+    @if (!conclusion().alert) {
+      <p>
+        <strong>{{ conclusion().heading }}.</strong>
+      </p>
+    }
+    @if (conclusion().facts.length > 0) {
+      <ul class="m-0 pl-5">
+        @for (fact of conclusion().facts; track fact) {
+          <li>{{ fact }}</li>
+        }
+      </ul>
+    }
+  </kronos-message>
+
+  @if (result.metrics || result.generator) {
+    <kronos-usage-table
+      class="part print-together"
+      caption="What the load generator used"
+      average="Avg (measured load)"
+      highest="Max 1-s sample (whole k6 run)"
+      [rows]="usage()"
+    />
+  }
+  @if (result.generator; as generator) {
+    <dl class="fact-row print-together">
+      @if (generator.network; as network) {
+        <div>
+          <dt>Failed connections</dt>
+          <dd>{{ network.failedConnections | measured }}</dd>
+        </div>
+        <div>
+          <dt>TCP segments retransmitted</dt>
+          <dd>
+            {{ network.retransmittedSegments | measured }}
+            @if (retransmitted() !== null) {
+              ({{ amount(retransmitted(), '%') }})
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Traffic</dt>
+          <dd>
+            {{ amount(megabytes(network.receivedBytes), 'MB') }} received,
+            {{ amount(megabytes(network.sentBytes), 'MB') }} sent
+          </dd>
+        </div>
+      } @else {
+        <div>
+          <dt>Network</dt>
+          <dd>Not recorded</dd>
+        </div>
+      }
+      <div>
+        <dt>Requests without a usable response</dt>
+        <dd>{{ transport() ?? (generator.transportErrors ? 'None' : 'Kinds not recorded') }}</dd>
+      </div>
+      @if (nat(); as drops) {
+        <div>
+          <dt>Packets dropped by Cloud NAT</dt>
+          <dd>
+            @if (drops.total !== null) {
+              {{ drops.total | measured }} in all minutes that touch the benchmark
+            } @else {
+              No data: {{ drops.missing }}. This is not zero.
+            }
+          </dd>
+        </div>
+      }
+    </dl>
+  }
+
+  @if (charts().length > 0 || machine().length > 0) {
+    <details class="report-details">
+      <summary>Load generator metrics</summary>
+      <div class="content">
+        @if (charts().length > 0) {
+          <kronos-chart-list
+            [charts]="charts()"
+            [load]="shared.load"
+            [range]="shared.range"
+            [start]="shared.start"
+          />
+        }
+        @if (machine().length > 0) {
+          <section class="part print-together" [attr.aria-label]="'The machine of Kronos: ' + id">
+            <h5>The machine of Kronos, measured by Google</h5>
+            <kronos-usage-table
+              caption="The machine of Kronos, measured by Google"
+              [rows]="machine()"
+            />
+          </section>
+        }
+      </div>
+    </details>
+  }
+</section>

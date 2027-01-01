@@ -1,0 +1,22 @@
+.usage {
+  // The same width for the same column in every table, so that several resources can be compared down the page.
+  min-width: 44rem;
+  table-layout: fixed;
+
+  th:first-child {
+    width: 28%;
+  }
+
+  th.number {
+    width: 15%;
+  }
+
+  // A page is narrower than this, and it has no scroll bar.
+  @media print {
+    min-width: 0;
+
+    th.number {
+      width: 13%;
+    }
+  }
+}

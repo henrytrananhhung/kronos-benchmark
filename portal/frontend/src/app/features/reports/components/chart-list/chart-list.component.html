@@ -1,0 +1,12 @@
+@for (chart of charts(); track chart.title) {
+  <kronos-time-chart
+    [title]="chart.title"
+    [unit]="chart.unit"
+    [lines]="chart.lines"
+    [load]="load()"
+    [range]="range()"
+    [start]="start()"
+    [sampleSeconds]="sampleSeconds()"
+    [logarithmic]="chart.logarithmic ?? false"
+  />
+}

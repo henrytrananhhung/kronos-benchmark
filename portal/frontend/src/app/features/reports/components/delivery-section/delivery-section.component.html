@@ -1,0 +1,115 @@
+@let result = execution();
+@let id = result.workload.id;
+<section class="subsection" [attr.aria-labelledby]="'delivery-' + id">
+  <div class="heading-row">
+    <h4 id="delivery-{{ id }}">Workload delivery</h4>
+    @if (shortfall()) {
+      <strong class="shortfall-tag">Shortfall</strong>
+    }
+  </div>
+  @if (result.metrics; as metrics) {
+    @if (explained()) {
+      <p class="intro">
+        Whether Kronos sent the planned load, and what came back. Measured load only, without
+        warm-up.
+      </p>
+    }
+    <div class="overflow-x-auto">
+      <table class="data-table compact load print-together">
+        <caption class="cdk-visually-hidden">
+          The load from the plan to the business result
+        </caption>
+        <thead>
+          <tr>
+            <th scope="col">Stage</th>
+            <th scope="col" class="number">Requests</th>
+            <th scope="col" class="number">% of planned</th>
+            @if (!race()) {
+              <th scope="col" class="number">Avg req/s</th>
+            }
+            <th scope="col">Meaning</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.label) {
+            <tr>
+              <th scope="row">{{ row.label }}</th>
+              <td class="number">{{ row.count | measured }}</td>
+              <td class="number">{{ (row.share | measured: '1.2-2' : '%') ?? 'n/a' }}</td>
+              @if (!race()) {
+                <td class="number">{{ (row.perSecond | measured: '1.1-1') ?? 'Not recorded' }}</td>
+              }
+              <td>{{ row.meaning }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    @if (late() > 0) {
+      <p class="note">
+        {{ late() | measured }} of the completed requests got their response after the load had
+        ended. They count here, but not in the throughput of the summary.
+      </p>
+    }
+
+    <dl class="fact-row print-together">
+      @if (delivery(); as total) {
+        <div>
+          <dt>Not sent</dt>
+          <dd>
+            {{ total.missing | measured }}
+            @if (total.missing > 0 && missingShare() !== null) {
+              ({{ missingShare() | measured: '1.2-2' : '%' }} of planned)
+            }
+          </dd>
+        </div>
+      }
+      @if (lowest(); as low) {
+        <div>
+          <dt>Lowest 10 seconds</dt>
+          <dd>
+            {{ low.block.delivery | measured: '1.2-2' : '%' }} sent, {{ low.block.from }} to
+            {{ low.block.to | measured: '1.0-0' : ' s' }}
+          </dd>
+        </div>
+        <div>
+          <dt>Lowest second</dt>
+          <dd>
+            {{ low.second.delivery | measured: '1.2-2' : '%' }} sent, second {{ low.second.second }}
+          </dd>
+        </div>
+      }
+      @if (metrics.launchSpreadMillis !== null) {
+        <div>
+          <dt>Start spread</dt>
+          <dd>
+            {{ metrics.launchSpreadMillis | measured: '1.0-0' : ' ms' }} between the first and the
+            last request. The network may change their order on the way.
+          </dd>
+        </div>
+      }
+      <div>
+        <dt>Dropped k6 iterations</dt>
+        <dd>{{ metrics.dropped | measured }} in the whole test, warm-up included</dd>
+      </div>
+    </dl>
+
+    @if (result.checks.length > 0) {
+      <kronos-requirement-list section="LOAD" [workload]="id" [checks]="result.checks" />
+    }
+
+    @if (!race() && series().length > 0) {
+      <kronos-time-chart
+        class="mt-4"
+        title="Throughput per second"
+        unit="req/s"
+        [lines]="throughput()"
+        [load]="loadSeconds()"
+        [start]="result.timing?.measuredFrom"
+        [alone]="true"
+      />
+    }
+  } @else {
+    <p>No measurements: the load was not finished, or its numbers could not be used.</p>
+  }
+</section>

@@ -1,0 +1,155 @@
+<section class="print-together" aria-labelledby="results">
+  <h3 id="results">Measured results</h3>
+  @if (single(); as row) {
+    @if (row.measured) {
+      <dl class="cards">
+        @if (row.race) {
+          <div>
+            <dt>Start spread</dt>
+            <dd>{{ (row.launchSpread | measured: '1.0-0' : ' ms') ?? 'Not recorded' }}</dd>
+            <dd class="more">between the first and the last request of the race</dd>
+          </div>
+        } @else {
+          <div>
+            <dt>Throughput</dt>
+            <dd>{{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}</dd>
+            @if (row.throughput !== null) {
+              <dd class="more">
+                {{ row.completionP95 === null ? 'completed' : 'finished' }} per second, average of
+                the measured {{ row.seconds | measured: '1.0-3' : ' s' }}
+              </dd>
+            }
+          </div>
+        }
+        @if (row.delivery; as delivery) {
+          <div>
+            <dt>Workload delivery</dt>
+            <dd>{{ (delivery.share | measured: '1.2-2' : '%') ?? 'Not recorded' }}</dd>
+            <dd class="more">
+              {{ delivery.sent | measured }} of {{ delivery.planned | measured }} planned requests
+              sent, {{ delivery.missing | measured }} not sent
+            </dd>
+            @if (row.shortfall) {
+              <dd class="more"><strong class="shortfall-tag">Shortfall</strong></dd>
+            }
+          </div>
+        }
+        <div>
+          <dt>Latency, p95</dt>
+          <dd>{{ (row.p95 | measured: '1.1-1' : ' ms') ?? 'Not recorded' }}</dd>
+          <dd class="more">
+            p50 {{ (row.p50 | measured: '1.1-1' : ' ms') ?? 'not recorded' }} · p99
+            {{ (row.p99 | measured: '1.1-1' : ' ms') ?? 'not recorded' }}
+          </dd>
+          <dd class="more">
+            end to end{{ row.completionP95 === null ? '' : ', until the request was accepted' }}
+          </dd>
+          @if (row.completionP95 !== null) {
+            <dd class="more">
+              until the work was finished: p95 {{ row.completionP95 | measured: '1.0-0' : ' ms' }}
+            </dd>
+          }
+        </div>
+        <div>
+          <dt>Unexpected errors</dt>
+          <dd>{{ row.errors | measured }}</dd>
+          <dd class="more">
+            {{ amount(row.errorRate, '%') ?? 'rate not recorded' }} of the sent requests{{
+              statuses() ? ', ' + statuses() : ''
+            }}
+          </dd>
+          @if (row.noAnswer > 0) {
+            <dd class="more">{{ row.noAnswer | measured }} without a response</dd>
+          }
+          @if (row.errors && row.openingErrors === row.errors) {
+            <dd class="more">all in the first {{ openingSeconds | measured: '1.0-0' : ' s' }}</dd>
+          }
+        </div>
+      </dl>
+    } @else {
+      <p>No measurements: the load was not finished, or its numbers could not be used.</p>
+    }
+  } @else if (rows().length > 1) {
+    <p class="intro">
+      Each workload is judged on its own. Nothing is averaged, and the worst one decides the
+      verdict.
+    </p>
+    <div class="overflow-x-auto">
+      <table class="data-table comparison">
+        <thead>
+          <tr>
+            <th scope="col">Workload</th>
+            <th scope="col">Result</th>
+            <th scope="col">Business correctness</th>
+            <th scope="col" class="number">Throughput</th>
+            <th scope="col" class="number">Workload delivery</th>
+            <th scope="col" class="number">Unexpected errors</th>
+            <th scope="col" class="number">p50</th>
+            <th scope="col" class="number">p95</th>
+            <th scope="col" class="number">p99</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr>
+              <th scope="row">
+                <button
+                  type="button"
+                  class="plain-link"
+                  (click)="jump.emit('non-functional-' + row.id)"
+                >
+                  {{ row.id }}
+                </button>
+              </th>
+              <td><kronos-status-indicator [status]="row.verdict" /></td>
+              <td>
+                @if (row.correctness) {
+                  <kronos-status-indicator [status]="row.correctness" />
+                } @else {
+                  <span class="muted">Not recorded</span>
+                }
+              </td>
+              @if (row.measured) {
+                <td class="number">
+                  @if (row.race) {
+                    <span class="muted">n/a, one burst</span>
+                  } @else {
+                    {{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}
+                  }
+                </td>
+                <td class="number">
+                  {{ (row.delivery?.share | measured: '1.2-2' : '%') ?? 'Not recorded' }}
+                  @if (row.delivery; as delivery) {
+                    <div class="muted">
+                      {{ delivery.sent | measured }} of {{ delivery.planned | measured }}
+                    </div>
+                  }
+                  @if (row.shortfall) {
+                    <strong class="shortfall-tag">Shortfall</strong>
+                  }
+                </td>
+                <td class="number">
+                  {{ row.errors | measured }}
+                  @if (row.errorRate !== null) {
+                    <div class="muted">{{ amount(row.errorRate, '%') }}</div>
+                  }
+                </td>
+                <td class="number">
+                  {{ (row.p50 | measured: '1.1-1' : ' ms') ?? 'Not recorded' }}
+                </td>
+                <td class="number">
+                  {{ (row.p95 | measured: '1.1-1' : ' ms') ?? 'Not recorded' }}
+                </td>
+                <td class="number">
+                  {{ (row.p99 | measured: '1.1-1' : ' ms') ?? 'Not recorded' }}
+                </td>
+              } @else {
+                <td colspan="6">No measurements</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+</section>

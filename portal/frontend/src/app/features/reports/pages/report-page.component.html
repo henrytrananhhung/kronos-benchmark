@@ -14,30 +14,31 @@
 @if (result(); as report) {
   <header class="mb-4 flex flex-wrap items-start gap-4">
     <div class="mr-auto">
-      <p class="eyebrow">Benchmark report</p>
+      <h1 class="eyebrow">Benchmark report</h1>
       <kronos-app-identity
         class="identity mb-2 block"
         [applicationId]="report.application.id"
         [baseUrl]="report.application.baseUrl"
         [name]="report.application.name"
       />
-      <p class="mb-1">
+      <p class="run-facts">
         @if (report.preset === 'trial') {
           <strong>Integration trial</strong>: not an official benchmark, and not proof of
-          performance.
+          performance
         } @else if (report.preset === 'custom') {
           <strong>Custom benchmark</strong>: never official, even when its settings match an
-          official one. Do not rank it together with other runs.
+          official one
         } @else {
-          <strong>Official benchmark</strong>. Runs with different settings, such as another mix or
-          number of executions, are not ranked together.
+          <strong>Official benchmark</strong> · {{ report.preset }}
         }
       </p>
       <p class="run-facts muted">
-        {{ report.preset }} · {{ report.startedAt | date: 'd MMM y, HH:mm:ss' }} to
-        {{ report.finishedAt | date: 'HH:mm:ss' }} · Run ID
-        <code class="app-id">{{ report.runId }}</code> · Benchmark definition version
-        {{ report.benchmark?.version ?? '1' }}
+        {{ report.startedAt | date: 'd MMM y, HH:mm:ss' }} to
+        {{ report.finishedAt | date: 'HH:mm:ss' }} ({{ timeZone() }}) · Run ID
+        <code class="app-id">{{ report.runId }}</code> ·
+        <span class="whitespace-nowrap">
+          Benchmark definition version {{ report.benchmark?.version ?? '1' }}
+        </span>
       </p>
     </div>
     <div class="flex flex-wrap gap-2 print:hidden">
@@ -61,249 +62,125 @@
     </div>
   </header>
 
-  <section
-    id="overview"
-    class="verdict print-together mb-4"
-    [attr.data-verdict]="report.verdict"
-    aria-labelledby="overview-title"
-  >
-    <h2 id="overview-title" class="cdk-visually-hidden">Overview and key findings</h2>
-    <p class="flex flex-wrap items-center gap-3">
-      <kronos-status-indicator class="large" [status]="report.verdict" />
-      @if (report.provisional) {
-        <strong>Provisional</strong>
-      }
-      @if (report.cancelled) {
-        <strong>Cancelled</strong>
-      }
-      @if (shortfalls().length > 0) {
-        <strong class="shortfall-tag">Workload target not reached</strong>
-      }
-    </p>
-    <p class="meaning">{{ meaning() }}</p>
-    @if (infrastructure()?.official; as official) {
-      <kronos-official-record class="mb-3 block" [official]="official" />
-    }
-    @if (shortfalls().length > 0) {
-      <p class="shortfall" role="note">
-        <strong>Workload target not reached.</strong>
-        @for (row of shortfalls(); track row.id) {
-          {{ row.id }}: {{ row.sent | measured }} of {{ row.scheduled | measured }} planned
-          operations sent ({{ row.delivery | measured: '1.2-2' : '%' }}).&ngsp;
-        }
-        The result judges business correctness. It does not show that the application handled the
-        full official workload.
-      </p>
-    }
-    @if (failures(); as failed) {
-      <div class="failures print-together">
-        <h3 class="m-0 text-base">{{ failed.heading }}</h3>
-        <ul>
-          @for (finding of failed.findings; track $index) {
-            <li>
-              <kronos-status-indicator [status]="finding.status" />&ngsp;
-              <span class="text">
-                @if (report.executions.length > 1) {
-                  <span class="muted">{{ finding.workload }}:</span>&ngsp;
-                }
-                @for (check of finding.checks; track check.id; let last = $last) {
-                  <button type="button" class="plain-link" (click)="jump(check.row)">
-                    {{ check.description }}</button>{{ last ? '' : ', ' }}
-                }
-                <span class="found">
-                  Found: {{ finding.found }}
-                  @if (finding.affected > 0) {
-                    ({{ finding.affected | measured }} affected{{
-                      finding.example ? ', such as ' + finding.example : ''
-                    }})
-                  }
-                </span>
-              </span>
-            </li>
-          }
-        </ul>
-      </div>
-    }
-    @if (report.problems.length > 0) {
-      <h3 class="mt-3 text-base">Problems</h3>
-      <ul class="m-0 pl-5">
-        @for (problem of report.problems; track $index) {
-          <li>{{ problem | signsInWords }}</li>
-        }
-      </ul>
-    }
+  <kronos-section-navigation [workloads]="workloads()" (jump)="jump($event)" />
 
-    <div class="mt-3 overflow-x-auto">
-      <table class="data-table findings">
-        <caption>
-          {{
-            report.executions.length > 1
-              ? 'Key findings of each workload. Each is judged on its own; nothing is averaged, and the worst one decides the result.'
-              : 'Key findings'
-          }}
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col">Workload</th>
-            <th scope="col">Result</th>
-            <th scope="col">Functional correctness</th>
-            <th scope="col" class="number">Sent of planned</th>
-            <th scope="col" class="number">Throughput, actual of target</th>
-            <th scope="col" class="number">Technical errors</th>
-            <th scope="col" class="number">95% answer time</th>
-            <th scope="col">Mix ({{ initials }})</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (row of findings(); track row.id) {
-            <tr>
-              <th scope="row">
-                <button type="button" class="plain-link" (click)="jump('workload-' + row.id)">
-                  {{ row.id }}
-                </button>
-              </th>
-              <td>
-                <kronos-status-indicator [status]="row.verdict" />
-                @if (row.shortfall) {
-                  <div class="shortfall-tag mt-1">Target not reached</div>
-                }
-              </td>
-              <td>
-                @if (row.correctness) {
-                  <kronos-status-indicator [status]="row.correctness" />
-                } @else {
-                  <span class="muted">Not recorded</span>
-                }
-              </td>
-              <td class="number">
-                @if (row.delivery !== null) {
-                  {{ row.delivery | measured: '1.2-2' : '%' }}
-                  <div class="muted">
-                    {{ row.sent | measured }} of {{ row.scheduled | measured }},
-                    {{ row.dropped | measured }}
-                    dropped
-                  </div>
-                } @else {
-                  –
-                }
-              </td>
-              <td class="number">
-                @if (row.throughput !== null) {
-                  {{ row.throughput | measured: '1.0-1' : ' /s' }}
-                  <div class="muted">of {{ (row.target | measured: '1.0-3' : ' /s') ?? '–' }}</div>
-                } @else {
-                  {{ row.race ? 'One burst' : '–' }}
-                }
-              </td>
-              <td class="number" [attr.data-alert]="row.errors ? '' : null">
-                {{ row.errors === null ? '–' : (row.errors | measured) }}
-                @if (row.errorRate !== null) {
-                  <div class="muted">{{ row.errorRate | measured: '1.0-3' : '%' }}</div>
-                }
-              </td>
-              <td class="number">
-                {{ (row.p95 | measured: '1.0-1' : ' ms') ?? '–' }}
-              </td>
-              <td>{{ row.mix }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
+  <section id="overview" class="report-part" aria-labelledby="overview-title">
+    <h2 id="overview-title">Summary</h2>
+    <div class="flex flex-col gap-6 print:gap-4">
+      <kronos-report-summary
+        [report]="report"
+        [official]="infrastructure()?.official ?? null"
+        (jump)="jump($event)"
+      />
+      @if (report.executions.length > 0) {
+        <kronos-benchmark-configuration [executions]="report.executions" />
+        <kronos-key-figures [executions]="report.executions" (jump)="jump($event)" />
+      } @else {
+        <p>No workload was reached.</p>
+      }
+      @if (progress(); as state) {
+        <kronos-report-access
+          [run]="state.run"
+          (changed)="progress.set($event)"
+          (deleted)="leave()"
+        />
+        @if (state.pendingCleanup; as pending) {
+          <kronos-pending-cleanup
+            class="print:hidden"
+            [pending]="pending"
+            (requested)="cleanupRequested($event)"
+          />
+        } @else if (state.run.cleanup === 'CLEAN') {
+          <p class="flex flex-wrap items-center gap-3">
+            <strong>Test data</strong> <kronos-status-indicator status="CLEAN" />
+            <span class="muted">Apart from the verdict.</span>
+          </p>
+        }
+      }
     </div>
-
-    <p class="coverage mt-3">
-      <strong>Not verified by any benchmark of Kronos:</strong> that booking opens at 8 PM, first
-      come, first served, the encryption of passwords, the protected connection to the database, the
-      use of a key service, and the user interface. This report says nothing about them.
-    </p>
-
-    @if (report.provisional) {
-      <details class="report-details provisional mt-3">
-        <summary>
-          Why the result is provisional: {{ report.provisionalReasons.length }} proposed limits wait
-          for approval
-        </summary>
-        <ul class="m-0 mt-2 pl-5">
-          @for (reason of report.provisionalReasons; track $index) {
-            <li>{{ reason | signsInWords }}</li>
-          }
-        </ul>
-        <p class="mt-1">
-          Used limits: {{ report.limits.lossTolerancePercent | measured }}% loss,
-          {{ report.limits.requestTimeoutMillis / 1000 | measured: '1.0-3' : ' s' }} for a request,
-          {{ report.limits.settlementTimeoutSeconds | measured: '1.0-3' : ' s' }} for finishing open
-          work. They are references for review, not approved requirements.
-        </p>
-      </details>
-    }
   </section>
 
-  @if (progress(); as state) {
-    <kronos-report-access
-      class="mb-4"
-      [run]="state.run"
-      (changed)="progress.set($event)"
-      (deleted)="leave()"
-    />
-    @if (state.pendingCleanup; as pending) {
-      <section class="mb-4 print:hidden">
-        <kronos-pending-cleanup [pending]="pending" (requested)="cleanupRequested($event)" />
-      </section>
-    } @else if (state.run.cleanup === 'CLEAN') {
-      <p class="mb-4 flex flex-wrap items-center gap-3">
-        <strong>Test data</strong> <kronos-status-indicator status="CLEAN" />
-        <span class="muted">Apart from the verdict.</span>
-      </p>
-    }
-  }
-
-  <nav class="sections print:hidden" aria-label="Sections of the report">
+  <section id="functional" class="report-part" aria-labelledby="functional-title">
+    <h2 id="functional-title">Functional Evaluation</h2>
+    <p class="purpose">
+      <strong>Evaluated.</strong>
+      @if (loadDecides()) {
+        Business correctness, its evidence and, in this run, the check of the load decide the
+        verdict.
+      } @else {
+        Only business correctness and its evidence decide the verdict.
+      }
+    </p>
     @for (execution of report.executions; track execution.workload.id) {
-      <div class="section-links">
-        @if (report.executions.length > 1) {
-          <strong>{{ execution.workload.id }}</strong>
-        }
-        @for (link of sections; track link.id) {
-          <button
-            type="button"
-            class="plain-link"
-            (click)="jump(link.id + '-' + execution.workload.id)"
-          >
-            {{ link.label }}
-          </button>
-        }
-      </div>
+      <section class="workload" id="functional-{{ execution.workload.id }}">
+        <h3 [class.cdk-visually-hidden]="!several()">{{ execution.workload.id }}</h3>
+        <kronos-functional-section [execution]="execution" [explained]="$first" />
+      </section>
     }
-  </nav>
+    <section class="workload">
+      <h3 class="cdk-visually-hidden">All workloads</h3>
+      <kronos-unverified-requirements [executions]="report.executions" />
+    </section>
+  </section>
 
-  @for (execution of report.executions; track execution.workload.id; let first = $first) {
-    <kronos-execution-report
-      class="execution"
-      [class.print-page]="!first"
-      [execution]="execution"
-      [infrastructure]="infrastructure()"
-      [infrastructureProblem]="infrastructureProblem()"
-      [tolerance]="report.limits.lossTolerancePercent"
-      [official]="report.preset !== 'trial' && report.preset !== 'custom'"
-      (collectAgain)="collectAgain()"
-    />
-  } @empty {
-    <p>No workload was reached.</p>
+  @if (report.executions.length > 0) {
+    <section id="non-functional" class="report-part" aria-labelledby="non-functional-title">
+      <h2 id="non-functional-title">Non-functional Evaluation</h2>
+      <p class="purpose">
+        <strong>Reported, not judged.</strong>
+        @if (loadDecides()) {
+          These measurements do not change the verdict, except the check of the load in this run:
+          see “Delivery and handling of the load”.
+        } @else {
+          These measurements do not change the verdict.
+        }
+      </p>
+      @for (execution of report.executions; track execution.workload.id) {
+        <section class="workload" id="non-functional-{{ execution.workload.id }}">
+          <h3 [class.cdk-visually-hidden]="!several()">{{ execution.workload.id }}</h3>
+          <kronos-delivery-section [execution]="execution" [explained]="$first" />
+          <kronos-performance-section [execution]="execution" [explained]="$first" />
+          <kronos-infrastructure-section
+            [execution]="execution"
+            [infrastructure]="infrastructure()"
+            [problem]="infrastructureProblem()"
+            (collectAgain)="collectAgain()"
+          />
+          <kronos-generator-section [execution]="execution" [infrastructure]="infrastructure()" />
+        </section>
+      }
+    </section>
   }
 
-  @if (report.conformance; as login) {
-    <section class="login-check">
-      <h2 class="mb-1">Login check: not part of the result</h2>
-      <p class="flex flex-wrap items-center gap-3">
-        <kronos-status-indicator [status]="login.status" />
-        Do your APIs refuse requests without a valid login?
-      </p>
-      <p class="muted mb-2">
-        After the load, Kronos sent a few more requests with test data of their own: without a
-        login, with a changed one and with a valid one. They are in none of the numbers above. This
-        is no official requirement, so it does not change the result.
-      </p>
-      <kronos-checks-table [checks]="login.checks" />
+  @if (report.executions.length > 0 || report.conformance) {
+    <section id="appendix" class="report-part print-page" aria-labelledby="appendix-title">
+      <h2 id="appendix-title">Appendix</h2>
+      <p class="purpose">Evidence, conditions and raw numbers behind the sections above.</p>
+      @for (execution of report.executions; track execution.workload.id) {
+        <section class="workload" id="details-{{ execution.workload.id }}">
+          <h3 [class.cdk-visually-hidden]="!several()">{{ execution.workload.id }}</h3>
+          <kronos-report-appendix
+            [execution]="execution"
+            [infrastructure]="infrastructure()"
+            [explained]="$first"
+          />
+        </section>
+      }
+      @if (report.conformance; as login) {
+        <section class="login-check">
+          <h3>Login check: not part of the result</h3>
+          <p class="flex flex-wrap items-center gap-3">
+            <kronos-status-indicator [status]="login.status" />
+            Do your APIs refuse requests without a valid login?
+          </p>
+          <p class="muted mb-2">
+            After the load, Kronos sent a few more requests with test data of their own: without a
+            login, with a changed one and with a valid one. They are in none of the numbers above.
+            This is no official requirement, so it does not change the result.
+          </p>
+          <kronos-checks-table [checks]="login.checks" />
+        </section>
+      }
     </section>
   }
 }

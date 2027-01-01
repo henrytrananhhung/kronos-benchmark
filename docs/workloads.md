@@ -43,8 +43,8 @@ separate review of the application's design.
 | Executions | At least 1 | 1; two independent executions show whether the first was typical |
 
 **The default numbers of virtual users are not proven yet** under a full official load. k6 adds virtual users up to the largest
-number while it runs. If it is too slow, operations are dropped and the report shows "Workload target not reached"; then set a
-higher pre-allocated number.
+number while it runs. If it is too slow, operations are dropped, and from 5% on the report warns about a "Workload delivery
+shortfall"; then set a higher pre-allocated number.
 
 Valid mixes are, for example, 70/15/15, 80/10/10, 90/5/5 and 100/0/0. `full` is the race, followed by these executions.
 Executions run one after the other, each with fresh test data and a result of its own. Nothing is averaged, and the worst
@@ -56,7 +56,7 @@ measured with different settings.**
 | Kind of finding | Checks | Effect on the verdict |
 |---|---|---|
 | Business correctness | `reservation.*`, `financial.*`, `reconciliation.*` | Decides: `FAIL` for a proven violation, `INCOMPLETE` for missing evidence. Also given per execution as `correctness` |
-| Delivery by Kronos | `performance.load-delivered` | `PASS` when the whole planned load was sent. `REPORTED` for a shortfall that k6 reports as dropped iterations: it keeps the verdict, and "Workload target not reached" stands beside the result. `INVALID` when operations are missing that the dropped iterations do not explain, when k6 left no summary, or when a user of a race did not send |
+| Delivery by Kronos | `performance.load-delivered` | `PASS` when the whole planned load was sent. `REPORTED` for a shortfall that k6 reports as dropped iterations: it keeps the verdict. From 5% of the planned requests on, "Workload delivery shortfall" stands beside it. `INVALID` when operations are missing that the dropped iterations do not explain, when k6 left no summary, or when a user of a race did not send |
 | Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: errors, missing answers, growing open work |
 
 | Word in the report | Meaning |
@@ -67,10 +67,11 @@ measured with different settings.**
 | **Not verified**, **Reported** | First come, first served; shown, not judged |
 
 - **Requirements decide, proposals do not.** The mentor has not approved the 1% loss, the request timeout of 30 s and the rule that
-  open work must not keep growing. The 1% only says how large a shortfall is. There is no limit for CPU, memory, instances or
-  connections.
+  open work must not keep growing. The 1% only says how large a shortfall is. The 5% from which the report warns about one is
+  presentation only ([decision 121](decisions.md#portal)). There is no limit for CPU, memory, instances or connections.
 - **The delivered share** is rounded down and never shown as 100% while one operation is missing. It is given for the whole load,
-  per block of 10 seconds and per second. Lost records are also judged by `reconciliation.records`.
+  per block of 10 seconds and per second. Lost records are also judged by `reconciliation.records`. What is missing is planned minus
+  sent in the measured load. The dropped iterations of k6 are another number, because they are of the whole test with its warm-up.
 - **Never a PASS for nothing:** when not one request of a planned operation was served correctly, `performance.served` is
   `INCOMPLETE`.
 - **Errors are counted with their HTTP status** (`errorStatuses`), from the direct answers. Accepted work that failed later has none.
@@ -79,14 +80,16 @@ measured with different settings.**
   balance is `FAIL`.
 - **An official run checks the price of USD 10 before the load,** because Seed and Audit of an application that charges a wrong price
   everywhere agree with each other. A trial and a custom benchmark accept any price and currency.
-- The report starts with the verdict, everything that failed or could not be judged, and the key findings of every execution. Then
-  follow, per execution: **Functional correctness** and **Evidence and execution integrity**, where the checks stand in groups
-  by requirement, **Non-functional evaluation** without warm-up, Seed, Audit and Cleanup, Google Cloud, the load generator, and
-  **Detailed verification** with every check. A group has the worst status of its checks and names what no check covers.
-- **Four counts of the load are kept apart:** *scheduled* by Kronos, *delivered* (requests that Kronos sent), *completed* (requests
-  with any answer, also an error) and with a *business result* (a success or an expected refusal). One operation is one HTTP
-  request, so the HTTP throughput counts answers, the business throughput only the last kind. For work that is finished
-  later, the answer and the completion are shown apart.
+- **The report has four parts.** The **Summary**: the verdict, everything that failed or could not be judged, the configuration and
+  the key figures. The **Functional Evaluation**, which decides the verdict: business correctness, evidence and execution
+  integrity, and the requirements that are not verified. The **Non-functional Evaluation**, reported and not judged, without
+  warm-up, Seed, Audit and Cleanup: workload delivery, performance, infrastructure and the load generator. The **Appendix**: every
+  check, the stored records, the test conditions and the raw numbers. The checks stand in groups by requirement. A group has the
+  worst status of its checks and names what no check covers.
+- **Four counts of the load are kept apart:** *planned*, *sent* by Kronos, *completed* (requests with any response, also an error) and
+  with a *business result* (a success or an expected refusal). One operation is one HTTP request. The throughput counts the
+  responses that came while the load ran, so it leaves out the few that came after its end. For work that is finished later, the
+  response and the completion are shown apart.
 - **Project requirements that no benchmark verifies:** opening at 8 PM, first come, first served, a refusal for too little money,
   the moment of the charge, the licence plate on the board, encrypted passwords, the protected connection to the database, the
   key service and the user interface. The report names them and says nothing about them.
@@ -96,8 +99,9 @@ measured with different settings.**
 
 ## Evidence about causes
 
-Recorded to find a cause, shown under "Infrastructure" in the report, and **never judged**. Whether it is *complete* decides only
-the official record of a run, never its verdict ([architecture](architecture.md#infrastructure-monitoring)).
+Recorded to find a cause, shown under "Infrastructure" and "Load generator diagnostics" in the report, and **never judged**.
+Whether it is *complete* decides only the official record of a run, never its verdict
+([architecture](architecture.md#infrastructure-monitoring)).
 
 | Evidence | When | What it can say |
 |---|---|---|
@@ -108,14 +112,21 @@ the official record of a run, never its verdict ([architecture](architecture.md#
 
 - **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no
   memory of k6, and no processor share when it is shorter than 0.1 s, where Linux's steps of 10 ms would only be rounding.
-- **Google has one value per minute.** The "Load average" uses only the minutes completely inside the measured load, the
-  "Highest sampled minute" every minute that touches it; it is not an instantaneous peak. A race, or a trial, usually
-  contains no full minute: then there is no average, and the highest minute also contains Seed and Audit. Only the load
-  generator's values show the burst. Answers of each status class are also shown before, during and after the load, so that
-  errors during Seed or warm-up are not taken for errors of the measured load.
-- **Cloud NAT:** Google reports a real zero when nothing was dropped. A missing value is shown as missing, with its reason.
-- **The report names a sign of a limit on the side of Kronos only from facts:** dropped operations although virtual users
-  were free, packets dropped by Cloud NAT, or an error of k6 itself. "No sign" does not prove that there was none.
+- **Google has one value per minute.** "Avg (full minutes)" uses only the minutes completely inside the measured load, "Max 1-min
+  sample" every minute that touches it; it is not an instantaneous peak. A race, or a trial, usually contains no full minute:
+  then there is no average, and the highest sample also contains Seed and Audit. Only the load generator's values show the burst.
+  Responses of each status class are also shown before, during and after the load, so that errors during Seed or warm-up are not
+  taken for errors of the measured load.
+- **"Peak concurrency per instance"** is the highest number of simultaneous requests of an instance in a minute, averaged over the
+  instances. **The percentiles of Cloud Run are estimated** from groups of values, "(est.)", so they can lie slightly above a
+  configured limit.
+- **The request latency of Cloud Run** begins when a request arrives at a running container. It contains neither the network nor the
+  start of a container, so it is not the end-to-end latency that Kronos measures.
+- **Cloud NAT:** the dropped packets of every minute that touches the load. Google reports a real zero when nothing was dropped. A
+  missing value is shown as missing, with its reason.
+- **The report names a sign of a limit on the side of Kronos only from facts:** iterations that k6 dropped although it had not
+  reached its largest number of virtual users, packets dropped by Cloud NAT, or an error of k6 itself. It claims no cause, because
+  too few prepared virtual users and slow responses look the same in these numbers. "No sign" does not prove that there was none.
 - Two high values at the same time make a cause likely. They do not prove it.
 
 ## Custom

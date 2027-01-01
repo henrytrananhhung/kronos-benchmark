@@ -1,0 +1,49 @@
+// The same width for the same column in every table, because several stand below each other.
+.checks {
+  min-width: 52rem;
+  table-layout: fixed;
+
+  // Wide enough for the longest status, "Reported, not judged".
+  th:nth-child(1) {
+    width: 10.5rem;
+  }
+
+  th:nth-child(2) {
+    width: 21%;
+  }
+
+  th:nth-child(3) {
+    width: 26%;
+  }
+
+  th:nth-child(5) {
+    width: 11rem;
+  }
+
+  td {
+    overflow-wrap: anywhere;
+  }
+
+  // A page is narrower: a long status takes a second line there, and what was found has the most room.
+  @media print {
+    min-width: 0;
+
+    th:nth-child(1),
+    th:nth-child(5) {
+      width: 12.5%;
+    }
+
+    th:nth-child(2) {
+      width: 17%;
+    }
+
+    th:nth-child(3) {
+      width: 21%;
+    }
+
+    kronos-status-indicator {
+      align-items: flex-start;
+      white-space: normal;
+    }
+  }
+}

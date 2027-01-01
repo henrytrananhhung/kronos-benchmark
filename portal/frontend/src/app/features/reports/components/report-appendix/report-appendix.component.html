@@ -1,0 +1,249 @@
+@let result = execution();
+@let workload = result.workload;
+@if (result.checks.length > 0) {
+  <details class="report-details">
+    <summary>
+      All checks <span class="counts">{{ checkCounts() }}</span>
+    </summary>
+    <div class="content">
+      <p class="note">Not applicable: not part of this workload, so not tested.</p>
+      <kronos-checks-table [checks]="result.checks" />
+    </div>
+  </details>
+}
+
+@if (records().length > 0) {
+  <details class="report-details print-together">
+    <summary>Stored records and matching</summary>
+    <div class="content">
+      @if (stored(); as audit) {
+        <p><strong>Stored, as the audit reports it:</strong> {{ audit }}.</p>
+      }
+      <div class="overflow-x-auto">
+        <table class="data-table compact records">
+          <thead>
+            <tr>
+              <th scope="col">Operation</th>
+              <th scope="col" class="number">Successful responses</th>
+              <th scope="col" class="number">Matched by ID</th>
+              <th scope="col" class="number">Concluded</th>
+              <th scope="col" class="number">Ambiguous</th>
+              <th scope="col" class="number">Not found</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of records(); track row.label) {
+              <tr>
+                <th scope="row">{{ row.label }}</th>
+                <td class="number">{{ (row.successes | measured) ?? 'Not recorded' }}</td>
+                <td class="number">{{ row.byId | measured }}</td>
+                <td class="number">{{ row.concluded | measured }}</td>
+                <td class="number">{{ row.ambiguous | measured }}</td>
+                <td class="number">{{ row.missing | measured }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <p class="note">
+        <strong>Concluded:</strong> only one request fits. <strong>Ambiguous:</strong> several fit,
+        so only their number and sum were compared. Several responses can belong to one stored
+        record, so different numbers alone break no rule.
+      </p>
+    </div>
+  </details>
+}
+
+<details class="report-details print-together">
+  <summary>Test conditions</summary>
+  <div class="content">
+    <dl class="facts conditions">
+      @if (result.preparation; as preparation) {
+        <dt>Preparation</dt>
+        <dd>
+          {{ preparation.operations | measured }} requests in
+          {{ preparation.durationMillis / 1000 | measured: '1.0-1' : ' s' }}
+        </dd>
+      }
+      @if (!race() && workload.warmUpSeconds > 0) {
+        <dt>Warm-up, not measured</dt>
+        <dd>
+          @if (result.timing; as timing) {
+            {{ timing.loadStartedAt | date: 'HH:mm:ss' }}, {{ '' }}
+          }
+          {{ workload.warmUpSeconds | measured: '1.0-3' : ' s' }}
+          @if (workload.warmUpRatePerSecond) {
+            at {{ workload.warmUpRatePerSecond | measured }} req/s
+          }
+        </dd>
+      }
+      @if (result.timing; as timing) {
+        @if (timing.measuredFrom && timing.measuredTo) {
+          <dt>Measured load</dt>
+          <dd>
+            {{ timing.measuredFrom | date: 'HH:mm:ss' }} to
+            {{ timing.measuredTo | date: 'HH:mm:ss' }}
+          </dd>
+        }
+        <dt>Load ended</dt>
+        <dd>{{ timing.loadEndedAt | date: 'HH:mm:ss' }}</dd>
+      }
+      <dt>Virtual users</dt>
+      <dd>
+        {{ workload.preAllocatedVUs | measured }} prepared, max {{ workload.maxVUs | measured }}
+      </dd>
+      @if (result.batchId) {
+        <dt>Cleanup</dt>
+        <dd>
+          @if (result.cleanup; as cleanup) {
+            <kronos-status-indicator
+              [status]="cleanup.confirmed ? 'OK' : cleanup.retained ? 'KEPT' : 'INCOMPLETE'"
+              [label]="
+                cleanup.confirmed
+                  ? 'Confirmed'
+                  : cleanup.retained
+                    ? 'Kept for investigation'
+                    : 'Not confirmed'
+              "
+            />
+            <div>{{ cleanup.detail | signsInWords }}</div>
+          } @else {
+            Not reached
+          }
+        </dd>
+        <dt>Batch ID</dt>
+        <dd>
+          <code>{{ result.batchId }}</code>
+        </dd>
+      }
+      @if (result.notes.length > 0) {
+        <dt>Notes</dt>
+        <dd>
+          @for (note of result.notes; track $index) {
+            <div>{{ note | signsInWords }}</div>
+          }
+        </dd>
+      }
+    </dl>
+  </div>
+</details>
+
+@if (infrastructure(); as evidence) {
+  @if (evidence.resources.length > 0) {
+    <details class="report-details">
+      <summary>
+        Infrastructure details: all metrics, every minute{{
+          explained() ? ', configuration snapshots' : ''
+        }}
+      </summary>
+      <kronos-infrastructure-details
+        class="content"
+        [execution]="result"
+        [infrastructure]="evidence"
+        [explained]="explained()"
+      />
+    </details>
+  }
+}
+
+@if (series().length > 0) {
+  <details class="report-details">
+    <summary>Course of the load: every 10 seconds and every second</summary>
+    <div class="content">
+      @if (blocks().length > 1) {
+        <div class="overflow-x-auto">
+          <table class="data-table compact blocks">
+            <caption>
+              Blocks of 10 seconds
+            </caption>
+            <thead>
+              <tr>
+                <th scope="col" class="number">Seconds</th>
+                @if (timeZone(); as zone) {
+                  <th scope="col" class="number">Start ({{ zone }})</th>
+                }
+                <th scope="col" class="number">Planned</th>
+                <th scope="col" class="number">Sent</th>
+                <th scope="col" class="number">% of planned</th>
+                <th scope="col" class="number">{{ completed() }}</th>
+                <th scope="col" class="number">Errors</th>
+                <th scope="col" class="number">Highest p99 of a second (ms)</th>
+                <th scope="col" class="number">Most open</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of blocks(); track row.from) {
+                <tr>
+                  <td class="number">{{ row.from }} to {{ row.to }}</td>
+                  @if (timeZone()) {
+                    <td class="number">{{ time(row.from) }}</td>
+                  }
+                  <td class="number">{{ row.planned | measured }}</td>
+                  <td class="number">{{ row.sent | measured }}</td>
+                  <td class="number">{{ (row.delivery | measured: '1.2-2' : '%') ?? 'n/a' }}</td>
+                  <td class="number">{{ row.completed | measured }}</td>
+                  <td class="number">{{ row.errors | measured }}</td>
+                  <td class="number">{{ (row.highestP99 | measured: '1.1-1') ?? 'No value' }}</td>
+                  <td class="number">{{ row.mostOpen | measured }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="note">
+          Counted from the numbers of each second. The worker judges the delivery by the send time
+          of every request, so a block can differ by a request at its borders and show more than
+          100%.
+        </p>
+      }
+      <div class="seconds overflow-auto">
+        <table class="data-table compact">
+          <caption>
+            Each second
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" class="number">Second</th>
+              @if (timeZone(); as zone) {
+                <th scope="col" class="number">Time ({{ zone }})</th>
+              }
+              @for (
+                title of [
+                  'Planned',
+                  'Sent',
+                  completed(),
+                  'Open',
+                  'Errors',
+                  'p50 (ms)',
+                  'p95 (ms)',
+                  'p99 (ms)',
+                ];
+                track title
+              ) {
+                <th scope="col" class="number">{{ title }}</th>
+              }
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of series(); track row.second) {
+              <tr>
+                <td class="number">{{ row.second }}</td>
+                @if (timeZone()) {
+                  <td class="number">{{ time(row.second) }}</td>
+                }
+                <td class="number">{{ row.scheduled | measured }}</td>
+                <td class="number">{{ row.submitted | measured }}</td>
+                <td class="number">{{ row.completed | measured }}</td>
+                <td class="number">{{ row.outstanding | measured }}</td>
+                <td class="number">{{ row.errors | measured }}</td>
+                @for (value of [row.p50, row.p95, row.p99]; track $index) {
+                  <td class="number">{{ (value | measured: '1.1-1') ?? 'No value' }}</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </details>
+}

@@ -1,0 +1,48 @@
+<table class="data-table compact usage">
+  <caption class="cdk-visually-hidden">
+    {{
+      caption()
+    }}
+  </caption>
+  <thead>
+    <tr>
+      <th scope="col">Metric</th>
+      <th scope="col" class="number">{{ average() }}</th>
+      <th scope="col" class="number">{{ highest() }}</th>
+      @if (withP99()) {
+        <th scope="col" class="number">p99 (est.), max 1-min</th>
+      }
+      <th scope="col" class="configured">Configured</th>
+    </tr>
+  </thead>
+  <tbody>
+    @for (row of rows(); track row.id) {
+      <tr>
+        <th scope="row">{{ row.label }}</th>
+        @if (row.missing) {
+          <td [attr.colspan]="withP99() ? 3 : 2"><strong>No data.</strong> {{ row.missing }}</td>
+        } @else {
+          @for (
+            value of withP99() ? [row.average, row.highest, row.p99] : [row.average, row.highest];
+            track $index
+          ) {
+            <td class="number">
+              @if (value) {
+                {{ value }}
+              } @else {
+                <span class="muted" title="Not applicable">n/a</span>
+              }
+            </td>
+          }
+        }
+        <td class="configured">
+          @if (row.configured) {
+            {{ row.configured }}
+          } @else {
+            <span class="muted" title="Not applicable">n/a</span>
+          }
+        </td>
+      </tr>
+    }
+  </tbody>
+</table>
