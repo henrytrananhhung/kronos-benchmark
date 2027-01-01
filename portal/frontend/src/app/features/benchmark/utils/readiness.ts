@@ -38,6 +38,22 @@ export function blockers(readiness: StartReadiness): StartCondition[] {
   return readiness.conditions.filter(({ state }) => BLOCKING.includes(state));
 }
 
+/** Whether nobody has to do anything, because Kronos itself is finishing what stops the start. */
+export function endsByItself(open: StartCondition[]): boolean {
+  return open.length > 0 && open.every(({ state, who }) => state === 'WAITING' && who === null);
+}
+
+/** What is known about the setup of the application. */
+const SETUP: ConditionKind[] = ['ROLE', 'CONFIGURATION', 'PRICE', 'KEY', 'TARGET'];
+
+/** Changes when somebody has corrected or changed the setup, such as the owner while a runner waits. */
+export function setupState({ conditions }: StartReadiness): string {
+  return conditions
+    .filter(({ kind }) => SETUP.includes(kind))
+    .map(({ kind, state }) => `${kind} ${state}`)
+    .join();
+}
+
 export function inState(readiness: StartReadiness, state: ConditionState): StartCondition[] {
   return readiness.conditions.filter((condition) => condition.state === state);
 }

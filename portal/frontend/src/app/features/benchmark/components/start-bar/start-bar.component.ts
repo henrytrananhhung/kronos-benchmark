@@ -3,7 +3,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { StatusIndicatorComponent } from '~/shared/components/status-indicator/status-indicator.component';
 import { StartReadiness } from '~/shared/models/run.model';
 import { count } from '~/shared/utils/numbers';
-import { blockers, inState } from '~/features/benchmark/utils/readiness';
+import { blockers, endsByItself, inState } from '~/features/benchmark/utils/readiness';
 
 /**
  * The start, always at the bottom of the window, with the reason beside it when it is not possible. It starts the form
@@ -59,7 +59,9 @@ export class StartBarComponent {
         const open = blockers(readiness);
         return {
           status: open.every(({ state }) => state === 'WAITING') ? 'WAITING' : 'MISSING',
-          label: `Not ready: ${count(open.length, 'open point', 'open points')}`,
+          label: endsByItself(open)
+            ? 'Not ready yet'
+            : `Not ready: ${count(open.length, 'open point', 'open points')}`,
           text:
             open.length === 1
               ? (open[0].details[0] ?? open[0].title)

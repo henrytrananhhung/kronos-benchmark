@@ -281,6 +281,13 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   reasons and who can fix it. `MISSING`, `INVALID` and `WAITING` block; `READY`, `WARNING` and `OPTIONAL` do not.
   `RunService.start` runs the same checks and refuses with the codes it always had. A viewer gets only the condition `ROLE`.
   A runner reads the names of the application's own resources, but only that others in the project are not assigned.
+- **Renewing the access check** (decision 119): `accessCheck` in that answer says whether a check is needed, when Google was read
+  last and for how long that counts. `GET` only reads. When it is needed, the start page sends `POST /api/runs/readiness`, which owners,
+  administrators and runners may do. `OfficialReadiness.mayCheckAgain` decides: no usable answer, or a failure at least 30 seconds
+  old, in an approved project, with a running monitor and no check under way. The request has a new token, so an answer for
+  earlier settings never counts. While it runs, `ACCESS_CHECK` is `WAITING` and speaks for the unchecked kinds. The page and its window
+  "Show what is missing" share one state. A page that says "ready" asks again only when the check behind it expires, and only
+  while it is visible.
 - **Preflight:** `RunService.start` asks `MonitoringService.evidence` last, before anything is written. Not ready: 409
   `MONITORING_NOT_READY` and no run exists. The decision (`required`, `basis`, and `kinds`, the kinds of resources that the
   run needs) goes into the run's ownership file and never changes. Only when evidence is required, `request.json` carries

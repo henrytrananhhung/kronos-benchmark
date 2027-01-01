@@ -275,15 +275,15 @@ public class RunService {
      * the setup and what else is in the Google Cloud project are not for viewers (decision 106).
      */
     public StartReadiness readiness(String applicationId, String presetName, CurrentUser user) {
-        Preset preset = Arrays.stream(Preset.values()).filter(one -> one.name().equalsIgnoreCase(presetName)).findFirst()
-                .orElseThrow(() -> PortalException.invalid("INVALID_OPTIONS", "There is no benchmark with this name"));
+        Preset preset = preset(presetName);
         StartCondition role = applications.roleCondition(applicationId, user);
         if (role.state().blocks()) {
-            return new StartReadiness(List.of(role));
+            return new StartReadiness(List.of(role), null);
         }
         List<StartCondition> conditions = new ArrayList<>(List.of(role));
         conditions.addAll(applications.startConditions(applicationId, preset, user));
-        conditions.addAll(monitoring.startConditions(applicationId, preset, user));
+        StartReadiness infrastructure = monitoring.startReadiness(applicationId, preset, user);
+        conditions.addAll(infrastructure.conditions());
         List<PendingCleanup> inTheWay = allInTheWay(applicationId, user);
         StartCondition data = StartChecks.of(Kind.TEST_DATA, State.INVALID,
                 StartChecks.manager(applications.ownerOf(applicationId, user), user),
@@ -305,7 +305,22 @@ public class RunService {
                         StartChecks.of(Kind.KRONOS, State.WAITING, null, this::refuseWhileBusy))
                 .filter(condition -> condition.state().blocks()).findFirst()
                 .orElseGet(() -> StartCondition.ready(Kind.KRONOS)));
-        return new StartReadiness(conditions);
+        return new StartReadiness(conditions, infrastructure.accessCheck());
+    }
+
+    /**
+     * Has the access to Google Cloud checked again when that is needed, and says what {@link #readiness} says afterwards.
+     * Everybody who may start runs of the application may ask for it.
+     */
+    public StartReadiness checkAgain(String applicationId, String presetName, CurrentUser user) {
+        applications.requireMayStart(applicationId, user);
+        monitoring.checkForStart(applicationId, preset(presetName), user);
+        return readiness(applicationId, presetName, user);
+    }
+
+    private static Preset preset(String name) {
+        return Arrays.stream(Preset.values()).filter(one -> one.name().equalsIgnoreCase(name)).findFirst()
+                .orElseThrow(() -> PortalException.invalid("INVALID_OPTIONS", "There is no benchmark with this name"));
     }
 
     private void requireWorker() {
@@ -323,8 +338,8 @@ public class RunService {
     private void refuseDataOfOthers(List<PendingCleanup> inTheWay, CurrentUser user) {
         if (!inTheWay.stream().allMatch(pending -> manages(pending, user))) {
             throw PortalException.conflict("KEPT_BY_SOMEBODY_ELSE", "Test data of somebody else's benchmark is still at "
-                    + "this address, so no benchmark can start. Ask the owner of the application or a Kronos "
-                    + "administrator to clean it up");
+                    + "this address, so no benchmark can start. It can be cleaned up by the person who started that "
+                    + "benchmark, by the owner of the application, or by a Kronos administrator");
         }
     }
 

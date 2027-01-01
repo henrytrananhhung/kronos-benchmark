@@ -138,7 +138,7 @@ is not ready is refused (`MONITORING_NOT_READY`). What is read and what it means
 4. "Check access" in the dialog says for each resource whether it can be read, and lists the other Cloud Run services and
    Cloud SQL instances of the project and the Cloud SQL instances that the services connect to. Each has to be named or
    marked as not part of the application. Redis instances are not looked for. A new role can take a few minutes. A check
-   counts for 60 minutes and for the settings it saw.
+   counts for 60 minutes and for the settings it saw. Later ones are repeated from the start page, also for runners (decision 119).
 5. The owner confirms that no other Cloud Run service or Cloud SQL instance serves the application. Without the API of one
    of the two, Kronos cannot look, and official runs wait until it is enabled. A change of the settings or of the marks
    needs a new confirmation.

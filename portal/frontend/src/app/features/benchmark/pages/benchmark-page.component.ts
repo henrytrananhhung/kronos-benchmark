@@ -21,6 +21,7 @@ import {
   filter,
   finalize,
   Observable,
+  of,
   pairwise,
   startWith,
   Subject,
@@ -72,6 +73,7 @@ import { explainReadiness } from '../components/readiness-dialog/readiness-dialo
 import { RunFormComponent } from '../components/run-form/run-form.component';
 import { StartBarComponent } from '../components/start-bar/start-bar.component';
 import { RunDraft } from '../services/run-draft';
+import { setupState } from '../utils/readiness';
 
 const POLL_MILLIS = 2_000;
 /** How often the applications are read again while the chosen one waits for the approval of its target. */
@@ -203,6 +205,8 @@ export class BenchmarkPageComponent {
   /** What the backend says about a start of the chosen application and workload. Null until it has answered. */
   protected readonly readiness = signal<StartReadiness | null>(null);
   protected readonly readinessProblem = signal<string | null>(null);
+  /** When the reading of Google Cloud behind the last answer stops counting, by the clock of this browser. */
+  private outdatedAt = Infinity;
   protected readonly form = viewChild(RunFormComponent);
   /** What the answer depends on, as far as this page knows it: when it changes, the backend is asked again. */
   private readonly question = computed<Question | null>(
@@ -355,8 +359,17 @@ export class BenchmarkPageComponent {
       return;
     }
     const preset = this.draft.preset();
-    const readiness = refusal ? null : this.readiness();
-    explainReadiness(this.dialog, { application, preset, readiness, refusal })
+    if (refusal) {
+      this.readiness.set(null);
+    }
+    explainReadiness(this.dialog, {
+      application,
+      preset,
+      refusal,
+      readiness: this.readiness.asReadonly(),
+      ask: (again) =>
+        again ? this.checkAgain(application.id, preset) : this.askReadiness(application.id, preset),
+    })
       .pipe(
         tap((place) => {
           if (!place) {
@@ -411,16 +424,43 @@ export class BenchmarkPageComponent {
     });
   }
 
+  /**
+   * Asks whether a benchmark could start. When the backend says that the access to Google Cloud has to be checked again,
+   * this asks for it. The backend does it once for everybody, and never by itself after a failure (decision 119).
+   */
   private askReadiness(applicationId: string, preset: Preset): Observable<StartReadiness> {
     return this.runs.readiness(applicationId, preset).pipe(
-      tap((readiness) => {
-        this.readiness.set(readiness);
-        this.readinessProblem.set(null);
-      }),
+      switchMap((readiness) =>
+        readiness.accessCheck?.needed
+          ? this.runs.checkAgain(applicationId, preset).pipe(catchError(() => of(readiness)))
+          : of(readiness),
+      ),
+      tap((readiness) => this.showReadiness(readiness)),
     );
   }
 
-  /** Asks once, and then again and again for as long as something stops the start. */
+  private checkAgain(applicationId: string, preset: Preset): Observable<StartReadiness> {
+    return this.runs
+      .checkAgain(applicationId, preset)
+      .pipe(tap((readiness) => this.showReadiness(readiness)));
+  }
+
+  private showReadiness(readiness: StartReadiness): void {
+    const before = this.readiness();
+    this.readiness.set(readiness);
+    this.readinessProblem.set(null);
+    this.outdatedAt = readiness.accessCheck
+      ? Date.now() + readiness.accessCheck.validForSeconds * 1_000
+      : Infinity;
+    if (before && setupState(before) !== setupState(readiness)) {
+      this.readApplications();
+    }
+  }
+
+  /**
+   * Asks once, and then again and again for as long as something stops the start. "Ready" is asked again only when the
+   * check of the access behind it is outdated, and only while somebody can see the page.
+   */
   private followReadiness({ applicationId, preset }: Question): Observable<StartReadiness> {
     let asked = false;
     return poll(
@@ -431,7 +471,12 @@ export class BenchmarkPageComponent {
           tap({ error: (error) => this.readinessProblem.set(toApiError(error).message) }),
         );
       },
-      { when: () => !asked || this.readiness()?.ready !== true },
+      {
+        when: () =>
+          !asked ||
+          this.readiness()?.ready !== true ||
+          (Date.now() > this.outdatedAt && !document.hidden),
+      },
     );
   }
 

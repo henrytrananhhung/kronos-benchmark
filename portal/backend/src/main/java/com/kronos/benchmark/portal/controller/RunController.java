@@ -81,6 +81,13 @@ public class RunController {
         return runs.readiness(applicationId, preset, user);
     }
 
+    /** Checks the access to Google Cloud again when that is needed, for everybody who may start this benchmark. */
+    @PostMapping("/runs/readiness")
+    public StartReadiness checkAgain(@RequestParam String applicationId, @RequestParam String preset,
+            @RequestAttribute(CurrentUser.ATTRIBUTE) CurrentUser user) {
+        return runs.checkAgain(applicationId, preset, user);
+    }
+
     /** Test data of earlier runs that stands in the way of a run of this application. */
     @GetMapping("/runs/in-the-way")
     public List<PendingCleanup> inTheWay(@RequestParam String applicationId,

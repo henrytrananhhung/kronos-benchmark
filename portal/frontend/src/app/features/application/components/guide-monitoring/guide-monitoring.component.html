@@ -69,9 +69,11 @@
 </ol>
 <p>
   An official benchmark whose monitoring is not ready does not start, and Run Benchmark lists what
-  is missing. An access check counts for one hour; when it is older, check again. For an application
-  <strong>outside Google Cloud</strong>, an administrator confirms this once. Its official reports
-  then say that no infrastructure evidence was possible.
+  is missing. An access check counts for one hour. After that, Kronos repeats it by itself when
+  somebody who may start benchmarks opens an official one. If a check fails, correct the reason and
+  choose “Check again” there. For an application <strong>outside Google Cloud</strong>, an
+  administrator confirms this once. Its official reports then say that no infrastructure evidence
+  was possible.
 </p>
 
 <h3>What Kronos reads, and when</h3>

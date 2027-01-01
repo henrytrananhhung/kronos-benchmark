@@ -5,7 +5,13 @@ import { provideRouter } from '@angular/router';
 import { Confirmation } from '~/shared/components/confirmation-dialog/confirmation-dialog.component';
 import { SETTINGS } from '~/shared/testing/workload-settings';
 import { demoAvailability } from '~/shared/testing/demo-availability';
-import { ConditionKind, Preset, StartCondition, StartReadiness } from '~/shared/models/run.model';
+import {
+  AccessCheck,
+  ConditionKind,
+  Preset,
+  StartCondition,
+  StartReadiness,
+} from '~/shared/models/run.model';
 import { provideConfirmation } from '~/shared/testing/confirmation';
 import { RunDraft } from '../services/run-draft';
 import { BenchmarkPageComponent } from './benchmark-page.component';
@@ -38,6 +44,7 @@ const READY: StartReadiness = {
   conditions: [
     { kind: 'CONFIGURATION', title: 'Configuration', state: 'READY', details: [], who: null },
   ],
+  accessCheck: null,
 };
 
 function open(
@@ -57,7 +64,30 @@ const REDIS = open('REDIS', 'Redis monitoring', ['Kronos has no permission to re
 const notReady = (...conditions: StartCondition[]): StartReadiness => ({
   ready: false,
   conditions: [...READY.conditions, ...conditions],
+  accessCheck: null,
 });
+
+const access = (changes: Partial<AccessCheck> = {}): AccessCheck => ({
+  needed: false,
+  checkedAt: '2026-12-16T10:00:00Z',
+  validForSeconds: 3_600,
+  ...changes,
+});
+/** The access was checked long ago. The owner would have to check it, but the backend can do it now. */
+const EXPIRED: StartReadiness = {
+  ...notReady({ ...CHECK, state: 'INVALID', who: 'OWNER', details: ['The check is too old'] }),
+  accessCheck: access({ needed: true, validForSeconds: 0 }),
+};
+const CHECKING: StartReadiness = {
+  ...notReady({
+    ...CHECK,
+    state: 'WAITING',
+    who: null,
+    details: ['Kronos is checking the access'],
+  }),
+  accessCheck: access({ checkedAt: null, validForSeconds: 0 }),
+};
+const CHECKED: StartReadiness = { ...READY, accessCheck: access() };
 
 describe('BenchmarkPageComponent', () => {
   let http: HttpTestingController;
@@ -102,21 +132,35 @@ describe('BenchmarkPageComponent', () => {
   /** Answers every open question whether a benchmark can start. Returns how many there were. */
   function ready(answer: StartReadiness = READY): number {
     const questions = http
-      .match(({ url }) => url === '/api/runs/readiness')
+      .match(({ method, url }) => method === 'GET' && url === '/api/runs/readiness')
       .filter(({ cancelled }) => !cancelled);
     questions.forEach((question) => question.flush(answer));
     fixture.detectChanges();
     return questions.length;
   }
 
+  /** Answers every request for a new check of the access. Returns how many there were. */
+  function checks(answer: StartReadiness): number {
+    const requests = http
+      .match(({ method, url }) => method === 'POST' && url === '/api/runs/readiness')
+      .filter(({ cancelled }) => !cancelled);
+    requests.forEach((request) => request.flush(answer));
+    fixture.detectChanges();
+    return requests.length;
+  }
+
   const page = () => fixture.nativeElement as HTMLElement;
   const bar = () => page().querySelector('kronos-start-bar')!.textContent.replace(/\s+/g, ' ');
 
   /** Shows the application, and what the backend says about a start. */
-  function show(answer: StartReadiness, preset: Preset = 'trial'): void {
+  function show(
+    answer: StartReadiness,
+    preset: Preset = 'trial',
+    application: object = APPLICATION,
+  ): void {
     TestBed.inject(RunDraft).preset.set(preset);
     pass(0);
-    http.expectOne('/api/applications').flush([APPLICATION]);
+    http.expectOne('/api/applications').flush([application]);
     http
       .expectOne('/api/worker')
       .flush({ available: true, activeRunId: null, pendingCleanups: [] });
@@ -155,7 +199,7 @@ describe('BenchmarkPageComponent', () => {
   }
 
   it('allows the start when the backend says so, and names warnings that stop nothing', () => {
-    show({ ready: true, conditions: [...READY.conditions, REDIS] }, 'sustained');
+    show({ ...READY, conditions: [...READY.conditions, REDIS] }, 'sustained');
 
     expect(submit(page())!.disabled).toBe(false);
     expect(bar()).toContain('Ready to start');
@@ -199,6 +243,122 @@ describe('BenchmarkPageComponent', () => {
     expect(ready()).toBe(1);
     pass(30_000);
     expect(ready()).toBe(0);
+  });
+
+  it('has an expired access check renewed by itself, and shows one thing to wait for', () => {
+    show(EXPIRED, 'race');
+    expect(bar()).not.toContain('too old');
+    expect(checks(CHECKING)).toBe(1);
+    expect(bar()).toContain('Not ready yet');
+    expect(bar()).toContain('Kronos is checking the access');
+
+    pass(10_000);
+    expect(ready(CHECKED)).toBe(1);
+    expect(checks(CHECKING)).toBe(0);
+    expect(bar()).toContain('Ready to start');
+  });
+
+  it('says why when the check cannot be asked for, and tries again only with its next question', () => {
+    show(EXPIRED, 'race');
+    http
+      .expectOne({ method: 'POST', url: '/api/runs/readiness?applicationId=team-x&preset=race' })
+      .flush(null, { status: 500, statusText: 'Error' });
+    fixture.detectChanges();
+    expect(bar()).toContain('The check is too old');
+    expect(checks(CHECKING)).toBe(0);
+  });
+
+  it('never repeats a failed access check by itself, but does when somebody asks for it', () => {
+    const failed = {
+      ...notReady({ ...SQL, state: 'INVALID', who: 'OWNER', details: ['No permission'] }),
+      accessCheck: access(),
+    } as StartReadiness;
+    show(failed, 'race');
+    for (let minute = 0; minute < 5; minute++) {
+      pass(60_000);
+      ready(failed);
+    }
+    expect(checks(CHECKING)).toBe(0);
+
+    click('Show what is missing');
+    expect(dialog()).toContain('No permission');
+    expect(dialog()).toContain('The owner of the application can correct it.');
+    expect(dialog()).toMatch(/last checked at \d\d:\d\d:\d\d/);
+    click('Check again');
+    expect(checks(CHECKING)).toBe(1);
+    expect(dialog()).toContain('Waiting for (1)');
+    expect(dialog()).toContain('You do not have to do anything');
+    expect(dialog()).not.toContain('No permission');
+  });
+
+  it('shows the same in the open window as on the page, without a click', () => {
+    show(EXPIRED, 'race');
+    checks(CHECKING);
+    click('Show what is missing');
+    expect(dialog()).toContain('This benchmark cannot start yet');
+    expect(ready()).toBe(0);
+
+    pass(10_000);
+    ready(CHECKED);
+    expect(bar()).toContain('Ready to start');
+    expect(dialog()).toContain('This benchmark can start');
+  });
+
+  it('still names what somebody has to correct while the access is checked', () => {
+    const confirm = open('CONFIRMATION', 'Confirmation of the resources', ['Confirm it'], {
+      who: 'OWNER',
+    });
+    show({ ...CHECKING, conditions: [...CHECKING.conditions, confirm] }, 'race');
+    expect(bar()).toContain('Not ready: 2 open points');
+    click('Show what is missing');
+    expect(dialog()).toContain('To do before it can start (2)');
+    expect(dialog()).toContain('Confirm it');
+  });
+
+  it('asks once more when the access check behind “ready” expires, and not while the page is hidden', () => {
+    show(CHECKED, 'race');
+    pass(3_590_000);
+    expect(ready()).toBe(0);
+
+    const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true);
+    pass(600_000);
+    expect(ready()).toBe(0);
+    hidden.mockRestore();
+    pass(10_000);
+    expect(ready(EXPIRED)).toBe(1);
+    expect(checks(CHECKING)).toBe(1);
+    pass(10_000);
+    ready(CHECKED);
+    expect(bar()).toContain('Ready to start');
+    pass(3_000_000);
+    expect(ready()).toBe(0);
+  });
+
+  it('renews an expired check at the start, explains it, and starts nothing', () => {
+    show(CHECKED, 'race');
+    submit(page())!.click();
+    fixture.detectChanges();
+    expect(ready(EXPIRED)).toBe(1);
+    expect(checks(CHECKING)).toBe(1);
+    http.expectNone({ method: 'POST', url: '/api/runs' });
+    expect(dialog()).toContain('Kronos is checking the access');
+  });
+
+  it('shows what the owner has corrected in the setup meanwhile, without a reload', () => {
+    const withoutKey = notReady(open('KEY', 'Management key', ['Enter the key'], { who: 'OWNER' }));
+    show(withoutKey, 'trial', { ...APPLICATION, keySaved: false });
+    expect(page().textContent).toContain('Management key missing');
+    pass(10_000);
+    ready(withoutKey);
+    http.expectNone('/api/applications');
+
+    pass(10_000);
+    const key = open('KEY', 'Management key', [], { state: 'READY', who: null });
+    ready({ ...READY, conditions: [...READY.conditions, key] });
+    http.expectOne('/api/applications').flush([APPLICATION]);
+    fixture.detectChanges();
+    expect(page().textContent).toContain('Management key saved');
+    expect(page().textContent).not.toContain('Management key missing');
   });
 
   it('says that it could not check when the backend does not answer', () => {

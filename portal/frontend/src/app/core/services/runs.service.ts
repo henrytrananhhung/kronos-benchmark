@@ -45,6 +45,16 @@ export class RunsService {
     });
   }
 
+  /**
+   * Has the access to Google Cloud checked again, when the backend finds that needed, and gives the same answer as
+   * {@link readiness}. The check itself takes some seconds.
+   */
+  checkAgain(applicationId: string, preset: Preset): Observable<StartReadiness> {
+    return this.http.post<StartReadiness>('/api/runs/readiness', null, {
+      params: { applicationId, preset },
+    });
+  }
+
   /** The response cases the run tested, and whether the saved setup has changed since. */
   cases(runId: string): Observable<RunCases> {
     return this.http.get<RunCases>(`${this.url(runId)}/cases`);

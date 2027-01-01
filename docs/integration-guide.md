@@ -485,7 +485,8 @@ key. Other services, such as GKE or other databases, cannot be monitored.
 
 - **Set it up once,** under My App, "Manage", "Infrastructure monitoring": say where the application runs, name the resources, let an
   administrator approve the project, run the shown commands in Google Cloud, press "Check access", and confirm that nothing is
-  left out. An access check counts for one hour.
+  left out. An access check counts for one hour. After that, Kronos repeats it by itself when somebody who may start benchmarks
+  opens an official one.
 - **What Kronos reads:** Cloud Monitoring for the measurements, one value for each minute; the APIs of Cloud Run, Cloud SQL and
   Memorystore for the configured sizes, before and after each load. It reads no logs, no dashboards and no data of a
   database.

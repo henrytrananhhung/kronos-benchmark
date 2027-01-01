@@ -8,7 +8,11 @@
   @if (readiness(); as current) {
     @if (!current.ready) {
       <p class="mt-2">
-        Your benchmark settings are kept while you correct this.
+        @if (waiting()) {
+          You do not have to do anything. This window follows by itself.
+        } @else {
+          Your benchmark settings are kept while you correct this.
+        }
         @if (onlyMonitoring()) {
           An integration trial and a custom benchmark are possible without the monitoring.
         }
@@ -61,6 +65,11 @@
           </li>
         }
       </ul>
+    }
+    @if (current.accessCheck?.checkedAt; as checkedAt) {
+      <p class="muted mt-3">
+        Access to Google Cloud last checked at {{ checkedAt | date: 'HH:mm:ss' }}.
+      </p>
     }
     @if (fulfilled().length > 0) {
       <details>

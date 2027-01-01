@@ -68,11 +68,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterAll;
@@ -898,7 +903,8 @@ class SharedPortalTest {
 
         Answer refused = startRun(BEN, "parking-anna");
         assertThat(refused.outcome()).isEqualTo("409 KEPT_BY_SOMEBODY_ELSE");
-        assertThat(refused.text()).contains("owner of the application").doesNotContain(ownersRun);
+        assertThat(refused.text()).contains("the person who started that benchmark", "owner of the application")
+                .doesNotContain(ownersRun);
         assertThat(post(BEN, "/api/runs/" + ownersRun + "/cleanup").outcome()).isEqualTo("403 FORBIDDEN");
     }
 
@@ -1692,6 +1698,143 @@ class SharedPortalTest {
                 .isEqualTo("422 INVALID_OPTIONS");
     }
 
+    private static final String CHECK_AGAIN = "/api/runs/readiness?applicationId=parking-anna&preset=";
+
+    private JsonNode checkAgain(String person, String preset) {
+        Answer answer = post(person, CHECK_AGAIN + preset);
+        assertThat(answer.outcome()).as(answer.text()).isEqualTo("200");
+        return answer.json();
+    }
+
+    /** Which check the monitor was asked for last. A new request has a new token. */
+    private String checkAsked() {
+        return JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class).token();
+    }
+
+    /** What stops the start, as "KIND STATE". */
+    private static List<String> blocking(JsonNode readiness) {
+        return conditions(readiness).stream().filter(condition -> condition.matches(".* (MISSING|INVALID|WAITING)"))
+                .toList();
+    }
+
+    /** The application of Anna, ready for official runs, with Ben as a runner and Carl as a viewer. */
+    private void sharedAndReady() throws IOException {
+        withCarl();
+        readyForOfficialRuns();
+        grant(ANNA, "parking-anna", BEN, "RUNNER");
+        grant(ANNA, "parking-anna", CARL, "VIEWER");
+        workerSeen(Instant.now());
+    }
+
+    @Test
+    @DisplayName("a runner has an expired access check renewed; reading the readiness never asks Google")
+    void expiredCheck() throws IOException {
+        sharedAndReady();
+        String first = checkAsked();
+        JsonNode valid = readiness(BEN, "sustained");
+        assertThat(valid.path("ready").asBoolean()).isTrue();
+        assertThat(valid.at("/accessCheck/needed").asBoolean()).isFalse();
+        assertThat(valid.at("/accessCheck/validForSeconds").asLong()).isBetween(3_500L, 3_600L);
+        assertThat(checkAgain(BEN, "sustained").path("ready").asBoolean()).isTrue();
+        assertThat(checkAsked()).as("a good answer is used for as long as it counts").isEqualTo(first);
+
+        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE, DATABASE));
+        JsonNode expired = readiness(BEN, "sustained");
+        assertThat(blocking(expired)).as("one cause is said once").containsExactly("ACCESS_CHECK INVALID");
+        assertThat(expired.at("/accessCheck/needed").asBoolean()).isTrue();
+        assertThat(post(CARL, CHECK_AGAIN + "sustained").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(readiness(CARL, "sustained").path("accessCheck").isNull()).isTrue();
+        assertThat(readiness(BEN, "trial").path("accessCheck").isNull()).as("a trial needs no check").isTrue();
+        checkAgain(BEN, "trial");
+        assertThat(checkAsked()).as("neither reading, nor a viewer, nor a trial").isEqualTo(first);
+
+        JsonNode renewed = checkAgain(BEN, "sustained");
+        assertThat(blocking(renewed)).containsExactly("ACCESS_CHECK WAITING");
+        assertThat(condition(renewed, "ACCESS_CHECK").path("who").isNull()).as("nobody has to act").isTrue();
+        assertThat(renewed.at("/accessCheck/needed").asBoolean()).isFalse();
+        assertThat(checkAsked()).isNotEqualTo(first);
+        assertThat(officialStart(BEN, "parking-anna").outcome()).isEqualTo("409 MONITORING_NOT_READY");
+
+        checked(Instant.now(), true, found(SERVICE, DATABASE));
+        assertThat(readiness(BEN, "sustained").path("ready").asBoolean()).isTrue();
+        assertThat(monitoringOf(ANNA).path("confirmed").asBoolean()).as("the owner's confirmation stays").isTrue();
+        assertThat(get(BEN, "/api/applications/parking-anna/monitoring").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(officialStart(BEN, "parking-anna").outcome()).isEqualTo("202");
+    }
+
+    @Test
+    @DisplayName("several people at once cause one access check")
+    void oneCheckForEverybody() throws Exception {
+        sharedAndReady();
+        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE, DATABASE));
+        String expired = checkAsked();
+        try (ExecutorService people = Executors.newFixedThreadPool(12)) {
+            List<Callable<String>> clicks = IntStream.range(0, 12).<Callable<String>>mapToObj(index -> () -> {
+                checkAgain(List.of(ANNA, BEN, ADMIN).get(index % 3), "sustained");
+                return checkAsked();
+            }).toList();
+            Set<String> asked = new HashSet<>();
+            for (Future<String> click : people.invokeAll(clicks)) {
+                asked.add(click.get());
+            }
+            assertThat(asked).hasSize(1).doesNotContain(expired);
+        }
+    }
+
+    @Test
+    @DisplayName("a failed access check is repeated only when somebody asks, and not right after the failure")
+    void failedCheck() throws IOException {
+        sharedAndReady();
+        checkedWith(DATABASE, MissingReason.NO_PERMISSION, null, found(SERVICE, DATABASE));
+        String first = checkAsked();
+        JsonNode failed = readiness(BEN, "sustained");
+        assertThat(blocking(failed)).containsExactly("CLOUD_SQL INVALID");
+        assertThat(failed.at("/accessCheck/needed").asBoolean()).as("nothing repeats it by itself").isFalse();
+        assertThat(blocking(checkAgain(BEN, "sustained"))).containsExactly("CLOUD_SQL INVALID");
+        assertThat(checkAsked()).as("right after the failure").isEqualTo(first);
+
+        AccessCheckResult last = JsonFiles.read(data.accessCheckResult("parking-anna"), AccessCheckResult.class);
+        JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult(last.token(),
+                last.checkedAt().minusSeconds(31), last.resources(), last.discovery()));
+        assertThat(blocking(checkAgain(BEN, "sustained"))).containsExactly("ACCESS_CHECK WAITING");
+        assertThat(checkAsked()).isNotEqualTo(first);
+    }
+
+    @Test
+    @DisplayName("changed settings need a new check, a late answer for the old ones never counts, and nothing unapproved is read")
+    void checkOfChangedSettings() throws IOException {
+        sharedAndReady();
+        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE, DATABASE));
+        checkAgain(BEN, "sustained");
+        String asked = checkAsked();
+        saveResources(ANNA, SERVICE, new MonitoredResource(ResourceType.CLOUD_SQL, "another-db", null));
+        JsonFiles.write(data.accessCheckResult("parking-anna"), new AccessCheckResult(asked, Instant.now(),
+                List.of(new ResourceAccess(SERVICE, null, null)), found(SERVICE)));
+        JsonNode changed = readiness(BEN, "sustained");
+        assertThat(blocking(changed)).as("what somebody has to do stays visible")
+                .containsExactly("ACCESS_CHECK MISSING", "CONFIRMATION MISSING");
+        assertThat(changed.at("/accessCheck/needed").asBoolean()).isTrue();
+        assertThat(blocking(checkAgain(BEN, "sustained")))
+                .containsExactly("ACCESS_CHECK WAITING", "CONFIRMATION MISSING");
+        assertThat(JsonFiles.read(data.accessCheckRequest("parking-anna"), AccessCheckRequest.class).target().resources())
+                .extracting(MonitoredResource::name).contains("another-db");
+
+        checked(Instant.now().minus(Duration.ofMinutes(61)), true, found(SERVICE, DATABASE));
+        String before = checkAsked();
+        JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now().minus(Duration.ofMinutes(6)), null));
+        assertThat(checkAgain(BEN, "sustained").at("/accessCheck/needed").asBoolean()).as("no monitor").isFalse();
+        assertThat(checkAsked()).isEqualTo(before);
+
+        JsonFiles.write(data.monitorHeartbeat(), new Heartbeat(Instant.now(), null));
+        delete(ADMIN, "/api/applications/parking-anna/monitoring/approval");
+        assertThat(checkAgain(BEN, "sustained").at("/accessCheck/needed").asBoolean()).as("not approved").isFalse();
+        assertThat(data.accessCheckRequest("parking-anna")).doesNotExist();
+
+        hosting(ANNA, "parking-anna", "OUTSIDE_GOOGLE_CLOUD");
+        assertThat(checkAgain(BEN, "sustained").path("accessCheck").isNull()).as("nothing to read").isTrue();
+        assertThat(data.accessCheckRequest("parking-anna")).doesNotExist();
+    }
+
     @Test
     @DisplayName("the readiness and the start refuse for the same reasons, with the same words")
     void readinessAgreesWithTheStart() throws IOException {
@@ -2165,6 +2308,7 @@ class SharedPortalTest {
             Map.entry("POST /api/runs", row("ok ok ok 403 403 404 404")),
             Map.entry("GET /api/runs/in-the-way", row("ok ok ok ok ok 404 404")),
             Map.entry("GET /api/runs/readiness", row("ok ok ok ok ok 404 404")),
+            Map.entry("POST /api/runs/readiness", row("ok ok ok 403 403 404 404")),
             Map.entry("GET /api/runs/{runId}", row("ok ok ok ok ok 404 ok")),
             Map.entry("GET /api/runs/{runId}/cases", row("ok ok ok ok ok 404 403")),
             Map.entry("GET /api/runs/{runId}/result", row("ok ok ok ok ok 404 403")),

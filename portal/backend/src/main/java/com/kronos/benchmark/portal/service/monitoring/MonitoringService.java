@@ -26,7 +26,7 @@ import com.kronos.benchmark.portal.dto.monitoring.MeasuredExecution;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringResponse;
 import com.kronos.benchmark.portal.dto.monitoring.MonitoringStatus;
 import com.kronos.benchmark.portal.dto.monitoring.OfficialStatus;
-import com.kronos.benchmark.portal.dto.run.StartCondition;
+import com.kronos.benchmark.portal.dto.run.StartReadiness;
 import com.kronos.benchmark.portal.exception.PortalException;
 import com.kronos.benchmark.portal.model.AuditEntry;
 import com.kronos.benchmark.portal.model.monitoring.EvidenceDecision;
@@ -140,13 +140,30 @@ public class MonitoringService {
     }
 
     /** What the monitoring says about a start with this preset. Nothing when the run needs no evidence. */
-    public synchronized List<StartCondition> startConditions(String id, Preset preset, CurrentUser user) {
+    public synchronized StartReadiness startReadiness(String id, Preset preset, CurrentUser user) {
         if (!needsEvidence(preset)) {
-            return List.of();
+            return new StartReadiness(List.of(), null);
         }
         String owner = applications.ownerOf(id, user);
-        return readiness(id, owner, user)
-                .conditions(StartChecks.manager(owner, user), StartChecks.administrator(user));
+        OfficialReadiness readiness = readiness(id, owner, user);
+        return new StartReadiness(
+                readiness.conditions(StartChecks.manager(owner, user), StartChecks.administrator(user)),
+                readiness.accessCheck());
+    }
+
+    /**
+     * Has the access checked again for somebody who may start runs, also without a right to the settings. The monitor only
+     * reads what the owner has named in an approved project. Nothing happens while a check is under way, while a good
+     * answer still counts, or right after a failure (decision 119).
+     */
+    public synchronized void checkForStart(String id, Preset preset, CurrentUser user) {
+        if (!needsEvidence(preset)) {
+            return;
+        }
+        OfficialReadiness readiness = readiness(id, applications.ownerOf(id, user), user);
+        if (readiness.mayCheckAgain()) {
+            askMonitor(id, readiness.target().orElseThrow());
+        }
     }
 
     private boolean needsEvidence(Preset preset) {
@@ -353,10 +370,14 @@ public class MonitoringService {
             throw PortalException.conflict("NO_MONITOR", "The monitor of Kronos is not running. Ask an administrator");
         }
         if (!now.checking()) {
-            monitoring.saveCheck(id,
-                    new AccessCheckRequest(newToken(), new MonitoringTarget(now.projectId(), now.resources())));
+            askMonitor(id, new MonitoringTarget(now.projectId(), now.resources()));
         }
         return find(id, user);
+    }
+
+    /** From now on only the answer to this request counts. */
+    private void askMonitor(String id, MonitoringTarget target) {
+        monitoring.saveCheck(id, new AccessCheckRequest(newToken(), target));
     }
 
     private String managedOwner(String id, CurrentUser user) {

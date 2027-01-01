@@ -8,7 +8,7 @@ work is in the Git history.
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need people in a browser and, in part, a reachable participant application |
 | **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
-| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. More participants before the live checks have passed |
+| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. Letting runners clean up test data that somebody else has kept (106). More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
 
@@ -51,6 +51,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 | Runner and viewer sign in through IAP | Each sees and may do what [decision 106](decisions.md#shared-deployment) says |
 | Hosting and confirmation | The owner of the application says where it runs and confirms Cloud Run and Cloud SQL. Without `roles/redis.viewer`, a named Redis instance gives a warning and nothing else |
 | Official run | The start page lists everything that is missing while monitoring is not ready, and nothing starts; the readiness gate lets it start; the evidence is `PENDING`, then `COMPLETE` about 7 minutes after the load |
+| Access check older than 60 minutes | A runner opens an official benchmark: "Kronos is checking the access", then ready within about 20 seconds, without the owner and without a reload. "Check again" after a failure asks Google once |
 | Google's own answers | The text for a disabled API, and the names and values of the Redis measurements |
 
 ### Ownership and targets
@@ -120,8 +121,9 @@ full qualification.
 
 - **A release after 0.3.1 is due** ([decision 90](decisions.md#claude-code-plugin)) and not approved: the shipped integration guide and
   workloads now say that Cloud Run and Cloud SQL are required for official runs, that Redis is optional, how the report is built, when
-  Kronos really calls Cleanup, where to look when something fails (sections 9 to 11), and why first come, first served is not
-  verified. Until then, teams with the plugin read the older text. The portal's answers to the plugin did not change.
+  Kronos really calls Cleanup, where to look when something fails (sections 9 to 11), why first come, first served is not
+  verified, and that Kronos renews the access check by itself. Until then, teams with the plugin read the older text. The portal's
+  answers to the plugin did not change.
 - **The acceptance with Claude Code** ran on 0.3.1 with `sync`, `async`, `hybrid`, `async-audit`, `variant` and
   `implement-lifecycle`: the last two before the last changes of the skills, and all of them before the types and the rule for
   `null` in section 5 of the integration guide and before the packages of the mock changed. No case has run against its current

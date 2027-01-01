@@ -364,6 +364,11 @@ public class ApplicationService {
         return new ReadyApplication(loaded, stored.owner());
     }
 
+    public void requireMayStart(String id, CurrentUser user) {
+        stored(id, user);
+        requireRunner(id, user);
+    }
+
     /** Whether the person may start runs of it. Whoever may not has no need for the other conditions. */
     public StartCondition roleCondition(String id, CurrentUser user) {
         stored(id, user);

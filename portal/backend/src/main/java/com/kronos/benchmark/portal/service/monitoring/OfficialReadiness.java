@@ -12,6 +12,7 @@ import com.kronos.benchmark.portal.dto.monitoring.ComponentStatus;
 import com.kronos.benchmark.portal.dto.run.StartCondition;
 import com.kronos.benchmark.portal.dto.run.StartCondition.Kind;
 import com.kronos.benchmark.portal.dto.run.StartCondition.Who;
+import com.kronos.benchmark.portal.dto.run.StartReadiness;
 import com.kronos.benchmark.portal.model.monitoring.Hosting;
 import com.kronos.benchmark.portal.model.monitoring.HostingLocation;
 import java.time.Duration;
@@ -43,6 +44,8 @@ record OfficialReadiness(
 
     /** What the last check says about access is used for this long. */
     static final Duration CHECK_VALID = Duration.ofMinutes(60);
+    /** After a check that failed, somebody who wants to start can have the access checked again at the earliest after this. */
+    static final Duration RETRY_AFTER = Duration.ofSeconds(30);
 
     /** Every kind that can be named, with its state. */
     List<ComponentStatus> components() {
@@ -64,6 +67,48 @@ record OfficialReadiness(
     List<String> problems() {
         return conditions(null, null).stream().filter(condition -> condition.state().blocks())
                 .flatMap(condition -> condition.details().stream()).toList();
+    }
+
+    /** The reading of Google that an official run relies on. Null when the application does not run on Google Cloud. */
+    StartReadiness.AccessCheck accessCheck() {
+        if (!onGoogleCloud()) {
+            return null;
+        }
+        return new StartReadiness.AccessCheck(needsCheck(), answer.map(AccessCheckResult::checkedAt).orElse(null),
+                usableAnswer().map(found -> Duration.between(now, found.checkedAt().plus(CHECK_VALID)).toSeconds())
+                        .orElse(0L));
+    }
+
+    /**
+     * Whether a check that somebody asks for to start a run is worth it: there is no usable answer, or the last one was a
+     * failure and is not from just now. A good answer is used for as long as it counts, because a new check would stop
+     * everybody else for some seconds.
+     */
+    boolean mayCheckAgain() {
+        return needsCheck() || canCheck() && failed() && !answer.get().checkedAt().plus(RETRY_AFTER).isAfter(now);
+    }
+
+    private boolean needsCheck() {
+        return canCheck() && usableAnswer().isEmpty();
+    }
+
+    /** Kronos reads only in an approved project, and one check at a time. */
+    private boolean canCheck() {
+        return onGoogleCloud() && target.isPresent() && approved && monitorRunning && !checking;
+    }
+
+    private boolean onGoogleCloud() {
+        return hosting.filter(found -> found.where() == HostingLocation.GOOGLE_CLOUD).isPresent();
+    }
+
+    private Optional<AccessCheckResult> usableAnswer() {
+        return answer.filter(found -> !isExpired(found) && found.discovery() != null);
+    }
+
+    private boolean failed() {
+        return components().stream().filter(ComponentStatus::required).map(ComponentStatus::state)
+                .anyMatch(state -> state == ComponentStatus.State.ACCESS_DENIED
+                        || state == ComponentStatus.State.MISCONFIGURED || state == ComponentStatus.State.UNAVAILABLE);
     }
 
     /**
@@ -97,8 +142,8 @@ record OfficialReadiness(
                 : approved ? StartCondition.ready(Kind.PROJECT)
                 : new StartCondition(Kind.PROJECT, StartCondition.State.WAITING,
                         List.of("An administrator has to approve the project"), admin));
-        conditions.add(required(Kind.CLOUD_RUN, component(ResourceType.CLOUD_RUN), manager));
-        conditions.add(required(Kind.CLOUD_SQL, component(ResourceType.CLOUD_SQL), manager));
+        required(Kind.CLOUD_RUN, component(ResourceType.CLOUD_RUN), manager).ifPresent(conditions::add);
+        required(Kind.CLOUD_SQL, component(ResourceType.CLOUD_SQL), manager).ifPresent(conditions::add);
         conditions.add(accessCheck(manager));
         conditions.add(target.filter(hosting.get()::confirms).isPresent() ? StartCondition.ready(Kind.CONFIRMATION)
                 : new StartCondition(Kind.CONFIRMATION, StartCondition.State.MISSING, List.of("Confirm that no other "
@@ -110,14 +155,15 @@ record OfficialReadiness(
         return conditions;
     }
 
-    private static StartCondition required(Kind kind, ComponentStatus component, Who manager) {
+    /** Empty while the kind is only not checked: the access check always blocks then, and one cause is said once. */
+    private static Optional<StartCondition> required(Kind kind, ComponentStatus component, Who manager) {
         return switch (component.state()) {
-            case READY -> StartCondition.ready(kind);
-            case NOT_CONFIGURED -> new StartCondition(kind, StartCondition.State.MISSING, component.problems(), manager);
-            // The access check says what to do.
-            case NOT_CHECKED -> new StartCondition(kind, StartCondition.State.WAITING, component.problems(), manager);
-            case ACCESS_DENIED, MISCONFIGURED, UNAVAILABLE ->
-                    new StartCondition(kind, StartCondition.State.INVALID, component.problems(), manager);
+            case READY -> Optional.of(StartCondition.ready(kind));
+            case NOT_CONFIGURED -> Optional.of(
+                    new StartCondition(kind, StartCondition.State.MISSING, component.problems(), manager));
+            case NOT_CHECKED -> Optional.empty();
+            case ACCESS_DENIED, MISCONFIGURED, UNAVAILABLE -> Optional.of(
+                    new StartCondition(kind, StartCondition.State.INVALID, component.problems(), manager));
         };
     }
 

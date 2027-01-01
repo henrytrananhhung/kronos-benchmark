@@ -158,6 +158,15 @@ export interface RunCases {
 export interface StartReadiness {
   ready: boolean;
   conditions: StartCondition[];
+  /** The reading of Google Cloud that the start relies on. Null when it needs none. */
+  accessCheck: AccessCheck | null;
+}
+
+export interface AccessCheck {
+  /** Whether there is no usable reading, and it can be asked for now. */
+  needed: boolean;
+  checkedAt: string | null;
+  validForSeconds: number;
 }
 
 export interface StartCondition {
