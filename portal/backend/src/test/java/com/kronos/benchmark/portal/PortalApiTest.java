@@ -796,6 +796,7 @@ class PortalApiTest {
         }
         assertThat(names).containsExactlyInAnyOrder(
                 "executions/trial/records.jsonl", "result.json", "run-spec.json", "status.json");
+        assertThat(data.root().resolve("evidence")).as("nothing of Cloud Storage (decision 120)").doesNotExist();
         assertThat(get("/api/runs/..%2F..%2Fsecrets/result").status()).isGreaterThanOrEqualTo(400);
         assertThat(get("/api/runs/20260101-000000-aaaaaa/result").status()).isEqualTo(404);
     }

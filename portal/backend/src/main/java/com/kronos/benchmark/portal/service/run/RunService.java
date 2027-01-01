@@ -85,6 +85,7 @@ public class RunService {
     private final ApplicationService applications;
     private final AccessRepository access;
     private final MonitoringService monitoring;
+    private final RawEvidenceService rawEvidence;
     private final RunAccess rules;
     private final ParticipantDirectory participantDirectory;
     private final Clock clock;
@@ -569,12 +570,19 @@ public class RunService {
      * the setup of the application, so somebody who only started the run reads its report but not this.
      */
     public Path evidence(String runId, CurrentUser user) {
+        requireEvidence(runId, user);
+        rawEvidence.bringBack(runId);
+        // That can take minutes, and the report may be deleted by now.
+        requireEvidence(runId, user);
+        return runs.folder(runId);
+    }
+
+    private void requireEvidence(String runId, CurrentUser user) {
         if (!rights(readable(runId, user), user).manage()) {
             throw PortalException.forbidden("The evidence contains the setup of the application. Only its owner or an "
                     + "administrator can download it");
         }
         resultFile(runId);
-        return runs.folder(runId);
     }
 
     /**

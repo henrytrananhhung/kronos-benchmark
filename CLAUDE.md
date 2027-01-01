@@ -56,7 +56,8 @@ Changing any of these needs the owner's approval:
 2. **Portal and worker share only files.** The portal never calls a participant application and never mounts the Docker
    socket. The worker is complete without the portal. Only the monitor gets a Google token; its evidence never changes a
    verdict (decision 104). It also applies the access changes that an administrator asked for (decision 107).
-   One exception, outside the VM: the launcher's own Google account may read and start the VM, never stop it (decision 113).
+   Two exceptions, outside the containers: the launcher's own Google account may read and start the VM, never stop it
+   (decision 113), and the VM's `kronosctl` keeps raw evidence of finished runs in Cloud Storage (decision 120).
 3. **Only a released file lock proves that a worker has stopped.** No force option and no timestamp overrides a held lock.
    k6 holds its own lock, so an orphaned k6 blocks every new run.
 4. **`result.json` is the authoritative result.** Angular presents it. There is no Java HTML template engine. The official

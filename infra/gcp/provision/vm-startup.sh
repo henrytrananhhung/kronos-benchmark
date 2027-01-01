@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Startup script of the Kronos VM (instance metadata 'startup-script'); runs as root on every boot and is safe to repeat.
 # Installs Docker, mounts the data disk, sets kernel limits, installs kronosctl, the host firewall, kronos.service and the
-# units that wait for Stop.
+# units that wait for Stop and that move raw evidence.
 # Kronos itself starts only through kronos.service, after the data disk and the firewall are in place.
 set -euo pipefail
 
@@ -18,6 +18,13 @@ attribute kronosctl >/usr/local/sbin/kronosctl.new
 [[ -s /usr/local/sbin/kronosctl.new ]] || { log "metadata 'kronosctl' is missing"; exit 1; }
 install -o root -g root -m 0755 /usr/local/sbin/kronosctl.new /usr/local/sbin/kronosctl
 rm -f /usr/local/sbin/kronosctl.new
+# Only for raw evidence in Cloud Storage (decision 120). Kronos starts without it.
+install -d -o root -g root -m 0755 /usr/local/lib/kronos
+attribute kronos-evidence >/usr/local/lib/kronos/evidence.new
+if [[ -s /usr/local/lib/kronos/evidence.new ]]; then
+  install -o root -g root -m 0644 /usr/local/lib/kronos/evidence.new /usr/local/lib/kronos/evidence.py
+fi
+rm -f /usr/local/lib/kronos/evidence.new
 
 cat >/etc/systemd/system/kronos-firewall.service <<'UNIT'
 [Unit]
@@ -167,6 +174,41 @@ ExecStopPost=/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || exec /usr/local/sbi
 TimeoutStartSec=180
 TimeoutStopSec=600
 UNIT
+
+# Raw evidence in Cloud Storage (decision 120). With KRONOS_EVIDENCE=disk, the default, both end at once. Only on the processors
+# of the portal, because k6 has the others. No container sees the private /tmp, where gcloud keeps its token.
+for work in archive fetch; do
+  cat >"/etc/systemd/system/kronos-evidence-$work.service" <<UNIT
+[Unit]
+Description=Raw evidence of finished runs in Cloud Storage: $work
+RequiresMountsFor=/srv/kronos
+# The portal may ask many times in a row.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/kronosctl evidence-$work
+CPUAffinity=0 1
+Nice=10
+PrivateTmp=yes
+TimeoutStopSec=30
+UNIT
+done
+cat >/etc/systemd/system/kronos-evidence-archive.timer <<'UNIT'
+[Unit]
+Description=Copies raw evidence of finished runs, 15 minutes after the last time
+
+[Timer]
+OnActiveSec=5min
+OnUnitInactiveSec=15min
+UNIT
+cat >/etc/systemd/system/kronos-evidence-fetch.path <<'UNIT'
+[Unit]
+Description=Waits for a download of evidence that is in Cloud Storage
+
+[Path]
+DirectoryNotEmpty=/srv/kronos/data/evidence/requests
+UNIT
 systemctl daemon-reload
 systemctl enable docker.service kronos.service
 if [[ "${docker_changed:-0}" == 1 ]]; then
@@ -175,4 +217,6 @@ if [[ "${docker_changed:-0}" == 1 ]]; then
 fi
 /usr/local/sbin/kronosctl firewall
 systemctl start kronos.service
+systemctl start kronos-evidence-archive.timer kronos-evidence-fetch.path \
+  || log "WARNING: raw evidence is not copied and not brought back; everything else works"
 log "ready"

@@ -72,6 +72,18 @@ switch() {
   kronosctl undrain
 }
 
+# Before raw evidence goes to the bucket for the first time, and before it starts to leave the disk: is the bucket as it has
+# to be? The way back, from move to copy or disk, is never held up here.
+check_evidence() {
+  local current
+  [[ "$EVIDENCE" != disk ]] || return 0
+  current="$(kronosctl evidence-mode | grep -oxE 'disk|copy|move' | tail -1)" \
+    || die "The VM has an older kronosctl. Run provision/vm.sh, then operations/platform.sh refresh, then this again"
+  [[ "$current" != "$EVIDENCE" && "$current" != move ]] || return 0
+  log "Raw evidence: $current -> $EVIDENCE"
+  bash "$GCP_DIR/verify/evidence-bucket.sh" "$EVIDENCE" || die "The bucket does not fit KRONOS_EVIDENCE=$EVIDENCE; nothing was changed"
+}
+
 up() {
   build
   local portal worker vm_ip number backend_id audience domain_name folder
@@ -86,6 +98,7 @@ up() {
   # The folders, firewall rules and access commands come from the kronosctl on the VM, not from the images.
   kronosctl access-state >/dev/null \
     || die "The VM has an older kronosctl. Run provision/vm.sh, then operations/platform.sh refresh, then this again"
+  check_evidence
 
   local snapshot
   snapshot="pre-deploy-$COMMIT-$(date -u +%Y%m%d-%H%M%S)"
@@ -114,6 +127,9 @@ KRONOS_ACCESS_VERSION=2
 KRONOS_IAP_RESOURCE=projects/$number/iap_web/compute/services/$backend_id
 KRONOS_PARTICIPANT_DOMAINS=$PARTICIPANT_DOMAINS
 KRONOS_ACCESS_CHANGES=$ACCESS_CHANGES
+# Raw evidence of finished runs (decision 120): disk, copy or move.
+KRONOS_EVIDENCE=$EVIDENCE
+KRONOS_EVIDENCE_BUCKET=$EVIDENCE_BUCKET
 EOF
   log "Administrators in access.json"
   kronosctl admins "${ACCESS_ARGS[@]}"

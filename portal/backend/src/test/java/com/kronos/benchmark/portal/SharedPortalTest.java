@@ -53,6 +53,7 @@ import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.SignedJWT;
 import com.sun.net.httpserver.HttpServer;
 import jakarta.servlet.Filter;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -72,6 +73,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
@@ -80,6 +82,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -1200,6 +1204,97 @@ class SharedPortalTest {
                 "visibility", "PRIVATE", "deletedBy", ADMIN, "deletedAt", Instant.now()));
         monitoring.finishDeletions();
         assertThat(data.monitoringRequest(other)).doesNotExist();
+    }
+
+    /** A finished run whose raw files the VM has moved to Cloud Storage (decision 120), and what they were. */
+    private Map<Path, String> moveRawFiles(String runId) throws IOException {
+        Map<Path, String> files = Map.of(data.run(runId).resolve("executions/trial/records.txt"), "records of " + runId,
+                data.run(runId).resolve("executions/trial/audit.json"), "{\"reservations\":[]}");
+        files.forEach(JsonFiles::writeText);
+        return files;
+    }
+
+    private void noteMoved(String runId, Map<Path, String> files, Instant keptUntil) {
+        JsonFiles.write(data.archivedEvidence(runId), Map.of("generation", "1", "keptUntil", keptUntil, "files",
+                files.keySet().stream().map(file -> data.run(runId).relativize(file).toString().replace('\\', '/'))
+                        .map(path -> Map.of("path", path)).toList()));
+    }
+
+    /** Plays the VM: brings the files back as soon as somebody asks. */
+    private CompletableFuture<Void> bringBack(String runId, Map<Path, String> files) {
+        return CompletableFuture.runAsync(() -> {
+            await().pollInterval(Duration.ofMillis(10)).until(() -> Files.exists(data.evidenceRequest(runId)));
+            // Windows cannot replace a file that somebody waiting is reading at this moment. The VM runs on Linux, which can.
+            await().pollInterval(Duration.ofMillis(10)).ignoreExceptions().until(() -> {
+                noteMoved(runId, files, Instant.now().plus(Duration.ofDays(1)));
+                return true;
+            });
+            files.forEach(JsonFiles::writeText);
+        });
+    }
+
+    private Map<String, String> evidence(String person, String runId) throws IOException {
+        var response = portal.get().uri("/api/runs/" + runId + "/evidence").header(IapTokenVerifier.HEADER, token(person))
+                .exchange().getResponse();
+        assertThat(response.getStatus()).isEqualTo(200);
+        Map<String, String> entries = new TreeMap<>();
+        try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(response.getContentAsByteArray()))) {
+            for (ZipEntry entry = zip.getNextEntry(); entry != null; entry = zip.getNextEntry()) {
+                entries.put(entry.getName(), new String(zip.readAllBytes(), StandardCharsets.UTF_8));
+            }
+        }
+        return entries;
+    }
+
+    @Test
+    @DisplayName("raw files in Cloud Storage change neither list, report and rights nor the content of the evidence")
+    void movedEvidence() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        grant(ANNA, "parking-anna", BEN);
+        String runId = finishedRun(ANNA, "parking-anna");
+        Map<Path, String> files = moveRawFiles(runId);
+        Map<String, String> before = evidence(ANNA, runId);
+        String list = get(ANNA, "/api/runs").text();
+        String report = get(ANNA, "/api/runs/" + runId + "/result").text();
+        noteMoved(runId, files, Instant.now());
+        for (Path file : files.keySet()) {
+            Files.delete(file);
+        }
+
+        assertThat(get(ANNA, "/api/runs").text()).isEqualTo(list);
+        assertThat(get(ANNA, "/api/runs/" + runId + "/result").text()).isEqualTo(report);
+        assertThat(get(BEN, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(share(ANNA, runId, "SHARED").outcome()).isEqualTo("200");
+        assertThat(get(BEN, "/api/runs/" + runId + "/evidence").outcome()).isEqualTo("403 FORBIDDEN");
+        assertThat(data.evidenceRequest(runId).getParent()).as("a refused person asks the VM for nothing").doesNotExist();
+
+        bringBack(runId, files);
+        assertThat(evidence(ANNA, runId)).isEqualTo(before).containsKeys("executions/trial/records.txt",
+                "executions/trial/audit.json");
+        assertThat(evidence(ADMIN, runId)).isEqualTo(before);
+        assertThat(data.evidenceRequest(runId)).doesNotExist();
+    }
+
+    @Test
+    @DisplayName("a report that is deleted while its raw files are awaited stays deleted, and the download ends")
+    void deletedWhileAwaited() throws IOException {
+        ready(ANNA, "parking-anna", TARGET);
+        String runId = finishedRun(ANNA, "parking-anna");
+        Map<Path, String> files = moveRawFiles(runId);
+        noteMoved(runId, files, Instant.now());
+        for (Path file : files.keySet()) {
+            Files.delete(file);
+        }
+        CompletableFuture<Answer> download = CompletableFuture.supplyAsync(
+                () -> get(ANNA, "/api/runs/" + runId + "/evidence"));
+        await().pollInterval(Duration.ofMillis(10)).until(() -> Files.exists(data.evidenceRequest(runId)));
+
+        assertThat(delete(ADMIN, "/api/runs/" + runId).outcome()).isEqualTo("204");
+
+        assertThat(download.join().outcome()).isEqualTo("404 NOT_FOUND");
+        assertThat(data.run(runId)).doesNotExist();
+        assertThat(data.evidenceRequest(runId)).doesNotExist();
+        assertThat(data.archivedEvidence(runId)).as("the VM needs it to delete the copy").exists();
     }
 
     @Test

@@ -8,7 +8,7 @@ work is in the Git history.
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need people in a browser and, in part, a reachable participant application |
 | **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
-| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. Letting runners clean up test data that somebody else has kept (106). More participants before the live checks have passed |
+| **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. Creating the bucket for raw evidence and using it with `copy`, and after that, separately, `move` ([decision 120](decisions.md#shared-deployment)). Letting runners clean up test data that somebody else has kept (106). More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
 
@@ -80,6 +80,29 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 | `deactivate` while a collection is pending, then `reactivate` | deactivate names it; the collection ends afterwards |
 | `participant-access.sh revoke`, "Collect again" | Says "no permission"; values from before stay |
 
+### Raw evidence in Cloud Storage
+
+Needs the owner's approval for the bucket, its role and a deployment with `copy`. How:
+[infra/gcp](../infra/gcp/README.md#raw-evidence-in-cloud-storage). The order is fixed:
+
+1. **Before any real evidence is uploaded:** who can reach the bucket is reviewed, also through the project, its folders and the
+   organization.
+2. **With `copy`:** the real systemd units and the real operations in Cloud Storage have passed the checks below.
+3. **Before `move` is approved,** separately: the snapshots of deployments and by hand, which have no end, fit the time that Google keeps
+   deleted objects. Either they get an end, or the owner accepts what an old one cannot bring back.
+
+| Check | Passes when |
+|---|---|
+| Before the first copy: `storage.sh`, then `evidence-bucket.sh copy` | Google accepts the four rights in a custom role, and there is no `FAIL`. Somebody who can read the organization's policy has looked at what the script names as `NOT VERIFIED`, and the owner accepts every account in its list |
+| The units on the VM, after `platform.sh refresh` and after a restart | `kronos-evidence-archive.timer` and `kronos-evidence-fetch.path` are active, the services end without an error as the user 10001 on processors 0 and 1, and `gcloud` leaves nothing on the data disk |
+| First copy | `evidence-state`: every finished run with raw files has a copy, sizes agree, 0 problems. The portal stays as fast as before |
+| Put the raw files of one old run aside on the VM, without deleting them, and download its evidence | The files come back with the SHA-256 of the note. Note the time. Two people at once both get them |
+| The same as a runner or viewer | 403, and no request on the VM |
+| One trial while files are being copied | The copy ends at once and goes on after the run; the trial is as usual |
+| Delete the report of a test run | The next copy deletes its object, and it can be restored |
+| Stop, then Wake Up | The timer runs again; `kronosctl check` shows no FAIL |
+| Before `move`: `backup.sh restore`, which has never been tried | Reports, notes and objects fit together |
+
 ### The full official load
 
 Not approved yet. One official Full run against an application that can take it. To record: dropped iterations, packets dropped
@@ -92,6 +115,9 @@ full qualification.
 - **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
   link, Cloud NAT under load, any official benchmark, Wake Up as a participant, and Stop during a real benchmark: on the VM only
   its locks and a pause were held by hand.
+- **Raw evidence in Cloud Storage** has never run with a real bucket, a real `gcloud` upload or real systemd units: the checks of the
+  scripts use stand-ins for `gcloud`, `systemctl` and Docker, with real files, locks and processes. Nor with files as large as those of
+  a full official run.
 - **Six scenarios of `worker/src/test/scenarios` since the packages of the backend changed:** `async-race`, `hybrid-race`,
   `lost-operation-race`, `async-steady`, `async-backlog` and `no-audit-long`, the ones with a race or a load of 3 minutes. The other
   19 ran as expected on built images. The HTTP status of an error without any answer, or with 429 or 503, has only been shown
@@ -115,6 +141,8 @@ full qualification.
 - **What the shared deployment still lacks** is in [infra/gcp](../infra/gcp/README.md#not-built-yet).
 - **No page shows everything that waits for an administrator.** My App shows a badge for a waiting target and a waiting project, but
   none for an application *outside Google Cloud*: its owner has to tell the administrator. Project approvals are not in the audit log.
+- **Snapshots of deployments and by hand have no end.** The owner decides how long they stay, at the latest before
+  [`move`](#raw-evidence-in-cloud-storage): one taken after it needs the bucket, where deleted objects stay only for a limited time.
 - `gcloud` SSH on Windows sometimes ends with exit code 139. Not examined yet.
 
 ## Claude Code plugin
@@ -196,6 +224,18 @@ Runs and results:
 - The load generator is sampled once per second and once when k6 ends. A race shorter than 0.1 s after the last full second has
   no processor share.
 - The limits of the runner come from one laptop. They do not say what another computer can deliver.
+
+Raw evidence in Cloud Storage:
+
+- A download whose files are in the bucket shows no progress. While a benchmark sends load it waits for up to 4 minutes, and then the
+  browser only says that the download failed.
+- When the files are not on the disk and their copy is gone or damaged, the evidence of that run cannot be downloaded at all. Its report
+  and verdict stay.
+- The monitor uses the same Google account as the VM, so it could technically read and delete these objects. Its code does not.
+- **It is not proven that access is restricted.** The account that runs the scripts cannot read the organization's policy, and some of
+  Google's own service accounts have rights on all objects of the project. `deploy.sh up` stops for a `FAIL` of the check, not for what
+  the check could not read.
+- The check of `move` compares only the daily snapshots with the bucket. Those without an end it only names.
 
 Infrastructure measurements:
 

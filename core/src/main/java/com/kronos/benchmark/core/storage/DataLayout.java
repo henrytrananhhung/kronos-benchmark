@@ -120,6 +120,19 @@ public record DataLayout(Path root) {
         return state().resolve("active-run.json");
     }
 
+    /**
+     * Written only by the VM: which raw files of a finished run are in Cloud Storage (decision 120). Apart from the folder
+     * of the run, so that the evidence of a run stays what the worker wrote. Never there on one computer.
+     */
+    public Path archivedEvidence(String runId) {
+        return root.resolve("evidence").resolve("archived").resolve(runId + ".json");
+    }
+
+    /** The portal asks the VM to bring these raw files back to the disk. Its content is only the time of the question. */
+    public Path evidenceRequest(String runId) {
+        return root.resolve("evidence").resolve("requests").resolve(runId);
+    }
+
     /** The infrastructure that an application names for its reports. Only for the portal. */
     public Path monitoringSettings(String applicationId) {
         return owners().resolve("monitoring").resolve(applicationId + ".json");

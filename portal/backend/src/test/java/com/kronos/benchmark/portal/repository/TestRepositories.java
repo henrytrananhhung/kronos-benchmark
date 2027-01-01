@@ -20,4 +20,12 @@ public final class TestRepositories {
     public static StopRepository stops(DataLayout data) {
         return new StopRepository(data);
     }
+
+    public static RunRepository runs(DataLayout data) {
+        return new RunRepository(data);
+    }
+
+    public static RawEvidenceRepository rawEvidence(DataLayout data) {
+        return new RawEvidenceRepository(data);
+    }
 }

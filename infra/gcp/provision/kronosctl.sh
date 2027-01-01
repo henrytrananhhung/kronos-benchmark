@@ -10,6 +10,7 @@ DATA=$ROOT/data
 MARKER=$ROOT/.kronos-data-disk
 DEPLOY=$ROOT/deploy
 RUNTIME_ENV=$ROOT/config/kronos.env
+EVIDENCE=/usr/local/lib/kronos/evidence.py
 COMPOSE=(docker compose --project-name kronos --project-directory "$DEPLOY" --env-file "$RUNTIME_ENV")
 
 die() { echo "kronosctl: $*" >&2; exit 1; }
@@ -85,6 +86,8 @@ monitoring_folders() {
   install -d -o 10002 -g 10001 -m 2770 "$DATA/access/state" "$DATA/access/state/changes"
   # Stop (decision 112): the portal leaves stop-request here, and stop-idle answers with stop-answer.json.
   install -d -o 10001 -g 10001 -m 0750 "$DATA/platform"
+  # Raw evidence in Cloud Storage (decision 120): the portal leaves requests, and evidence.py keeps the notes.
+  install -d -o 10001 -g 10001 -m 0750 "$DATA/evidence" "$DATA/evidence/requests" "$DATA/evidence/archived"
 }
 
 # At the first start after a boot, an old request to stop is forgotten, or it would switch the VM off again, and the pause
@@ -287,6 +290,7 @@ apply() {
   local compose="$1" env="$2"
   [[ -f "$DATA/state/maintenance.json" ]] || die "drain first"
   idle || die "not idle"
+  evidence_guard "$env"
   install -d -o root -g root -m 0700 "$DEPLOY"
   if deployed; then
     cp -p "$DEPLOY/compose.yaml" "$DEPLOY/compose.previous.yaml"
@@ -303,9 +307,36 @@ apply() {
 # The value of a KEY=value line of a runtime env file, or the given default.
 env_value() { local value; value=$(sed -n "s/^$2=//p" "$1" | tail -1); printf '%s' "${value:-$3}"; }
 
+# Raw evidence of finished runs in Cloud Storage (decision 120): evidence.py says what each command does. It runs as the user
+# of the portal, who owns the files, and never as root.
+evidence_mode() { if [[ -f "$RUNTIME_ENV" ]]; then env_value "$RUNTIME_ENV" KRONOS_EVIDENCE disk; else echo disk; fi; }
+
+evidence() {
+  local mode bucket=""
+  mode=$(evidence_mode)
+  [[ "$mode" == disk || "$mode" == copy || "$mode" == move ]] || die "KRONOS_EVIDENCE is $mode, not disk, copy or move"
+  [[ -f "$EVIDENCE" ]] || die "$EVIDENCE is missing. Run provision/vm.sh, then operations/platform.sh refresh"
+  if [[ "$mode" != disk ]]; then
+    bucket=$(env_value "$RUNTIME_ENV" KRONOS_EVIDENCE_BUCKET "")
+    [[ -n "$bucket" ]] || die "KRONOS_EVIDENCE_BUCKET is missing in $RUNTIME_ENV"
+  fi
+  setpriv --reuid 10001 --regid 10001 --clear-groups --no-new-privs python3 -I "$EVIDENCE" "$1" "$DATA" "$mode" "$bucket"
+}
+
+# evidence_guard <runtime env file of the next version>: without Cloud Storage, or with a version from before decision 120,
+# nothing could bring raw files back. So those have to be on the disk first.
+evidence_guard() {
+  [[ "$(env_value "$1" KRONOS_EVIDENCE disk)" == disk ]] || return 0
+  compgen -G "$DATA/evidence/archived/*.json" >/dev/null || return 0
+  evidence settled || die "raw evidence of some runs is only in Cloud Storage or about to leave the disk, and this version or" \
+    "setting cannot bring it back. Nothing was changed. Deploy KRONOS_EVIDENCE=copy with the version that runs now, and wait" \
+    "until kronosctl evidence-state says that everything is on the disk for good"
+}
+
 # A rollback never weakens application roles and never locks participants out (decisions 106 and 107).
 rollback_guard() {
   local previous="$DEPLOY/kronos.previous.env" data_schema previous_schema
+  evidence_guard "$previous"
   data_schema=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version", 1))' \
     "$DATA/owners/schema.json" 2>/dev/null || echo 1)
   previous_schema=$(env_value "$previous" KRONOS_DATA_SCHEMA 1)
@@ -501,6 +532,12 @@ check() {
   done
   monitor_checks
   systemctl is-active --quiet kronos-stop.path; result $? "the VM waits for Stop in the portal"
+  if [[ "$(evidence_mode)" != disk ]]; then
+    local unit
+    for unit in kronos-evidence-archive.timer kronos-evidence-fetch.path; do
+      systemctl is-active --quiet "$unit"; result $? "raw evidence: $unit is active"
+    done
+  fi
   echo "egress address seen from the internet: $(docker exec "$runner" curl -fsS -m 10 https://checkip.amazonaws.com || echo unknown)"
   local code
   code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: localhost' "http://$vm_ip:8090/api/me")
@@ -550,6 +587,7 @@ status() {
   echo "benchmarks: $(load_lock_held && echo 'one is running' || echo 'none running'), $(count "$DATA/requests/*.json") requested"
   echo "cleanups: $(count "$DATA/requests/*.cleanup") requested; kept test data: $(count "$DATA/state/open-batches/*.json") batch(es)"
   echo "infrastructure measurements: $(open_collections) collection(s) not finished"
+  (evidence status-line) || true
   idle || true
   if deployed; then
     "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" ps --format 'table {{.Service}}\t{{.Status}}\t{{.Image}}'
@@ -587,6 +625,8 @@ case "$command" in
   check) check ;;
   status) status ;;
   open-collections) open_collections ;;
+  evidence-mode) evidence_mode; echo ;;
+  evidence-archive | evidence-fetch | evidence-state) evidence "${command#evidence-}" ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop [service]|stop-idle|drain [until-start]|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop [service]|stop-idle|drain [until-start]|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|evidence-mode|evidence-archive|evidence-fetch|evidence-state|logs [lines] [service]" ;;
 esac

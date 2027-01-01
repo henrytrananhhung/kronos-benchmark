@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Removes the Kronos deployment in reverse order. Never removes a resource named in a KRONOS_EXISTING_* setting, and
 # never the project. Refuses while a benchmark has kept its test data at a participant (it could then never be cleaned
-# up). The data disk and all snapshots are kept, unless --delete-data, which takes a final snapshot first.
+# up). The data disk and all snapshots are kept, unless --delete-data, which takes a final snapshot first. The bucket with raw
+# evidence is always kept: with KRONOS_EVIDENCE=move no snapshot holds those files.
 #   teardown.sh [--delete-data]
 source "$(dirname "$0")/../config/common.sh"
 load_config
@@ -113,6 +114,10 @@ if [[ -z "${KRONOS_EXISTING_SERVICE_ACCOUNT:-}" ]]; then
     || log "Service account role roles/monitoring.viewer: not granted"
   remove "service account" "${GC[@]}" iam service-accounts describe "$SA_EMAIL" -- \
     "${GC[@]}" iam service-accounts delete "$SA_EMAIL"
+fi
+if exists "${GC[@]}" storage buckets describe "gs://$EVIDENCE_BUCKET"; then
+  warn "The bucket gs://$EVIDENCE_BUCKET with raw evidence is kept. Some of it may be nowhere else. Delete it by hand when no" \
+    "snapshot and no report needs it any more"
 fi
 log "Teardown done. The project itself and administrator IAM bindings are unchanged"
 log "Custom roles such as $LAUNCHER_ROLE stay. Nobody holds them any more, and Google blocks the name of a deleted role for weeks"

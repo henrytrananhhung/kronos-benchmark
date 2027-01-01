@@ -191,6 +191,8 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
 - **Stop** (`/admin/stop`, decision 112, only in the cloud): the portal leaves an empty file, `platform/stop-request`, and waits up
   to 10 s for the VM's `platform/stop-answer.json`. Without an answer it takes the request back. Whoever deletes the file decides,
   so a request never works later. What the VM does is in [Stopping the VM](#stopping-the-vm).
+- **The evidence of a run** is one ZIP, built at each download from the files of the run. In the shared deployment the raw files may be in
+  Cloud Storage: then the portal leaves a request and waits for the VM, see [below](#raw-evidence-in-cloud-storage).
 - **Reports show `result.json`** with the version of the benchmark definition that judged it, and mark each run as official, not
   official or custom. Angular calculates no verdict and no percentile.
 - The run page asks for the current step every two seconds. It shows no live numbers, because collecting them would
@@ -401,6 +403,32 @@ The launcher (decision 113) is one page. It runs on Cloud Run, because it is nee
   not answer.
 - **It keeps no data.** Its log names who started Kronos, and Google's audit log gets the same as the reason of the request.
 
+### Raw evidence in Cloud Storage
+
+Only in the shared deployment, and only with `KRONOS_EVIDENCE` `copy` or `move` (decision 120). On one computer none of these files
+exists. `evidence.py` on the VM does the work, called by `kronosctl`, as the user of the portal and only on its two processors:
+
+| File in `data/evidence/` | Meaning |
+|---|---|
+| `archived/<run-id>.json` | Written by the VM: the files of the copy with size and SHA-256, its generation, until when the files stay on the disk (`keptUntil`), and the last problem |
+| `requests/<run-id>` | Written by the portal: somebody waits for these files |
+| `lock` | Archive and fetch never work at the same time; each holds it for one run |
+
+- **Archive** (`kronos-evidence-archive.timer`): packs `records.txt` and `audit.json` of each finished run into
+  `raw-evidence/<run-id>.zip`, never over an object that exists, reads the copy back and compares it, and only then writes the note.
+  With `move` it deletes the files from the disk after `keptUntil`, when they are still those of the note and the copy is still there.
+- **Fetch** (`kronos-evidence-fetch.path`): brings back what is missing, checks it, writes the new `keptUntil` and puts each file in its
+  place in one step. It never creates the folder of a run.
+- **A benchmark comes first.** The archive does nothing while a benchmark or a cleanup waits or runs, or Kronos is paused, and ends a
+  transfer at once when that begins. Fetch stops only for load. Both read `/proc/locks` and never take `worker.lock` or `load.lock`:
+  k6 would fail if its lock were taken for a moment.
+- **Downloads at the same time** share one request, and only the last one who waits takes it back. The portal uses files on the disk only
+  while `keptUntil` is more than an hour away, so none disappears during a download. It checks the person's rights before and after.
+- **Deleted reports.** The mark of the deletion decides, never a missing folder. Fetch looks at it before each file, the portal deletes
+  again what arrived at the last moment, and the next archive deletes the copy and the note.
+- **An interruption at any point** leaves the files on the disk or a checked copy with its note. The next start goes on from there. What
+  cannot be decided is a problem in the note, and nothing is deleted.
+
 ## Constant load
 
 - An arrival slot is a moment when an operation is due. An operation index is taken only when an operation starts, so a
@@ -455,6 +483,9 @@ runs/<run-id>/
     ├── verification.json   every check with its evidence
     └── execution.json      the finished part of result.json, saved before the batch marker is removed
 ```
+
+In the shared deployment, `records.txt` and `audit.json` of a finished run may be in Cloud Storage instead
+([rules](#raw-evidence-in-cloud-storage)). Nothing is ever added to this folder for that.
 
 `run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "4"}`
 (`ParkingBenchmark.DEFINITION`). The version increases when an operation, an official number or a correctness rule changes, not

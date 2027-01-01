@@ -68,6 +68,14 @@ load_config() {
   LAUNCHER_SA="$p-launcher@$KRONOS_PROJECT.iam.gserviceaccount.com"
   LAUNCHER_ROLE=kronosLauncher
   LAUNCHER_GROUP_ROLE=kronosLauncherGroup
+  # Raw evidence in Cloud Storage (decision 120): the bucket, and the one role that the VM's account has on it.
+  EVIDENCE="${KRONOS_EVIDENCE:-disk}"
+  [[ "$EVIDENCE" == disk || "$EVIDENCE" == copy || "$EVIDENCE" == move ]] \
+    || die "KRONOS_EVIDENCE in $CONFIG_FILE must be disk, copy or move"
+  EVIDENCE_BUCKET="${KRONOS_EXISTING_EVIDENCE_BUCKET:-$KRONOS_PROJECT-$p-evidence}"
+  EVIDENCE_ROLE=kronosEvidence
+  EVIDENCE_RIGHTS=storage.objects.create,storage.objects.delete,storage.objects.get,storage.objects.list
+  SNAPSHOT_DAYS="${KRONOS_SNAPSHOT_DAYS:-14}"
   # On the VM while backup.sh restore exchanges its disks. The launcher does not start a VM that has it.
   MAINTENANCE_LABEL=kronos-maintenance
   # The portal port on the VM, reachable only from the load balancer and its health checks.

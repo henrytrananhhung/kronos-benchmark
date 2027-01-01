@@ -14,6 +14,7 @@ import com.kronos.benchmark.portal.model.run.BatchMarker;
 import com.kronos.benchmark.portal.model.run.RunOwnership;
 import com.kronos.benchmark.portal.model.run.RunRecord;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -33,6 +34,8 @@ import tools.jackson.databind.JsonNode;
 @Repository
 @RequiredArgsConstructor(access = AccessLevel.PACKAGE)
 public class RunRepository {
+
+    private static final int DELETE_ATTEMPTS = 3;
 
     private final DataLayout data;
 
@@ -164,18 +167,20 @@ public class RunRepository {
                 .forEach(this::deleteFolder);
     }
 
+    /** Again when a file came or went meanwhile: the VM may be moving raw files (decision 120). It stops at the mark. */
     private void deleteFolder(String runId) {
         Path folder = data.run(runId);
-        if (!Files.isDirectory(folder)) {
-            return;
-        }
-        // Does not follow links, so nothing outside the folder is touched.
-        try (Stream<Path> files = Files.walk(folder)) {
-            for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
-                Files.deleteIfExists(file);
+        for (int attempt = 1; Files.isDirectory(folder); attempt++) {
+            // Does not follow links, so nothing outside the folder is touched.
+            try (Stream<Path> files = Files.walk(folder)) {
+                for (Path file : files.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(file);
+                }
+            } catch (IOException | UncheckedIOException e) {
+                if (attempt == DELETE_ATTEMPTS) {
+                    throw new KronosException("Cannot delete " + folder, e);
+                }
             }
-        } catch (IOException e) {
-            throw new KronosException("Cannot delete " + folder, e);
         }
     }
 

@@ -8,6 +8,7 @@ require_tools gcloud
 
 here="$(cd "$(dirname "$0")" && pwd)"
 metadata_files="startup-script=$(local_path "$here/vm-startup.sh"),kronosctl=$(local_path "$here/kronosctl.sh")"
+metadata_files+=",kronos-evidence=$(local_path "$here/evidence.py")"
 metadata="enable-oslogin=TRUE,block-project-ssh-keys=TRUE,kronos-registry-host=$REPO_LOCATION-docker.pkg.dev"
 metadata+=",kronos-docker-version=${KRONOS_DOCKER_VERSION:-}"
 
@@ -20,7 +21,7 @@ ensure_or_reuse "Data disk" "${KRONOS_EXISTING_DATA_DISK:-}" \
 ensure_or_reuse "Snapshot schedule" "" \
   "${GC[@]}" compute resource-policies describe "$SNAPSHOT_POLICY" --region "$KRONOS_REGION" -- \
   "${GC[@]}" compute resource-policies create snapshot-schedule "$SNAPSHOT_POLICY" --region "$KRONOS_REGION" \
-  --daily-schedule --start-time 18:00 --max-retention-days "${KRONOS_SNAPSHOT_DAYS:-14}" \
+  --daily-schedule --start-time 18:00 --max-retention-days "$SNAPSHOT_DAYS" \
   --on-source-disk-delete keep-auto-snapshots --storage-location "$KRONOS_REGION"
 
 policies="$("${GC[@]}" compute disks describe "$DATA_DISK" --zone "$KRONOS_ZONE" --format='value(resourcePolicies)')"

@@ -17,12 +17,12 @@ Internet --HTTPS 443--> IAP --> kronos-launcher (Cloud Run, optional) --> Google
 | Folder | What |
 |---|---|
 | `config/` | `kronos.env.example` (all settings, copy to `kronos.env`, git-ignored); `common.sh` (shared by the scripts) |
-| `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP), `launcher.sh` (account and rights of the page with [Wake Up](#wake-up)); `vm-startup.sh` and `kronosctl.sh` run on the VM |
+| `provision/` | `foundation.sh` (project, APIs, image repository, service account), `network.sh` (VPC, NAT, firewall), `vm.sh` (data disk, snapshots, VM), `load-balancer.sh` (HTTPS, certificate, IAP), `launcher.sh` (account and rights of the page with [Wake Up](#wake-up)), `storage.sh` (optional: the bucket for [raw evidence](#raw-evidence-in-cloud-storage)); `vm-startup.sh`, `kronosctl.sh` and `evidence.py` run on the VM |
 | `iam/` | `access.sh` (administrators; lists participants; the one-time [switch](#migrating-an-older-installation)) |
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, launcher, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
-| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
+| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `evidence-bucket.sh` (is the bucket for raw evidence as it has to be, and who reaches it; changes nothing); `kronosctl-evidence.test.sh` and `evidence-bucket.test.sh` (local checks of both, in a container too); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
 | `teardown/` | `teardown.sh` |
 
 ## Prerequisites
@@ -210,6 +210,9 @@ None of this has been tried on Google Cloud yet.
 - **Roll the deployment back before you remove the monitor's permission**, or participants are locked out after 15 minutes. To stop
   only the changes, set `KRONOS_ACCESS_CHANGES=disabled` and run `deploy.sh up`.
 - The page with Wake Up: `gcloud run services delete kronos-launcher --region <region>`. Nothing else depends on it.
+- With [raw evidence in Cloud Storage](#raw-evidence-in-cloud-storage), `kronosctl` also refuses a version or setting that could not
+  bring back files that are only in the bucket. Nothing has changed then, but Kronos stays paused: `platform.sh undrain`. Go back to
+  `copy` first.
 - A monitor that does not start is only a warning: benchmarks and reports work without it, but official runs that
   need evidence do not start.
 
@@ -234,13 +237,18 @@ has the same file system UUID that `/etc/fstab` mounts.
 - **Network:** no public VM address. Ingress only from the load balancer and health check ranges to port 8090, and from
   IAP's range to SSH. Egress to private ranges is denied in the VPC. On the VM, the containers on `kr-app` cannot reach
   the metadata server (no service account token), private ranges or the VM itself (`kronosctl firewall`, applied before
-  Docker starts). The VM's service account has no keys. It may read images and the measurements of the Kronos project, and
-  what participants give it in theirs.
+  Docker starts). The VM's service account has no keys. It may read images and the measurements of the Kronos project, what
+  participants give it in theirs, and in the bucket for raw evidence, if there is one, create, read, list and delete objects.
 - **Monitor:** the only container with a Google token. It is alone on `kr-mon`, which reaches the metadata server and the
   internet, but no private range and not the VM. It has its own user and a read-only file system, sees no keys, runs,
   configurations or owners, and asks only Google's fixed addresses; of the IAP policy only the portal's
   (`KRONOS_IAP_RESOURCE`). What it may change: [architecture](../../docs/architecture.md#participant-access). The portal may not write
-  its results, only delete them.
+  its results, only delete them. It uses the VM's account, so it could technically reach the bucket for raw evidence; its code does not.
+- **Raw evidence** holds everything that an application answered and reported, so it counts as sensitive, in the bucket too. In the
+  portal only the owner of the application and administrators can download it. Portal and runner have no Google token: they cannot
+  reach the bucket. Access can also come from the project, a folder or the organization, and Google's own service accounts have some.
+  `verify/evidence-bucket.sh` lists all of it. When it ends with "NOT proven to be restricted", it could not read one of these
+  policies: then do not say that access is restricted, but ask somebody who can read it.
 - **Stop:** the portal can only leave a file for the VM, which never reads its content. Somebody who took over the portal could use
   it to switch Kronos off while nothing runs, but not to run anything on the VM.
 - **Wake Up:** the launcher checks IAP's signed token like the portal, and starts Kronos only for people in the portal's IAP policy and
@@ -343,11 +351,77 @@ infra/gcp/verify/smoke.sh outside     # checks among other things that nobody ge
 - **"Kronos is off for maintenance":** `backup.sh restore` is exchanging the disks, or has failed and said how to go on. For other work
   on the stopped VM, give it the same label yourself: `kronos-maintenance`, with any value.
 
+### Raw evidence in Cloud Storage
+
+Optional (decision 120). The raw requests (`records.txt`) and the audit answers (`audit.json`) are by far the largest files of a run.
+`KRONOS_EVIDENCE` in `kronos.env` says where those of finished runs are. Everything else always stays on the data disk. How it works:
+[architecture](../../docs/architecture.md#raw-evidence-in-cloud-storage).
+
+| `KRONOS_EVIDENCE` | On the data disk | In the bucket |
+|---|---|---|
+| `disk`, the default | Everything | Nothing new |
+| `copy` | Everything | A checked copy. This is a backup, and the disk goes on growing |
+| `move` | The files of the last day, and for a day what somebody has downloaded | The only place after that day |
+
+**First `copy`.** Set it in `kronos.env`, then:
+
+```bash
+infra/gcp/provision/storage.sh                 # the bucket, its role and who gets in; run it again when Google does not know the role yet
+infra/gcp/verify/evidence-bucket.sh copy       # reads only: its settings, and everybody who can reach it
+infra/gcp/provision/vm.sh                      # hands the program to the VM
+infra/gcp/operations/platform.sh refresh       # installs and starts it there
+infra/gcp/deploy/deploy.sh up
+```
+
+**Stop after `evidence-bucket.sh`** until everybody in its list is accepted, and until somebody has looked at what it could not read.
+`deploy.sh up` stops for a `FAIL`, but not for "NOT proven to be restricted", and after it the VM uploads real evidence.
+
+The VM copies every 15 minutes, only while no benchmark and no cleanup waits or runs. On the VM (`platform.sh ssh`):
+
+```bash
+sudo systemctl start --no-block kronos-evidence-archive.service                      # copy now
+sudo kronosctl evidence-state                                                        # what is where, compared with the bucket
+sudo journalctl -u kronos-evidence-archive.service -u kronos-evidence-fetch.service  # what it did, and why something failed
+```
+
+**Then `move`,** a decision of its own, because it takes files off the disk. Before it:
+
+- `evidence-state` shows 0 not copied yet, 0 problems and no copy that is gone.
+- A download has brought files back from the bucket once, and they were the same.
+- `evidence-bucket.sh move` shows no `FAIL`. It also checks that deleted objects outlive the daily snapshots.
+- It is decided what happens with the snapshots of deployments and by hand, which have no end (see *Snapshots* below). The check only
+  names them.
+
+`deploy.sh up` runs the same check before it changes anything, and the first files leave the disk a day later at the earliest.
+
+**Downloads** look the same in every mode. When the files are not on the disk, the portal waits until the VM has brought them back. While
+a benchmark sends load they have to wait, for at most 4 minutes; then the download fails, and works again later.
+
+**The way back:** set `copy` and deploy. The VM brings everything back and checks it. When `evidence-state` says that everything is on
+the disk for good, `disk`, an older version or a move to another project is possible; `kronosctl` refuses them before that.
+
+**Deleted reports:** with `copy` and `move`, the VM deletes the copy when it copies the next time. With `disk` it deletes nothing in
+the bucket, so copies of deleted reports stay there until you set `copy` again or delete the bucket.
+
+**Snapshots:** `storage.sh` lets Google keep deleted objects for a week longer than the daily snapshots (`KRONOS_SNAPSHOT_DAYS`).
+When a restored snapshot brings back a report whose copy was deleted, restore the object too:
+
+```bash
+gcloud storage objects list "gs://<bucket>/raw-evidence/<run-id>.zip" --soft-deleted     # shows its generation
+gcloud storage restore "gs://<bucket>/raw-evidence/<run-id>.zip#<generation>"
+```
+
+Snapshots of deployments and by hand have no end. One from before `move` holds the raw files itself. One from later needs the bucket:
+a report that was deleted longer ago than Google keeps objects comes back, but its evidence can no longer be downloaded.
+
+**A bucket of your organization:** name it in `KRONOS_EXISTING_EVIDENCE_BUCKET`. `storage.sh` then only creates the role and says what
+the owner of the bucket has to do.
+
 ### Deploying and removing
 
 `deploy/deploy.sh up` builds images from the committed tree (tag = commit), snapshots the data disk, drains, waits until
 idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
-why, and [Rollback](#rollback) says how to return. When `kronosctl.sh` or `vm-startup.sh` changed, run `provision/vm.sh` and
+why, and [Rollback](#rollback) says how to return. When `kronosctl.sh`, `evidence.py` or `vm-startup.sh` changed, run `provision/vm.sh` and
 `operations/platform.sh refresh` before it.
 
 **Portal, runner and monitor are released together, from one commit, and rolled back together.** The runner and the monitor are the
@@ -357,8 +431,8 @@ official run from starting because of a Redis that it cannot read, although the 
 `docker compose build portal runner`. Pages that are still open show the old portal until they are loaded again.
 
 `teardown/teardown.sh` refuses while test data is kept at a participant's application, and keeps the data disk and its
-snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources or the project. The custom
-roles stay, without anybody who holds them.
+snapshots unless `--delete-data` (final snapshot, typed confirmation). It never removes reused resources, the project
+or the bucket with raw evidence, which may be the only place of those files. The custom roles stay, without anybody who holds them.
 
 ## Costs
 
@@ -373,7 +447,8 @@ List prices of December 2026 for `asia-southeast1`, in USD.
 | **Total idle** | **about 32** |
 
 The monitor adds no resource; a collection makes a few dozen small queries per attempt to the Monitoring API. The page with Wake Up
-should cost nothing: it runs only while somebody opens it, far below Cloud Run's free amount.
+should cost nothing: it runs only while somebody opens it, far below Cloud Run's free amount. Raw evidence in Cloud Storage should
+cost less than $1 a month, also after a year with many runs. It keeps the data disk from filling up, but does not make it cheaper.
 
 Running: n2-standard-8 = 8 vCPU × $0.038999 + 32 GB × $0.005226 = **$0.479/h**, plus NAT data processing
 ($0.045/GB, about $0.05 per sustained run). 40 hours a month: about $19, so about $51 in total. Around the clock: about
