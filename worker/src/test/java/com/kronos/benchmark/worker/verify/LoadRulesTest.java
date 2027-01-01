@@ -76,15 +76,16 @@ class LoadRulesTest {
             return;
         }
         assertThat(delivered.actual())
-                .contains("Target not reached")
+                .contains("Workload delivery: ")
                 .contains(missing + " planned operations not sent")
                 .contains(reference + " the proposed reference of 1%, which is not approved")
                 .doesNotContain("100%");
         if (expected == CheckStatus.REPORTED) {
-            assertThat(delivered.actual()).contains("k6 dropped these iterations")
-                    .contains("it does not change the verdict");
+            assertThat(delivered.actual()).contains("k6 dropped these iterations, because no virtual user was free")
+                    .contains("these numbers do not show which").contains("it does not change the verdict");
         } else {
-            assertThat(delivered.actual()).contains("needs a review").contains("not a failure of the application")
+            assertThat(delivered.actual()).contains("needs a review")
+                    .contains("does not count as a failure of the application")
                     .contains(k6Finished ? (missing - dropped) + " have no record and no known cause"
                             : "k6 left no summary");
         }
@@ -111,7 +112,7 @@ class LoadRulesTest {
 
         assertThat(delivered.status()).as(delivered.actual()).isEqualTo(CheckStatus.REPORTED);
         assertThat(delivered.actual()).contains("269999 of 270000 sent")
-                .contains("Target not reached: 99.999% delivered, 1 planned operations not sent (0.001%, within");
+                .contains("Workload delivery: 99.999% delivered, 1 planned operations not sent (0.001%, within");
         assertThat(Verifier.verdict(List.of(delivered))).isEqualTo(Verdict.PASS);
     }
 

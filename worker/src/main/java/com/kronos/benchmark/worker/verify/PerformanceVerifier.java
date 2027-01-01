@@ -123,7 +123,8 @@ final class PerformanceVerifier {
      * never hidden behind the total. A shortfall is reported, and does not change the verdict, when the iterations
      * that k6 dropped account for it. Otherwise records are missing or damaged, and the run needs a review
      * (decision 105). k6 counts its drops over the whole test, so the comparison is only an upper bound; lost records
-     * are judged on their own by {@code reconciliation.records}.
+     * are judged on their own by {@code reconciliation.records}. The texts say what was observed and name no cause: k6
+     * drops an iteration when no virtual user is free, whatever keeps them busy (decision 121).
      */
     private Check delivered() {
         List<String> offenders = new ArrayList<>();
@@ -144,24 +145,26 @@ final class PerformanceVerifier {
         if (missing <= 0) {
             return DELIVERED.result(CheckStatus.PASS, actual);
         }
-        String shortfall = actual + ". Target not reached: " + percent(submitted, scheduled, RoundingMode.DOWN)
+        String shortfall = actual + ". Workload delivery: " + percent(submitted, scheduled, RoundingMode.DOWN)
                 + "% delivered, " + missing + " planned operations not sent (" + percent(missing, scheduled,
                 RoundingMode.UP) + "%, " + (missing > evidence.limits().allowedLoss(scheduled) ? "above" : "within")
                 + " the proposed reference of " + evidence.limits().lossTolerancePercent().toPlainString()
                 + "%, which is not approved)";
-        String hint = "Look at the load generator and the virtual users, then repeat the run";
+        String hint = "Compare the virtual users, the load generator and the response times, then repeat the run";
         if (evidence.load().summary() == null) {
             return DELIVERED.result(CheckStatus.INVALID, shortfall + ". k6 left no summary, so Kronos cannot tell whether "
                     + "they were dropped or their records are lost. The run needs a review before its numbers are "
-                    + "used; this is not a failure of the application", offenders, hint);
+                    + "used; it does not count as a failure of the application", offenders, hint);
         }
         if (missing > metrics.dropped()) {
             return DELIVERED.result(CheckStatus.INVALID, shortfall + ". k6 dropped only " + metrics.dropped()
                     + ", so " + (missing - metrics.dropped()) + " have no record and no known cause. The run needs a "
-                    + "review before its numbers are used; this is not a failure of the application", offenders, hint);
+                    + "review before its numbers are used; it does not count as a failure of the application",
+                    offenders, hint);
         }
-        return DELIVERED.result(CheckStatus.REPORTED, shortfall + ". k6 dropped these iterations, a limit of the load "
-                + "generator. Reported, not judged: it does not change the verdict", offenders, hint);
+        return DELIVERED.result(CheckStatus.REPORTED, shortfall + ". k6 dropped these iterations, because no virtual "
+                + "user was free. Too few virtual users, a limit of Kronos or slow responses can be the cause: these "
+                + "numbers do not show which. Reported, not judged: it does not change the verdict", offenders, hint);
     }
 
     /**
