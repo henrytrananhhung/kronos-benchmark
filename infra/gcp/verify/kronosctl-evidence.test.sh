@@ -5,7 +5,7 @@
 # repository root, also on Windows (there with MSYS_NO_PATHCONV=1 in Git Bash):
 #   docker run --rm -v "$PWD/infra/gcp:/gcp:ro" debian:12-slim sh -c \
 #     'apt-get -qq update; apt-get -qqy install python3 procps >/dev/null; bash /gcp/verify/kronosctl-evidence.test.sh'
-# With the name of a part, only that part: archive, benchmark, move, fetch, deletion or setting.
+# With the name of a part, only that part: archive, lost, benchmark, move, fetch, deletion, single, setting or approval.
 # Values in the checks are expanded later, by eval.
 # shellcheck disable=SC2016,SC2034
 set -uo pipefail
@@ -21,6 +21,7 @@ data="$CASE/srv/data"
 provision="$(dirname "$0")/../provision"
 install -m 0644 "$provision/evidence.py" "$work/evidence.py"
 sed -e "s#^ROOT=/srv/kronos#ROOT=$CASE/srv#" -e "s#^EVIDENCE=.*#EVIDENCE=$work/evidence.py#" \
+  -e "s#^EVIDENCE_APPROVED=.*#EVIDENCE_APPROVED=$CASE/vm/approved#" \
   "$provision/kronosctl.sh" >"$work/kronosctl"
 failed=0
 output=""
@@ -42,10 +43,10 @@ cat >"$work/bin/gcloud" <<'PY'
 #!/usr/bin/env python3
 import json, os, re, subprocess, sys
 case = os.environ["CASE"]
-bucket = os.path.join(case, "bucket")
 def parts(url):
-    found = re.fullmatch(r"gs://evidence-bucket/raw-evidence/(.+?)\.zip(?:#(\d+))?", url)
-    return os.path.join(bucket, found[1]), found[1], found[2]
+    found = re.fullmatch(r"gs://([a-z-]+)/raw-evidence/(.+?)\.zip(?:#(\d+))?", url)
+    folder = os.path.join(case, "bucket" if found[1] == "evidence-bucket" else found[1])
+    return os.path.join(folder, found[2]), found[2], found[3]
 def refuse(text):
     print("ERROR: " + text, file=sys.stderr)
     sys.exit(1)
@@ -73,6 +74,7 @@ command, *rest = sys.argv[2:]
 if command == "objects":
     path, run, _ = parts(rest[1])
     hook("list", run)
+    bucket = os.path.dirname(path)
     print(json.dumps([{"name": "raw-evidence/%s.zip" % name, "generation": generation(os.path.join(bucket, name)),
                        "size": os.path.getsize(os.path.join(bucket, name))} for name in sorted(os.listdir(bucket))
                       if "." not in name and run in ("*", name)]))
@@ -123,7 +125,13 @@ run() { # run <id>: what the worker leaves behind for a finished run
   json "runs/$1/executions/race/audit.json" "{\"run\":\"$1\"}"
   seq -f "record %.0f of $1" 20000 >"$data/runs/$1/executions/race/records.txt"
 }
-mode() { printf 'KRONOS_EVIDENCE=%s\nKRONOS_EVIDENCE_BUCKET=evidence-bucket\n' "$1" >"$CASE/srv/config/kronos.env"; }
+# mode <mode> [bucket] [approval]: what deploy.sh writes, accepted by the VM. An empty approval: the bucket was not approved.
+settings_of() { printf 'KRONOS_EVIDENCE=%s\nKRONOS_EVIDENCE_BUCKET=%s\nKRONOS_EVIDENCE_CHECKED=%s\n' "$1" "${2:-evidence-bucket}" "${3-checked}"; }
+mode() {
+  settings_of "$@" >"$CASE/srv/config/kronos.env"
+  mkdir -p "$CASE/vm"
+  echo "$1 ${2:-evidence-bucket} ${3-checked}" >"$CASE/vm/approved"
+}
 owned() { chown -R 10001:10001 "$CASE"; }
 # The place of the private folders of evidence.py, to see that nothing stays in them. A new one after a kill, which leaves some.
 new_tmp() { TMPDIR="$(mktemp -d "$CASE/tmp-XXXXXX")"; export TMPDIR; owned; }
@@ -266,7 +274,7 @@ part_archive() {
   owned
   ctl evidence-archive
   check "another object with this name is never replaced and never trusted; the other runs go on" \
-    '[[ $code == 1 && "$(cat "$CASE/bucket/$A.generation")" == 7 && "$(value $A problem)" == *"differs from the disk"* \
+    '[[ $code == 1 && "$(cat "$CASE/bucket/$A.generation")" == 7 && "$(value $A problem)" == *"differs from"* \
       && "$(value $A generation)" == None && "$(value $B generation)" == 1001 && "$(raw $A)" == "$BOTH" ]]'
   : >"$CASE/calls"
   ctl evidence-archive
@@ -288,6 +296,78 @@ part_archive() {
   ln -sf "$CASE/secret" "$data/runs/$A/executions/race/records.txt"
   ctl evidence-archive
   check "a link is never followed" '[[ $code == 1 && ! -e "$CASE/bucket/$A" && "$(value $A problem)" == *"no ordinary file"* ]]'
+}
+
+# The bucket lost a copy, or is another one.
+part_lost() {
+  kronos copy "$A" "$B"
+  ctl evidence-archive
+  rm "$CASE/bucket/$A" "$CASE/bucket/$A.generation"
+  : >"$CASE/calls"
+  ctl evidence-archive
+  check "a lost copy is made again from the disk, checked and noted" \
+    '[[ $code == 0 && "$(calls)" == "list *,upload aaaaaa,list aaaaaa,download aaaaaa" && "$(value $A generation)" == "$(cat "$CASE/bucket/$A.generation")" ]]'
+  ctl evidence-state
+  check "and the counts are right again" '[[ $code == 0 && "$output" == *"objects in the bucket: 2"*"replaced: 0"* ]]'
+
+  rm "$CASE/bucket/$A" "$CASE/bucket/$A.generation"
+  echo more >>"$data/runs/$A/executions/race/records.txt"
+  : >"$CASE/calls"
+  ctl evidence-archive
+  check "but never from files that are not those of the note" \
+    '[[ $code == 1 && "$(calls)" == "list *" && ! -e "$CASE/bucket/$A" && "$(value $A problem)" == *"not those that were copied"* ]]'
+
+  kronos copy "$A" "$B"
+  ctl evidence-archive
+  mkdir "$CASE/new-bucket"
+  mode copy new-bucket
+  owned
+  ctl evidence-archive
+  check "another bucket gets every copy, and the notes name it" \
+    '[[ $code == 0 && -e "$CASE/new-bucket/$A" && -e "$CASE/new-bucket/$B" && "$(value $A bucket)" == new-bucket ]]'
+  moved "$A"
+  mkdir "$CASE/new-bucket"
+  mode move new-bucket
+  ask "$A"
+  ctl evidence-fetch
+  check "files that are only in the earlier bucket come back from there" 'restored $A'
+}
+
+# What is wrong with one report does not stop the others.
+part_single() {
+  kronos copy "$A" "$B"
+  echo '{' >"$data/owners/runs/$B.json"
+  owned
+  ctl evidence-archive
+  check "a mark that cannot be read: the other run is copied" '[[ $code == 1 && ! -e "$CASE/bucket/$B" && "$(value $A generation)" =~ ^1 ]]'
+  ctl evidence-state
+  check "and the counts name the run, and the other ones still count" '[[ $code == 1 && "$output" == *"$B"*"1 copied"*"1 problem(s)"* ]]'
+  kronos copy "$A" "$B"
+  echo '{' >"$data/evidence/archived/$B.json"
+  owned
+  ctl evidence-archive
+  check "a note that cannot be read: the other run is copied" '[[ $code == 1 && ! -e "$CASE/bucket/$B" && "$(value $A generation)" =~ ^1 ]]'
+  kronos copy "$A" "$B"
+  at at-upload '[[ "$1" != *bbbbbb ]]'
+  ctl evidence-archive
+  check "an upload that always fails: the other run is copied" \
+    '[[ $code == 1 && "$(value $B files)" == "no note" && "$(value $A generation)" =~ ^1 && "$output" == *"$B: Cloud Storage:"* ]]'
+  kronos copy "$A"
+  ctl evidence-archive
+  delete_report "$A"
+  run "$B"
+  at at-rm 'exit 1'
+  ctl evidence-archive
+  check "a copy that cannot be deleted: the other run is copied, and the deletion is tried again" \
+    '[[ $code == 1 && "$(value $A generation)" =~ ^1 && "$(value $B generation)" =~ ^1 ]]'
+  rm "$CASE/at-rm"
+  ctl evidence-archive
+  check "until it works" '[[ $code == 0 && ! -e "$CASE/bucket/$A" && "$(value $A files)" == "no note" ]]'
+  kronos copy "$A" "$B" "$C" 20270101-130000-dddddd
+  at at-upload 'exit 1'
+  ctl evidence-archive
+  check "when Cloud Storage is silent for three runs in a row, the rest waits" \
+    '[[ $code == 1 && "$(grep -c upload "$CASE/calls")" == 3 && "$output" == *"does not answer"* ]] && nothing_left'
 }
 
 part_benchmark() {
@@ -408,17 +488,38 @@ part_move() {
   due "$A"
   rm "$CASE/bucket/$A" "$CASE/bucket/$A.generation"
   ctl evidence-archive
-  check "nothing leaves the disk when the copy is gone" \
-    '[[ $code == 1 && "$(raw $A)" == "$BOTH" && "$(value $A problem)" == *"gone or was replaced"* ]]'
+  check "nothing leaves the disk when the copy is gone: it is made again first, and another day begins" \
+    '[[ $code == 0 && "$(raw $A)" == "$BOTH" && -e "$CASE/bucket/$A" && "$(hours_left $A)" == 24 ]]'
 
   kronos move "$A" "$B"
   ctl evidence-archive
   due "$A"
   due "$B"
+  other_copy "$A" audit.json records.txt
   echo 99 >"$CASE/bucket/$A.generation"
   ctl evidence-archive
-  check "nothing leaves the disk when the object was replaced; other runs go on" \
-    '[[ $code == 1 && "$(raw $A)" == "$BOTH" && -z "$(raw $B)" ]]'
+  check "nothing leaves the disk when the object was replaced by another; other runs go on" \
+    '[[ $code == 1 && "$(raw $A)" == "$BOTH" && "$(value $A generation)" != 99 && "$(value $A problem)" == *"differs from"* && -z "$(raw $B)" ]]'
+
+  # Somebody has restored the object: the same content with another generation.
+  kronos move "$A"
+  ctl evidence-archive
+  due "$A"
+  echo 99 >"$CASE/bucket/$A.generation"
+  : >"$CASE/calls"
+  ctl evidence-archive
+  check "a restored object is read and compared first, and only then the files leave the disk" \
+    '[[ $code == 0 && "$(calls)" == "list *,download aaaaaa,list *" && "$(value $A generation)" == 99 && -z "$(raw $A)" ]]'
+  moved "$A"
+  mv "$CASE/bucket/$A" "$CASE/kept"
+  ctl evidence-archive
+  ctl evidence-state
+  check "a copy that is gone while nothing is on the disk is a problem that the counts show" \
+    '[[ $code == 1 && "$(value $A problem)" == *"is gone"* && "$output" == *"1 problem(s)"*"replaced: $A"* ]]'
+  mv "$CASE/kept" "$CASE/bucket/$A"
+  echo 98 >"$CASE/bucket/$A.generation"
+  ctl evidence-archive
+  check "and none any more as soon as it is restored" '[[ $code == 0 && "$(value $A problem)" == None && "$(value $A generation)" == 98 ]]'
 
   kronos move "$A"
   ctl evidence-archive
@@ -492,6 +593,7 @@ part_fetch() {
   echo 5000 >"$CASE/bucket/$A.generation"
   ask "$A"
   ctl evidence-fetch
+  check "what has come back is written down: copy has to prove that before move" '[[ "$(value $A restoredAt)" == 20* ]]'
   check "a copy that was restored in Cloud Storage has another generation, and counts by its content" 'restored $A'
 
   moved "$A"
@@ -529,6 +631,33 @@ part_fetch() {
   check "a fetch during an archive waits for its turn, and both are right" 'restored $A && restored $B && [[ $code == 0 ]]'
   wait "$archiver"
   check "the archive went on" '[[ "$(value $C generation)" =~ ^1 && "$(raw $C)" == "$BOTH" ]] && restored $A && nothing_left'
+
+  # One failure is no problem for ever.
+  moved "$A"
+  at at-download 'exit 1'
+  ask "$A"
+  ctl evidence-fetch
+  rm "$CASE/at-download"
+  ctl evidence-state
+  check "(one failed download counts as a problem)" '[[ $code == 1 && "$output" == *"1 problem(s)"* ]]'
+  ctl evidence-archive
+  ctl evidence-state
+  check "the next archive looks at the copy again and ends it, also when nobody downloads again" \
+    '[[ $code == 0 && "$(value $A problem)" == None && "$output" == *"0 problem(s)"* && -z "$(raw $A)" ]]'
+
+  moved "$A" "$B"
+  echo '{' >"$data/evidence/archived/$A.json"
+  ask "$A"
+  ask "$B"
+  output="$(timeout 20 bash "$work/kronosctl" evidence-fetch 2>&1)"
+  code=$?
+  check "a note that cannot be read does not keep the service busy for ever, nor others waiting" \
+    '[[ $code == 0 && "$(requests)" == 0 && "$(grep -c . <<<"$output")" == 2 ]] && restored $B'
+  mkdir "$data/evidence/requests/folder"
+  owned
+  output="$(timeout 2 bash "$work/kronosctl" evidence-fetch 2>&1)"
+  code=$?
+  check "something that is no request makes one quiet service, not one start after another" '[[ $code == 124 && -z "$output" ]]'
 
   moved "$A"
   mode disk
@@ -593,6 +722,7 @@ part_deletion() {
   check "a mark that cannot be read deletes nothing" '[[ -e "$CASE/bucket/$A" ]]'
 }
 
+# deploy.sh and the VM: what may follow on what.
 part_setting() {
   local version
   next() { printf '%s\n' "$1" >"$CASE/next.env"; echo new >"$CASE/next.yaml"; }
@@ -623,7 +753,7 @@ part_setting() {
     check "a deployment is refused while files are only in Cloud Storage: $version" \
       '[[ $code == 1 && "$output" == *"Nothing was changed"* && -z "$(deployed)" && ! -e "$CASE/docker" ]]'
   done
-  next "KRONOS_EVIDENCE=copy"
+  next "$(settings_of copy)"
   ctl apply "$CASE/next.yaml" "$CASE/next.env"
   check "the way back over copy is never refused" '[[ $code == 0 && "$(deployed)" == new ]]'
 
@@ -658,7 +788,125 @@ part_setting() {
   check "an unknown setting is refused" '[[ $code == 1 && "$output" == *"not disk, copy or move"* ]]'
 }
 
+part_approval() {
+  local step
+  next() { settings_of "$@" >"$CASE/next.env"; echo new >"$CASE/next.yaml"; }
+  paused() { echo '{}' >"$data/state/maintenance.json"; }
+  goes_on() { rm "$data/state/maintenance.json"; }
+  previous() {
+    { printf 'KRONOS_DATA_SCHEMA=2\nKRONOS_ACCESS_VERSION=2\n'; settings_of "$@"; } >"$CASE/srv/deploy/kronos.previous.env"
+    echo old >"$CASE/srv/deploy/compose.previous.yaml"
+  }
+  now() { ctl evidence-mode; echo "$output"; }
+  apply() { paused; next "$@"; ctl apply "$CASE/next.yaml" "$CASE/next.env"; goes_on; }
+
+  # --- Nothing leaves the VM without an approval that fits -------------------------------------------------------------
+  kronos disk "$A"
+  apply copy evidence-bucket ""
+  ctl evidence-archive
+  check "copy without an approval uploads nothing, and says so" \
+    '[[ $code == 0 && "$(calls)" == "list *" && "$(raw $A)" == "$BOTH" && "$output" == *"not approved"* && "$(now)" == "copy paused" ]]'
+  apply copy
+  ctl evidence-archive
+  check "with the approval of deploy.sh it does" '[[ $code == 0 && "$(value $A generation)" =~ ^1 && "$(now)" == copy ]]'
+  moved "$A"
+  run "$B"
+  apply copy evidence-bucket ""
+  ctl evidence-archive
+  check "the way back from move works without an approval: files come back, and nothing new goes out" \
+    'restored $A && [[ $code == 0 && "$(value $B files)" == "no note" && "$(calls)" != *upload* ]]'
+
+  # A restored data disk brings the settings of that day. What was approved last is on the other disk of the VM.
+  kronos disk "$A"
+  settings_of copy >"$CASE/srv/config/kronos.env"
+  ctl evidence-archive
+  check "a restored snapshot with copy uploads nothing after disk was in force" '[[ "$(calls)" == "list *" && "$(now)" == "copy paused" ]]'
+  kronos copy "$A"
+  ctl evidence-archive
+  settings_of move >"$CASE/srv/config/kronos.env"
+  ctl evidence-archive
+  change "$A" keptUntil '"2027-01-01T00:00:00.000000Z"'
+  ctl evidence-archive
+  check "nor does one with move take files off the disk after copy was in force" '[[ "$(raw $A)" == "$BOTH" && "$(now)" == "move paused" ]]'
+
+  # --- Rollback ---------------------------------------------------------------------------------------------------------
+  for step in "disk copy disk" "disk move disk" "copy move copy" "move copy copy" "copy disk disk" "move move move"; do
+    read -r before earlier after <<<"$step"
+    kronos "$before" "$A"
+    [[ "$before" == disk ]] || ctl evidence-archive
+    [[ "$before" != move || "$earlier" != disk ]] || continue
+    previous "$earlier" evidence-bucket older
+    paused
+    ctl rollback
+    check "rollback from $before to a version with $earlier: $after, with the approval of now" \
+      '[[ $code == 0 && "$(now)" == "$after" ]] && { [[ "$after" == disk ]] || grep -qx KRONOS_EVIDENCE_CHECKED=checked "$CASE/srv/config/kronos.env"; }'
+  done
+  kronos copy "$A"
+  previous copy earlier-bucket
+  paused
+  ctl rollback
+  check "a rollback does not bring back another bucket" \
+    '[[ $code == 0 && "$(grep BUCKET "$CASE/srv/config/kronos.env")" == KRONOS_EVIDENCE_BUCKET=evidence-bucket ]]'
+  kronos disk "$A"
+  settings_of copy >"$CASE/srv/config/kronos.env"
+  previous copy
+  paused
+  ctl rollback
+  check "nor does it approve what is paused" '[[ $code == 0 && "$(now)" == "copy paused" ]]'
+
+  # --- Another bucket ---------------------------------------------------------------------------------------------------
+  moved "$A"
+  apply move new-bucket
+  check "another bucket is refused while files are only in the one of now" \
+    '[[ $code == 1 && "$output" == *"Nothing was changed"* && "$(now)" == move && ! -s "$CASE/srv/deploy/compose.yaml" ]]'
+  apply copy new-bucket
+  check "also on the way back" '[[ $code == 1 && "$(now)" == move ]]'
+  ctl evidence-allows copy new-bucket
+  check "deploy.sh learns that before it changes anything" '[[ $code == 1 && "$output" == *"Nothing was changed"* ]]'
+  apply copy
+  ctl evidence-archive
+  mkdir "$CASE/new-bucket"
+  owned
+  apply copy new-bucket
+  ctl evidence-archive
+  check "and allowed when everything is on the disk for good; then it gets its own copies" \
+    '[[ $code == 0 && -e "$CASE/new-bucket/$A" ]] && restored $A'
+
+  # --- move only after a copy that has proven itself ----------------------------------------------------------------------
+  kronos disk "$A"
+  ctl evidence-allows move evidence-bucket
+  check "move straight from disk is refused" '[[ $code == 1 && "$output" == *"move needs KRONOS_EVIDENCE=copy"* ]]'
+  kronos copy "$A" "$B"
+  touch -d '2 hours ago' "$data/runs/$A/status.json"
+  owned
+  ctl evidence-allows move evidence-bucket
+  check "nor before every run has its copy" '[[ $code == 1 && "$output" == *"1 run(s) of more than an hour ago are not copied"* ]]'
+  ctl evidence-archive
+  ctl evidence-allows move evidence-bucket
+  check "nor before files have really come back from the bucket" '[[ $code == 1 && "$output" == *"no raw files have come back"* ]]'
+  rm "$data/runs/$A/executions/race/records.txt"
+  ask "$A"
+  ctl evidence-fetch
+  rm "$CASE/bucket/$B" "$CASE/bucket/$B.generation"
+  ctl evidence-allows move evidence-bucket
+  check "nor while a copy is gone" '[[ $code == 1 && "$output" == *"gone or were replaced: $B"* && "$output" != *"come back"* ]]'
+  ctl evidence-archive
+  ctl evidence-allows move new-bucket
+  check "nor together with another bucket" '[[ $code == 1 && "$output" == *"same bucket"* ]]'
+  settings_of copy evidence-bucket other >"$CASE/srv/config/kronos.env"
+  ctl evidence-allows move evidence-bucket
+  check "nor while copy is paused" '[[ $code == 1 && "$output" == *"approved and running"* ]]'
+  mode copy
+  ctl evidence-allows move evidence-bucket
+  check "then it is allowed" '[[ $code == 0 && "$output" == *"allowed: move"* ]]'
+  apply move
+  check "and the VM asks the same again when it happens" '[[ $code == 0 && "$(now)" == move ]]'
+  kronos copy "$A"
+  apply move
+  check "so a deployment that did not ask is refused too" '[[ $code == 1 && "$(now)" == copy ]]'
+}
+
 parts=("$@")
-((${#parts[@]})) || parts=(archive benchmark move fetch deletion setting)
+((${#parts[@]})) || parts=(archive lost benchmark move fetch deletion single setting approval)
 for part in "${parts[@]}"; do "part_$part"; done
 exit "$failed"

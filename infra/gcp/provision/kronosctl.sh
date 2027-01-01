@@ -11,6 +11,9 @@ MARKER=$ROOT/.kronos-data-disk
 DEPLOY=$ROOT/deploy
 RUNTIME_ENV=$ROOT/config/kronos.env
 EVIDENCE=/usr/local/lib/kronos/evidence.py
+# The storage setting that apply or rollback accepted last. Not on the data disk: a snapshot of that disk, once restored,
+# would bring back a setting that was given up since.
+EVIDENCE_APPROVED=/var/lib/kronos/evidence-approved
 COMPOSE=(docker compose --project-name kronos --project-directory "$DEPLOY" --env-file "$RUNTIME_ENV")
 
 die() { echo "kronosctl: $*" >&2; exit 1; }
@@ -290,7 +293,7 @@ apply() {
   local compose="$1" env="$2"
   [[ -f "$DATA/state/maintenance.json" ]] || die "drain first"
   idle || die "not idle"
-  evidence_guard "$env"
+  evidence_guard "$(env_value "$env" KRONOS_EVIDENCE disk)" "$(env_value "$env" KRONOS_EVIDENCE_BUCKET "")"
   install -d -o root -g root -m 0700 "$DEPLOY"
   if deployed; then
     cp -p "$DEPLOY/compose.yaml" "$DEPLOY/compose.previous.yaml"
@@ -298,6 +301,7 @@ apply() {
   fi
   install -o root -g root -m 0600 "$compose" "$DEPLOY/compose.yaml"
   install -o root -g root -m 0600 "$env" "$RUNTIME_ENV"
+  evidence_accept
   rm -f "$compose" "$env"
   rmdir "$(dirname "$compose")" 2>/dev/null || true
   "${COMPOSE[@]}" -f "$DEPLOY/compose.yaml" pull --quiet
@@ -309,34 +313,87 @@ env_value() { local value; value=$(sed -n "s/^$2=//p" "$1" | tail -1); printf '%
 
 # Raw evidence of finished runs in Cloud Storage (decision 120): evidence.py says what each command does. It runs as the user
 # of the portal, who owns the files, and never as root.
-evidence_mode() { if [[ -f "$RUNTIME_ENV" ]]; then env_value "$RUNTIME_ENV" KRONOS_EVIDENCE disk; else echo disk; fi; }
+evidence_mode() { runtime_value KRONOS_EVIDENCE disk; }
+runtime_value() { if [[ -f "$RUNTIME_ENV" ]]; then env_value "$RUNTIME_ENV" "$1" "$2"; else printf '%s' "$2"; fi; }
+
+# Mode, bucket and the approval that deploy.sh has checked against the bucket, as they are in force now.
+evidence_setting() {
+  printf '%s %s %s\n' "$(evidence_mode)" "$(runtime_value KRONOS_EVIDENCE_BUCKET "")" "$(runtime_value KRONOS_EVIDENCE_CHECKED "")"
+}
+evidence_accept() {
+  install -d -o root -g root -m 0755 "$(dirname "$EVIDENCE_APPROVED")"
+  evidence_setting >"$EVIDENCE_APPROVED.new"
+  mv "$EVIDENCE_APPROVED.new" "$EVIDENCE_APPROVED"
+}
+# May files leave this VM? Only with an approval, and only as long as nobody but apply and rollback has changed the setting.
+evidence_approved() {
+  [[ -n "$(runtime_value KRONOS_EVIDENCE_CHECKED "")" && -f "$EVIDENCE_APPROVED" \
+    && "$(cat "$EVIDENCE_APPROVED")" == "$(evidence_setting)" ]]
+}
 
 evidence() {
-  local mode bucket=""
+  local mode bucket="" permission=paused
   mode=$(evidence_mode)
   [[ "$mode" == disk || "$mode" == copy || "$mode" == move ]] || die "KRONOS_EVIDENCE is $mode, not disk, copy or move"
   [[ -f "$EVIDENCE" ]] || die "$EVIDENCE is missing. Run provision/vm.sh, then operations/platform.sh refresh"
   if [[ "$mode" != disk ]]; then
     bucket=$(env_value "$RUNTIME_ENV" KRONOS_EVIDENCE_BUCKET "")
     [[ -n "$bucket" ]] || die "KRONOS_EVIDENCE_BUCKET is missing in $RUNTIME_ENV"
+    if evidence_approved; then permission=approved; fi
   fi
-  setpriv --reuid 10001 --regid 10001 --clear-groups --no-new-privs python3 -I "$EVIDENCE" "$1" "$DATA" "$mode" "$bucket"
+  setpriv --reuid 10001 --regid 10001 --clear-groups --no-new-privs \
+    python3 -I "$EVIDENCE" "$1" "$DATA" "$mode" "$bucket" "$permission"
 }
 
-# evidence_guard <runtime env file of the next version>: without Cloud Storage, or with a version from before decision 120,
-# nothing could bring raw files back. So those have to be on the disk first.
+# evidence_guard <mode> <bucket>: may this be the next setting? move only after a copy that has proven itself. And without
+# Cloud Storage, with a version from before decision 120 or with another bucket, nothing could bring raw files back, so those
+# have to be on the disk first.
 evidence_guard() {
-  [[ "$(env_value "$1" KRONOS_EVIDENCE disk)" == disk ]] || return 0
+  local mode="$1" bucket="$2" current current_bucket
+  current=$(evidence_mode)
+  current_bucket=$(runtime_value KRONOS_EVIDENCE_BUCKET "")
+  if [[ "$mode" == move && "$current" != move ]]; then
+    [[ "$current" == copy && "$bucket" == "$current_bucket" ]] \
+      || die "move needs KRONOS_EVIDENCE=copy with the same bucket first. Nothing was changed"
+    evidence ready || die "copy has not proven itself yet, see above. Nothing was changed"
+    return 0
+  fi
+  [[ "$mode" == disk || "$bucket" != "$current_bucket" ]] || return 0
   compgen -G "$DATA/evidence/archived/*.json" >/dev/null || return 0
   evidence settled || die "raw evidence of some runs is only in Cloud Storage or about to leave the disk, and this version or" \
-    "setting cannot bring it back. Nothing was changed. Deploy KRONOS_EVIDENCE=copy with the version that runs now, and wait" \
-    "until kronosctl evidence-state says that everything is on the disk for good"
+    "setting cannot bring it back. Nothing was changed. Deploy KRONOS_EVIDENCE=copy with the version and the bucket that are" \
+    "in force now, and wait until kronosctl evidence-state says that everything is on the disk for good"
+}
+
+# A rollback brings back a version and its settings, but no storage mode that reaches further than the one in force now, and
+# no other bucket: what was given up since may have been given up for a reason.
+rollback_mode() {
+  case "$(evidence_mode) $(env_value "$DEPLOY/kronos.previous.env" KRONOS_EVIDENCE disk)" in
+    *disk*) echo disk ;;
+    *copy*) echo copy ;;
+    *) echo move ;;
+  esac
+}
+rollback_settings() {
+  local previous="$DEPLOY/kronos.previous.env" mode setting checked=""
+  mode=$(rollback_mode)
+  # Nor does it approve what is paused now.
+  if evidence_approved; then checked=$(runtime_value KRONOS_EVIDENCE_CHECKED ""); fi
+  setting=$(printf 'KRONOS_EVIDENCE=%s\nKRONOS_EVIDENCE_BUCKET=%s\nKRONOS_EVIDENCE_CHECKED=%s' "$mode" \
+    "$(runtime_value KRONOS_EVIDENCE_BUCKET "")" "$checked")
+  cp -p "$previous" "$RUNTIME_ENV.new"
+  # A version from before decision 120 does not know these lines.
+  if grep -q '^KRONOS_EVIDENCE=' "$previous"; then
+    { grep -vE '^KRONOS_EVIDENCE(_BUCKET|_CHECKED)?=' "$previous"; echo "$setting"; } >"$RUNTIME_ENV.new"
+    echo "kronosctl: raw evidence: $mode. Only deploy.sh up can set more than that, after its checks"
+  fi
+  mv "$RUNTIME_ENV.new" "$RUNTIME_ENV"
 }
 
 # A rollback never weakens application roles and never locks participants out (decisions 106 and 107).
 rollback_guard() {
   local previous="$DEPLOY/kronos.previous.env" data_schema previous_schema
-  evidence_guard "$previous"
+  evidence_guard "$(rollback_mode)" "$(runtime_value KRONOS_EVIDENCE_BUCKET "")"
   data_schema=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("version", 1))' \
     "$DATA/owners/schema.json" 2>/dev/null || echo 1)
   previous_schema=$(env_value "$previous" KRONOS_DATA_SCHEMA 1)
@@ -357,7 +414,8 @@ rollback() {
   idle || die "not idle"
   rollback_guard
   cp -p "$DEPLOY/compose.previous.yaml" "$DEPLOY/compose.yaml"
-  cp -p "$DEPLOY/kronos.previous.env" "$RUNTIME_ENV"
+  rollback_settings
+  evidence_accept
   up
 }
 
@@ -625,8 +683,12 @@ case "$command" in
   check) check ;;
   status) status ;;
   open-collections) open_collections ;;
-  evidence-mode) evidence_mode; echo ;;
+  # "paused" when it is not approved, for example after a restored snapshot: then files only come back.
+  evidence-mode)
+    if [[ "$(evidence_mode)" == disk ]] || evidence_approved; then evidence_mode; echo; else echo "$(evidence_mode) paused"; fi
+    ;;
+  evidence-allows) evidence_guard "${1:-disk}" "${2:-}"; echo "allowed: ${1:-disk}" ;;
   evidence-archive | evidence-fetch | evidence-state) evidence "${command#evidence-}" ;;
   logs) logs "$@" ;;
-  *) die "usage: kronosctl firewall|preflight|up|stop [service]|stop-idle|drain [until-start]|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|evidence-mode|evidence-archive|evidence-fetch|evidence-state|logs [lines] [service]" ;;
+  *) die "usage: kronosctl firewall|preflight|up|stop [service]|stop-idle|drain [until-start]|undrain|drained|idle|wait-idle [min]|apply <compose> <env>|rollback|healthy|admins --admins <list> [--max-runs-per-day n]|access-state|participants-from-iam|check|status|open-collections|evidence-mode|evidence-allows <mode> <bucket>|evidence-archive|evidence-fetch|evidence-state|logs [lines] [service]" ;;
 esac

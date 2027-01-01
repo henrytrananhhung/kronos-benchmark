@@ -42,6 +42,7 @@ case "${1:-}" in
     "${GC[@]}" compute disks add-resource-policies "$restored" --zone "$KRONOS_ZONE" --resource-policies "$SNAPSHOT_POLICY"
     "${GC[@]}" compute instances start "$VM" --zone "$KRONOS_ZONE"
     log "Restored. Set KRONOS_EXISTING_DATA_DISK=$restored in kronos.env. The old disk $DATA_DISK is kept."
+    log "Raw evidence: unless the snapshot has exactly the setting of today, nothing is uploaded or removed until deploy.sh up has checked it"
     log "A run that was active when the snapshot was taken is completed by the worker's recovery at start, as after a crash"
     ;;
   *) die "usage: backup.sh snapshot [label]|list|restore <snapshot>" ;;

@@ -22,7 +22,7 @@ Internet --HTTPS 443--> IAP --> kronos-launcher (Cloud Run, optional) --> Google
 | `deploy/` | `compose.yaml` (the VM's stack), `deploy.sh` (build, up, rollback, launcher, status) |
 | `monitoring/` | `participant-access.sh` (prints the commands that give or take back read access to a participant's project; changes nothing) |
 | `operations/` | `platform.sh` (reactivate, deactivate, status, logs, ssh, drain, help), `platform.cmd` (runs it on Windows), `backup.sh` (snapshot, list, restore) |
-| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `evidence-bucket.sh` (is the bucket for raw evidence as it has to be, and who reaches it; changes nothing); `kronosctl-evidence.test.sh` and `evidence-bucket.test.sh` (local checks of both, in a container too); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
+| `verify/` | `smoke.sh` (outside and inside checks); `kronosctl-access.test.sh` (local checks of `kronosctl`'s access commands and rollback guard: bash and python3, no cloud); `kronosctl-stop.test.sh` (local checks of [Stop](#stop-in-the-portal): as root on Linux, or in a container; its head has the command); `evidence-bucket.sh` (is the bucket for raw evidence as it has to be, who reaches it, and have you approved that; changes nothing); `kronosctl-evidence.test.sh` and `evidence-bucket.test.sh` (local checks of both, in a container too); `iam-trial.py` (step 3 of the [IAM trial](#iam-trial-e0b), writes the live IAP policy) |
 | `teardown/` | `teardown.sh` |
 
 ## Prerequisites
@@ -213,6 +213,9 @@ None of this has been tried on Google Cloud yet.
 - With [raw evidence in Cloud Storage](#raw-evidence-in-cloud-storage), `kronosctl` also refuses a version or setting that could not
   bring back files that are only in the bucket. Nothing has changed then, but Kronos stays paused: `platform.sh undrain`. Go back to
   `copy` first.
+- **A rollback never lets more raw evidence out.** The mode becomes the lower one of now and then (`disk`, `copy`, `move`), and the
+  bucket and its approval stay those of now. Only `deploy.sh up` raises the mode. After a restored snapshot nothing is uploaded and
+  nothing leaves the disk, unless its setting is exactly the one of now, until `deploy.sh up` has checked it.
 - A monitor that does not start is only a warning: benchmarks and reports work without it, but official runs that
   need evidence do not start.
 
@@ -247,7 +250,8 @@ has the same file system UUID that `/etc/fstab` mounts.
 - **Raw evidence** holds everything that an application answered and reported, so it counts as sensitive, in the bucket too. In the
   portal only the owner of the application and administrators can download it. Portal and runner have no Google token: they cannot
   reach the bucket. Access can also come from the project, a folder or the organization, and Google's own service accounts have some.
-  `verify/evidence-bucket.sh` lists all of it. When it ends with "NOT proven to be restricted", it could not read one of these
+  `verify/evidence-bucket.sh` lists all of it, and `deploy.sh up` lets nothing out before the owner has
+  [approved](#raw-evidence-in-cloud-storage) exactly that. When it says "NOT proven to be restricted", it could not read one of these
   policies: then do not say that access is restricted, but ask somebody who can read it.
 - **Stop:** the portal can only leave a file for the VM, which never reads its content. Somebody who took over the portal could use
   it to switch Kronos off while nothing runs, but not to run anything on the VM.
@@ -363,18 +367,27 @@ Optional (decision 120). The raw requests (`records.txt`) and the audit answers 
 | `copy` | Everything | A checked copy. This is a backup, and the disk goes on growing |
 | `move` | The files of the last day, and for a day what somebody has downloaded | The only place after that day |
 
-**First `copy`.** Set it in `kronos.env`, then:
+**First `copy`:**
 
 ```bash
 infra/gcp/provision/storage.sh                 # the bucket, its role and who gets in; run it again when Google does not know the role yet
-infra/gcp/verify/evidence-bucket.sh copy       # reads only: its settings, and everybody who can reach it
+infra/gcp/verify/evidence-bucket.sh copy       # reads only: its settings, everybody who can reach it, and what you have to approve
+# Read the list. Then set KRONOS_EVIDENCE=copy and the approval in kronos.env
 infra/gcp/provision/vm.sh                      # hands the program to the VM
 infra/gcp/operations/platform.sh refresh       # installs and starts it there
-infra/gcp/deploy/deploy.sh up
+infra/gcp/deploy/deploy.sh up                  # checks again, and from then on the VM uploads real evidence
 ```
 
-**Stop after `evidence-bucket.sh`** until everybody in its list is accepted, and until somebody has looked at what it could not read.
-`deploy.sh up` stops for a `FAIL`, but not for "NOT proven to be restricted", and after it the VM uploads real evidence.
+**Your approval** (`KRONOS_EVIDENCE_ACCESS_APPROVED`) is a value that `evidence-bucket.sh` prints. It fits only this bucket, these
+settings and these people. `deploy.sh up` checks it each time and changes nothing without it, so after any change you look again.
+
+- **A `FAIL` cannot be approved.** Public access, somebody else with a right on the objects, or a rule that deletes or locks them has to go.
+- **"NOT proven to be restricted"** means that the script could not read every policy. Ask somebody who can. To accept it all the same is a
+  security exception: also write down in `KRONOS_EVIDENCE_ACCESS_EXCEPTION` who decided it, when and why. The VM's configuration keeps
+  the sentence, and it does not cover the next policy that cannot be read.
+- **The VM cannot see these policies.** What changes between two deployments is noticed only at the next check, so run
+  `evidence-bucket.sh` after every change of roles too. To stop uploading at once, deploy `disk`, or `copy` with an empty approval when
+  `move` is in force.
 
 The VM copies every 15 minutes, only while no benchmark and no cleanup waits or runs. On the VM (`platform.sh ssh`):
 
@@ -384,21 +397,32 @@ sudo kronosctl evidence-state                                                   
 sudo journalctl -u kronos-evidence-archive.service -u kronos-evidence-fetch.service  # what it did, and why something failed
 ```
 
-**Then `move`,** a decision of its own, because it takes files off the disk. Before it:
+**Then `move`,** a decision of its own, because it takes files off the disk. `deploy.sh up` refuses it until both are true:
 
-- `evidence-state` shows 0 not copied yet, 0 problems and no copy that is gone.
-- A download has brought files back from the bucket once, and they were the same.
-- `evidence-bucket.sh move` shows no `FAIL`. It also checks that deleted objects outlive the daily snapshots.
-- It is decided what happens with the snapshots of deployments and by hand, which have no end (see *Snapshots* below). The check only
-  names them.
+- **`copy` has proven itself on the VM:** every run that ended more than an hour ago has its copy, there is no problem and no copy is gone,
+  and files have really come back from this bucket. For that, put the raw files of one run aside on the VM and download its
+  evidence. `sudo kronosctl evidence-allows move <bucket>` says what is missing.
+- **You have approved how old states of the data fit to it** (`KRONOS_EVIDENCE_MOVE_APPROVED`): `evidence-bucket.sh move` checks that
+  deleted objects outlive the daily snapshots, names every snapshot and disk without an end, and prints the value. Read *Snapshots* below
+  and try `backup.sh restore` before you set it. It is asked only when `move` begins, because every deployment adds a snapshot.
 
-`deploy.sh up` runs the same check before it changes anything, and the first files leave the disk a day later at the earliest.
+The first files leave the disk a day later at the earliest.
 
 **Downloads** look the same in every mode. When the files are not on the disk, the portal waits until the VM has brought them back. While
 a benchmark sends load they have to wait, for at most 4 minutes; then the download fails, and works again later.
 
 **The way back:** set `copy` and deploy. The VM brings everything back and checks it. When `evidence-state` says that everything is on
-the disk for good, `disk`, an older version or a move to another project is possible; `kronosctl` refuses them before that.
+the disk for good, `disk`, an older version, another bucket or a move to another project is possible; `kronosctl` refuses them before
+that. The way back also works without an approval; then nothing is uploaded meanwhile.
+
+**Another bucket** needs its own approval. Every run gets a copy there. The VM deletes nothing in the earlier bucket: do that by hand.
+
+**"Not approved on this VM"** in `evidence-state`: the setting is not the one that the last deployment or rollback has accepted, for
+example after a restored snapshot. Files only come back. `deploy.sh up` checks it and ends that.
+
+**A copy that disappears** is made again from the disk, when the files there are still those that were copied. When they are only in the
+bucket, `evidence-state` names the run. Restore the object as below. The next archive compares it with the checksums on the disk and
+only then relies on it.
 
 **Deleted reports:** with `copy` and `move`, the VM deletes the copy when it copies the next time. With `disk` it deletes nothing in
 the bucket, so copies of deleted reports stay there until you set `copy` again or delete the bucket.
@@ -411,8 +435,9 @@ gcloud storage objects list "gs://<bucket>/raw-evidence/<run-id>.zip" --soft-del
 gcloud storage restore "gs://<bucket>/raw-evidence/<run-id>.zip#<generation>"
 ```
 
-Snapshots of deployments and by hand have no end. One from before `move` holds the raw files itself. One from later needs the bucket:
-a report that was deleted longer ago than Google keeps objects comes back, but its evidence can no longer be downloaded.
+Snapshots of deployments and by hand have no end, and neither has the old disk that `backup.sh restore` keeps, with its snapshots. A state
+from before `move` holds the raw files itself. One from later needs the bucket: a report that was deleted longer ago than Google keeps
+objects comes back, but its evidence can no longer be downloaded.
 
 **A bucket of your organization:** name it in `KRONOS_EXISTING_EVIDENCE_BUCKET`. `storage.sh` then only creates the role and says what
 the owner of the bucket has to do.

@@ -44,4 +44,4 @@ EOF
   "${GC[@]}" storage buckets set-iam-policy "$bucket" "$(local_path "$work/policy.json")" --format=none \
     || die "The policy is not set yet. Google may not know the new role yet: run this again in a minute"
 fi
-log "Next: verify/evidence-bucket.sh, which also shows who gets in through the project"
+log "Next: verify/evidence-bucket.sh shows who gets in, also through the project, and what you have to approve"

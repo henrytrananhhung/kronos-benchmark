@@ -86,22 +86,25 @@ Needs the owner's approval for the bucket, its role and a deployment with `copy`
 [infra/gcp](../infra/gcp/README.md#raw-evidence-in-cloud-storage). The order is fixed:
 
 1. **Before any real evidence is uploaded:** who can reach the bucket is reviewed, also through the project, its folders and the
-   organization.
+   organization, and the owner approves it in `kronos.env`. The scripts cannot read the organization's policy, so somebody who can has to
+   look, or the owner writes an exception.
 2. **With `copy`:** the real systemd units and the real operations in Cloud Storage have passed the checks below.
 3. **Before `move` is approved,** separately: the snapshots of deployments and by hand, which have no end, fit the time that Google keeps
    deleted objects. Either they get an end, or the owner accepts what an old one cannot bring back.
 
 | Check | Passes when |
 |---|---|
-| Before the first copy: `storage.sh`, then `evidence-bucket.sh copy` | Google accepts the four rights in a custom role, and there is no `FAIL`. Somebody who can read the organization's policy has looked at what the script names as `NOT VERIFIED`, and the owner accepts every account in its list |
+| Before the first copy: `storage.sh`, then `evidence-bucket.sh copy` | Google accepts the four rights in a custom role, and there is no `FAIL`. Somebody who can read the organization's policy has looked at what the script names as `NOT VERIFIED`, and the owner accepts every account in its list. `deploy.sh up` refuses before the approval is set, and goes on with it |
 | The units on the VM, after `platform.sh refresh` and after a restart | `kronos-evidence-archive.timer` and `kronos-evidence-fetch.path` are active, the services end without an error as the user 10001 on processors 0 and 1, and `gcloud` leaves nothing on the data disk |
 | First copy | `evidence-state`: every finished run with raw files has a copy, sizes agree, 0 problems. The portal stays as fast as before |
 | Put the raw files of one old run aside on the VM, without deleting them, and download its evidence | The files come back with the SHA-256 of the note. Note the time. Two people at once both get them |
+| **The largest evidence that exists**, also of a full official run once there is one: download it while its files are only in the bucket, and once more while a benchmark has just sent load | The ZIP is complete. Note how long the files took to come back and how long the ZIP took to send: both together have to stay below the 5 minutes of the load balancer |
 | The same as a runner or viewer | 403, and no request on the VM |
 | One trial while files are being copied | The copy ends at once and goes on after the run; the trial is as usual |
 | Delete the report of a test run | The next copy deletes its object, and it can be restored |
+| With two test runs whose files are on the disk: delete the object of one. Delete that of the other too, and restore it with `gcloud storage restore` before the next copy | The first is copied again. The restored one is compared and accepted. `evidence-state` names neither |
 | Stop, then Wake Up | The timer runs again; `kronosctl check` shows no FAIL |
-| Before `move`: `backup.sh restore`, which has never been tried | Reports, notes and objects fit together |
+| Before `move`: `backup.sh restore`, which has never been tried | Reports, notes and objects fit together. Until `deploy.sh up` has run, `evidence-state` says "not approved on this VM" when the setting is another one |
 
 ### The full official load
 
@@ -229,13 +232,18 @@ Raw evidence in Cloud Storage:
 
 - A download whose files are in the bucket shows no progress. While a benchmark sends load it waits for up to 4 minutes, and then the
   browser only says that the download failed.
+- **A large download could be cut off.** The load balancer ends every request after 5 minutes, and waiting for the files may take 4 of them,
+  so little may be left to send the ZIP. Trying again helps, because the files are on the disk then. Not measured yet, see the
+  [live checks](#raw-evidence-in-cloud-storage).
 - When the files are not on the disk and their copy is gone or damaged, the evidence of that run cannot be downloaded at all. Its report
   and verdict stay.
 - The monitor uses the same Google account as the VM, so it could technically read and delete these objects. Its code does not.
 - **It is not proven that access is restricted.** The account that runs the scripts cannot read the organization's policy, and some of
-  Google's own service accounts have rights on all objects of the project. `deploy.sh up` stops for a `FAIL` of the check, not for what
-  the check could not read.
-- The check of `move` compares only the daily snapshots with the bucket. Those without an end it only names.
+  Google's own service accounts have rights on all objects of the project. As long as the policy stays unreadable, every upload needs a
+  written exception of the owner.
+- The check knows the usual ways to the bucket, not every one. It does not resolve the members of groups, nor folders with rights of their
+  own in a bucket that existed before.
+- Access that changes between two deployments is noticed only when somebody runs the check. Until then the VM goes on uploading.
 
 Infrastructure measurements:
 

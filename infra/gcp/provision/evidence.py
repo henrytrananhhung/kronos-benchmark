@@ -6,7 +6,9 @@ Only records.txt and audit.json: nothing changes them after a run, and only the 
     state        counts, compared with the bucket
     status-line  the same in one line, from the disk alone
     settled      exit code 0 when every file is on the disk for good
+    ready        exit code 0 when copy has proven itself, so that move may begin; otherwise it says what is missing
 Modes: disk (no Cloud Storage), copy (everything stays on the disk too), move (the disk keeps the files for a day).
+Without the last argument "approved", files only come back: nothing is uploaded and nothing leaves the disk.
 
 A benchmark always comes first. The locks of the worker are read in /proc/locks and never taken: k6 would fail if its lock
 were taken for a moment. Whenever something is in doubt, the files stay on the disk. Nothing printed here is evidence.
@@ -34,11 +36,13 @@ KEPT = datetime.timedelta(hours=24)   # how long move leaves files on the disk a
 RETRY = datetime.timedelta(hours=6)   # when a copy that failed because of this one run is tried again
 FORGOTTEN = 600                       # seconds after which nobody waits for a request any more: the portal renews it
 TRANSFER = 600                        # seconds that one call of gcloud may take
+SILENT = 3                            # runs in a row without an answer of Cloud Storage, after which the rest waits
+SETTLING = 3600                       # seconds after its end in which a run may still wait for its first copy
 SPARE = 1 << 30                       # bytes that stay free on the disk
 TIME = "%Y-%m-%dT%H:%M:%S.%fZ"
 
-command, data, mode, bucket = sys.argv[1:]
-prefix = "gs://%s/raw-evidence/" % bucket
+command, data, mode, bucket, permission = sys.argv[1:]
+approved = permission == "approved"
 private = ""                          # a folder that no container sees
 ending = False
 
@@ -48,11 +52,16 @@ class Interrupted(Exception):
 
 
 class Problem(Exception):
-    """One run is not as it has to be, in a sentence that the portal may show. Its files stay where they are."""
+    """One run is not as it has to be, in a sentence that the portal may show. Its files stay where they are. It is looked at
+    again after RETRY, or the next time when that costs no transfer or may well succeed (soon)."""
+
+    def __init__(self, text, soon=False):
+        super().__init__(text)
+        self.soon = soon
 
 
 class Unavailable(Exception):
-    """Cloud Storage does not answer as expected, so nothing is known about any run. The text is for administrators."""
+    """Cloud Storage does not answer as expected, so nothing new is known. The text is for administrators."""
 
 
 # --- Files of Kronos ------------------------------------------------------------------------------------------------------
@@ -201,10 +210,18 @@ def kept():
     return (now() + KEPT).strftime(TIME) if mode == "move" else None
 
 
-def failed(run, note, problem):
+GOOD = {"problem": None, "problemAt": None, "soon": False}
+
+
+def failed(run, note, problem, soon=False):
     say("%s: %s" % (run, problem))
-    write(run, dict(note or {"generation": None, "files": [], "keptUntil": None},
-                    problem=str(problem), problemAt=now().strftime(TIME)))
+    write(run, dict(note or {"bucket": bucket, "generation": None, "files": [], "keptUntil": None},
+                    problem=str(problem), problemAt=now().strftime(TIME), soon=soon))
+
+
+def waits(note):
+    """Has this run a problem that is not worth another transfer yet?"""
+    return bool(note and note["problem"] and not note.get("soon") and now() - moment(note["problemAt"]) < RETRY)
 
 
 def say(text):
@@ -249,9 +266,18 @@ def end_group(process):
                 process.wait(timeout=2)
 
 
+def address(run, generation=None, where=None):
+    """The copy of a run, in the bucket of the settings or in the one that its note names."""
+    return "gs://%s/raw-evidence/%s.zip%s" % (where or bucket, run, "#" + generation if generation else "")
+
+
+def bucket_of(note):
+    return note.get("bucket") or bucket
+
+
 def listed(stop, what="*"):
     """Run ID to generation and size of the copies. None at all is an empty answer and no error."""
-    code, output, errors = gcloud(stop, "objects", "list", prefix + what + ".zip", "--format=json(name,generation,size)")
+    code, output, errors = gcloud(stop, "objects", "list", address(what), "--format=json(name,generation,size)")
     if code:
         raise Unavailable(errors)
     found = {}
@@ -262,10 +288,10 @@ def listed(stop, what="*"):
     return found
 
 
-def download(stop, address, target):
-    code, _, errors = gcloud(stop, "cp", address, target)
+def download(stop, source, target):
+    code, _, errors = gcloud(stop, "cp", source, target)
     if code and "matched no objects" in errors:
-        raise Problem("The copy in Cloud Storage is gone.")
+        raise Problem("The copy in Cloud Storage is gone.", soon=True)
     if code:
         raise Unavailable(errors)
 
@@ -285,39 +311,60 @@ def opened(path, files):
 
 # --- To Cloud Storage -----------------------------------------------------------------------------------------------------
 
-def archive(run):
-    """Copies the raw files of a run, reads the copy back, and only then writes the note."""
+def compare(source, files):
+    """Reads a copy back. It has to hold exactly these files, by size and SHA-256."""
+    back = os.path.join(private, "back.zip")
+    try:
+        download(busy, source, back)
+        with opened(back, files) as entry_of:
+            for file in files:
+                with entry_of(file) as entry:
+                    if not same(stream(entry, None, busy), file):
+                        raise Problem("The copy in Cloud Storage differs from the files of this run.")
+    finally:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(back)
+
+
+def archive(run, note=None):
+    """Copies the raw files of a run, reads the copy back, and only then writes the note. When there is a note already, its
+    copy is lost or in another bucket. Then it is made again, but only from exactly the files that were copied before."""
     paths = raw_files(run)
     if not paths:
         return False
-    packed, back = os.path.join(private, "up.zip"), os.path.join(private, "back.zip")
+    packed = os.path.join(private, "up.zip")
     try:
         files = []
         with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED) as target:
             for path in paths:
                 with raw(run, path) as source, target.open(path, "w", force_zip64=True) as entry:
                     files.append(dict(path=path, **stream(source, entry, busy)))
+        known = {file["path"]: file for file in note["files"]} if note else {}
+        if note and (set(known) != set(paths) or not all(same(file, known[file["path"]]) for file in files)):
+            raise Problem("The copy in Cloud Storage is gone, and the files on the disk are not those that were copied.")
         # Never over another object. One that is there already comes from a start that was interrupted after the upload, or
         # from the time before a snapshot was restored. It counts when it holds the same files.
-        _, _, errors = gcloud(busy, "cp", packed, prefix + run + ".zip", "--if-generation-match=0")
+        _, _, errors = gcloud(busy, "cp", packed, address(run), "--if-generation-match=0")
         found = listed(busy, run).get(run)
         if not found:
             raise Unavailable(errors or "the copy is not there after the upload")
-        download(busy, "%s%s.zip#%s" % (prefix, run, found["generation"]), back)
-        with opened(back, files) as entry_of:
-            for file in files:
-                with entry_of(file) as entry:
-                    if not same(stream(entry, None, busy), file):
-                        raise Problem("The copy in Cloud Storage differs from the disk.")
+        compare(address(run, found["generation"]), files)
     finally:
-        for path in (packed, back):
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(path)
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(packed)
     if deleted(run):
         return False   # the next start finds the object by its name and deletes it
-    write(run, {"generation": found["generation"], "archivedAt": now().strftime(TIME), "files": files,
-                "keptUntil": kept(), "problem": None, "problemAt": None})
+    write(run, dict(GOOD, bucket=bucket, generation=found["generation"], archivedAt=now().strftime(TIME), files=files,
+                    keptUntil=kept()))
     return True
+
+
+def confirm(run, note, generation):
+    """Takes a copy with another generation, which somebody has restored, or one after a problem. Only its content decides,
+    and until then nothing relies on it: remove() asks for the generation of the note."""
+    compare(address(run, generation), note["files"])
+    if not deleted(run):
+        write(run, {**note, **GOOD, "bucket": bucket, "generation": generation})
 
 
 def remove(run, note, copies):
@@ -346,16 +393,16 @@ def bring_back(run, note, stop):
     wanted = missing(run, note)
     if not wanted:
         if note["keptUntil"] or note["problem"] or mode == "move":
-            write(run, dict(note, keptUntil=kept(), problem=None, problemAt=None))
+            write(run, {**note, **GOOD, "keptUntil": kept()})
         return
     disk = os.statvfs(data)
     if disk.f_bavail * disk.f_frsize < sum(file["size"] for file in wanted) + SPARE:
-        raise Problem("The disk of Kronos is almost full.")
+        raise Problem("The disk of Kronos is almost full.", soon=True)
     packed, work = os.path.join(private, "down.zip"), at("evidence", "work")
     shutil.rmtree(work, ignore_errors=True)
     try:
         # The object may have another generation after it was restored in Cloud Storage. Only its content counts.
-        download(stop, prefix + run + ".zip", packed)
+        download(stop, address(run, where=bucket_of(note)), packed)
         os.mkdir(work)
         with opened(packed, note["files"]) as entry_of:
             for number, file in enumerate(wanted):
@@ -366,7 +413,7 @@ def bring_back(run, note, stop):
                 if not same(found, file):
                     raise Problem("The copy in Cloud Storage is damaged.")
         # First the note, so that no archive takes the files away again.
-        write(run, dict(note, keptUntil=kept(), problem=None, problemAt=None))
+        write(run, {**note, **GOOD, "keptUntil": kept(), "restoredAt": now().strftime(TIME)})
         for number, file in enumerate(wanted):
             target = at("runs", run, file["path"])
             if deleted(run) or not is_folder(os.path.dirname(target)):
@@ -407,10 +454,10 @@ def answer(run):
                 bring_back(run, note, load_runs)
                 say("%s: the raw evidence is on the disk" % run)
             except Problem as problem:
-                failed(run, note, problem)
+                failed(run, note, problem, problem.soon)
             except Unavailable as problem:
                 say("Cloud Storage: %s" % problem)
-                failed(run, note, "Cloud Storage does not answer.")
+                failed(run, note, "Cloud Storage does not answer.", soon=True)
         with contextlib.suppress(FileNotFoundError):
             os.unlink(request)
 
@@ -424,14 +471,18 @@ def serve():
         except Interrupted:
             if ending:
                 raise
-        except (OSError, ValueError, KeyError) as problem:
+        except Exception as problem:
             say("%s: %s: %s" % (run, type(problem).__name__, problem))
+            # Whoever still waits asks again. A request that stayed would keep this service busy for ever.
+            with contextlib.suppress(OSError):
+                os.unlink(at("evidence", "requests", run))
 
 
 def fetch():
-    while requests():
+    # As long as anything is there, also what is no request: systemd would start this again at once, and again.
+    while names("evidence", "requests"):
         serve()
-        if requests():
+        if names("evidence", "requests"):
             time.sleep(0.5)   # a load is running, or somebody asked just now
     return 0
 
@@ -439,8 +490,9 @@ def fetch():
 # --- The archive, run by run ----------------------------------------------------------------------------------------------
 
 def each(runs, work):
-    """One run after another while Kronos is idle. Who waits for a download comes in between. Returns the problems."""
-    problems = 0
+    """One run after another while Kronos is idle. Who waits for a download comes in between. What is wrong with one run
+    never holds up the others; only after several without an answer of Cloud Storage the rest waits. Returns the problems."""
+    problems = silent = 0
     for run in runs:
         if busy():
             raise Interrupted
@@ -450,42 +502,71 @@ def each(runs, work):
                 note = note_of(run)
                 try:
                     work(run, note)
+                    silent = 0
                 except Problem as problem:
                     problems += 1
-                    failed(run, note, problem)
-        except (OSError, ValueError, KeyError) as problem:
+                    silent = 0
+                    failed(run, note, problem, problem.soon)
+        except Interrupted:
+            raise
+        except Unavailable as problem:
+            problems += 1
+            silent += 1
+            say("%s: Cloud Storage: %s" % (run, problem))
+            if silent == SILENT:
+                say("Cloud Storage does not answer. The next start goes on")
+                break
+        except Exception as problem:
             problems += 1
             say("%s: %s: %s" % (run, type(problem).__name__, problem))
     return problems
 
 
 def archive_all():
-    done = dict.fromkeys(("copied", "removed from the disk", "brought back", "deleted with their report"), 0)
+    done = dict.fromkeys(("copied", "copied again", "confirmed", "removed from the disk", "brought back",
+                          "deleted with their report"), 0)
 
     def forget(run, note):
+        """Also a copy without a note, which a start leaves that was interrupted after the upload."""
+        if not deleted(run):
+            return
         if run in copies:
-            code, _, errors = gcloud(busy, "rm", "%s%s.zip#%s" % (prefix, run, copies[run]["generation"]))
-            if code:
+            code, _, errors = gcloud(busy, "rm", address(run, copies[run]["generation"]))
+            if code and "matched no objects" not in errors:
                 raise Unavailable(errors)
             done["deleted with their report"] += 1
         if note:
+            if note["generation"] and bucket_of(note) != bucket:
+                say("%s: the report is deleted. Delete its copy in gs://%s by hand" % (run, bucket_of(note)))
             os.unlink(at("evidence", "archived", run + ".json"))
 
     def copy(run, note):
-        if note and (note["generation"] or now() - moment(note["problemAt"]) < RETRY):
+        """Every finished run has a copy in the bucket of the settings, and the note says which."""
+        if waits(note) or deleted(run) or not finished(run):
             return
-        if finished(run) and not deleted(run):
-            done["copied"] += archive(run)
+        if not note or not note["generation"]:
+            done["copied"] += approved and archive(run)
+            return
+        found, elsewhere = copies.get(run, {}).get("generation"), bucket_of(note) != bucket
+        if found and (found != note["generation"] or elsewhere or note["problem"]):
+            confirm(run, note, found)
+            done["confirmed"] += 1
+        elif not found and not missing(run, note):
+            done["copied again"] += approved and archive(run, note)
+        elif not found and not elsewhere:
+            raise Problem("The copy in Cloud Storage is gone, and the files are not on the disk.", soon=True)
 
     def settle(run, note):
         """What the mode asks for: with copy everything is on the disk for good, with move for a day."""
-        if not note["generation"] or deleted(run) or not is_folder(at("runs", run)):
+        if not note["generation"] or waits(note) or deleted(run) or not is_folder(at("runs", run)):
             return
         if mode == "copy":
             away = bool(missing(run, note))
             if away or note["keptUntil"]:
                 bring_back(run, note, busy)
                 done["brought back"] += away
+        elif not approved:
+            return
         elif not note["keptUntil"]:
             write(run, dict(note, keptUntil=kept()))
         elif moment(note["keptUntil"]) <= now() and raw_files(run):
@@ -496,9 +577,10 @@ def archive_all():
     try:
         if busy():
             raise Interrupted
+        if not approved:
+            say("raw evidence: %s. Files only come back" % PAUSED)
         copies = listed(busy)
-        # Also a copy without a note, which a start leaves that was interrupted after the upload.
-        problems += each([run for run in sorted(set(copies) | set(noted())) if deleted(run)], forget)
+        problems += each(sorted(set(copies) | set(noted())), forget)
         # The newest first: somebody downloads them next.
         problems += each([run for run in reversed(names("runs")) if RUN.fullmatch(run)], copy)
         if mode == "move":
@@ -512,13 +594,48 @@ def archive_all():
 
 # --- Counts ---------------------------------------------------------------------------------------------------------------
 
+PAUSED = "this setting is not approved on this VM, so nothing is uploaded and nothing leaves the disk. Run deploy.sh up"
+
+
+def noted_reports():
+    """Run ID to note, without the deleted reports. What cannot be read is left out: counted() counts it."""
+    found = {}
+    for run in noted():
+        with contextlib.suppress(OSError, ValueError, AttributeError):
+            if not deleted(run):
+                found[run] = note_of(run)
+    return found
+
+
+def surely_deleted(run):
+    with contextlib.suppress(OSError, ValueError, AttributeError):
+        return deleted(run)
+    return False
+
+
+def astray(copies):
+    """Runs whose copy is gone, was replaced or is in another bucket."""
+    return [run for run, note in noted_reports().items() if note["generation"] and (
+        bucket_of(note) != bucket or copies.get(run, {}).get("generation") != note["generation"])]
+
+
 def counted():
     """What is where, from the disk alone. Reports that are deleted do not count."""
-    count = dict.fromkeys(("runs", "copied", "waiting", "away", "leaving", "problems", "disk", "files", "bytes"), 0)
+    count = dict.fromkeys(("runs", "copied", "waiting", "late", "away", "leaving", "problems", "unread", "disk", "files",
+                           "bytes"), 0)
     for run in names("runs"):
-        if not RUN.fullmatch(run) or deleted(run):
+        if not RUN.fullmatch(run):
             continue
-        note = note_of(run)
+        try:
+            if deleted(run):
+                continue
+            note = note_of(run)
+            ended = finished(run)
+        except (OSError, ValueError, AttributeError) as problem:
+            print("kronosctl: %s: %s: %s" % (run, type(problem).__name__, problem), file=sys.stderr)
+            count["problems"] += 1
+            count["unread"] += 1
+            continue
         try:
             paths = raw_files(run)
         except Problem:
@@ -531,8 +648,9 @@ def counted():
             count["leaving"] += bool(note["keptUntil"])
             count["files"] += len(note["files"])
             count["bytes"] += sum(file["size"] for file in note["files"])
-        elif paths:
-            count["waiting"] += finished(run)
+        elif paths and ended:
+            count["waiting"] += 1
+            count["late"] += time.time() - os.stat(at("runs", run, "status.json")).st_mtime > SETTLING
         count["runs"] += bool(paths or note and note["files"])
     return count
 
@@ -543,12 +661,32 @@ def megabytes(size):
 
 def line(count):
     return "raw evidence (%s): %d run(s), %s on the disk; %d copied to Cloud Storage, %d only there, %d not copied yet, " \
-           "%d problem(s)" % (mode, count["runs"], megabytes(count["disk"]), count["copied"], count["away"],
-                              count["waiting"], count["problems"])
+           "%d problem(s)%s" % (mode, count["runs"], megabytes(count["disk"]), count["copied"], count["away"],
+                                count["waiting"], count["problems"], "" if approved or mode == "disk" else "; " + PAUSED)
 
 
 def is_settled(count):
-    return not count["away"] and not count["leaving"]
+    return not count["away"] and not count["leaving"] and not count["unread"]
+
+
+def ready():
+    """Whether copy has proven itself: every run has its copy, and files have really come back from this bucket."""
+    if mode != "copy" or not approved:
+        print("kronosctl: move needs KRONOS_EVIDENCE=copy first, approved and running on this VM")
+        return 1
+    count, wrong = counted(), astray(listed(lambda: False))
+    missing_yet = [text for text, is_missing in (
+        ("%d problem(s), see evidence-state" % count["problems"], count["problems"]),
+        ("%d run(s) of more than an hour ago are not copied" % count["late"], count["late"]),
+        ("%d run(s) are not on the disk for good" % (count["away"] + count["leaving"]), not is_settled(count)),
+        ("copies that are gone or were replaced: %s" % ", ".join(wrong), wrong),
+        ("nothing has been copied yet", not count["copied"]),
+        ("no raw files have come back from this bucket yet: put those of one run aside and download its evidence",
+         not any(note.get("restoredAt") and bucket_of(note) == bucket for note in noted_reports().values())),
+    ) if is_missing]
+    for text in missing_yet:
+        print("kronosctl: not ready for move: " + text)
+    return len(missing_yet)
 
 
 def state():
@@ -558,16 +696,15 @@ def state():
           % ("yes" if is_settled(count) else "no"))
     if mode == "disk":
         return 0
-    notes = {run: note_of(run) for run in noted()}
     copies = listed(lambda: False)
-    wrong = [run for run, note in notes.items() if note["generation"] and not deleted(run)
-             and copies.get(run, {}).get("generation") != note["generation"]]
+    wrong = astray(copies)
+    gone = [run for run in copies if surely_deleted(run)]
     print("copied files: %d, %s before compression" % (count["files"], megabytes(count["bytes"])))
     print("objects in the bucket: %d, %s" % (len(copies), megabytes(sum(item["size"] for item in copies.values()))))
     print("copies that are gone or were replaced: %s" % (", ".join(wrong) or "0"))
     print("objects without a note, for example of runs after a restored snapshot: %d"
-          % len([run for run in copies if run not in notes and not deleted(run)]))
-    print("copies of deleted reports, which the next archive deletes: %d" % len([run for run in copies if deleted(run)]))
+          % len(set(copies) - set(noted()) - set(gone)))
+    print("copies of deleted reports, which the next archive deletes: %d" % len(gone))
     return len(wrong) + count["problems"]
 
 
@@ -591,7 +728,7 @@ def main():
     signal.signal(signal.SIGINT, end)
     private = tempfile.mkdtemp(prefix="kronos-evidence-")
     try:
-        return {"archive": archive_all, "fetch": fetch, "state": state}[command]()
+        return {"archive": archive_all, "fetch": fetch, "state": state, "ready": ready}[command]()
     except Interrupted:
         return 0
     except Unavailable as problem:

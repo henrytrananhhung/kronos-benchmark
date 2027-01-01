@@ -72,16 +72,32 @@ switch() {
   kronosctl undrain
 }
 
-# Before raw evidence goes to the bucket for the first time, and before it starts to leave the disk: is the bucket as it has
-# to be? The way back, from move to copy or disk, is never held up here.
+# May raw evidence leave the VM with this deployment (decision 120)? Asked each time, because the bucket, its settings and who
+# reaches it can change without anybody here. Sets CHECKED, the approval that the VM keeps; without it files only come back.
 check_evidence() {
-  local current
+  CHECKED=""
   [[ "$EVIDENCE" != disk ]] || return 0
-  current="$(kronosctl evidence-mode | grep -oxE 'disk|copy|move' | tail -1)" \
+  local current found arguments=("$EVIDENCE")
+  current="$(kronosctl evidence-mode | tr -d '\r' | grep -oxE '(disk|copy|move)( paused)?' | tail -1)" \
     || die "The VM has an older kronosctl. Run provision/vm.sh, then operations/platform.sh refresh, then this again"
-  [[ "$current" != "$EVIDENCE" && "$current" != move ]] || return 0
-  log "Raw evidence: $current -> $EVIDENCE"
-  bash "$GCP_DIR/verify/evidence-bucket.sh" "$EVIDENCE" || die "The bucket does not fit KRONOS_EVIDENCE=$EVIDENCE; nothing was changed"
+  log "Raw evidence: $current -> $EVIDENCE in $EVIDENCE_BUCKET"
+  kronosctl evidence-allows "$EVIDENCE" "$EVIDENCE_BUCKET" || die "The VM refuses this step, see above; nothing was changed"
+  # The old snapshots are approved once, when move begins: each deployment adds one. A restored snapshot begins it again.
+  [[ "$current" != move ]] || arguments+=(--already)
+  log "Who can reach the bucket, and is that approved? This takes about a minute"
+  if found="$(bash "$GCP_DIR/verify/evidence-bucket.sh" "${arguments[@]}" 2>&1)"; then
+    printf '%s\n' "$found" >&2
+    CHECKED="$(sed -n 's/^Approved: //p' <<<"$found" | tr -d '\r')"
+    [[ -n "$CHECKED" ]] || die "The check of the bucket gave no approval; nothing was changed"
+    return 0
+  fi
+  printf '%s\n' "$found" >&2
+  # The way back is never held up: the files have to come home, also from a bucket that is not trusted any more.
+  if [[ "$EVIDENCE" == copy && ("$current" == move* || "$current" == *paused) ]]; then
+    warn "Files come back from the bucket, but nothing is uploaded until the check passes and deploy.sh up has run again"
+    return 0
+  fi
+  die "Raw evidence may not leave the VM with KRONOS_EVIDENCE=$EVIDENCE, see above; nothing was changed"
 }
 
 up() {
@@ -130,7 +146,11 @@ KRONOS_ACCESS_CHANGES=$ACCESS_CHANGES
 # Raw evidence of finished runs (decision 120): disk, copy or move.
 KRONOS_EVIDENCE=$EVIDENCE
 KRONOS_EVIDENCE_BUCKET=$EVIDENCE_BUCKET
+KRONOS_EVIDENCE_CHECKED=$CHECKED
 EOF
+  if [[ "$CHECKED" == unverified-* ]]; then
+    printf '# Security exception of the owner: %s\n' "$(tr '\r\n' '  ' <<<"$KRONOS_EVIDENCE_ACCESS_EXCEPTION")" >>"$work/kronos.env"
+  fi
   log "Administrators in access.json"
   kronosctl admins "${ACCESS_ARGS[@]}"
   folder="$(to_vm "$work/compose.yaml" "$work/kronos.env")"

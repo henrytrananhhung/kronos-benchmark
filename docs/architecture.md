@@ -410,7 +410,7 @@ exists. `evidence.py` on the VM does the work, called by `kronosctl`, as the use
 
 | File in `data/evidence/` | Meaning |
 |---|---|
-| `archived/<run-id>.json` | Written by the VM: the files of the copy with size and SHA-256, its generation, until when the files stay on the disk (`keptUntil`), and the last problem |
+| `archived/<run-id>.json` | Written by the VM: the files of the copy with size and SHA-256, its bucket and generation, until when the files stay on the disk (`keptUntil`), when they last came back from there (`restoredAt`), and the last problem |
 | `requests/<run-id>` | Written by the portal: somebody waits for these files |
 | `lock` | Archive and fetch never work at the same time; each holds it for one run |
 
@@ -424,6 +424,13 @@ exists. `evidence.py` on the VM does the work, called by `kronosctl`, as the use
   k6 would fail if its lock were taken for a moment.
 - **Downloads at the same time** share one request, and only the last one who waits takes it back. The portal uses files on the disk only
   while `keptUntil` is more than an hour away, so none disappears during a download. It checks the person's rights before and after.
+- **Only what is approved leaves the VM.** `deploy.sh` checks the bucket at each deployment and writes the approval into the
+  configuration. `apply` and `rollback` note mode, bucket and approval on the boot disk, in `/var/lib/kronos/evidence-approved`. Without
+  an approval, or when the two differ, as after a restored snapshot, files only come back. The VM itself cannot read the policies.
+- **A lost or restored copy.** The note decides. A missing copy is made again, but only from files with its checksums. An object
+  with another generation is read and compared first, and then the note gets its generation. Until then nothing leaves the disk.
+- **One run never holds up the others.** A problem belongs to its run. Only after three runs in a row without an answer of Cloud
+  Storage the rest waits for the next start. What costs no transfer or may well succeed is tried again then, the rest after 6 hours.
 - **Deleted reports.** The mark of the deletion decides, never a missing folder. Fetch looks at it before each file, the portal deletes
   again what arrived at the last moment, and the next archive deletes the copy and the note.
 - **An interruption at any point** leaves the files on the disk or a checked copy with its note. The next start goes on from there. What
