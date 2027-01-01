@@ -51,7 +51,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 | Runner and viewer sign in through IAP | Each sees and may do what [decision 106](decisions.md#shared-deployment) says |
 | Hosting and confirmation | The owner of the application says where it runs and confirms Cloud Run and Cloud SQL. Without `roles/redis.viewer`, a named Redis instance gives a warning and nothing else |
 | Official run | The start page lists everything that is missing while monitoring is not ready, and nothing starts; the readiness gate lets it start; the evidence is `PENDING`, then `COMPLETE` about 7 minutes after the load |
-| Access check older than 60 minutes | A runner opens an official benchmark: "Kronos is checking the access", then ready within about 20 seconds, without the owner and without a reload. "Check again" after a failure asks Google once |
+| Automatic renewal of the access check ([decision 119](decisions.md#shared-deployment)). **Completed: implementation and deployment.** Open is only this look behind the real sign-in, with the real Google; so far it was shown with stand-ins for both | With a check older than 60 minutes, a runner opens an official benchmark: "Kronos is checking the access", then ready within about 20 seconds, without the owner and without a reload. An open window "Show what is missing" follows by itself |
 | Google's own answers | The text for a disabled API, and the names and values of the Redis measurements |
 
 ### Ownership and targets
