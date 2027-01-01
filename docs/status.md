@@ -7,7 +7,7 @@ work is in the Git history.
 | | |
 |---|---|
 | **Next task** | The [open live checks](#open-live-checks-on-google-cloud), first those of [Stop](#stop) and [Wake Up](#wake-up), then those of roles, access and required monitoring. They need more people in a browser: a participant, a runner, a viewer and a test account |
-| **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)) |
+| **Waiting for the owner** | The independent review of Stop and Wake Up ([decisions 112 and 113](decisions.md#shared-deployment)). How long the snapshots of deployments and by hand stay: today they have no end |
 | **Not approved** | The full qualification, which needs a plan first. Giving the plugin to other teams. Changes in the parking project. Any wider permission for the monitor. Caching the list of runs in the portal. Raw evidence with [`move`](#raw-evidence-in-cloud-storage), which takes files off the disk ([decision 120](decisions.md#shared-deployment)). Letting runners clean up test data that somebody else has kept (106). More participants before the live checks have passed |
 
 ## Open live checks on Google Cloud
@@ -48,7 +48,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 |---|---|
 | Admin → Access with the test account | Added; enters after IAP's delay; removed; refused by Kronos at once. The monitor has not changed the live policy yet |
 | Runner and viewer sign in through IAP | Each sees and may do what [decision 106](decisions.md#shared-deployment) says |
-| Hosting and confirmation | The owner of the application says where it runs and confirms Cloud Run and Cloud SQL. Without `roles/redis.viewer`, a named Redis instance gives a warning and nothing else |
+| Name a Redis instance without giving `roles/redis.viewer` | A warning and nothing else |
 | Official run while monitoring is not ready | The start page lists everything that is missing, and nothing starts |
 | Automatic renewal of the access check ([decision 119](decisions.md#shared-deployment)) as a runner. As an administrator it works, also behind the real sign-in and with the real Google | With a check older than 60 minutes, a runner opens an official benchmark: "Kronos is checking the access", then ready within about 20 seconds, without the owner and without a reload. An open window "Show what is missing" follows by itself |
 | Google's own answers | The text for a disabled API, and the names and values of the Redis measurements |
@@ -72,8 +72,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 |---|---|
 | Enter project, service and instance in the dialog; the administrator approves the project | "Check access" is not possible before the approval |
 | "Check access" before the roles are given | Says "no permission" for every resource |
-| `participant-access.sh grant`, then "Check access" | Every resource can be read, at the latest after some minutes |
-| One trial | The report shows Pending at once, then Collected about 7 minutes after the load. Requests, instances and database CPU of one minute agree with Metrics Explorer |
+| Compare a collected report with Metrics Explorer | Requests, instances and database CPU of one minute agree |
 | Publish that report | No resource names in page and JSON for a second account without a role |
 | `deactivate` while a collection is pending, then `reactivate` | deactivate names it; the collection ends afterwards |
 | `participant-access.sh revoke`, "Collect again" | Says "no permission"; values from before stay |
@@ -95,8 +94,8 @@ It runs with `copy`: everything stays on the disk, and the bucket holds a checke
 
 - `backup.sh restore`, which has never been tried: reports, notes and objects fit together. Until `deploy.sh up` has run,
   `evidence-state` says "not approved on this VM" when the setting is another one.
-- The snapshots of deployments and by hand, which have no end, fit the time that Google keeps deleted objects. Either they get an end,
-  or the owner accepts what an old one cannot bring back.
+- The snapshots without an end fit the time that Google keeps deleted objects. Either they get an end, or the owner accepts what an old
+  one cannot bring back.
 
 ### The full official load
 
@@ -107,9 +106,8 @@ full qualification.
 
 ## Not tested
 
-- **On Google Cloud:** `deploy.sh rollback`, `backup.sh restore`, `teardown.sh`, Cloud Run scaling in `platform.sh`, the sign-out
-  link, packets that Cloud NAT drops under load, an official Full run, Wake Up as a participant, and Stop during a real benchmark: on
-  the VM only its locks and a pause were held by hand.
+- **On Google Cloud,** besides the open live checks: `deploy.sh rollback`, `teardown.sh`, Cloud Run scaling in `platform.sh`, and the
+  sign-out link.
 - **Raw evidence in Cloud Storage** with files larger than those of an official sustained load.
 - **Six scenarios of `worker/src/test/scenarios` since the packages of the backend changed:** `async-race`, `hybrid-race`,
   `lost-operation-race`, `async-steady`, `async-backlog` and `no-audit-long`, the ones with a race or a load of 3 minutes. The other
@@ -118,8 +116,8 @@ full qualification.
 - Slow answers at the rate of the official `sustained` load, which need many open requests at once, and Java's memory during the
   verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.
-- HTTP/2, and an application whose certificate comes from a real public authority.
-- macOS, ARM64, a real Linux host, and an application on another computer.
+- HTTP/2.
+- Kronos on macOS, ARM64 or a real Linux host, and the local Kronos with an application on another computer.
 - Browsers other than Chrome, screen readers, tablets and phones, and the printer dialog. The repository has no browser tests yet.
 
 ## Open acceptance criteria and decisions
@@ -134,8 +132,6 @@ full qualification.
 - **What the shared deployment still lacks** is in [infra/gcp](../infra/gcp/README.md#not-built-yet).
 - **No page shows everything that waits for an administrator.** My App shows a badge for a waiting target and a waiting project, but
   none for an application *outside Google Cloud*: its owner has to tell the administrator. Project approvals are not in the audit log.
-- **Snapshots of deployments and by hand have no end.** The owner decides how long they stay, at the latest before
-  [`move`](#raw-evidence-in-cloud-storage): one taken after it needs the bucket, where deleted objects stay only for a limited time.
 - `gcloud` SSH on Windows sometimes ends with exit code 139. Not examined yet.
 
 ## Claude Code plugin
@@ -211,37 +207,27 @@ Runs and results:
 - An application that refuses Seed while other reservations exist cannot be benchmarked again before its kept data is cleaned up.
 - A run whose worker died shows RUNNING until a worker starts, the next run begins or `recover` completes it. A run that never
   started shows no application or workload in the history.
-- First come, first served cannot be verified from outside.
 - k6 counts dropped iterations over the whole test, warm-up included, so the share of a shortfall that they explain is an upper
   bound. Lost records are caught separately (`reconciliation.records`).
-- The load generator is sampled once per second and once when k6 ends. A race shorter than 0.1 s after the last full second has
-  no processor share.
-- The limits of the runner come from one laptop. They do not say what another computer can deliver.
 
 Raw evidence in Cloud Storage:
 
-- A download whose files are in the bucket shows no progress. While a benchmark sends load it waits for up to 4 minutes, and then the
-  browser only says that the download failed.
-- **A download that has to wait for long could be cut off.** The load balancer ends every request after 5 minutes, and waiting for the
-  files may take 4 of them. Evidence of an official sustained load comes back and is sent within seconds when nothing else runs; larger
-  evidence, and a download during a load, are [open](#raw-evidence-in-cloud-storage). Trying again helps, because the files are on the
-  disk then.
-- **A download that fails asks the VM twice,** so the person waits twice as long. Probably the load balancer repeats the request after the
-  503; that is not proven. After a wait of 4 minutes the person would then see the load balancer's error instead of ours.
+- **A download whose files are only in the bucket** shows no progress, and the browser only says when it has failed. Trying again helps,
+  because the files are on the disk then.
+- **While a benchmark sends load, it could be cut off.** It may wait 4 minutes for the files, and the load balancer ends every request after
+  5. Otherwise the evidence of an official sustained load comes back and is sent within seconds.
+- **When it fails, the VM has been asked twice,** so the person waits twice as long. Probably the load balancer repeats the request after
+  the 503; that is not proven. After a wait of 4 minutes the person would then see the load balancer's error instead of ours.
 - When the files are not on the disk and their copy is gone or damaged, the evidence of that run cannot be downloaded at all. Its report
   and verdict stay.
-- The monitor uses the same Google account as the VM, so it could technically read and delete these objects. Its code does not.
-- **It is not proven that access is restricted.** The account that runs the scripts cannot read the organization's policy, and some of
-  Google's own service accounts have rights on all objects of the project. As long as the policy stays unreadable, every upload needs a
-  written exception of the owner. The present one covers only this prototype with synthetic test data, so it ends with real data and
-  with the move to the company's repository and project.
-- The check knows the usual ways to the bucket, not every one. It does not resolve the members of groups, nor folders with rights of their
-  own in a bucket that existed before.
+- It is not proven that access to the bucket is restricted, and the monitor could technically reach it:
+  [infra/gcp](../infra/gcp/README.md#security). The owner accepted that only within the limits of
+  [decision 120](decisions.md#shared-deployment).
 - Access that changes between two deployments is noticed only when somebody runs the check. Until then the VM goes on uploading.
 
 Infrastructure measurements:
 
-- Google measures once per minute: shorter peaks and the burst of a race stay invisible there. Redis has no processor value.
+- Redis has no processor value.
 - A configuration that changed and changed back within one load, or within a minute of the monitor's readings, is not seen.
 - A database reached by address, or a resource in another project, cannot be detected; the owner's confirmation covers it.
 - An API disabled in the Kronos project looks like one disabled in the participant's; `foundation.sh` enables all four.
@@ -254,6 +240,5 @@ Local setup:
 
 ## Cleanup on the owner's computer
 
-Only the owner removes these leftovers of tests: the volumes `kronos-cpb_data`, `kronos-cpb_secrets`, `kronos-cdtest_root`,
-`kronos-stoptest-data` and those of the Compose projects `kronos-https`, `kronos-dm` and `kronos-accept031`; the images tagged
-`v012` and `before-*` and the image `kit-test-parking`; and the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.
+Only the owner removes these leftovers of tests: the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal, and the volumes
+`kronos-check_data` and `kronos-check_secrets`.

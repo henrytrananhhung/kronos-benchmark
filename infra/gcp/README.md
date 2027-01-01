@@ -11,6 +11,7 @@ Which checks are open: [status](../../docs/status.md#open-live-checks-on-google-
 Internet --HTTPS 443--> global Application Load Balancer + managed certificate + IAP --HTTP 8090--> kronos-vm (internal IP only)
 Admin    --IAP TCP forwarding (35.235.240.0/20)--> SSH 22 --> kronos-vm (OS Login)
 kronos-vm --> Cloud NAT (reserved address) --> participant applications, Google APIs
+kronos-vm --> Cloud Storage: a checked copy of the raw evidence of finished runs (optional)
 Internet --HTTPS 443--> IAP --> kronos-launcher (Cloud Run, optional) --> Google starts kronos-vm
 ```
 
@@ -45,7 +46,8 @@ infra/gcp/verify/smoke.sh                             # outside and inside check
 ```
 
 Then give the monitor [its permission](#the-monitors-permission), set `KRONOS_ACCESS_CHANGES=enabled` and run `deploy.sh up`
-again, so that administrators can add participants in the portal. The page with [Wake Up](#wake-up) is optional and comes last.
+again, so that administrators can add participants in the portal. The page with [Wake Up](#wake-up) and
+[raw evidence in Cloud Storage](#raw-evidence-in-cloud-storage) are optional and come last.
 `foundation.sh` also enables the Cloud Run, SQL Admin, Redis and Monitoring APIs, because the monitor's calls count in the Kronos
 project. Enabling an API can add bindings for Google's own service agents to the project's policy; that is expected when you
 compare policies.
@@ -72,20 +74,17 @@ infra/gcp/iam/access.sh apply   # asks, then writes the administrators to access
 infra/gcp/iam/access.sh switch  # once, for an older installation (below); never revokes anybody
 ```
 
-| | Participant | Administrator |
-|---|---|---|
-| Applications | Own ones, and those shared with them as runner or viewer (decision 106). An ID belongs to whoever saves it first, also after it is deleted | All |
-| Reports | Every report of their own applications and of those shared with them; published reports of others without address, evidence and details of single users | All; only they delete |
-| Targets | Import, edit and save any address | Approve a destination once for its owner, under My App |
-| Starting | One benchmark at a time for everybody. Others see only that Kronos is busy | The same, without the optional limit |
+Who sees and may do what: [decisions 102 and 106](../../docs/decisions.md#shared-deployment). Everybody can save an application with
+any address, but only an approved one can be tested. One benchmark runs at a time for all.
 
-- **Approving a target:** Kronos proves nothing. Approve it only when you know that this person may send load there. A new
-  scheme, host or port needs a new approval. "Revoke the target approval" refuses new benchmarks, not a running one.
+- **Approving a target:** once for its owner, under My App. Kronos proves nothing. Approve it only when you know that this person
+  may send load there. A new scheme, host or port needs a new approval. "Revoke the target approval" refuses new benchmarks, not a
+  running one.
 - **Removing somebody:** Admin → Access, select, "Remove selected". The portal refuses them at once, IAP within minutes.
   Their applications and reports stay, and administrators can clean up kept test data. An administrator is removed from
   `KRONOS_ADMINS`, then `access.sh apply`, and their entry role in the Google Cloud console. With [Wake Up](#wake-up), also run
   `deploy.sh launcher` after a change of the administrators or the domains.
-- **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional and counts the last 24 hours. Empty means none.
+- **Limit:** `KRONOS_MAX_RUNS_PER_DAY` is optional, counts the last 24 hours and never applies to administrators. Empty means none.
 
 ### The monitor's permission
 
@@ -243,25 +242,24 @@ has the same file system UUID that `/etc/fstab` mounts.
   Docker starts). The VM's service account has no keys. It may read images and the measurements of the Kronos project, what
   participants give it in theirs, and in the bucket for raw evidence, if there is one, create, read, list and delete objects.
 - **Monitor:** the only container with a Google token. It is alone on `kr-mon`, which reaches the metadata server and the
-  internet, but no private range and not the VM. It has its own user and a read-only file system, sees no keys, runs,
-  configurations or owners, and asks only Google's fixed addresses; of the IAP policy only the portal's
+  internet, but no private range and not the VM. It has its own user (10002) and a read-only file system, keeps its token in memory,
+  sees no keys, runs, configurations or owners, and asks only Google's fixed addresses; of the IAP policy only the portal's
   (`KRONOS_IAP_RESOURCE`). What it may change: [architecture](../../docs/architecture.md#participant-access). The portal may not write
   its results, only delete them. It uses the VM's account, so it could technically reach the bucket for raw evidence; its code does not.
 - **Raw evidence** holds everything that an application answered and reported, so it counts as sensitive, in the bucket too. In the
-  portal only the owner of the application and administrators can download it. Portal and runner have no Google token: they cannot
-  reach the bucket. Access can also come from the project, a folder or the organization, and Google's own service accounts have some.
-  `verify/evidence-bucket.sh` lists all of it, and `deploy.sh up` lets nothing out before the owner has
-  [approved](#raw-evidence-in-cloud-storage) exactly that. When it says "NOT proven to be restricted", it could not read one of these
-  policies: then do not say that access is restricted, but ask somebody who can read it.
+  portal only the owner of the application and administrators can download it, and portal and runner cannot reach the bucket. Access can
+  also come from the project, a folder or the organization, and Google's own service accounts have some, so **it is not proven that
+  access is restricted** while a policy of these cannot be read. `verify/evidence-bucket.sh` lists what it finds, and nothing leaves the
+  VM without the owner's [approval](#raw-evidence-in-cloud-storage). It knows the usual ways to a bucket, not every one: it does not
+  resolve the members of groups, nor folders with rights of their own in a bucket that existed before.
 - **Stop:** the portal can only leave a file for the VM, which never reads its content. Somebody who took over the portal could use
   it to switch Kronos off while nothing runs, but not to run anything on the VM.
 - **Wake Up:** the launcher checks IAP's signed token like the portal, and starts Kronos only for people in the portal's IAP policy and
   only from its own page. Its Google account has no key and the custom role `kronosLauncher` (`compute.instances.get`,
   `compute.instances.start`, `compute.backendServices.get`, `iap.webServices.getIamPolicy`), bound only on the VM, the portal's backend
   service and the portal's IAP policy. Its second role, `kronosLauncherGroup`, holds only `compute.instanceGroups.get`: without it Google
-  refuses the question for the portal's health. It is bound on the project, because Google allows no smaller place for it. Somebody who
-  took over the launcher could start the VM again and again and read its settings, the settings of the project's instance groups and
-  the addresses of everyone with access. They could not stop or enter the VM, change access, or read results or keys.
+  refuses the question for the portal's health. It is bound on the project, because Google allows no smaller place for it. What somebody
+  who took over the launcher could do: [decision 113](../../docs/decisions.md#shared-deployment).
 - **Data:** `/srv/kronos` is a separate disk with a marker file; without it nothing starts, and a disk with data is never
   formatted. Management keys stay in `secrets/` (mode 0700), readable by the runner only read-only. `kronos.env` and
   `access.json` are never in Git.
@@ -358,7 +356,8 @@ infra/gcp/verify/smoke.sh outside     # checks among other things that nobody ge
 ### Raw evidence in Cloud Storage
 
 Optional (decision 120). The raw requests (`records.txt`) and the audit answers (`audit.json`) are by far the largest files of a run.
-`KRONOS_EVIDENCE` in `kronos.env` says where those of finished runs are. Everything else always stays on the data disk. How it works:
+`KRONOS_EVIDENCE` in `kronos.env` says where those of finished runs are. Everything else always stays on the data disk. **The shared
+prototype runs with `copy`;** `move` is [not approved](../../docs/status.md#raw-evidence-in-cloud-storage). How it works:
 [architecture](../../docs/architecture.md#raw-evidence-in-cloud-storage).
 
 | `KRONOS_EVIDENCE` | On the data disk | In the bucket |
@@ -384,7 +383,8 @@ settings and these people. `deploy.sh up` checks it each time and changes nothin
 - **A `FAIL` cannot be approved.** Public access, somebody else with a right on the objects, or a rule that deletes or locks them has to go.
 - **"NOT proven to be restricted"** means that the script could not read every policy. Ask somebody who can. To accept it all the same is a
   security exception: also write down in `KRONOS_EVIDENCE_ACCESS_EXCEPTION` who decided it, when and why. The VM's configuration keeps
-  the sentence, and it does not cover the next policy that cannot be read.
+  the sentence, and it does not cover the next policy that cannot be read. What the exception of the prototype covers:
+  [decision 120](../../docs/decisions.md#shared-deployment).
 - **The VM cannot see these policies.** What changes between two deployments is noticed only at the next check, so run
   `evidence-bucket.sh` after every change of roles too. To stop uploading at once, deploy `disk`, or `copy` with an empty approval when
   `move` is in force.
@@ -444,10 +444,11 @@ the owner of the bucket has to do.
 
 ### Deploying and removing
 
-`deploy/deploy.sh up` builds images from the committed tree (tag = commit), snapshots the data disk, drains, waits until
-idle, switches, checks health and undrains. If the new version is unhealthy, Kronos stays drained: `platform.sh logs` shows
-why, and [Rollback](#rollback) says how to return. When `kronosctl.sh`, `evidence.py` or `vm-startup.sh` changed, run `provision/vm.sh` and
-`operations/platform.sh refresh` before it.
+`deploy/deploy.sh up` builds images from the committed tree, snapshots the data disk, drains, waits until idle, switches, checks
+health and undrains. The tag of an image is the last commit that changed one of its sources, so a change of scripts, or of documents
+that participants cannot download, deploys without a new image, and the version that runs may be older than the last commit. If the
+new version is unhealthy, Kronos stays drained: `platform.sh logs` shows why, and [Rollback](#rollback) says how to return. When
+`kronosctl.sh`, `evidence.py` or `vm-startup.sh` changed, run `provision/vm.sh` and `operations/platform.sh refresh` before it.
 
 **Portal, runner and monitor are released together, from one commit, and rolled back together.** The runner and the monitor are the
 same image, `worker`. They share files and rules with the portal, such as what an official run needs: an older monitor would keep an

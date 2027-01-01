@@ -6,8 +6,10 @@ paths:
 
 - Standalone components, signals for state, RxJS for HTTP, typed reactive forms. No NgRx, no second UI library.
 - Separate `.ts`, `.html`, `.scss` and `.spec.ts` files. Pages compose; components have one job; services talk to the backend.
-- Feature code stays in `features/<name>`. `shared` holds what two features use, and building blocks that know nothing of a feature
-  and are used several times. A feature never imports another feature, and `core` and `shared` never import a feature.
+- `core`, `layout`, `shared` and `features/<admin|application|benchmark|reports>`, divided into `pages`, `components`, `services`, `models`
+  and, where needed, `styles`, `utils` and `pipes`. Feature code stays in its feature. `shared` holds what two features use, and
+  building blocks that know nothing of a feature and are used several times. A feature never imports another feature, and `core` and
+  `shared` never import a feature.
 - `~/` is `src/app/`. Import a neighbour with `./` or a single `../`, everything further away with `~/`. Order: packages, `~/`, `../`, `./`.
 - `npm run lint` must report nothing. It checks the imports, the types and the accessibility of the templates. Switch a rule off only
   in `eslint.config.mjs`, with the reason.

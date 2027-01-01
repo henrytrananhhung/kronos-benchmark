@@ -15,7 +15,8 @@
 In the shared deployment a third container, the **monitor** (the worker's image, command `monitor`), reads measurements from
 Google Cloud after a run, see [Infrastructure monitoring](#infrastructure-monitoring), and the participants from the portal's
 IAP policy, see [Participant access](#participant-access). Outside the VM, the **launcher** (same image, command `launcher`) starts it,
-see [Starting the VM](#starting-the-vm). The local version has neither.
+see [Starting the VM](#starting-the-vm). After a run, the VM itself puts a checked copy of the raw evidence into **Cloud Storage**, see
+[Raw evidence](#raw-evidence-in-cloud-storage). The local version has none of this.
 
 - **Java makes every decision.** It prepares all requests before the load and verifies afterwards.
 - **k6 only sends, classifies and records.** It never talks to Java during the load.
@@ -243,9 +244,9 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
 - **The portal decides, the monitor reads.** `MonitoringService` keeps the settings (`owners/monitoring/<application>.json`)
   and the approvals (`owners/projects.json`). At a start it writes a request with a copy of the target. When the run has
   ended, it adds the load times of each execution from `result.json`. The worker and the run files know nothing about it.
-- **The monitor sees only these two folders:** requests read-only, results read-write. It has no runs, keys, owners or
-  configurations, its own user (10002) and network (`kr-mon`), and fixed destinations. Its token stays in memory. Both sides
-  check every name against strict patterns, because it becomes part of a filter or an address.
+- **The monitor sees only these two folders:** requests read-only, results read-write. What else separates it:
+  [infra/gcp](../infra/gcp/README.md#security). Both sides check every name against strict patterns, because it becomes part of a filter
+  or an address.
 - **A collection:** the configuration is read when the request appears (normally before the load) and again after it. The
   first attempt is 7 minutes after the end of the load, because Google publishes up to 4 minutes late. It is repeated
   every 2 minutes, at most 10 times, while an essential value is not visible yet. What is open when the monitor stops
@@ -277,8 +278,7 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
   them that Google lists is named or marked, every Cloud SQL instance that a named service connects to named and in the
   same project, the confirmation, and a monitor that gave a sign of life within 5 minutes.
 - **Memorystore for Redis is optional:** the monitor does not look for instances. A named one is checked and measured; when
-  that fails, the dialog, the start page and the report warn, and neither the start, the readiness gate nor the official
-  record waits for it. Without a named one, it is "not configured", which says nothing about its use.
+  that fails, the dialog, the start page and the report only warn.
 - **What a start needs** (`GET /api/runs/readiness`, decision 116): `StartChecks` lists every condition with its state, the
   reasons and who can fix it. `MISSING`, `INVALID` and `WAITING` block; `READY`, `WARNING` and `OPTIONAL` do not.
   `RunService.start` runs the same checks and refuses with the codes it always had. A viewer gets only the condition `ROLE`.
@@ -331,8 +331,7 @@ PORTAL ─► data/monitoring/requests ─► MONITOR ─► metadata server, th
 | Publish | Write `result.json`. The verdict does not depend on the cleanup | |
 | Final cleanup | Only when a person asks, later: portal button or `recover`. Updates `cleanup` in `execution.json` and `result.json`, never the verdict | The marker gets `problem`; the batch stays open |
 
-The login check (`AuthenticationRunner`, decisions 80 to 83) is not part of a run (decision 100). Its code and tests
-are kept; older results keep their `conformance`.
+The login check (`AuthenticationRunner`, decisions 80 to 83) is not part of a run.
 
 ### Kept test data
 
@@ -405,8 +404,9 @@ The launcher (decision 113) is one page. It runs on Cloud Run, because it is nee
 
 ### Raw evidence in Cloud Storage
 
-Only in the shared deployment, and only with `KRONOS_EVIDENCE` `copy` or `move` (decision 120). On one computer none of these files
-exists. `evidence.py` on the VM does the work, called by `kronosctl`, as the user of the portal and only on its two processors:
+Only in the shared deployment, and only with `KRONOS_EVIDENCE` `copy` or `move` (decision 120). The prototype runs with `copy`, so
+every original stays on the data disk. On one computer none of these files exists. `evidence.py` on the VM does the work, called by
+`kronosctl`, as the user of the portal and only on its two processors:
 
 | File in `data/evidence/` | Meaning |
 |---|---|
@@ -491,7 +491,7 @@ runs/<run-id>/
     └── execution.json      the finished part of result.json, saved before the batch marker is removed
 ```
 
-In the shared deployment, `records.txt` and `audit.json` of a finished run may be in Cloud Storage instead
+With `KRONOS_EVIDENCE=move`, `records.txt` and `audit.json` of a finished run are only in Cloud Storage after a day
 ([rules](#raw-evidence-in-cloud-storage)). Nothing is ever added to this folder for that.
 
 `run-spec.json` and `result.json` name the benchmark, today `{"id": "parking-reservation", "version": "4"}`

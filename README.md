@@ -99,14 +99,8 @@ above; the others need one that you start first:
 
 ## Develop
 
-```bash
-./gradlew build                          # Windows: gradlew.bat build
-node --test "worker/src/test/k6/*.test.mjs"
-node --test "integration-kit/test/*.test.mjs"
-cd portal/frontend && npm ci && npm run build && npm test && npm run lint && npm run format:check
-```
-
-The rules of the project, for people and for Claude Code, are in [CLAUDE.md](CLAUDE.md).
+The commands to build and test, and the rules of the project, for people and for Claude Code, are in
+[CLAUDE.md](CLAUDE.md#build-test-and-run).
 
 ### Release the Claude Code plugin
 

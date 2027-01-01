@@ -46,7 +46,7 @@ Each fact has one home. Link to it instead of copying it.
 | `core` | Plain Java library: configuration models, validation, mapping, templates, request building, money | `contract` |
 | `worker` | Picocli CLI: seed, prepare, run k6, audit, verify, clean up, write results. Command `monitor`: reads Google Cloud measurements after a run, in a container of its own, only in the cloud. Command `launcher`: the page that starts the VM, on Cloud Run | `core` |
 | `mock-app` | Reference participant (Spring Boot, in memory) | `contract`, in tests only. Never `core` |
-| `portal/frontend` | Angular application: My App, Run Benchmark, Reports | HTTP only |
+| `portal/frontend` | Angular application: My App, Run Benchmark, Reports, Admin | HTTP only |
 | `portal/backend` | Spring Boot API: configurations, keys, previews, run requests, results. Serves the Angular files | `core` |
 
 Changing any of these needs the owner's approval:
@@ -88,11 +88,7 @@ Schema, Picocli, k6, Angular, Angular Material, Tailwind, SCSS, Chart.js, CodeMi
 
 ## Code structure and conventions
 
-- **Java:** Spring modules by technical layer first, a large layer by feature second (`docs/architecture.md`),
-  `controller -> service -> repository`.
-- **Angular:** `core`, `layout`, `shared` and `features/<application|benchmark|reports>` with `pages`, `components`,
-  `services` and `models`. Never repeat Java logic in TypeScript.
-- Money is integer minor units or `BigDecimal`, never floating point.
+- The rules of each language are in `.claude/rules/` and load with its files. The packages are in `docs/architecture.md`.
 - Create a package, class, interface or folder only when it has content and a current use.
 
 ## Benchmark workload
