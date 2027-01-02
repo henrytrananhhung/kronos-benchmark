@@ -47,8 +47,8 @@
     </div>
     @if (late() > 0) {
       <p class="note">
-        {{ late() | measured }} of the completed requests got their response after the load had
-        ended. They count here, but not in the throughput of the summary.
+        {{ late() | measured }} of the completed requests got a response only after the load had
+        ended. That counts here, but not in the throughput of the summary.
       </p>
     }
 
@@ -101,8 +101,9 @@
     @if (!race() && series().length > 0) {
       @if (noAnswer() > 0) {
         <p class="note">
-          <strong>Ended</strong> also counts the {{ noAnswer() | measured }} requests without a
-          response: the numbers of a second do not tell them apart.
+          <strong>Ended</strong> also counts requests without a response ({{
+            noAnswer() | measured
+          }}): the numbers of a second do not tell them apart.
         </p>
       }
       <kronos-time-chart

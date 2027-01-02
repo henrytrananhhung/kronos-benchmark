@@ -250,5 +250,4 @@ Local setup:
 
 ## Cleanup on the owner's computer
 
-Only the owner removes these leftovers of tests: the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal, and the volumes
-`kronos-check_data` and `kronos-check_secrets`.
+Only the owner removes these leftovers of tests: the applications `kit-*`, `p5-*` and `p8-impl-*` in the local portal.

@@ -130,6 +130,14 @@
     together come from every single request, not from the rows. Warm-up, Seed, Audit and Cleanup are
     not included. What an older report does not have shows as “Not recorded”.
   </dd>
+  <dt>Latency and “Work finished”</dt>
+  <dd>
+    When your application accepts a request and finishes the work later, the latency ends at the
+    acceptance. “Work finished” is the time from sending the request until the work was done, as
+    your Audit reports it. It appears only when your application finishes work later and the Audit
+    gives usable times. The throughput then counts what was finished while the load ran, also error
+    responses and failed work.
+  </dd>
   <dt>Latency of requests without a response</dt>
   <dd>
     They are in the same values: with 0 ms when no connection was made, otherwise with the time
@@ -143,8 +151,8 @@
   </dd>
   <dt>Open operations</dt>
   <dd>
-    Requests that wait for a response. A number that keeps growing means that the application does
-    not keep up.
+    Requests that wait for a response, and accepted work that is not finished. A number that keeps
+    growing means that the application does not keep up.
   </dd>
   <dt>Start spread</dt>
   <dd>Only in a race: the time between its first and its last request.</dd>

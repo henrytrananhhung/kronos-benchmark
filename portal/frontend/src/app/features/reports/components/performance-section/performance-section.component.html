@@ -99,14 +99,17 @@
           @if (all.noAnswer > 0) {
             <dt>No response</dt>
             <dd>
-              {{ all.noAnswer | measured }} requests ended with a failed or broken connection, or
-              with a timeout. Kronos cannot tell whether they reached the application: the network,
-              the load generator and the application are all possible causes.
+              {{ all.noAnswer | measured }} of the sent requests ended with a failed or broken
+              connection, or with a timeout. Kronos cannot tell whether the application received
+              such a request: the network, the load generator and the application are all possible
+              causes.
             </dd>
           }
           @if (all.open > 0) {
             <dt>{{ completion() ? 'Not finished' : 'Accepted' }}</dt>
-            <dd>{{ all.open | measured }} operations were accepted and have no final outcome.</dd>
+            <dd>
+              {{ all.open | measured }} of the sent requests accepted, without a final outcome
+            </dd>
           }
         }
       </dl>
@@ -144,12 +147,13 @@
         From sending a request to the end of its response, network included. Opening a connection
         (DNS, TCP, TLS) is not part of it. Percentiles are calculated from every single request.
         @if (completion()) {
-          For work that was accepted first, these times end at the acceptance.
+          For work that was accepted first, these times end at the acceptance. The next table has
+          the times until it was finished.
         }
       </p>
       @if ((total()?.noAnswer ?? 0) > 0) {
         <p class="note unanswered">
-          {{ total()!.noAnswer | measured }} requests without a response are in these values, so
+          These values contain requests without a response ({{ total()!.noAnswer | measured }}), so
           they are not the latency of the responses alone: 0 ms when no connection was made,
           otherwise the time until it broke or timed out. <strong>No response</strong> stands where
           a value is 0 ms, or where an operation got no response at all.
@@ -161,7 +165,8 @@
       <section class="part print-together finished-later">
         <h5>Work that was accepted first and finished later</h5>
         <p class="intro">
-          These times end when the application had finished the work, as its audit reports it.
+          From sending a request until the application had finished the accepted work, as its audit
+          reports it.
         </p>
         <div class="overflow-x-auto">
           <table class="data-table compact">

@@ -120,11 +120,14 @@ export interface KeyFigures {
   seconds: number | null;
   /** Between the first and the last request of a race, in milliseconds. */
   launchSpread: number | null;
+  /** Until a request was answered. For work that is finished later, that is when it was accepted. */
   p50: LatencyValue;
   p95: LatencyValue;
   p99: LatencyValue;
-  /** p95 until accepted work was finished, by the audit. Null when nothing was accepted for later. */
-  completionP95: number | null;
+  /** Whether the application accepted work to finish it after its response. */
+  finishesLater: boolean;
+  /** p95 from sending until accepted work was finished, by the audit. Null without such work, or without a usable time. */
+  finishedP95: number | null;
   /** Error responses, and requests without a response. Expected refusals are neither. */
   errors: number | null;
   errorRate: number | null;
@@ -155,7 +158,8 @@ export function keyFigures(execution: ExecutionResult): KeyFigures {
     p50: latencyOf(latency?.p50, noAnswer, metrics?.submitted),
     p95: latencyOf(latency?.p95, noAnswer, metrics?.submitted),
     p99: latencyOf(latency?.p99, noAnswer, metrics?.submitted),
-    completionP95: metrics?.completion?.total.latency.p95 ?? null,
+    finishesLater: !!metrics?.completion,
+    finishedP95: metrics?.completion?.total.latency.p95 ?? null,
     errors,
     errorRate:
       metrics && errors !== null && metrics.submitted > 0
@@ -421,10 +425,12 @@ export function lowestDelivery(series: LoadSecond[]) {
       };
 }
 
-/** Successful responses of an operation that stores something, beside how they were matched with the audit. */
+/** An operation that stores something: its successful requests, and how they were matched with the audit. */
 export interface MatchRow {
   label: string;
+  /** In the measured load. */
   successes: number | null;
+  /** From here on in the whole test. */
   byId: number;
   concluded: number;
   ambiguous: number;
@@ -432,8 +438,9 @@ export interface MatchRow {
 }
 
 /**
- * Several responses can belong to one stored record, so the numbers may differ without breaking a rule. The matching is
- * named like the records that it counts, "reservations" and "deposits".
+ * The successful requests are those of the measured load, as everywhere in the numbers. The worker compares every confirmed
+ * one of the whole test with the audit, also one that was sent after the measured load, so the matching can count more without
+ * breaking a rule. It is named like the records that it counts, "reservations" and "deposits".
  */
 export function matchRows({ metrics, matching }: ExecutionResult): MatchRow[] {
   const matches: Partial<Record<string, Matches>> = matching ?? {};

@@ -90,8 +90,7 @@ measured with different settings.**
   worst status of its checks and names what no check covers.
 - **Five counts of the load are kept apart:** *planned*, *sent* (attempted by Kronos, also when the connection failed), *no
   response* (failed or broken connection, or timeout), *completed* (an HTTP response, also an error response) and with a *business
-  result* (a success or an expected refusal). One operation is one HTTP request. For work that is finished later, the response and
-  the completion are shown apart.
+  result* (a success or an expected refusal). One operation is one HTTP request.
 - **Three words for what did not succeed:** an *expected refusal* is correct behaviour. *Unexpected errors* are the *error
   responses* and the requests with *no response* together.
 - **The throughput** is the number of completed requests per second while the load ran, so it leaves out the responses that came
@@ -102,6 +101,10 @@ measured with different settings.**
   TLS). It is measured for every sent request, so the requests without a response are in it: with 0 ms when no connection was
   made, otherwise with the time until it broke or timed out. The report says how many these are, and never shows their 0 ms as a
   latency.
+- **Work that is finished later has two times.** The latency ends when the request was accepted. "Work finished" is the time from
+  sending the request until the work was done, by the times in the audit (`completion`). The report shows it only for such work, and
+  only when the audit has usable times. The throughput then counts what was finished while the load ran, also error responses and
+  failed work.
 - **Project requirements that no benchmark verifies:** opening at 8 PM, first come, first served, a refusal for too little money,
   the moment of the charge, the licence plate on the board, encrypted passwords, the protected connection to the database, the
   key service and the user interface. The report names them and says nothing about them.

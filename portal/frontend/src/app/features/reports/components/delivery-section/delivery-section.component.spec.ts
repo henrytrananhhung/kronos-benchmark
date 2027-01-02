@@ -122,7 +122,7 @@ describe('DeliverySectionComponent', () => {
       }),
     );
     expect(wordsOf(late.element.querySelector('.note'))).toContain(
-      '3 of the completed requests got their response after the load had ended',
+      '3 of the completed requests got a response only after the load had ended',
     );
     expect(show(executionOf()).element.querySelector('.note')).toBeNull();
   });
@@ -152,7 +152,7 @@ describe('DeliverySectionComponent', () => {
     expect(charts[0].title()).toBe('Requests per second');
     expect(charts[0].lines().map(({ label }) => label)).toEqual(['Planned', 'Sent', 'Ended']);
     expect(wordsOf(element.querySelector('.note'))).toBe(
-      'Ended also counts the 20 requests without a response: the numbers of a second do not tell them apart.',
+      'Ended also counts requests without a response (20): the numbers of a second do not tell them apart.',
     );
   });
 

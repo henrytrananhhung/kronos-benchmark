@@ -1,6 +1,6 @@
 import { InfrastructureResource } from '~/shared/models/monitoring.model';
 import { ExecutionResult, Metrics, TransportError } from '~/shared/models/result.model';
-import { whole } from '~/shared/utils/numbers';
+import { count, whole } from '~/shared/utils/numbers';
 import { INVALID_MEASUREMENT } from '~/shared/utils/signed';
 import { deliveryOf, isLargeShortfall } from './delivery-share';
 
@@ -43,7 +43,7 @@ export function generatorConclusion(
   const natDrops = natDropsOf(kronos, workload.id);
   if (natDrops && natDrops > 0) {
     signs.push(
-      `Cloud NAT, the way of Kronos to the internet, dropped ${whole(natDrops)} packets in the minutes that touch the load.`,
+      `Cloud NAT, the way of Kronos to the internet, dropped ${count(natDrops, 'packet', 'packets')} in the minutes that touch the load.`,
     );
     alert = true;
   }
@@ -61,7 +61,9 @@ export function generatorConclusion(
     unclear.push('The numbers of planned, sent and dropped requests are invalid.');
   } else if (metrics && metrics.scheduled > metrics.submitted + metrics.dropped) {
     const missing = metrics.scheduled - metrics.submitted - metrics.dropped;
-    unclear.push(`${whole(missing)} planned requests were neither sent nor reported as dropped.`);
+    unclear.push(
+      `${count(missing, 'planned request was', 'planned requests were')} neither sent nor reported as dropped.`,
+    );
   }
   const errors = transportErrors(execution);
   if (errors) {
@@ -89,7 +91,7 @@ function droppedIterations(
   metrics: Metrics,
   peak: number | undefined,
 ): string {
-  const dropped = `k6 dropped ${whole(metrics.dropped)} iterations in the whole test, warm-up included`;
+  const dropped = `k6 dropped ${count(metrics.dropped, 'iteration', 'iterations')} in the whole test, warm-up included`;
   if (workload.type === 'RACE') {
     return `${dropped}.`;
   }
@@ -97,13 +99,17 @@ function droppedIterations(
     return `${dropped}. How many virtual users it had is not recorded.`;
   }
   if (peak >= workload.maxVUs) {
-    return `${dropped}, because all ${whole(workload.maxVUs)} virtual users were busy. Too few virtual users, a limit of Kronos or slow responses can be the cause: these numbers do not show which.`;
+    const busy =
+      workload.maxVUs === 1
+        ? 'the only virtual user was'
+        : `all ${whole(workload.maxVUs)} virtual users were`;
+    return `${dropped}, because ${busy} busy. Too few virtual users, a limit of Kronos or slow responses can be the cause: these numbers do not show which.`;
   }
   const mostOpen = Math.max(0, ...(metrics.series ?? []).map(({ outstanding }) => outstanding));
   // Work that is finished later stays open without keeping a virtual user busy.
   const more =
     !metrics.completion && mostOpen > workload.preAllocatedVUs
-      ? ` Up to ${whole(mostOpen)} operations were open at the same time, more than the ${whole(workload.preAllocatedVUs)} virtual users prepared before the load.`
+      ? ` Up to ${whole(mostOpen)} operations were open at the same time, more than the ${count(workload.preAllocatedVUs, 'virtual user', 'virtual users')} prepared before the load.`
       : '';
   return `${dropped}, because no virtual user was free. It had allocated ${whole(peak)} of at most ${whole(workload.maxVUs)}.${more} Too few prepared virtual users or slow responses can be the cause: these numbers do not show which.`;
 }

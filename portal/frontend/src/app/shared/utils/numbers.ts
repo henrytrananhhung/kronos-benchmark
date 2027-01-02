@@ -8,7 +8,7 @@ export function whole(value: number): string {
   return decimal(value, 0);
 }
 
-/** "1 value" or "2 values" */
+/** "1 value" or "1,200 values" */
 export function count(value: number, one: string, many: string): string {
-  return `${value} ${value === 1 ? one : many}`;
+  return `${whole(value)} ${value === 1 ? one : many}`;
 }

@@ -59,7 +59,7 @@ describe('PerformanceSectionComponent', () => {
       ['All', '200', '140', '80', '50', '7', '3'],
     ]);
     expect(wordsOf(element)).toContain(
-      'No response 3 requests ended with a failed or broken connection, or with a timeout.',
+      'No response 3 of the sent requests ended with a failed or broken connection, or with a timeout.',
     );
   });
 
@@ -204,7 +204,7 @@ describe('PerformanceSectionComponent', () => {
       ['All', '200', '46.0', 'No response', '12.0', '2,001.0', '2,001.0'],
     ]);
     expect(wordsOf(element.querySelector('.unanswered'))).toContain(
-      '110 requests without a response are in these values',
+      'These values contain requests without a response (110)',
     );
     expect(
       chartsOf(fixture)[0]
@@ -331,6 +331,12 @@ describe('PerformanceSectionComponent', () => {
       'Error responses, or failed later',
     );
     expect(wordsOf(element)).toContain('these times end at the acceptance');
+    expect(wordsOf(element)).toContain(
+      'Not finished 1 of the sent requests accepted, without a final outcome',
+    );
+    expect(wordsOf(section.querySelector('.intro'))).toBe(
+      'From sending a request until the application had finished the accepted work, as its audit reports it.',
+    );
   });
 
   it('says so when accepted work was never reported as finished, and invents no time', () => {

@@ -81,7 +81,9 @@ export class PerformanceSectionComponent {
     const beyond = !this.completion() && Math.max(...open) > workload.preAllocatedVUs;
     return [
       {
-        title: 'Latency per second',
+        title: this.completion()
+          ? 'Latency per second, until answered or accepted'
+          : 'Latency per second',
         unit: 'ms',
         logarithmic: true,
         lines: [

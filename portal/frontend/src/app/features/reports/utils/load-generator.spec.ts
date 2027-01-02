@@ -84,7 +84,25 @@ describe('generatorConclusion', () => {
     });
 
     expect(generatorConclusion(race, null).facts).toEqual([
-      'k6 dropped 1 iterations in the whole test, warm-up included.',
+      'k6 dropped 1 iteration in the whole test, warm-up included.',
+    ]);
+  });
+
+  it('reads right when there is only one of something', () => {
+    const facts = (generator: object, metrics: object, kronos: ReturnType<typeof nat> | null) => {
+      const result = execution(generator, { scheduled: 1_000, submitted: 999, ...metrics });
+      const workload = { ...result.workload, preAllocatedVUs: 1, maxVUs: 1 };
+      return generatorConclusion({ ...result, workload }, kronos).facts;
+    };
+
+    expect(facts({ peakVUs: 1 }, { dropped: 1 }, nat(1))).toEqual([
+      'Cloud NAT, the way of Kronos to the internet, dropped 1 packet in the minutes that touch the load.',
+      expect.stringContaining(
+        'dropped 1 iteration in the whole test, warm-up included, because the only virtual user was busy.',
+      ),
+    ]);
+    expect(facts({}, { dropped: 0 }, null)).toEqual([
+      '1 planned request was neither sent nor reported as dropped.',
     ]);
   });
 

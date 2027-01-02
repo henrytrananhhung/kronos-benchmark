@@ -51,10 +51,15 @@
     }
   }
 
+  // Paper has no scroll bar. Words such as "at least" may take a line of their own there; a number keeps its unit.
   .comparison {
     th,
     td {
-      padding-right: 0.5rem;
+      padding-right: 0.375rem;
+    }
+
+    td.number {
+      white-space: normal;
     }
   }
 }

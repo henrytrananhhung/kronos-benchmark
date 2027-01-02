@@ -9,10 +9,11 @@ describe('numbers', () => {
   });
 
   it('counts in words', () => {
-    expect([0, 1, 2].map((value) => count(value, 'field', 'fields'))).toEqual([
+    expect([0, 1, 2, 1_200].map((value) => count(value, 'field', 'fields'))).toEqual([
       '0 fields',
       '1 field',
       '2 fields',
+      '1,200 fields',
     ]);
   });
 });

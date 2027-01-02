@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { ExecutionResult } from '~/shared/models/result.model';
+import { ExecutionResult, Latency, Metrics } from '~/shared/models/result.model';
 import {
   checkOf,
   executionOf,
@@ -112,9 +112,9 @@ describe('KeyFiguresComponent', () => {
 
   it('never presents requests without a response as completed throughput or as a latency', () => {
     expect(show(refused(200)).cards).toEqual([
-      'Throughput 0.0 req/s completed per second, average of the measured 20 s 200 requests without a response do not count',
+      'Throughput 0.0 req/s completed per second, average of the measured 20 s not counted: 200 without a response',
       'Workload delivery 100.00% 200 of 200 planned requests sent, 0 not sent',
-      'Latency, p95 No response p50 No response · p99 No response end to end contains 200 requests without a response',
+      'Latency, p95 No response p50 No response · p99 No response end to end including 200 without a response',
       'Unexpected errors 200 100.0% of the sent requests 200 without a response',
     ]);
 
@@ -219,27 +219,94 @@ describe('KeyFiguresComponent', () => {
     expect(cards[2]).toContain('Latency, p95 Not recorded p50 not recorded · p99 not recorded');
   });
 
-  it('keeps the response apart from the end of work that is finished later', () => {
-    const part = {
-      accepted: 20,
-      completed: 20,
-      outstanding: 0,
-      withoutTime: 0,
-      latency: { samples: 20, min: 1, p50: 900, p95: 4_250, p99: 5_000, max: 6_000 },
+  describe('of an application that finishes work later', () => {
+    const NOTHING = { samples: 0, min: null, p50: null, p95: null, p99: null, max: null };
+    const later = (
+      latency: Latency = { samples: 20, min: 1, p50: 900, p95: 4_250, p99: 5_000, max: 6_000 },
+      changes: Partial<Metrics> = {},
+    ) => {
+      const part = { accepted: 20, completed: 20, outstanding: 0, withoutTime: 0, latency };
+      const completion = {
+        total: part,
+        byOperation: { deposit: part },
+        openAtLoadEnd: 0,
+        backlogGrowthPerSecond: null,
+        settled: true,
+        settlementMillis: 100,
+        clockUncertaintyMillis: 3,
+      };
+      return executionOf({ metrics: metricsOf({ completion, ...changes }) });
     };
-    const completion = {
-      total: part,
-      byOperation: { deposit: part },
-      openAtLoadEnd: 0,
-      backlogGrowthPerSecond: null,
-      settled: true,
-      settlementMillis: 100,
-      clockUncertaintyMillis: 3,
-    };
-    const { cards } = show(executionOf({ metrics: metricsOf({ completion }) }));
 
-    expect(cards[0]).toContain('finished per second');
-    expect(cards[2]).toContain('end to end, until the request was accepted');
-    expect(cards[2]).toContain('until the work was finished: p95 4,250 ms');
+    it('keeps the latency until the acceptance apart from the time until the work was finished', () => {
+      const { cards } = show(later());
+
+      expect(cards[0]).toBe(
+        'Throughput 10.0 req/s finished per second, average of the measured 20 s',
+      );
+      expect(cards[2]).toBe(
+        'Latency, p95 20.0 ms p50 5.0 ms · p99 30.0 ms end to end, until a request was answered or accepted Work finished, p95: 4,250 ms from sending until accepted work was done',
+      );
+    });
+
+    it('invents no time until the work was finished, and still says where the latency ends', () => {
+      const { cards } = show(later(NOTHING));
+
+      expect(cards[0]).toContain('finished per second');
+      expect(cards[2]).toContain('end to end, until a request was answered or accepted');
+      expect(cards[2]).not.toContain('Work finished');
+    });
+
+    it('says that failed work counts as finished', () => {
+      const total = operationMetricsOf(200, { SUCCESS: 150, TECHNICAL_ERROR: 50 });
+      const { cards } = show(later(undefined, { total }));
+
+      expect(cards[0]).toContain('error responses and failed work count as finished');
+      expect(cards[0]).not.toContain('completed');
+    });
+
+    it('compares both times of several workloads, and says what each of them is', () => {
+      const { element, rows } = show(raceOf(), later(), later(NOTHING));
+
+      expect(rows[0].slice(-4)).toEqual([
+        'Latency p50',
+        'Latency p95',
+        'Latency p99',
+        'Work finished p95',
+      ]);
+      expect(rows.slice(1).map((row) => row.slice(-2))).toEqual([
+        ['30.0 ms', 'n/a'],
+        ['30.0 ms', '4,250 ms'],
+        ['30.0 ms', 'No usable time'],
+      ]);
+      expect(wordsOf(element.querySelector('.note.later'))).toBe(
+        'Latency ends when a request was answered or accepted. Work finished is the time from sending a request until the application had done the accepted work, as its audit reports it.',
+      );
+    });
+
+    it('has no column for a time that no workload has', () => {
+      const unknown = show(raceOf(), later(NOTHING));
+      expect(unknown.rows[0].at(-1)).toBe('Latency p99');
+      expect(wordsOf(unknown.element.querySelector('.note.later'))).toBe(
+        'Latency ends when a request was answered or accepted.',
+      );
+
+      const never = show(raceOf(), executionOf());
+      expect(never.rows[0].at(-1)).toBe('Latency p99');
+      expect(never.element.querySelector('.note')).toBeNull();
+    });
+
+    it('leaves no gap in the row of a load that was not finished', () => {
+      const { element } = show(later(), executionOf({ metrics: null }));
+
+      expect(element.querySelector('td[colspan]')?.getAttribute('colspan')).toBe('7');
+    });
+  });
+
+  it('reads right when a single request got no response', () => {
+    const { cards } = show(refused(1));
+
+    expect(cards[0]).toContain('not counted: 1 without a response');
+    expect(cards[2]).toContain('including 1 without a response');
   });
 });

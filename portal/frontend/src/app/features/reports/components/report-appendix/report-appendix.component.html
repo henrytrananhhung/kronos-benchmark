@@ -24,7 +24,7 @@
           <thead>
             <tr>
               <th scope="col">Operation</th>
-              <th scope="col" class="number">Successful responses</th>
+              <th scope="col" class="number">Successful, measured load</th>
               <th scope="col" class="number">Matched by ID</th>
               <th scope="col" class="number">Concluded</th>
               <th scope="col" class="number">Ambiguous</th>
@@ -46,9 +46,11 @@
         </table>
       </div>
       <p class="note">
-        <strong>Concluded:</strong> only one request fits. <strong>Ambiguous:</strong> several fit,
-        so only their number and sum were compared. Several responses can belong to one stored
-        record, so different numbers alone break no rule.
+        Every successful reservation and deposit of the whole test was compared with the stored
+        records, also one that Kronos sent after the measured load. So the other columns can add up
+        to more than the first one, and that alone breaks no rule. <strong>Concluded:</strong> only
+        one request fits. <strong>Ambiguous:</strong> several fit, so only their number and sum were
+        compared.
       </p>
     </div>
   </details>
@@ -152,10 +154,15 @@
     <div class="content">
       @if (noAnswer() > 0) {
         <p class="note">
-          <strong>Ended</strong> also counts the {{ noAnswer() | measured }} requests without a
-          response: the numbers of a second do not tell them apart.
-          <strong>No response</strong> stands where a latency is 0 ms, because no connection was
-          made.
+          <strong>Ended</strong> also counts requests without a response ({{
+            noAnswer() | measured
+          }}): the numbers of a second do not tell them apart. <strong>No response</strong> stands
+          where a latency is 0 ms, because no connection was made.
+        </p>
+      }
+      @if (result.metrics?.completion) {
+        <p class="note">
+          The latencies end when a request was answered or accepted, not when the work was finished.
         </p>
       }
       @if (blocks().length > 1) {

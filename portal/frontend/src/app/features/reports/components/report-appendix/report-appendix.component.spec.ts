@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { Infrastructure } from '~/shared/models/monitoring.model';
-import { ExecutionResult } from '~/shared/models/result.model';
+import { Completion, ExecutionResult } from '~/shared/models/result.model';
 import {
   checkOf,
   executionOf,
@@ -106,6 +106,37 @@ describe('ReportAppendixComponent', () => {
     );
   });
 
+  it('says that the matching covers the whole test, when more was matched than the measured load had', () => {
+    const matches = { BY_ID: 91, BY_REQUEST: 0, AMBIGUOUS: 0, MISSING: 0 };
+    const { element } = show(
+      executionOf({ matching: { reservations: matches, deposits: { ...matches, BY_ID: 20 } } }),
+    );
+    const table = element.querySelector('table.records')!;
+
+    expect(cellsOf(table)[0]).toEqual([
+      'Operation',
+      'Successful, measured load',
+      'Matched by ID',
+      'Concluded',
+      'Ambiguous',
+      'Not found',
+    ]);
+    expect(cellsOf(table)[1].slice(0, 3)).toEqual(['Reservations', '80', '91']);
+    expect(wordsOf(element)).toContain(
+      'Every successful reservation and deposit of the whole test was compared with the stored records, also one that Kronos sent after the measured load.',
+    );
+  });
+
+  it('says where the latencies of every second end when work is finished later', () => {
+    const note = 'The latencies end when a request was answered or accepted';
+    const completion = {} as Completion;
+
+    expect(wordsOf(show(executionOf({ metrics: metricsOf({ completion }) })).element)).toContain(
+      note,
+    );
+    expect(wordsOf(show(executionOf()).element)).not.toContain(note);
+  });
+
   it('shows the conditions of the test with their times', () => {
     const { conditions } = show(
       executionOf({
@@ -204,7 +235,7 @@ describe('ReportAppendixComponent', () => {
     expect(cellsOf(element.querySelector('.seconds table'))[1].slice(-3)).toEqual(
       Array.from({ length: 3 }, () => 'No response'),
     );
-    expect(wordsOf(element)).toContain('Ended also counts the 20 requests without a response');
+    expect(wordsOf(element)).toContain('Ended also counts requests without a response (20)');
     expect(wordsOf(show(executionOf()).element)).not.toContain('without a response');
   });
 
