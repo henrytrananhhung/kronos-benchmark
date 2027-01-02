@@ -127,6 +127,22 @@ describe('ReportAppendixComponent', () => {
     );
   });
 
+  it('says which operation was no part of the workload, and never calls it a missing number', () => {
+    const nothing = { BY_ID: 0, BY_REQUEST: 0, AMBIGUOUS: 0, MISSING: 0 };
+    const matching = { reservations: { ...nothing, BY_ID: 80 }, deposits: nothing };
+    const rowsOf = (execution: ExecutionResult) =>
+      cellsOf(show(execution).element.querySelector('table.records')).slice(1);
+
+    expect(rowsOf(raceOf({ matching }))).toEqual([
+      ['Reservations', '80', '80', '0', '0', '0'],
+      ['Deposits', 'Not part of this workload'],
+    ]);
+    expect(rowsOf(executionOf({ matching, metrics: null }))).toEqual([
+      ['Reservations', 'Not recorded', '80', '0', '0', '0'],
+      ['Deposits', 'Not recorded', '0', '0', '0', '0'],
+    ]);
+  });
+
   it('says where the latencies of every second end when work is finished later', () => {
     const note = 'The latencies end when a request was answered or accepted';
     const completion = {} as Completion;

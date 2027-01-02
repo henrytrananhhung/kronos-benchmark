@@ -479,10 +479,30 @@ describe('matchRows', () => {
 
     expect(
       matchRows(executionOf({ matching: { reservations: matches, deposits: matches } })),
-    ).toEqual([
+    ).toMatchObject([
       { label: 'Reservations', successes: 80, byId: 70, concluded: 6, ambiguous: 3, missing: 1 },
       { label: 'Deposits', successes: 20, byId: 70, concluded: 6, ambiguous: 3, missing: 1 },
     ]);
     expect(matchRows(executionOf())).toEqual([]);
+  });
+
+  it('tells an operation outside the workload from a number that nobody recorded', () => {
+    const nothing = { BY_ID: 0, BY_REQUEST: 0, AMBIGUOUS: 0, MISSING: 0 };
+    const matching = { reservations: { ...nothing, BY_ID: 80 }, deposits: nothing };
+    const rows = (execution: ExecutionResult) =>
+      matchRows(execution).map(({ label, successes, excluded }) => [label, successes, excluded]);
+    const race = raceOf({ matching });
+
+    const expected = [
+      ['Reservations', 80, false],
+      ['Deposits', null, true],
+    ];
+    expect(rows(race)).toEqual(expected);
+    // An older result names no mix, and a race had only reservations then.
+    expect(rows({ ...race, workload: { ...race.workload, mix: undefined } })).toEqual(expected);
+    expect(rows(executionOf({ matching, metrics: null }))).toEqual([
+      ['Reservations', null, false],
+      ['Deposits', null, false],
+    ]);
   });
 });

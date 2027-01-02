@@ -113,8 +113,8 @@ full qualification.
   `lost-operation-race`, `async-steady`, `async-backlog` and `no-audit-long`, the ones with a race or a load of 3 minutes. The other
   19 ran as expected on built images. The HTTP status of an error without any answer, or with 429 or 503, has only been shown
   from tests and prepared results; 401 and 409 came from a real trial.
-- The report page with measurements that come straight from Google. So far only with the values of one real run, taken from its
-  printed report, and with prepared ones for Redis, several resources and missing values.
+- The report page with several services or databases of one application, or with missing measurements. So far only with prepared
+  values, not with what Google really answers.
 - Slow answers at the rate of the official `sustained` load, which need many open requests at once, and Java's memory during the
   verification of a full run.
 - Applications of teams that finish work later; the asynchronous and hybrid ones are our own references.

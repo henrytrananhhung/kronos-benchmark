@@ -35,11 +35,15 @@
             @for (row of records(); track row.label) {
               <tr>
                 <th scope="row">{{ row.label }}</th>
-                <td class="number">{{ (row.successes | measured) ?? 'Not recorded' }}</td>
-                <td class="number">{{ row.byId | measured }}</td>
-                <td class="number">{{ row.concluded | measured }}</td>
-                <td class="number">{{ row.ambiguous | measured }}</td>
-                <td class="number">{{ row.missing | measured }}</td>
+                @if (row.excluded) {
+                  <td colspan="5" class="muted">Not part of this workload</td>
+                } @else {
+                  <td class="number">{{ (row.successes | measured) ?? 'Not recorded' }}</td>
+                  <td class="number">{{ row.byId | measured }}</td>
+                  <td class="number">{{ row.concluded | measured }}</td>
+                  <td class="number">{{ row.ambiguous | measured }}</td>
+                  <td class="number">{{ row.missing | measured }}</td>
+                }
               </tr>
             }
           </tbody>

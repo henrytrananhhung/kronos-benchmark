@@ -237,6 +237,12 @@ export function lateResponses({ metrics, workload }: ExecutionResult): number {
   return least < most ? 0 : Math.max(0, metrics.submitted - noAnswer - open - least);
 }
 
+/** A share of 0% in the mix, and nothing was sent: this operation was not tested. */
+function isExcluded(name: string, { workload, metrics }: ExecutionResult): boolean {
+  const mix: Record<string, number> = mixOf(workload).value;
+  return mix[name] === 0 && !metrics?.byOperation[name]?.submitted;
+}
+
 /** What became of the requests of one operation. */
 export interface OutcomeRow {
   label: string;
@@ -252,11 +258,12 @@ export interface OutcomeRow {
   noAnswer: number;
   /** Accepted, and without a known end. */
   open: number;
-  /** A share of 0% in the mix: this operation was not tested. */
+  /** See isExcluded. */
   excluded: boolean;
 }
 
-export function outcomeRows({ metrics, planned, workload }: ExecutionResult): OutcomeRow[] {
+export function outcomeRows(execution: ExecutionResult): OutcomeRow[] {
+  const { metrics, planned, workload } = execution;
   if (!metrics) {
     return [];
   }
@@ -275,12 +282,10 @@ export function outcomeRows({ metrics, planned, workload }: ExecutionResult): Ou
   const plans: Record<string, number> = planned ?? {};
   // An operation that only the numbers name is shown as well.
   const measured = Object.fromEntries(Object.keys(metrics.byOperation).map((name) => [name, 1]));
-  const rows = operationsIn({ ...measured, ...mixOf(workload).value }).map(
-    ({ name, plural, value }) => ({
-      ...row(plural, metrics.byOperation[name], plans[name] ?? null),
-      excluded: value === 0 && !metrics.byOperation[name]?.submitted,
-    }),
-  );
+  const rows = operationsIn({ ...measured, ...mixOf(workload).value }).map(({ name, plural }) => ({
+    ...row(plural, metrics.byOperation[name], plans[name] ?? null),
+    excluded: isExcluded(name, execution),
+  }));
   return [...rows, { ...row('All', metrics.total, metrics.scheduled), overall: true }];
 }
 
@@ -428,13 +433,15 @@ export function lowestDelivery(series: LoadSecond[]) {
 /** An operation that stores something: its successful requests, and how they were matched with the audit. */
 export interface MatchRow {
   label: string;
-  /** In the measured load. */
+  /** In the measured load. Null when nobody recorded it. */
   successes: number | null;
   /** From here on in the whole test. */
   byId: number;
   concluded: number;
   ambiguous: number;
   missing: number;
+  /** See isExcluded. Then there was nothing to match. */
+  excluded: boolean;
 }
 
 /**
@@ -442,7 +449,8 @@ export interface MatchRow {
  * one of the whole test with the audit, also one that was sent after the measured load, so the matching can count more without
  * breaking a rule. It is named like the records that it counts, "reservations" and "deposits".
  */
-export function matchRows({ metrics, matching }: ExecutionResult): MatchRow[] {
+export function matchRows(execution: ExecutionResult): MatchRow[] {
+  const { metrics, matching } = execution;
   const matches: Partial<Record<string, Matches>> = matching ?? {};
   return OPERATIONS.flatMap(({ name, plural, counted }) => {
     const match = matches[counted];
@@ -455,6 +463,7 @@ export function matchRows({ metrics, matching }: ExecutionResult): MatchRow[] {
             concluded: match.BY_REQUEST,
             ambiguous: match.AMBIGUOUS,
             missing: match.MISSING,
+            excluded: isExcluded(name, execution),
           },
         ]
       : [];
