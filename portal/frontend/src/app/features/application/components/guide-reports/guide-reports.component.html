@@ -51,10 +51,10 @@
   for a response, are still proposals. The report lists the reasons.
 </p>
 <p>
-  The result judges <strong>what your application stored</strong>. Errors, missing responses and
-  growing open work have no approved limit yet: the report shows them as
+  The result judges <strong>what your application stored</strong>. Unexpected errors and growing
+  open work have no approved limit yet: the report shows them as
   <kronos-status-indicator status="REPORTED" />, with their numbers, and they never change the
-  result. So a run can pass with errors; the summary then names how many there were.
+  result. So a run can pass with unexpected errors; the summary then names how many there were.
 </p>
 
 <h3>A refusal is not an error</h3>
@@ -64,20 +64,33 @@
   official race, 920 refusals are expected.
 </p>
 <p>
-  <strong>Unexpected errors</strong> are something else: no response in time, status 500, “too much
-  load”, or a response that no rule describes. The report counts their HTTP status under
-  “Performance”. Older reports say “Not recorded” there. The reason of an error is only in the logs
-  of your application: <a routerLink="/my-app/guide/troubleshooting">where to look</a>.
+  <strong>Unexpected errors</strong> are something else. They are of two kinds, which the report
+  counts together in the summary and apart under “Performance”:
+</p>
+<ul>
+  <li>
+    <strong>Error responses:</strong> status 500, “too much load”, or a response that no rule
+    describes. The report counts their HTTP status. Older reports say “Not recorded” there.
+  </li>
+  <li>
+    <strong>No response:</strong> the connection failed or broke, or nothing came in time. Such a
+    request has no HTTP status.
+  </li>
+</ul>
+<p>
+  The reason of an error is only in the logs of your application:
+  <a routerLink="/my-app/guide/troubleshooting">where to look</a>.
 </p>
 
 <h3>The numbers</h3>
 <dl class="terms">
   <dt>Planned and sent</dt>
   <dd>
-    Planned is the load that was agreed. Sent is what Kronos really sent of it during the measured
-    load. The rest was not sent because no virtual user was free at that moment: there were too few
-    of them, or the responses were slow. It never counts against your application. The report always
-    shows how much was sent. From 5% on, it also warns about a
+    Planned is the load that was agreed. Sent is what Kronos attempted of it during the measured
+    load, also when the connection to your application failed. The rest was not sent because no
+    virtual user was free at that moment: there were too few of them, or the responses were slow. It
+    never counts against your application. The report always shows how much was sent. From 5% on, it
+    also warns about a
     <strong>workload delivery shortfall</strong>, because then the numbers say less about the agreed
     load. That changes no result. Neither these 5% nor the proposed tolerance of 1% is an approved
     limit. The run needs a review only when requests are missing that Kronos cannot account for,
@@ -88,25 +101,40 @@
     What the load tool k6 could not start in the whole test, also during the warm-up. So this number
     can be higher than that of the requests that are missing in the measured load.
   </dd>
-  <dt>Completed and business result</dt>
+  <dt>No response, completed and business result</dt>
   <dd>
-    Completed are the requests with any response, also an error. A business result is a success or
-    an expected refusal. Requests without any response timed out or broke on the way: Kronos cannot
-    tell whether they reached your application, so look at the network and your logs.
+    Every sent request either got no response or was completed. Completed means that an HTTP
+    response came, also an error response. A business result is a success or an expected refusal.
+    For a request without a response, Kronos cannot tell whether it reached your application, so
+    look at the network and your logs.
   </dd>
-  <dt>Throughput and unexpected errors</dt>
+  <dt>Throughput</dt>
   <dd>
-    Throughput is the number of requests that were completed in each second. If it stays below the
-    planned line, work is piling up. Unexpected errors are error responses and missing responses, of
-    all sent requests.
+    The completed requests per second while the load ran. Error responses count, requests without a
+    response do not. “At least” stands before it when nobody recorded how many of these ended before
+    the load did. In the chart and in the numbers of each second, the line is then called “Ended”
+    instead of “Completed”.
+  </dd>
+  <dt>Throughput below the planned rate</dt>
+  <dd>
+    This has several possible reasons: Kronos sent less than planned, requests got no response, or
+    responses came only after the load. Compare the lines of the chart. Work is piling up in your
+    application only when fewer requests are completed than sent and “Open operations” keeps
+    growing.
   </dd>
   <dt>End-to-end latency: p50, p95 and p99</dt>
   <dd>
-    The time from sending a request to its response. Kronos measures it at its load generator, so it
-    includes the network. A p95 of 200 ms means that 95 of 100 requests took at most 200 ms. The
-    values of all operations together come from every single request, not from the rows. Warm-up,
-    Seed, Audit and Cleanup are not included. What an older report does not have shows as “Not
-    recorded”.
+    The time from sending a request to the end of its response. Kronos measures it at its load
+    generator, so it includes the network, but not the opening of a connection (DNS, TCP, TLS). A
+    p95 of 200 ms means that 95 of 100 requests took at most 200 ms. The values of all operations
+    together come from every single request, not from the rows. Warm-up, Seed, Audit and Cleanup are
+    not included. What an older report does not have shows as “Not recorded”.
+  </dd>
+  <dt>Latency of requests without a response</dt>
+  <dd>
+    They are in the same values: with 0 ms when no connection was made, otherwise with the time
+    until it broke or timed out. So many of them make the latency look too good or too bad. The
+    report says how many there are, and shows “No response” in the place of 0 ms.
   </dd>
   <dt>Opening and the rest of the load</dt>
   <dd>

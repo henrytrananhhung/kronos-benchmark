@@ -21,7 +21,9 @@
               <th scope="col" class="number">Sent</th>
               <th scope="col" class="number">Successful</th>
               <th scope="col" class="number">Expected refusals</th>
-              <th scope="col" class="number">Errors</th>
+              <th scope="col" class="number">
+                Error responses{{ completion() ? ', or failed later' : '' }}
+              </th>
               <th scope="col" class="number">No response</th>
               @if (total()?.open) {
                 <th scope="col" class="number">{{ completion() ? 'Not finished' : 'Accepted' }}</th>
@@ -63,7 +65,7 @@
         }
         @if (errors(); as found) {
           <dt class="error-title">
-            Errors by HTTP status <kronos-guide-link compact section="troubleshooting" />
+            Error responses by HTTP status <kronos-guide-link compact section="troubleshooting" />
           </dt>
           <dd class="error-statuses">
             @if (found.shared) {
@@ -97,9 +99,9 @@
           @if (all.noAnswer > 0) {
             <dt>No response</dt>
             <dd>
-              {{ all.noAnswer | measured }} requests ended with a timeout or a transport error.
-              Kronos cannot tell whether they reached the application: the network, the load
-              generator and the application are all possible causes.
+              {{ all.noAnswer | measured }} requests ended with a failed or broken connection, or
+              with a timeout. Kronos cannot tell whether they reached the application: the network,
+              the load generator and the application are all possible causes.
             </dd>
           }
           @if (all.open > 0) {
@@ -139,12 +141,20 @@
         </table>
       </div>
       <p class="note">
-        From sending a request to its response, network and connection set-up included. Percentiles
-        are calculated from every single request.
+        From sending a request to the end of its response, network included. Opening a connection
+        (DNS, TCP, TLS) is not part of it. Percentiles are calculated from every single request.
         @if (completion()) {
           For work that was accepted first, these times end at the acceptance.
         }
       </p>
+      @if ((total()?.noAnswer ?? 0) > 0) {
+        <p class="note unanswered">
+          {{ total()!.noAnswer | measured }} requests without a response are in these values, so
+          they are not the latency of the responses alone: 0 ms when no connection was made,
+          otherwise the time until it broke or timed out. <strong>No response</strong> stands where
+          a value is 0 ms, or where an operation got no response at all.
+        </p>
+      }
     </section>
 
     @if (completion(); as later) {
@@ -241,7 +251,7 @@
                 <th scope="col">Period</th>
                 <th scope="col" class="number">Seconds</th>
                 <th scope="col" class="number">Sent of planned</th>
-                <th scope="col" class="number">Errors</th>
+                <th scope="col" class="number">Unexpected errors</th>
                 <th scope="col" class="number">Highest p95 of a second (ms)</th>
                 <th scope="col" class="number">Highest p99 of a second (ms)</th>
                 <th scope="col" class="number">Most open operations</th>

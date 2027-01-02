@@ -57,7 +57,7 @@ measured with different settings.**
 |---|---|---|
 | Business correctness | `reservation.*`, `financial.*`, `reconciliation.*` | Decides: `FAIL` for a proven violation, `INCOMPLETE` for missing evidence. Also given per execution as `correctness` |
 | Delivery by Kronos | `performance.load-delivered` | `PASS` when the whole planned load was sent. `REPORTED` for a shortfall that k6 reports as dropped iterations: it keeps the verdict. From 5% of the planned requests on, "Workload delivery shortfall" stands beside it. `INVALID` when operations are missing that the dropped iterations do not explain, when k6 left no summary, or when a user of a race did not send |
-| Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: errors, missing answers, growing open work |
+| Request handling | `performance.served`, `performance.keeps-pace` | `REPORTED`, never changes the verdict: unexpected errors, growing open work |
 
 | Word in the report | Meaning |
 |---|---|
@@ -88,10 +88,20 @@ measured with different settings.**
   warm-up, Seed, Audit and Cleanup: workload delivery, performance, infrastructure and the load generator. The **Appendix**: every
   check, the stored records, the test conditions and the raw numbers. The checks stand in groups by requirement. A group has the
   worst status of its checks and names what no check covers.
-- **Four counts of the load are kept apart:** *planned*, *sent* by Kronos, *completed* (requests with any response, also an error) and
-  with a *business result* (a success or an expected refusal). One operation is one HTTP request. The throughput counts the
-  responses that came while the load ran, so it leaves out the few that came after its end. For work that is finished later, the
-  response and the completion are shown apart.
+- **Five counts of the load are kept apart:** *planned*, *sent* (attempted by Kronos, also when the connection failed), *no
+  response* (failed or broken connection, or timeout), *completed* (an HTTP response, also an error response) and with a *business
+  result* (a success or an expected refusal). One operation is one HTTP request. For work that is finished later, the response and
+  the completion are shown apart.
+- **Three words for what did not succeed:** an *expected refusal* is correct behaviour. *Unexpected errors* are the *error
+  responses* and the requests with *no response* together.
+- **The throughput** is the number of completed requests per second while the load ran, so it leaves out the responses that came
+  after its end. The stored numbers of each second (`series.completed`) also count requests that ended without a response. Where
+  there are such requests, the report calls these numbers "Ended" and leaves them out of the throughput, which is then "at least"
+  the shown value.
+- **The latency** runs from sending a request to the end of its response, network included, without opening a connection (DNS, TCP,
+  TLS). It is measured for every sent request, so the requests without a response are in it: with 0 ms when no connection was
+  made, otherwise with the time until it broke or timed out. The report says how many these are, and never shows their 0 ms as a
+  latency.
 - **Project requirements that no benchmark verifies:** opening at 8 PM, first come, first served, a refusal for too little money,
   the moment of the charge, the licence plate on the board, encrypted passwords, the protected connection to the database, the
   key service and the user interface. The report names them and says nothing about them.
@@ -107,7 +117,7 @@ Whether it is *complete* decides only the official record of a run, never its ve
 
 | Evidence | When | What it can say |
 |---|---|---|
-| Load generator (`generator.json`, `generator` in `result.json`) | Every run, also locally | Every second: processor and memory of the computer and of k6, network bytes, TCP segments sent again, failed connections, open connections. Per execution: the most virtual users and the kinds of requests without an answer (DNS, connection, TLS, timeout) |
+| Load generator (`generator.json`, `generator` in `result.json`) | Every run, also locally | Every second: processor and memory of the computer and of k6, network bytes, TCP segments sent again, failed connections, open connections. Per execution, warm-up included: the most virtual users and the kinds of requests without an answer (DNS, connection, TLS, timeout) |
 | Load times (`timing`) | Every run | Start and end of the load and of its measured part, by the clock of Kronos |
 | Cloud Run, Cloud SQL, and optionally Memorystore for Redis | Only in the shared deployment, when the owner set it up and the project is approved. Cloud Run and Cloud SQL are required for official runs there, Redis never | Configuration before and after each execution's load; use per minute |
 | The computer of Kronos as Google sees it | Every run in the shared deployment | Processor, network and packets dropped by Cloud NAT per minute |
@@ -115,8 +125,9 @@ Whether it is *complete* decides only the official record of a run, never its ve
 - **The last entry of `generator.json` is shorter than a second:** it ends with k6. The burst of a race lies there. It has no
   memory of k6, and no processor share when it is shorter than 0.1 s, where Linux's steps of 10 ms would only be rounding.
 - **Google has one value per minute.** "Avg (full minutes)" uses only the minutes completely inside the measured load, "Max 1-min
-  sample" every minute that touches it; it is not an instantaneous peak. A race, or a trial, usually contains no full minute:
-  then there is no average, and the highest sample also contains Seed and Audit. Only the load generator's values show the burst.
+  sample" every minute that touches it; it is not an instantaneous peak. A minute without a value is left out. A race, or a trial,
+  usually contains no full minute: then there is no average, and the highest sample also contains Seed and Audit. Only the load
+  generator's values show the burst.
   Responses of each status class are also shown before, during and after the load, so that errors during Seed or warm-up are not
   taken for errors of the measured load.
 - **"Peak concurrency per instance"** is the highest number of simultaneous requests of an instance in a minute, averaged over the

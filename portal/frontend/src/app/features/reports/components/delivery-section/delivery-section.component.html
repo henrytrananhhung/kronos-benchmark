@@ -99,9 +99,15 @@
     }
 
     @if (!race() && series().length > 0) {
+      @if (noAnswer() > 0) {
+        <p class="note">
+          <strong>Ended</strong> also counts the {{ noAnswer() | measured }} requests without a
+          response: the numbers of a second do not tell them apart.
+        </p>
+      }
       <kronos-time-chart
         class="mt-4"
-        title="Throughput per second"
+        [title]="noAnswer() > 0 ? 'Requests per second' : 'Throughput per second'"
         unit="req/s"
         [lines]="throughput()"
         [load]="loadSeconds()"

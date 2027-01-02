@@ -43,14 +43,24 @@ describe('PerformanceSectionComponent', () => {
     const element = show(withMetrics({ total: reserve, byOperation: { reserve } }));
 
     expect(cellsOf(element.querySelector('table.outcomes'))).toEqual([
-      ['Operation', 'Planned', 'Sent', 'Successful', 'Expected refusals', 'Errors', 'No response'],
+      [
+        'Operation',
+        'Planned',
+        'Sent',
+        'Successful',
+        'Expected refusals',
+        'Error responses',
+        'No response',
+      ],
       ['Reservations', '140', '140', '80', '50', '7', '3'],
       // Planned and never sent is a gap of the delivery, not an operation outside the workload.
       ['Reading spaces', '40', '0', '0', '0', '0', '0'],
       ['Deposits', '20', '0', '0', '0', '0', '0'],
       ['All', '200', '140', '80', '50', '7', '3'],
     ]);
-    expect(wordsOf(element)).toContain('No response 3 requests ended with a timeout');
+    expect(wordsOf(element)).toContain(
+      'No response 3 requests ended with a failed or broken connection, or with a timeout.',
+    );
   });
 
   it('separates an operation outside the workload, and a plan that an older result lacks', () => {
@@ -170,6 +180,40 @@ describe('PerformanceSectionComponent', () => {
     ]);
   });
 
+  it('says what the latency measures: neither the opening of a connection nor a missing response', () => {
+    const element = show(executionOf());
+    expect(wordsOf(element)).toContain(
+      'From sending a request to the end of its response, network included. Opening a connection (DNS, TCP, TLS) is not part of it.',
+    );
+    expect(element.querySelector('.unanswered')).toBeNull();
+  });
+
+  it('shows no latency of 0 ms for connections that failed, in the table and in the chart', () => {
+    const latency = { samples: 200, min: 0, p50: 0, p95: 12, p99: 2_001, max: 2_001, mean: 46 };
+    const none = { samples: 4, min: 0, p50: 0, p95: 0, p99: 0, max: 0, mean: 0 };
+    const metrics = {
+      total: operationMetricsOf(200, { SUCCESS: 90, UNKNOWN: 110 }, { latency }),
+      byOperation: { deposit: operationMetricsOf(4, { UNKNOWN: 4 }, { latency: none }) },
+      series: seriesOf(20, (second) => (second === 4 ? { p50: 0, p95: 0, p99: 9 } : {})),
+    };
+    const fixture = create(withMetrics(metrics));
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(rowsOf(element, 'table.latency')).toEqual([
+      ['Deposits', '4', ...Array.from({ length: 5 }, () => 'No response')],
+      ['All', '200', '46.0', 'No response', '12.0', '2,001.0', '2,001.0'],
+    ]);
+    expect(wordsOf(element.querySelector('.unanswered'))).toContain(
+      '110 requests without a response are in these values',
+    );
+    expect(
+      chartsOf(fixture)[0]
+        .lines()
+        .map(({ values }) => values![4]),
+    ).toEqual([null, null, 9]);
+    expect(chartsOf(fixture)[0].lines()[0].values![5]).toBe(5);
+  });
+
   it('shows the opening apart from the rest, so that a slow start is not spread over the load', () => {
     const series = seriesOf(30, (second) =>
       second < 10
@@ -182,7 +226,7 @@ describe('PerformanceSectionComponent', () => {
         'Period',
         'Seconds',
         'Sent of planned',
-        'Errors',
+        'Unexpected errors',
         'Highest p95 of a second (ms)',
         'Highest p99 of a second (ms)',
         'Most open operations',
@@ -283,6 +327,9 @@ describe('PerformanceSectionComponent', () => {
     expect(note).toContain('reported that nothing is open 4.2 s after the load.');
     expect(note).toContain('compared to within 3 ms');
     expect(wordsOf(element.querySelector('table.outcomes thead'))).toContain('Not finished');
+    expect(wordsOf(element.querySelector('table.outcomes thead'))).toContain(
+      'Error responses, or failed later',
+    );
     expect(wordsOf(element)).toContain('these times end at the acceptance');
   });
 

@@ -18,23 +18,46 @@ export const PHASES: Record<Phase, string> = {
 const TICK_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1_800, 3_600];
 const MOST_TICKS = 9;
 
+/** In whole milliseconds, as exact as the recorded times. A sum of seconds with decimals can miss a border by less. */
+function millis(seconds: number): number {
+  return Math.round(seconds * 1_000);
+}
+
 /**
  * Where a moment lies, or a sample around it. A sample that only touches the measured load belongs to the benchmark. All
  * seconds count from the start of the measured load.
  */
 export function phaseOf(second: number, load: number, sampleSeconds = 0): Phase {
   const half = sampleSeconds / 2;
-  const end = Math.max(load, 0);
-  if (sampleSeconds > 0 ? second + half <= 0 : second < 0) {
+  const first = millis(second - half);
+  const last = millis(second + half);
+  const end = millis(Math.max(load, 0));
+  if (sampleSeconds > 0 ? last <= 0 : first < 0) {
     return 'PRE_LOAD';
   }
-  return (sampleSeconds > 0 ? second - half >= end : second > end) ? 'POST_LOAD' : 'BENCHMARK';
+  return (sampleSeconds > 0 ? first >= end : first > end) ? 'POST_LOAD' : 'BENCHMARK';
 }
 
 /** How many seconds of a sample lie inside the measured load. */
 export function secondsInside(second: number, load: number, sampleSeconds: number): number {
   const half = sampleSeconds / 2;
-  return Math.max(0, Math.min(second + half, load) - Math.max(second - half, 0));
+  const inside = Math.min(millis(second + half), millis(load)) - Math.max(millis(second - half), 0);
+  return Math.max(0, inside) / 1_000;
+}
+
+/**
+ * The exact middle of a sample. Google's minutes begin on the full minute, and the stored second of their middle is cut
+ * to a whole one, which would move a minute across a border of the load. Without a start, or when a sample does not begin
+ * on a full one, the stored second counts.
+ */
+export function exactMiddle(second: number, start: number | null, sampleSeconds: number): number {
+  if (start === null) {
+    return second;
+  }
+  const length = sampleSeconds * 1_000;
+  const stored = start + second * 1_000;
+  const middle = Math.ceil((stored - length / 2) / length) * length + length / 2;
+  return middle - stored < 1_000 ? (middle - start) / 1_000 : second;
 }
 
 /** "Second 12 of the benchmark", "Pre-load" or "Post-load". */

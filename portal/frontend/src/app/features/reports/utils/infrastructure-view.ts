@@ -52,10 +52,14 @@ export function infrastructureView(
     timing?.measuredFrom && timing.measuredTo
       ? (Date.parse(timing.measuredTo) - Date.parse(timing.measuredFrom)) / 1_000
       : 0;
+  const start = timing?.measuredFrom ?? timing?.loadStartedAt ?? null;
+  const during = { load, start: start === null ? null : Date.parse(start) };
   const resources = (infrastructure?.resources ?? []).map((resource) =>
-    resourceView(resource, workload.id),
+    resourceView(resource, workload.id, during),
   );
-  const kronos = infrastructure?.kronos ? resourceView(infrastructure.kronos, workload.id) : null;
+  const kronos = infrastructure?.kronos
+    ? resourceView(infrastructure.kronos, workload.id, during)
+    : null;
   const samples = recorded?.generator ?? [];
   const minutes = [...new Set(resources.flatMap(({ seconds }) => seconds))].sort((a, b) => a - b);
   const half = SAMPLE_SECONDS / 2;
@@ -65,7 +69,7 @@ export function infrastructureView(
   ];
   return {
     timing,
-    start: timing?.measuredFrom ?? timing?.loadStartedAt ?? null,
+    start,
     load,
     range: { from: Math.min(0, ...edges), to: Math.max(load, 1, ...edges) },
     resources,

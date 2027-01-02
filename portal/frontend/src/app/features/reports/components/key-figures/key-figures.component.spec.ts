@@ -97,6 +97,59 @@ describe('KeyFiguresComponent', () => {
     expect(card(12)).not.toContain('first 10 s');
   });
 
+  /** A connection that is refused ends at once, and the worker records it as ended after 0 ms. */
+  const refused = (unanswered: number) => {
+    const latency = { samples: 200, min: 0, p50: 0, p95: 20, p99: 30, max: 40 };
+    const outcomes = { SUCCESS: 200 - unanswered, UNKNOWN: unanswered };
+    const total = operationMetricsOf(200, outcomes, { latency });
+    return executionOf({
+      metrics: metricsOf({
+        total,
+        series: seriesOf(20, (at) => ({ completed: at === 19 ? 5 : 10 })),
+      }),
+    });
+  };
+
+  it('never presents requests without a response as completed throughput or as a latency', () => {
+    expect(show(refused(200)).cards).toEqual([
+      'Throughput 0.0 req/s completed per second, average of the measured 20 s 200 requests without a response do not count',
+      'Workload delivery 100.00% 200 of 200 planned requests sent, 0 not sent',
+      'Latency, p95 No response p50 No response · p99 No response end to end contains 200 requests without a response',
+      'Unexpected errors 200 100.0% of the sent requests 200 without a response',
+    ]);
+
+    const some = show(refused(110)).cards;
+    expect(some[0]).toContain('Throughput at least 4.3 req/s completed per second');
+    expect(some[2]).toContain('Latency, p95 20.0 ms p50 No response · p99 30.0 ms');
+  });
+
+  it('marks them in the table of several workloads too, and explains them once below it', () => {
+    const { element, rows } = show(raceOf(), refused(110));
+
+    expect(rows[2].slice(3)).toEqual([
+      'at least 4.3 req/s',
+      '100.00% 200 of 200',
+      '110 55.0% 110 without a response',
+      'No response',
+      '20.0 ms',
+      '30.0 ms',
+    ]);
+    expect(wordsOf(element.querySelector('.note'))).toContain(
+      'Requests without a response do not count in the throughput.',
+    );
+    expect(show(raceOf(), executionOf()).element.querySelector('.note')).toBeNull();
+  });
+
+  it('says that error responses count as completed, only when there are some', () => {
+    const total = operationMetricsOf(200, { SUCCESS: 150, TECHNICAL_ERROR: 50 });
+    const { cards } = show(executionOf({ metrics: metricsOf({ total }) }));
+
+    expect(cards[0]).toBe(
+      'Throughput 10.0 req/s completed per second, average of the measured 20 s error responses count as completed',
+    );
+    expect(show(refused(110)).cards[0]).not.toContain('error responses');
+  });
+
   it('never shows 0% for a single error, as a card and in the table', () => {
     const outcomes = { SUCCESS: 269_999, TECHNICAL_ERROR: 1 };
     const one = executionOf({

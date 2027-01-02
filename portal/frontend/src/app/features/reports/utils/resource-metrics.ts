@@ -12,7 +12,7 @@ import { INVALID_MEASUREMENT, signsInWords } from '~/shared/utils/signed';
 import { ChartLine } from '../components/time-chart/time-chart.component';
 import { UsageRow } from '../components/usage-table/usage-table.component';
 import { metricLabel, settingLabel, unitLabel } from './metric-labels';
-import { Phase, phaseOf, secondsInside } from './report-time';
+import { exactMiddle, Phase, phaseOf, secondsInside } from './report-time';
 
 /** What a reader compares first, in this order, for every kind of resource that has it. */
 const OVERVIEW = [
@@ -72,6 +72,7 @@ const MOMENTS = {
   AFTER_LOAD: 'after the load',
 };
 const NO_DATA = 'No data';
+const NO_FULL_MINUTE = 'No full minute';
 /** The configuration was read, and this limit is not in it: the default of Google counts, which is never guessed. */
 const NOT_SET = 'Default, not set';
 /** "db-custom-2-7680": a machine of Cloud SQL that is named by its processors and its megabytes. */
@@ -118,6 +119,7 @@ export interface ResourceView {
   latency: MetricRow[];
   /** Middle of each minute, in seconds since the start of the measured load. */
   seconds: number[];
+  /** With the same exact middles as the seconds. */
   metrics: InfrastructureMetric[];
   settings: ConfiguredValue[];
   /** Every reading of the configuration, in order. */
@@ -192,17 +194,33 @@ export function responsesByPhase(resource: ResourceView, load: number): Response
   });
 }
 
-export function resourceView(resource: InfrastructureResource, executionId: string): ResourceView {
-  const metrics =
-    resource.executions.find((execution) => execution.executionId === executionId)?.metrics ?? [];
+/**
+ * A resource during one workload. Needs the length of the measured load in seconds, and its start in milliseconds or null
+ * when nobody knows it.
+ */
+export function resourceView(
+  resource: InfrastructureResource,
+  executionId: string,
+  { load, start }: { load: number; start: number | null },
+): ResourceView {
+  const execution = resource.executions.find((one) => one.executionId === executionId);
+  const metrics = (execution?.metrics ?? []).map((metric) => ({
+    ...metric,
+    points: metric.points.map(({ second, value }) => ({
+      second: exactMiddle(second, start, SAMPLE_SECONDS),
+      value,
+    })),
+  }));
   const first = resource.configurations[0];
   const last = resource.configurations.at(-1);
   const settings = first?.settings ?? [];
   const seconds = [
     ...new Set(metrics.flatMap((metric) => metric.points.map(({ second }) => second))),
   ].sort((a, b) => a - b);
+  // A full minute for which Google has no value is missing data, not a missing minute.
+  const noAverage = minuteWindow(seconds, load).full.length > 0 ? NO_DATA : NO_FULL_MINUTE;
   const rows = (chosen: InfrastructureMetric[]) =>
-    chosen.map((metric) => row(metric, settings, seconds, resource));
+    chosen.map((metric) => row(metric, settings, seconds, resource, noAverage));
   const named = resource.configurations.map(({ settings: read }) =>
     read.map((setting) => ({
       label: settingLabel(resource.type, setting),
@@ -233,7 +251,7 @@ export function resourceView(resource: InfrastructureResource, executionId: stri
             : 'not read yet'
         }`,
     changes: resource.configurationChanged ? changes(resource) : [],
-    overview: overviewOf(metrics, settings, resource),
+    overview: overviewOf(metrics, settings, resource, noAverage),
     details: rows(inOrder(metrics.filter(({ group }) => group !== 'LATENCY'))),
     latency: rows(metrics.filter(({ group }) => group === 'LATENCY')),
     seconds,
@@ -304,6 +322,7 @@ function overviewOf(
   metrics: InfrastructureMetric[],
   settings: ConfiguredValue[],
   resource: InfrastructureResource,
+  noAverage: string,
 ): UsageRow[] {
   const others = metrics.filter(
     ({ id, essential }) => essential && !OVERVIEW.includes(id) && !WITH_RESPONSES.includes(id),
@@ -314,7 +333,7 @@ function overviewOf(
       return {
         id: metric.id,
         label: metricLabel(metric),
-        average: averageOf(metric),
+        average: averageOf(metric, noAverage),
         highest: amount(metric.highestMinute, metric.unit) ?? NO_DATA,
         p99: estimated ? (amount(estimated.highestMinute, estimated.unit) ?? NO_DATA) : null,
         configured: limitOf(metric, settings, resource),
@@ -325,10 +344,13 @@ function overviewOf(
 }
 
 /** For a column of averages. A percentile or a total is none, and stands in the appendix. */
-function averageOf({ aggregation, overall, unit }: InfrastructureMetric): string | null {
+function averageOf(
+  { aggregation, overall, unit }: InfrastructureMetric,
+  noAverage: string,
+): string | null {
   return aggregation === 'PERCENTILE' || aggregation === 'TOTAL'
     ? null
-    : (amount(overall, unit) ?? 'No full minute');
+    : (amount(overall, unit) ?? noAverage);
 }
 
 function inOrder(metrics: InfrastructureMetric[]): InfrastructureMetric[] {
@@ -342,6 +364,7 @@ function row(
   settings: ConfiguredValue[],
   seconds: number[],
   resource: InfrastructureResource,
+  noAverage: string,
 ): MetricRow {
   const values = new Map(metric.points.map(({ second, value }) => [second, value]));
   return {
@@ -350,7 +373,7 @@ function row(
     unit: unitLabel(metric.unit),
     kind: KINDS[metric.kind],
     aggregation: metric.aggregation ? AGGREGATIONS[metric.aggregation] : '',
-    overall: amount(metric.overall, metric.unit) ?? 'No full minute',
+    overall: amount(metric.overall, metric.unit) ?? noAverage,
     highest: amount(metric.highestMinute, metric.unit) ?? NO_DATA,
     configured: limitOf(metric, settings, resource),
     missing: metric.missing ? MISSING_REASONS[metric.missing] : null,

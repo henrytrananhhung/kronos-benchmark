@@ -3,6 +3,7 @@ import { ExecutionResult } from '~/shared/models/result.model';
 import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
 import { deliveryOf, warnedShortfall } from '~/features/reports/utils/delivery-share';
 import {
+  endedLabel,
   isRace,
   lateResponses,
   loadRows,
@@ -31,6 +32,9 @@ export class DeliverySectionComponent {
   protected readonly shortfall = computed(() => warnedShortfall(this.execution()) !== null);
   protected readonly rows = computed(() => loadRows(this.execution()));
   protected readonly late = computed(() => lateResponses(this.execution()));
+  protected readonly noAnswer = computed(
+    () => this.execution().metrics?.total.outcomes.UNKNOWN ?? 0,
+  );
   /** Where the load fell behind most. With everything sent, a weak second is only the jitter of single requests. */
   protected readonly lowest = computed(() =>
     this.race() || !this.delivery()?.missing ? null : lowestDelivery(this.series()),
@@ -48,7 +52,7 @@ export class DeliverySectionComponent {
     { label: 'Planned', values: this.series().map(({ scheduled }) => scheduled), target: true },
     { label: 'Sent', values: this.series().map(({ submitted }) => submitted) },
     {
-      label: this.execution().metrics?.completion ? 'Finished' : 'Completed',
+      label: endedLabel(this.execution().metrics),
       values: this.series().map(({ completed }) => completed),
     },
   ]);

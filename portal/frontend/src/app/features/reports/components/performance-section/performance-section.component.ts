@@ -9,12 +9,20 @@ import {
   errorDetails,
   isRace,
   latencyRows,
+  LatencyValue,
+  NO_RESPONSE,
   openingAndRest,
   outcomeRows,
   refusalReasons,
+  secondsOf,
 } from '~/features/reports/utils/execution-figures';
 import { ChartView } from '~/features/reports/utils/infrastructure-view';
 import { ChartListComponent } from '../chart-list/chart-list.component';
+
+/** A gap in the line: a second without any response has no latency. */
+function point(value: LatencyValue): number | null {
+  return value === NO_RESPONSE ? null : value;
+}
 
 /** How the application responded during one workload: outcomes, latency and the opening. Measured by Kronos, not judged. */
 @Component({
@@ -58,7 +66,7 @@ export class PerformanceSectionComponent {
       : [];
   });
 
-  private readonly series = computed(() => this.execution().metrics?.series ?? []);
+  private readonly series = computed(() => secondsOf(this.execution().metrics));
   protected readonly loadSeconds = computed(
     () => this.execution().workload.durationSeconds ?? this.series().length,
   );
@@ -77,9 +85,9 @@ export class PerformanceSectionComponent {
         unit: 'ms',
         logarithmic: true,
         lines: [
-          { label: 'p50', values: series.map(({ p50 }) => p50) },
-          { label: 'p95', values: series.map(({ p95 }) => p95) },
-          { label: 'p99', values: series.map(({ p99 }) => p99) },
+          { label: 'p50', values: series.map(({ p50 }) => point(p50)) },
+          { label: 'p95', values: series.map(({ p95 }) => point(p95)) },
+          { label: 'p99', values: series.map(({ p99 }) => point(p99)) },
         ],
       },
       {

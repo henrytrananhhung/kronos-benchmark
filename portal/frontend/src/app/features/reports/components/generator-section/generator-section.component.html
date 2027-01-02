@@ -77,6 +77,12 @@
         </div>
       }
     </dl>
+    <p class="note">
+      Requests without a usable response{{
+        generator.network ? ', connections, TCP segments and traffic' : ''
+      }}
+      are counted in the whole test, warm-up included, not only in the measured load.
+    </p>
   }
 
   @if (charts().length > 0 || machine().length > 0) {

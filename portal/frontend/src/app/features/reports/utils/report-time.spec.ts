@@ -1,6 +1,7 @@
 import {
   clockTime,
   elapsedTime,
+  exactMiddle,
   momentInWords,
   partlyInside,
   phaseOf,
@@ -32,6 +33,13 @@ describe('phaseOf', () => {
     expect(phaseOf(second, 180, 60)).toBe(phase);
   });
 
+  it('does not lose a border to the calculation with parts of a second', () => {
+    expect(phaseOf(-29.999, 180.137, 60)).toBe('BENCHMARK');
+    expect(phaseOf(210.136, 180.137, 60)).toBe('BENCHMARK');
+    expect(phaseOf(210.137, 180.137, 60)).toBe('POST_LOAD');
+    expect(secondsInside(150.137, 180.137, 60)).toBe(60);
+  });
+
   it('gives a race, which has hardly any length, the minute around it', () => {
     expect([-45, 15, 75].map((second) => phaseOf(second, 0, 60))).toEqual([
       'PRE_LOAD',
@@ -46,6 +54,23 @@ describe('secondsInside', () => {
     expect([-44, 16, 76, 196, 256].map((second) => secondsInside(second, 180, 60))).toEqual([
       0, 46, 60, 14, 0,
     ]);
+  });
+});
+
+describe('exactMiddle', () => {
+  const start = Date.parse('2026-12-20T10:00:59.204Z');
+
+  it('gives back the part of a second that the stored middle of a minute lost', () => {
+    // The minute from 10:01:00 to 10:02:00 has its middle 30.796 s after the start, stored as 30.
+    expect([-30, 30, 90].map((second) => exactMiddle(second, start, 60))).toEqual([
+      -29.204, 30.796, 90.796,
+    ]);
+  });
+
+  it('changes nothing that is exact, has no start, or is no minute of Google', () => {
+    expect(exactMiddle(20, Date.parse('2026-12-20T10:00:10Z'), 60)).toBe(20);
+    expect(exactMiddle(30, null, 60)).toBe(30);
+    expect(exactMiddle(12, start, 60)).toBe(12);
   });
 });
 

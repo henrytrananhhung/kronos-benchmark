@@ -66,7 +66,7 @@ export function generatorConclusion(
   const errors = transportErrors(execution);
   if (errors) {
     unclear.push(
-      `Requests without a usable response: ${errors}. The network, Kronos or the application can be the cause.`,
+      `Requests without a usable response in the whole test, warm-up included: ${errors}. The network, Kronos or the application can be the cause.`,
     );
   }
   if (!generator) {

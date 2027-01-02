@@ -33,6 +33,7 @@ export class KeyFiguresComponent {
   );
   /** The only workload of this run, for the cards. */
   protected readonly single = computed(() => (this.rows().length === 1 ? this.rows()[0] : null));
+  protected readonly unanswered = computed(() => this.rows().some(({ noAnswer }) => noAnswer > 0));
   /** "HTTP 503, HTTP 500": the statuses of the errors of a single workload, each once. */
   protected readonly statuses = computed(() => {
     const total = this.executions()[0]?.metrics?.total;

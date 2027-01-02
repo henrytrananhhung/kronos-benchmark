@@ -19,10 +19,15 @@ const setting = (id: string, value: string, unit?: string): ConfiguredValue => (
   value,
   unit,
 });
-const view = (metrics: InfrastructureMetric[], changes: Partial<InfrastructureResource> = {}) =>
+const view = (
+  metrics: InfrastructureMetric[],
+  changes: Partial<InfrastructureResource> = {},
+  load = 180,
+) =>
   resourceView(
     resourceOf({ executions: [{ executionId: 'sustained-1', metrics }], ...changes }),
     'sustained-1',
+    { load, start: null },
   );
 
 describe('minuteWindow', () => {
@@ -181,8 +186,18 @@ describe('the overview of a resource', () => {
     expect(overview[1]).toMatchObject({ average: '0%', highest: '0%', missing: null });
   });
 
-  it('has no average without a full minute', () => {
-    expect(view([metricOf({ overall: null })]).overview[0].average).toBe('No full minute');
+  it('tells a load without a full minute from a full minute without a value', () => {
+    const averages = (load: number) => {
+      const { overview, details } = view(
+        [metricOf({ overall: null }), metricOf({ id: 'memory' })],
+        {},
+        load,
+      );
+      return [overview[0].average, details[0].overall];
+    };
+
+    expect(averages(20)).toEqual(['No full minute', 'No full minute']);
+    expect(averages(180)).toEqual(['No data', 'No data']);
   });
 
   it('never calls a percentile or a total an average: both stand in the details as what they are', () => {

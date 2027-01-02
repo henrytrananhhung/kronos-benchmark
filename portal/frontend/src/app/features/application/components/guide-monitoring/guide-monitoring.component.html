@@ -107,8 +107,8 @@
   <dd>
     Google measures once per minute, so shorter peaks stay invisible. The average covers only the
     minutes that lie completely inside the measured load. The highest sample also counts the minutes
-    at its edges. A race is shorter than one minute: it often has no average, and its values cannot
-    show the burst.
+    at its edges. A minute for which Google has no value is left out. A race is shorter than one
+    minute: it often has no average, and its values cannot show the burst.
   </dd>
   <dt>Peak concurrency per instance</dt>
   <dd>
@@ -130,6 +130,8 @@
   <dd>
     In every report, also without Google Cloud: the processor, memory, network and virtual users of
     Kronos itself, and whether there is a sign that Kronos was the limit. “No sign” is not a proof.
+    Requests without a usable response, connections and traffic are counted there in the whole test,
+    warm-up included.
   </dd>
   <dt>Two high values at the same time</dt>
   <dd>They make a cause likely. They do not prove it.</dd>

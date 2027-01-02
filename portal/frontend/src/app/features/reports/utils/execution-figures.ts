@@ -7,6 +7,7 @@ import {
 import {
   ExecutionResult,
   Matches,
+  Metrics,
   OperationMetrics,
   Second,
   Workload,
@@ -45,6 +46,66 @@ export function mixInWords(mix: OperationMix): string {
     .join(', ');
 }
 
+/** Stands in the place of a latency that only requests without a response decide. */
+export const NO_RESPONSE = 'No response';
+/** In milliseconds. Null: not recorded. */
+export type LatencyValue = number | typeof NO_RESPONSE | null;
+
+/**
+ * A latency as the report shows it. The measurements contain requests without a response: with 0 ms when no connection was
+ * made, which no response ever takes, otherwise with the time until it broke or timed out. Where nothing else is behind a
+ * value, it is no latency.
+ */
+function latencyOf(
+  value: number | null | undefined,
+  noAnswer: number,
+  sent = Infinity,
+): LatencyValue {
+  return noAnswer > 0 && (value === 0 || noAnswer >= sent) ? NO_RESPONSE : (value ?? null);
+}
+
+/** One second of the load as the report shows it. */
+export type LoadSecond = Omit<Second, 'p50' | 'p95' | 'p99'> &
+  Record<'p50' | 'p95' | 'p99', LatencyValue>;
+
+export function secondsOf(metrics: Metrics | null): LoadSecond[] {
+  const noAnswer = metrics?.total.outcomes.UNKNOWN ?? 0;
+  return (metrics?.series ?? []).map((second) => ({
+    ...second,
+    p50: latencyOf(second.p50, noAnswer),
+    p95: latencyOf(second.p95, noAnswer),
+    p99: latencyOf(second.p99, noAnswer),
+  }));
+}
+
+/**
+ * What the numbers of a second call "completed". They count every request that ended in it, also without a response, and
+ * do not tell them apart. So they are called completed only when every request got a response.
+ */
+export function endedLabel(metrics: Metrics | null): string {
+  if ((metrics?.total.outcomes.UNKNOWN ?? 0) > 0) {
+    return 'Ended';
+  }
+  return metrics?.completion ? 'Finished' : 'Completed';
+}
+
+/**
+ * How many requests were completed while a constant load ran, for its throughput. With requests that ended without a
+ * response only the limits are known, because nobody recorded which of them ended before the load did.
+ */
+function completedDuringLoad({ series, submitted, total: { outcomes } }: Metrics): {
+  least: number;
+  most: number;
+} {
+  const ended = sum(series, ({ completed }) => completed);
+  const { UNKNOWN: noAnswer, PENDING: open } = outcomes;
+  if (noAnswer <= 0) {
+    return { least: ended, most: ended };
+  }
+  const most = Math.min(ended, submitted - noAnswer - open);
+  return { least: Math.min(most, Math.max(0, ended - noAnswer)), most };
+}
+
 /** What a reader compares first. Null: not recorded, or not part of this kind of workload. */
 export interface KeyFigures {
   id: string;
@@ -52,19 +113,22 @@ export interface KeyFigures {
   verdict: Verdict;
   correctness: Verdict | null;
   delivery: Delivery | null;
-  /** Completed per second of the measured load. A race has no constant rate. */
+  /** Completed per second of the measured load: requests with a response. A race has no constant rate. */
   throughput: number | null;
+  /** Whether it is only the lower limit, because some requests ended without a response. */
+  atLeast: boolean;
   seconds: number | null;
   /** Between the first and the last request of a race, in milliseconds. */
   launchSpread: number | null;
-  p50: number | null;
-  p95: number | null;
-  p99: number | null;
+  p50: LatencyValue;
+  p95: LatencyValue;
+  p99: LatencyValue;
   /** p95 until accepted work was finished, by the audit. Null when nothing was accepted for later. */
   completionP95: number | null;
-  /** Answers that were errors, and requests without an answer. Refusals for a business reason are neither. */
+  /** Error responses, and requests without a response. Expected refusals are neither. */
   errors: number | null;
   errorRate: number | null;
+  errorResponses: number;
   noAnswer: number;
   /** How many of the errors came in the first 10 seconds. Null when the course of the load is not recorded. */
   openingErrors: number | null;
@@ -76,26 +140,29 @@ export function keyFigures(execution: ExecutionResult): KeyFigures {
   const series = metrics?.series ?? [];
   const latency = metrics?.total.latency;
   const errors = metrics ? errorCount(metrics.total) : null;
+  const noAnswer = metrics?.total.outcomes.UNKNOWN ?? 0;
+  const completed = !race && metrics && series.length > 0 ? completedDuringLoad(metrics) : null;
   return {
     id: workload.id,
     race,
     verdict: execution.verdict,
     correctness: execution.correctness ?? null,
     delivery: deliveryOf(metrics),
-    throughput:
-      !race && series.length > 0 ? sum(series, (second) => second.completed) / series.length : null,
+    throughput: completed && completed.least / series.length,
+    atLeast: completed !== null && completed.least < completed.most,
     seconds: race ? null : series.length || null,
     launchSpread: metrics?.launchSpreadMillis ?? null,
-    p50: latency?.p50 ?? null,
-    p95: latency?.p95 ?? null,
-    p99: latency?.p99 ?? null,
+    p50: latencyOf(latency?.p50, noAnswer, metrics?.submitted),
+    p95: latencyOf(latency?.p95, noAnswer, metrics?.submitted),
+    p99: latencyOf(latency?.p99, noAnswer, metrics?.submitted),
     completionP95: metrics?.completion?.total.latency.p95 ?? null,
     errors,
     errorRate:
       metrics && errors !== null && metrics.submitted > 0
         ? (errors / metrics.submitted) * 100
         : null,
-    noAnswer: metrics?.total.outcomes.UNKNOWN ?? 0,
+    errorResponses: (errors ?? 0) - noAnswer,
+    noAnswer,
     openingErrors:
       race || series.length <= BLOCK_SECONDS
         ? null
@@ -103,7 +170,7 @@ export function keyFigures(execution: ExecutionResult): KeyFigures {
   };
 }
 
-/** One of the four counts of the load on its way from the plan to the business result. */
+/** One of the counts of the load on its way from the plan to the business result. */
 export interface LoadRow {
   label: string;
   count: number;
@@ -113,7 +180,7 @@ export interface LoadRow {
   meaning: string;
 }
 
-/** Planned, sent, completed and with a business result: four different counts, each with what it means. */
+/** Planned, sent, without a response, completed and with a business result: each count with what it means. */
 export function loadRows({ metrics, workload }: ExecutionResult): LoadRow[] {
   if (!metrics) {
     return [];
@@ -129,11 +196,20 @@ export function loadRows({ metrics, workload }: ExecutionResult): LoadRow[] {
   });
   return [
     row('Planned', metrics.scheduled, 'Requests of the measured load'),
-    row('Sent', metrics.submitted, 'Requests that Kronos sent within the measured load'),
+    row(
+      'Sent',
+      metrics.submitted,
+      'Requests that Kronos attempted within the measured load, also when the connection failed',
+    ),
+    row(
+      NO_RESPONSE,
+      outcomes.UNKNOWN,
+      'Failed or broken connection, or timeout. Whether the request reached the application is not known',
+    ),
     row(
       'Completed',
       metrics.submitted - outcomes.UNKNOWN,
-      'Requests with any response, also an error',
+      'Requests with an HTTP response, also an error response',
     ),
     row(
       'Business result',
@@ -145,16 +221,16 @@ export function loadRows({ metrics, workload }: ExecutionResult): LoadRow[] {
 
 /**
  * Responses that came after the end of a constant load. They are completed requests, but not part of its throughput, so
- * the two numbers differ by them.
+ * the two numbers differ by them. Zero also when nobody can count them.
  */
 export function lateResponses({ metrics, workload }: ExecutionResult): number {
   // Work that is finished later has a section of its own.
   if (!metrics || isRace(workload) || metrics.completion || metrics.series.length === 0) {
     return 0;
   }
-  const { UNKNOWN: unanswered, PENDING: open } = metrics.total.outcomes;
-  const duringLoad = sum(metrics.series, ({ completed }) => completed);
-  return Math.max(0, metrics.submitted - unanswered - open - duringLoad);
+  const { UNKNOWN: noAnswer, PENDING: open } = metrics.total.outcomes;
+  const { least, most } = completedDuringLoad(metrics);
+  return least < most ? 0 : Math.max(0, metrics.submitted - noAnswer - open - least);
 }
 
 /** What became of the requests of one operation. */
@@ -167,6 +243,7 @@ export interface OutcomeRow {
   sent: number;
   successful: number;
   refused: number;
+  /** Error responses, and accepted work that failed later. */
   errors: number;
   noAnswer: number;
   /** Accepted, and without a known end. */
@@ -251,11 +328,11 @@ export interface LatencyRow {
   label: string;
   overall: boolean;
   requests: number | null;
-  mean: number | null;
-  p50: number | null;
-  p95: number | null;
-  p99: number | null;
-  max: number | null;
+  mean: LatencyValue;
+  p50: LatencyValue;
+  p95: LatencyValue;
+  p99: LatencyValue;
+  max: LatencyValue;
 }
 
 /**
@@ -266,16 +343,20 @@ export function latencyRows({ metrics }: ExecutionResult): LatencyRow[] {
   if (!metrics) {
     return [];
   }
-  const row = (label: string, overall: boolean, { latency }: OperationMetrics) => ({
-    label,
-    overall,
-    requests: latency?.samples ?? null,
-    mean: latency?.mean ?? null,
-    p50: latency?.p50 ?? null,
-    p95: latency?.p95 ?? null,
-    p99: latency?.p99 ?? null,
-    max: latency?.max ?? null,
-  });
+  const row = (label: string, overall: boolean, value: OperationMetrics) => {
+    const { latency, outcomes, submitted } = value;
+    const shown = (one: number | null | undefined) => latencyOf(one, outcomes.UNKNOWN, submitted);
+    return {
+      label,
+      overall,
+      requests: latency?.samples ?? null,
+      mean: shown(latency?.mean),
+      p50: shown(latency?.p50),
+      p95: shown(latency?.p95),
+      p99: shown(latency?.p99),
+      max: shown(latency?.max),
+    };
+  };
   return [
     ...Object.entries(metrics.byOperation).map(([name, value]) =>
       row(operationTitle(name), false, value),
@@ -290,17 +371,19 @@ export interface Block {
   to: number;
   planned: number;
   sent: number;
+  /** Requests that ended, see endedLabel. */
   completed: number;
+  /** Error responses and requests without a response. */
   errors: number;
   /** Sent of planned, in percent. Null when nothing was planned. */
   delivery: number | null;
   /** The highest of the values of single seconds, never a percentile of the block. */
-  highestP95: number | null;
-  highestP99: number | null;
+  highestP95: LatencyValue;
+  highestP99: LatencyValue;
   mostOpen: number;
 }
 
-export function blocksOf(series: Second[]): Block[] {
+export function blocksOf(series: LoadSecond[]): Block[] {
   const blocks: Block[] = [];
   for (let from = 0; from < series.length; from += BLOCK_SECONDS) {
     blocks.push(block(series.slice(from, from + BLOCK_SECONDS), from));
@@ -312,7 +395,7 @@ export function blocksOf(series: Second[]): Block[] {
 export function openingAndRest({ metrics, workload }: ExecutionResult): (Block & {
   label: string;
 })[] {
-  const series = metrics?.series ?? [];
+  const series = secondsOf(metrics);
   return isRace(workload) || series.length <= BLOCK_SECONDS
     ? []
     : [
@@ -322,7 +405,7 @@ export function openingAndRest({ metrics, workload }: ExecutionResult): (Block &
 }
 
 /** The lowest delivery of a block of 10 seconds and of a single second. A local gap stays visible. */
-export function lowestDelivery(series: Second[]) {
+export function lowestDelivery(series: LoadSecond[]) {
   const seconds = series
     .filter((second) => second.scheduled > 0)
     .map((second) => ({
@@ -371,10 +454,14 @@ export function matchRows({ metrics, matching }: ExecutionResult): MatchRow[] {
   });
 }
 
-function block(seconds: Second[], from: number): Block {
-  const highest = (value: (second: Second) => number | null) => {
-    const values = seconds.map(value).filter((found): found is number => found !== null);
-    return values.length === 0 ? null : Math.max(...values);
+function block(seconds: LoadSecond[], from: number): Block {
+  const highest = (value: (second: LoadSecond) => LatencyValue) => {
+    const found = seconds.map(value);
+    const values = found.filter((one) => typeof one === 'number');
+    if (values.length > 0) {
+      return Math.max(...values);
+    }
+    return found.includes(NO_RESPONSE) ? NO_RESPONSE : null;
   };
   const planned = sum(seconds, (second) => second.scheduled);
   const sent = sum(seconds, (second) => second.submitted);

@@ -126,6 +126,18 @@ export class InfrastructureSectionComponent {
     this.view().resources.filter(({ overview }) => overview.length > 0),
   );
 
+  /** Whether any value belongs to the benchmark. Without one, there is nothing to explain about it. */
+  protected readonly sampled = computed(() => this.view().minutes.touching.length > 0);
+  /** Whether Google has no value for some minute of the benchmark, although it has others of the same measurement. */
+  protected readonly gaps = computed(() => {
+    const { resources, minutes } = this.view();
+    return resources.some(({ metrics }) =>
+      metrics.some(({ points }) =>
+        points.some(({ second, value }) => value === null && minutes.touching.includes(second)),
+      ),
+    );
+  });
+
   /** "2 full minutes, 12:28:00 to 12:30:00", or null without any. */
   protected readonly fullMinutes = computed(() => {
     const { minutes, start } = this.view();

@@ -111,7 +111,7 @@ describe('InfrastructureSectionComponent', () => {
         ['Peak concurrency per instance', '36.7', '97.5', '205', '200'],
       ],
     ]);
-    expect(text).toContain('Google samples once per minute, so a shorter peak stays invisible');
+    expect(text).toContain('Google has one value per minute, so a shorter peak stays invisible');
     expect(text).toMatch(/Avg covers only the 2 full minutes, \d\d:\d0:00 to \d\d:\d2:00\./);
     expect(text).toContain('Max is the highest 1-min value of the 2 minutes that touch');
     expect(text).toContain(
@@ -213,6 +213,40 @@ describe('InfrastructureSectionComponent', () => {
       ['Memory utilization', '0%', '0%', 'n/a'],
       ['Connections', 'No data. Kronos has no permission to read it', 'Default, not set'],
     ]);
+  });
+
+  it('says nothing about minutes when Google gave no value at all', () => {
+    const missing = metricOf({
+      missing: 'NO_PERMISSION',
+      overall: null,
+      highestMinute: null,
+      points: [],
+    });
+    const resource = resourceOf({
+      status: 'UNAVAILABLE',
+      executions: [{ executionId: 'sustained-1', metrics: [missing] }],
+    });
+    const { element, text, tables } = show(
+      infrastructureOf({ status: 'UNAVAILABLE', resources: [resource] }),
+    );
+
+    expect(tables[0][0][1]).toBe('No data. Kronos has no permission to read it');
+    expect(element.querySelector('.sampling')).toBeNull();
+    expect(text).not.toMatch(/No minute|0 minutes|helps to find a cause/);
+  });
+
+  it('says that a minute without a value is left out, only when there is one', () => {
+    const note = (value: number | null) => {
+      const points = [30, 90].map((second) => ({ second, value: second === 90 ? value : 40 }));
+      const metrics = [metricOf({ points })];
+      const { element } = show(
+        withResources(resourceOf({ executions: [{ executionId: 'sustained-1', metrics }] })),
+      );
+      return wordsOf(element.querySelector('.sampling'));
+    };
+
+    expect(note(null)).toContain('A minute without a value from Google is left out.');
+    expect(note(41)).not.toContain('left out');
   });
 
   it('explains a race without a full minute, and shows the highest sample only', () => {

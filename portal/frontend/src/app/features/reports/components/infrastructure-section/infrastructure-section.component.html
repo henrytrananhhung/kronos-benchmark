@@ -22,7 +22,7 @@
             updates by itself.
           }
         }
-        @if (measured().length > 0) {
+        @if (sampled()) {
           It helps to find a cause and never changes the verdict.
         }
       </span>
@@ -74,9 +74,9 @@
     </section>
   }
 
-  @if (measured().length > 0) {
+  @if (sampled()) {
     <p class="note sampling">
-      Google samples once per minute, so a shorter peak stays invisible.
+      Google has one value per minute, so a shorter peak stays invisible.
       @if (fullMinutes(); as full) {
         <strong>Avg</strong> covers only the {{ full }}.
       } @else {
@@ -88,6 +88,9 @@
       } @else {
         the highest 1-min value of the {{ shared.minutes.touching.length }} minutes that touch the
         benchmark.
+      }
+      @if (gaps()) {
+        A minute without a value from Google is left out.
       }
       @if (concurrency()) {
         <strong>Peak concurrency</strong> is the highest number of simultaneous requests of an

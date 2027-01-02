@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { MeasuredPipe } from './measured.pipe';
 
 describe('MeasuredPipe', () => {
-  function shown(value: number | null | undefined, digits?: string, unit?: string) {
+  function shown(value: number | string | null | undefined, digits?: string, unit?: string) {
     return TestBed.runInInjectionContext(() => new MeasuredPipe()).transform(value, digits, unit);
   }
 
@@ -13,6 +13,10 @@ describe('MeasuredPipe', () => {
     expect(shown(99.95, '1.2-2', '%')).toBe('99.95%');
     expect(shown(null, '1.0-1', ' ms')).toBeNull();
     expect(shown(undefined)).toBeNull();
+  });
+
+  it('leaves words in the place of a number as they are, without a unit', () => {
+    expect(shown('No response', '1.1-1', ' ms')).toBe('No response');
   });
 
   it('keeps a number and its unit on one line', () => {

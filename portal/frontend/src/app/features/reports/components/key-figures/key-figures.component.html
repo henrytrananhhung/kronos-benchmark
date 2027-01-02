@@ -12,12 +12,23 @@
         } @else {
           <div>
             <dt>Throughput</dt>
-            <dd>{{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}</dd>
+            <dd>
+              {{ row.atLeast ? 'at least ' : ''
+              }}{{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}
+            </dd>
             @if (row.throughput !== null) {
               <dd class="more">
                 {{ row.completionP95 === null ? 'completed' : 'finished' }} per second, average of
                 the measured {{ row.seconds | measured: '1.0-3' : ' s' }}
               </dd>
+              @if (row.errorResponses > 0) {
+                <dd class="more">error responses count as completed</dd>
+              }
+              @if (row.noAnswer > 0) {
+                <dd class="more">
+                  {{ row.noAnswer | measured }} requests without a response do not count
+                </dd>
+              }
             }
           </div>
         }
@@ -44,6 +55,9 @@
           <dd class="more">
             end to end{{ row.completionP95 === null ? '' : ', until the request was accepted' }}
           </dd>
+          @if (row.noAnswer > 0) {
+            <dd class="more">contains {{ row.noAnswer | measured }} requests without a response</dd>
+          }
           @if (row.completionP95 !== null) {
             <dd class="more">
               until the work was finished: p95 {{ row.completionP95 | measured: '1.0-0' : ' ms' }}
@@ -114,7 +128,8 @@
                   @if (row.race) {
                     <span class="muted">n/a, one burst</span>
                   } @else {
-                    {{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}
+                    {{ row.atLeast ? 'at least ' : ''
+                    }}{{ (row.throughput | measured: '1.1-1' : ' req/s') ?? 'Not recorded' }}
                   }
                 </td>
                 <td class="number">
@@ -132,6 +147,9 @@
                   {{ row.errors | measured }}
                   @if (row.errorRate !== null) {
                     <div class="muted">{{ amount(row.errorRate, '%') }}</div>
+                  }
+                  @if (row.noAnswer > 0) {
+                    <div class="muted">{{ row.noAnswer | measured }} without a response</div>
                   }
                 </td>
                 <td class="number">
@@ -151,5 +169,11 @@
         </tbody>
       </table>
     </div>
+    @if (unanswered()) {
+      <p class="note">
+        Requests without a response do not count in the throughput. The latencies contain them: with
+        0 ms when no connection was made, otherwise with the time until it broke or timed out.
+      </p>
+    }
   }
 </section>

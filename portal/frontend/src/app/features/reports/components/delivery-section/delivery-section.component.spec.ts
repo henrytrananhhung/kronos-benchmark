@@ -34,7 +34,7 @@ describe('DeliverySectionComponent', () => {
       metrics: metricsOf(metrics),
     });
 
-  it('counts planned, sent, completed and business results apart', () => {
+  it('counts planned, sent, unanswered, completed and business results apart', () => {
     const outcomes = { SUCCESS: 700, REJECTED: 200, PENDING: 50, TECHNICAL_ERROR: 20, UNKNOWN: 10 };
     const { stages } = show(
       reported({
@@ -50,6 +50,7 @@ describe('DeliverySectionComponent', () => {
       ['Stage', 'Requests', '% of planned', 'Avg req/s'],
       ['Planned', '1,000', '100.00%', '100.0'],
       ['Sent', '980', '98.00%', '98.0'],
+      ['No response', '10', '1.00%', '1.0'],
       ['Completed', '970', '97.00%', '97.0'],
       ['Business result', '900', '90.00%', '90.0'],
     ]);
@@ -142,6 +143,17 @@ describe('DeliverySectionComponent', () => {
     expect(chart.load()).toBe(20);
     expect(chart.start()).toBe(timing.measuredFrom);
     expect(chart.alone()).toBe(true);
+  });
+
+  it('does not call the line of the seconds "Completed" when requests got no response', () => {
+    const total = operationMetricsOf(200, { SUCCESS: 180, UNKNOWN: 20 });
+    const { element, charts } = show(executionOf({ metrics: metricsOf({ total }) }));
+
+    expect(charts[0].title()).toBe('Requests per second');
+    expect(charts[0].lines().map(({ label }) => label)).toEqual(['Planned', 'Sent', 'Ended']);
+    expect(wordsOf(element.querySelector('.note'))).toBe(
+      'Ended also counts the 20 requests without a response: the numbers of a second do not tell them apart.',
+    );
   });
 
   it('has the spread of the start for a race, and neither a rate nor a chart', () => {

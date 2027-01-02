@@ -211,6 +211,10 @@ Runs and results:
 - An application that refuses Seed while other reservations exist cannot be benchmarked again before its kept data is cleaned up.
 - A run whose worker died shows RUNNING until a worker starts, the next run begins or `recover` completes it. A run that never
   started shows no application or workload in the history.
+- The worker stores a request without a response as ended in the numbers of each second, and with its time, 0 ms when no
+  connection was made, in the latencies. `result.json` does not say which requests never left Kronos; only `records.txt` has their
+  error codes. The report marks these numbers ([workloads](workloads.md#how-a-result-is-judged)). Exact ones need a change of the
+  worker, which is not decided.
 - k6 counts dropped iterations over the whole test, warm-up included, so the share of a shortfall that they explain is an upper
   bound. Lost records are caught separately (`reconciliation.records`).
 - Older results call a shortfall "a limit of the load generator", which their numbers do not show. The report leaves that out

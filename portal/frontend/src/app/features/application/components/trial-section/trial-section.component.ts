@@ -169,7 +169,7 @@ export class TrialSectionComponent {
     // Errors never change the verdict when the stored state is right (decision 103), so the words name them.
     const errors = runErrors(result);
     return result.verdict === 'PASS' && errors > 0
-      ? `Passed, with ${count(errors, 'error', 'errors')}`
+      ? `Passed, with ${count(errors, 'unexpected error', 'unexpected errors')}`
       : VERDICT_WORDS[result.verdict];
   });
   private readonly casesKey = computed(() => {

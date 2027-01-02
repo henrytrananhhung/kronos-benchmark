@@ -6,7 +6,13 @@ import { ExecutionResult } from '~/shared/models/result.model';
 import { MeasuredPipe } from '~/features/reports/pipes/measured.pipe';
 import { SignsInWordsPipe } from '~/features/reports/pipes/signs-in-words.pipe';
 import { foundText } from '~/features/reports/utils/check-text';
-import { blocksOf, isRace, matchRows } from '~/features/reports/utils/execution-figures';
+import {
+  blocksOf,
+  endedLabel,
+  isRace,
+  matchRows,
+  secondsOf,
+} from '~/features/reports/utils/execution-figures';
 import { clockTime, timeZoneAt } from '~/features/reports/utils/report-time';
 import { countsInWords } from '~/features/reports/utils/requirement-groups';
 import { ChecksTableComponent } from '../checks-table/checks-table.component';
@@ -48,11 +54,12 @@ export class ReportAppendixComponent {
     return audit ? foundText(audit.actual) : null;
   });
   protected readonly series = computed(() =>
-    this.race() ? [] : (this.execution().metrics?.series ?? []),
+    this.race() ? [] : secondsOf(this.execution().metrics),
   );
   protected readonly blocks = computed(() => blocksOf(this.series()));
-  protected readonly completed = computed(() =>
-    this.execution().metrics?.completion ? 'Finished' : 'Completed',
+  protected readonly ended = computed(() => endedLabel(this.execution().metrics));
+  protected readonly noAnswer = computed(
+    () => this.execution().metrics?.total.outcomes.UNKNOWN ?? 0,
   );
   /** "GMT+7", or null for a result without recorded times. */
   protected readonly timeZone = computed(() => {

@@ -96,7 +96,19 @@ describe('GeneratorSectionComponent', () => {
       'Requests without a usable response timeout 1,200, connection failed 3',
     );
     expect(wordsOf(conclusion)).toContain(
-      'The network, Kronos or the application can be the cause',
+      'Requests without a usable response in the whole test, warm-up included: timeout 1,200, connection failed 3. The network, Kronos or the application can be the cause',
+    );
+  });
+
+  it('says that these counts are of the whole test, unlike those of the measured load', () => {
+    const noteOf = (network: NonNullable<ExecutionResult['generator']>['network']) =>
+      wordsOf(show({ generator: generatorOf({ network }) }).element.querySelector('.note'));
+
+    expect(noteOf(generatorOf().network)).toBe(
+      'Requests without a usable response, connections, TCP segments and traffic are counted in the whole test, warm-up included, not only in the measured load.',
+    );
+    expect(noteOf(undefined)).toBe(
+      'Requests without a usable response are counted in the whole test, warm-up included, not only in the measured load.',
     );
   });
 

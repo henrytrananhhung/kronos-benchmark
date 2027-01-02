@@ -150,6 +150,14 @@
   <details class="report-details">
     <summary>Course of the load: every 10 seconds and every second</summary>
     <div class="content">
+      @if (noAnswer() > 0) {
+        <p class="note">
+          <strong>Ended</strong> also counts the {{ noAnswer() | measured }} requests without a
+          response: the numbers of a second do not tell them apart.
+          <strong>No response</strong> stands where a latency is 0 ms, because no connection was
+          made.
+        </p>
+      }
       @if (blocks().length > 1) {
         <div class="overflow-x-auto">
           <table class="data-table compact blocks">
@@ -165,8 +173,8 @@
                 <th scope="col" class="number">Planned</th>
                 <th scope="col" class="number">Sent</th>
                 <th scope="col" class="number">% of planned</th>
-                <th scope="col" class="number">{{ completed() }}</th>
-                <th scope="col" class="number">Errors</th>
+                <th scope="col" class="number">{{ ended() }}</th>
+                <th scope="col" class="number">Unexpected errors</th>
                 <th scope="col" class="number">Highest p99 of a second (ms)</th>
                 <th scope="col" class="number">Most open</th>
               </tr>
@@ -211,9 +219,9 @@
                 title of [
                   'Planned',
                   'Sent',
-                  completed(),
+                  ended(),
                   'Open',
-                  'Errors',
+                  'Unexpected errors',
                   'p50 (ms)',
                   'p95 (ms)',
                   'p99 (ms)',

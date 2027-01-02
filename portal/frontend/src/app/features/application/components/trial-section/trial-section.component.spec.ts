@@ -343,7 +343,7 @@ describe('TrialSectionComponent', () => {
     });
     answerCases(CASES);
 
-    expect(element.textContent).toContain('Passed, with 3 errors');
+    expect(element.textContent).toContain('Passed, with 3 unexpected errors');
   });
 
   it('judges an older trial by the cases it tested, and marks it outdated although it is not the last one', () => {

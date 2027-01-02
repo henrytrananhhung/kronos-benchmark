@@ -1,7 +1,14 @@
 import { TestBed } from '@angular/core/testing';
 import { Infrastructure } from '~/shared/models/monitoring.model';
 import { ExecutionResult } from '~/shared/models/result.model';
-import { checkOf, executionOf, metricsOf, raceOf, seriesOf } from '~/shared/testing/execution';
+import {
+  checkOf,
+  executionOf,
+  metricsOf,
+  operationMetricsOf,
+  raceOf,
+  seriesOf,
+} from '~/shared/testing/execution';
 import { infrastructureOf } from '~/shared/testing/infrastructure';
 import { cellsOf, wordsOf } from '~/shared/testing/text';
 import { ChartListComponent } from '../chart-list/chart-list.component';
@@ -165,6 +172,40 @@ describe('ReportAppendixComponent', () => {
       '14,070',
       '95.003%',
     ]);
+  });
+
+  it('names what the seconds count, and shows no latency of a failed connection', () => {
+    const titles = (execution: ExecutionResult) => {
+      const { element } = show(execution);
+      return [
+        cellsOf(element.querySelector('table.blocks'))[0],
+        cellsOf(element.querySelector('.seconds table'))[0],
+      ];
+    };
+    titles(executionOf()).forEach((columns) => {
+      expect(columns).toContain('Completed');
+      expect(columns).toContain('Unexpected errors');
+      expect(columns).not.toContain('Errors');
+    });
+
+    const total = operationMetricsOf(200, { SUCCESS: 180, UNKNOWN: 20 });
+    const series = seriesOf(20, (at) => (at < 10 ? { errors: 2, p50: 0, p95: 0, p99: 0 } : {}));
+    const unanswered = executionOf({ metrics: metricsOf({ total, series }) });
+    titles(unanswered).forEach((columns) => {
+      expect(columns).toContain('Ended');
+      expect(columns).not.toContain('Completed');
+    });
+    const { element } = show(unanswered);
+    expect(cellsOf(element.querySelector('table.blocks'))[1].slice(-3)).toEqual([
+      '20',
+      'No response',
+      '0',
+    ]);
+    expect(cellsOf(element.querySelector('.seconds table'))[1].slice(-3)).toEqual(
+      Array.from({ length: 3 }, () => 'No response'),
+    );
+    expect(wordsOf(element)).toContain('Ended also counts the 20 requests without a response');
+    expect(wordsOf(show(executionOf()).element)).not.toContain('without a response');
   });
 
   it('counts the seconds without a time in an older result, and has no course for a race', () => {

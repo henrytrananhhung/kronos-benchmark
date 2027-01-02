@@ -43,6 +43,40 @@ describe('infrastructureView', () => {
     expect(minutes).toEqual({ full: [30, 90], touching: [30, 90] });
   });
 
+  it('counts the same minutes as the worker, whatever part of a second the load started at', () => {
+    const minute = 60_000;
+    const around = Date.parse('2026-12-20T10:00:00Z');
+    const length = 180_000;
+    const different: string[] = [];
+    for (let offset = 0; offset < minute; offset += 49) {
+      const from = around + offset;
+      const to = from + length;
+      const ends = [-1, 0, 1, 2, 3, 4, 5, 6].map((index) => around + index * minute);
+      // As the worker counts and stores them: by the exact times, and the middle cut to a whole second.
+      const full = ends.filter((end) => end - minute >= from && end <= to).length;
+      const touching = ends.filter((end) => end > from && end - minute < to).length;
+      const points = ends.map((end) => ({
+        second: Math.floor((end - minute / 2 - from) / 1_000),
+        value: 50,
+      }));
+      const infrastructure = infrastructureOf({
+        resources: [resource('api', [metricOf({ points })])],
+      });
+      infrastructure.executions[0].timing = {
+        loadStartedAt: new Date(from - 10_000).toISOString(),
+        measuredFrom: new Date(from).toISOString(),
+        measuredTo: new Date(to).toISOString(),
+        loadEndedAt: new Date(to + 1_000).toISOString(),
+      };
+      const { minutes } = infrastructureView(executionOf(), infrastructure);
+      if (minutes.full.length !== full || minutes.touching.length !== touching) {
+        different.push(`${offset} ms: ${minutes.full.length} of ${full} full`);
+      }
+    }
+
+    expect(different).toEqual([]);
+  });
+
   it('starts at the load when nothing was measured before it, also without recorded times', () => {
     const { range, load, start } = infrastructureView(executionOf(), null);
 

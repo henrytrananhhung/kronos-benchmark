@@ -8,6 +8,7 @@ import {
 } from '~/shared/testing/execution';
 import {
   blocksOf,
+  endedLabel,
   errorDetails,
   keyFigures,
   latencyRows,
@@ -17,12 +18,24 @@ import {
   matchRows,
   mixInWords,
   mixOf,
+  NO_RESPONSE,
   openingAndRest,
   outcomeRows,
   refusalReasons,
+  secondsOf,
 } from './execution-figures';
 
 const ERRORS = { SUCCESS: 180, CAPACITY_ERROR: 4, TECHNICAL_ERROR: 8, UNKNOWN: 8 };
+/** 200 requests whose connection was refused: the worker records each of them as ended, after 0 ms. */
+const REFUSED = { samples: 200, min: 0, p50: 0, p95: 0, p99: 0, max: 0, mean: 0 };
+const allRefused = () =>
+  executionOf({
+    metrics: metricsOf({
+      total: operationMetricsOf(200, { UNKNOWN: 200 }, { latency: REFUSED }),
+      byOperation: { reserve: operationMetricsOf(200, { UNKNOWN: 200 }, { latency: REFUSED }) },
+      series: seriesOf(20, () => ({ errors: 10, p50: 0, p95: 0, p99: 0 })),
+    }),
+  });
 
 describe('the mix of a workload', () => {
   it('has only what was part of it, also an operation that this version does not know', () => {
@@ -48,6 +61,7 @@ describe('keyFigures', () => {
     const figures = keyFigures(executionOf({ metrics: metricsOf({ series }) }));
 
     expect(figures).toMatchObject({ throughput: 7.5, seconds: 20, p50: 5, p95: 20, p99: 30 });
+    expect(figures.atLeast).toBe(false);
     expect(figures.delivery).toEqual({ planned: 200, sent: 200, missing: 0, share: 100 });
     expect(figures.launchSpread).toBeNull();
   });
@@ -66,6 +80,60 @@ describe('keyFigures', () => {
     const figures = keyFigures(executionOf({ metrics: metricsOf({ total, series }) }));
 
     expect(figures).toMatchObject({ errors: 20, errorRate: 10, noAnswer: 8, openingErrors: 20 });
+    expect(figures.errorResponses).toBe(12);
+  });
+
+  it('never counts requests without a response as completed throughput, and shows no latency of them', () => {
+    expect(keyFigures(allRefused())).toMatchObject({
+      throughput: 0,
+      atLeast: false,
+      errors: 200,
+      errorResponses: 0,
+      p50: NO_RESPONSE,
+      p95: NO_RESPONSE,
+      p99: NO_RESPONSE,
+    });
+  });
+
+  it('gives the lower limit of the throughput when nobody knows which requests ended without a response', () => {
+    // 190 ended while the load ran. Up to 20 of them had no response, and the last 10 ended later.
+    const figures = (outcomes: object, ended = 190) => {
+      const series = seriesOf(20, (second) => ({ completed: second < 19 ? 10 : ended - 190 }));
+      const total = operationMetricsOf(200, outcomes);
+      const { throughput, atLeast } = keyFigures(
+        executionOf({ metrics: metricsOf({ total, series }) }),
+      );
+      return { throughput, atLeast };
+    };
+
+    expect(figures({ SUCCESS: 180, UNKNOWN: 20 })).toEqual({ throughput: 8.5, atLeast: true });
+    // Everything ended in time, so every request with a response counts.
+    expect(figures({ SUCCESS: 180, UNKNOWN: 20 }, 200)).toEqual({ throughput: 9, atLeast: false });
+    expect(figures({ SUCCESS: 200 })).toEqual({ throughput: 9.5, atLeast: false });
+    expect(figures({ SUCCESS: 185, TECHNICAL_ERROR: 15 })).toEqual({
+      throughput: 9.5,
+      atLeast: false,
+    });
+  });
+
+  it('keeps an impossible count visible as such', () => {
+    const series = seriesOf(20, () => ({ completed: -1 }));
+    const total = operationMetricsOf(200, { SUCCESS: 190, UNKNOWN: 10 });
+
+    expect(keyFigures(executionOf({ metrics: metricsOf({ series }) })).throughput).toBe(-1);
+    expect(
+      keyFigures(executionOf({ metrics: metricsOf({ total, series }) })).throughput,
+    ).toBeLessThan(0);
+  });
+
+  it('keeps a latency of 0 ms while every request got a response', () => {
+    const latency = { ...REFUSED, p95: 1 };
+    const total = operationMetricsOf(200, { SUCCESS: 200 }, { latency });
+
+    expect(keyFigures(executionOf({ metrics: metricsOf({ total }) }))).toMatchObject({
+      p50: 0,
+      p95: 1,
+    });
   });
 
   it('has no numbers for a test that was not finished', () => {
@@ -91,16 +159,31 @@ describe('loadRows', () => {
       perSecond,
     ]);
 
-  it('keeps planned, sent, completed and business results apart', () => {
+  it('keeps planned, sent, unanswered, completed and business results apart', () => {
     const outcomes = { SUCCESS: 120, REJECTED: 50, PENDING: 5, TECHNICAL_ERROR: 10, UNKNOWN: 5 };
     const metrics = metricsOf({ submitted: 190, total: operationMetricsOf(190, outcomes) });
 
     expect(counted(executionOf({ metrics }))).toEqual([
       ['Planned', 200, 100, 10],
       ['Sent', 190, 95, 9.5],
+      ['No response', 5, 2.5, 0.25],
       ['Completed', 185, 92.5, 9.25],
       ['Business result', 170, 85, 8.5],
     ]);
+  });
+
+  it('calls a refused connection sent, and never completed', () => {
+    expect(
+      counted(allRefused())
+        .slice(1)
+        .map(([label, count]) => [label, count]),
+    ).toEqual([
+      ['Sent', 200],
+      ['No response', 200],
+      ['Completed', 0],
+      ['Business result', 0],
+    ]);
+    expect(loadRows(allRefused())[1].meaning).toContain('also when the connection failed');
   });
 
   it('has no rate for a race, and no row without measurements', () => {
@@ -112,11 +195,16 @@ describe('loadRows', () => {
 describe('lateResponses', () => {
   const series = seriesOf(20, (second) => ({ completed: second === 19 ? 3 : 10 }));
 
-  it('counts what came after the end of the load, without requests that never got a response', () => {
+  it('counts what came after the end of the load', () => {
+    expect(lateResponses(executionOf({ metrics: metricsOf({ series }) }))).toBe(7);
+    expect(lateResponses(executionOf())).toBe(0);
+  });
+
+  it('names no number when nobody knows which requests ended without a response', () => {
     const total = operationMetricsOf(200, { SUCCESS: 198, UNKNOWN: 2 });
 
-    expect(lateResponses(executionOf({ metrics: metricsOf({ series, total }) }))).toBe(5);
-    expect(lateResponses(executionOf())).toBe(0);
+    expect(lateResponses(executionOf({ metrics: metricsOf({ series, total }) }))).toBe(0);
+    expect(lateResponses(allRefused())).toBe(0);
   });
 
   it('says nothing about a race or about work that is finished later', () => {
@@ -277,6 +365,60 @@ describe('latencyRows', () => {
     const total = operationMetricsOf(3, {}, { latency });
 
     expect(latencyRows(executionOf({ metrics: metricsOf({ total }) })).at(-1)?.mean).toBeNull();
+  });
+});
+
+describe('the latency of requests without a response', () => {
+  it('is none for an operation that got no response, whatever the others did', () => {
+    const waited = { samples: 4, min: 2_000, p50: 2_000, p95: 2_001, p99: 2_001, max: 2_001 };
+    const mixed = { samples: 200, min: 0, p50: 0, p95: 12, p99: 2_001, max: 2_001, mean: 46 };
+    const rows = latencyRows(
+      executionOf({
+        metrics: metricsOf({
+          total: operationMetricsOf(200, { SUCCESS: 90, UNKNOWN: 110 }, { latency: mixed }),
+          byOperation: {
+            deposit: operationMetricsOf(4, { UNKNOWN: 4 }, { latency: waited }),
+            spaces: operationMetricsOf(40),
+          },
+        }),
+      }),
+    );
+
+    const none = NO_RESPONSE;
+    expect(rows).toMatchObject([
+      { label: 'Deposits', mean: none, p50: none, p95: none, p99: none, max: none },
+      { label: 'Reading spaces', p50: 5, p95: 20 },
+      { label: 'All', mean: 46, p50: none, p95: 12, p99: 2_001, max: 2_001 },
+    ]);
+  });
+
+  it('is none in the seconds and blocks that have nothing else', () => {
+    const total = operationMetricsOf(200, { SUCCESS: 190, UNKNOWN: 10 });
+    const series = seriesOf(20, (second) =>
+      second < 10 ? { p50: 0, p95: 0, p99: 0 } : second === 10 ? { p50: 0, p99: null } : {},
+    );
+    const seconds = secondsOf(metricsOf({ total, series }));
+
+    expect(seconds[3]).toMatchObject({ p50: NO_RESPONSE, p95: NO_RESPONSE, p99: NO_RESPONSE });
+    expect(seconds[10]).toMatchObject({ p50: NO_RESPONSE, p95: 20, p99: null });
+    expect(blocksOf(seconds).map(({ highestP99 }) => highestP99)).toEqual([NO_RESPONSE, 30]);
+    expect(secondsOf(metricsOf({ series }))).toEqual(series);
+    expect(secondsOf(null)).toEqual([]);
+  });
+});
+
+describe('endedLabel', () => {
+  it('says "Completed" only when every request got a response', () => {
+    const completion = {} as never;
+    const total = operationMetricsOf(200, { SUCCESS: 199, UNKNOWN: 1 });
+
+    expect([
+      endedLabel(metricsOf()),
+      endedLabel(metricsOf({ completion })),
+      endedLabel(metricsOf({ total })),
+      endedLabel(metricsOf({ total, completion })),
+      endedLabel(null),
+    ]).toEqual(['Completed', 'Finished', 'Ended', 'Ended', 'Completed']);
   });
 });
 
