@@ -57,7 +57,7 @@ How to operate the platform: [infra/gcp](../infra/gcp/README.md).
 
 | Check | Passes when |
 |---|---|
-| Isolation, two accounts | The participant sees no application, report or run ID of the administrator, and under "Owner" in the filters of Reports only owners of reports in their list; a copied report address says that it does not exist; the administrator's application ID is refused as taken; a save in an outdated tab is refused |
+| Isolation, two accounts | The participant sees no application, report or run ID of the administrator, and under "Owner" in the filters of Reports only owners of reports in their list; a copied report address says that it does not exist; the administrator's application ID is refused as taken; a save in an outdated tab is refused. After a sign-in with the other account in a second tab, a Reports page that is still open shows the runs of that account within seconds, and no longer the owner that was chosen before |
 | Target approval | The start is refused until the administrator has approved the destination; with another address it waits again |
 | First run by a participant at an approved target, one trial through Cloud NAT | All requests sent, 0 dropped, no technical error; Seed and Audit work. A FAIL that the application deserves also passes |
 | One benchmark at a time | While it runs, nobody else can start one; without a role on the application a person learns only "busy" |

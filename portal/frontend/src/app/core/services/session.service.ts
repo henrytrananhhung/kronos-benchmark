@@ -6,12 +6,18 @@ import { Session } from '~/shared/models/session.model';
 
 @Injectable({ providedIn: 'root' })
 export class SessionService {
+  private readonly http = inject(HttpClient);
   /** Asked once for all parts of the page. A failed question is asked again. */
-  private readonly session = inject(HttpClient).get<Session>('/api/me').pipe(shareReplay(1));
+  private readonly session = this.ask().pipe(shareReplay(1));
 
   /** Refused with SIGNED_OUT (401) or NOT_REGISTERED (403) in the cloud. */
   me(): Observable<Session> {
     return this.session;
+  }
+
+  /** Asks anew: somebody else can have signed in since, also in another tab of this browser. */
+  ask(): Observable<Session> {
+    return this.http.get<Session>('/api/me');
   }
 
   /**

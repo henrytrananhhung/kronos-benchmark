@@ -40,6 +40,10 @@ function run(runId: string, changes: object = {}): object {
   };
 }
 
+const ANNA = 'anna@example.org';
+const BEN = 'ben@example.org';
+const CARA = 'cara@example.org';
+
 @Component({ selector: 'kronos-report-stub', template: '' })
 class ReportStubComponent {}
 
@@ -64,9 +68,15 @@ describe('ReportsPageComponent', () => {
     fixture.detectChanges();
   }
 
-  /** Answers the open questions for the runs and the worker. */
-  function answer(runs: object[], pendingCleanups: object[] = []): void {
+  /** Answers the newest question about who is signed in, which comes with that for the runs. */
+  function answerAs(email: string): void {
+    http.match('/api/me').at(-1)!.flush({ email, admin: false, mode: 'IAP' });
+  }
+
+  /** Answers the open questions for the signed-in person, the runs and the worker. */
+  function answer(runs: object[], pendingCleanups: object[] = [], email = ANNA): void {
     vi.advanceTimersByTime(0);
+    answerAs(email);
     http.expectOne('/api/runs').flush(runs);
     http.expectOne('/api/worker').flush({ available: true, busy: false, pendingCleanups });
     fixture.detectChanges();
@@ -290,8 +300,12 @@ describe('ReportsPageComponent', () => {
     describe('of several people', () => {
       const owner = () => page().querySelector('#more-filters')!.textContent;
       const signIn = (mode: string) => {
-        http.expectOne('/api/me').flush({ email: 'anna@example.org', admin: false, mode });
+        http.expectOne('/api/me').flush({ email: ANNA, admin: false, mode });
         fixture.detectChanges();
+      };
+      const next = (runs: object[], email: string) => {
+        vi.advanceTimersByTime(5_000);
+        answer(runs, [], email);
       };
 
       it('filters all runs by their owner, together with the other filters', () => {
@@ -316,6 +330,47 @@ describe('ReportsPageComponent', () => {
         page().querySelector<HTMLButtonElement>('button.reset')!.click();
         fixture.detectChanges();
         expect(status()).toBe('130 of 130 runs');
+      });
+
+      it('forgets the owner as soon as somebody else has signed in, also in another tab', () => {
+        signIn('IAP');
+        answer([run('r3', { owner: CARA }), run('r2'), run('r1', { verdict: 'FAIL' })]);
+        filter({ owner: CARA });
+        next([run('r3', { owner: CARA }), run('r2')], ANNA);
+        expect(shown()).toEqual(['r3']);
+
+        next([run('r5', { owner: BEN }), run('r4', { owner: BEN })], BEN);
+        expect(shown()).toEqual(['r5', 'r4']);
+        expect(page().textContent).not.toContain(CARA);
+        expect(JSON.stringify({ ...sessionStorage })).not.toContain(CARA);
+
+        next([run('r3', { owner: CARA }), run('r2')], ANNA);
+        expect(status()).toBe('2 of 2 runs');
+      });
+
+      it('keeps the other filters for the next person, and the owner of their own', () => {
+        signIn('IAP');
+        answer([run('r1', { owner: CARA })]);
+        filter({ owner: CARA, verdict: 'PASS' });
+        next([run('r2', { owner: BEN }), run('r1', { owner: CARA, verdict: 'FAIL' })], BEN);
+        expect(shown()).toEqual(['r2']);
+
+        filter({ owner: BEN });
+        fixture.destroy();
+        open();
+        answer([run('r2', { owner: BEN }), run('r1', { owner: CARA })], [], BEN);
+        expect(shown()).toEqual(['r2']);
+      });
+
+      it('keeps the owner while the question fails, because nobody else has signed in', () => {
+        signIn('IAP');
+        answer([run('r2'), run('r1', { owner: CARA })]);
+        filter({ owner: CARA });
+        vi.advanceTimersByTime(5_000);
+        refuse();
+        next([run('r2'), run('r1', { owner: CARA })], ANNA);
+
+        expect(shown()).toEqual(['r1']);
       });
 
       it('has no owner where one person uses Kronos', () => {
@@ -416,9 +471,19 @@ describe('ReportsPageComponent', () => {
       expect(address()).toBe('/reports');
     });
 
+    /** The first answers of a visit. */
+    const signIn = async (email: string) => {
+      await settle();
+      answerAs(email);
+      http.expectOne('/api/runs').flush([]);
+      http.expectOne('/api/worker').flush({ available: true, busy: false, pendingCleanups: [] });
+      await settle();
+    };
+
     it('never names the owner, who stays for a reload and for the way back from a report', async () => {
-      const owner = 'anna@example.org';
+      const owner = ANNA;
       await visit('/reports?verdict=FAIL');
+      await signIn(BEN);
       TestBed.inject(ReportFilters).current.update((current) => ({ ...current, owner }));
       await settle();
       expect(address()).toBe('/reports?verdict=FAIL');
@@ -429,9 +494,21 @@ describe('ReportsPageComponent', () => {
       expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL', owner });
 
       await visit(address());
-      await settle();
+      await signIn(BEN);
       expect(filters()).toEqual({ ...NO_FILTERS, verdict: 'FAIL', owner });
       expect(address()).toBe('/reports?verdict=FAIL');
+    });
+
+    it('does not show the next person in the same tab which owner somebody else chose', async () => {
+      await visit('/reports');
+      await signIn(BEN);
+      TestBed.inject(ReportFilters).current.set({ ...NO_FILTERS, owner: ANNA });
+      await settle();
+
+      await visit('/reports');
+      expect(filters()).toEqual(NO_FILTERS);
+      await signIn(CARA);
+      expect(filters()).toEqual(NO_FILTERS);
     });
 
     it('takes no owner from an address, and removes it there', async () => {
@@ -455,6 +532,7 @@ describe('ReportsPageComponent', () => {
       await visit('/reports?verdict=FAIL');
       await settle();
       await vi.advanceTimersByTimeAsync(0);
+      answerAs(ANNA);
       http.expectOne('/api/runs').flush([run('r1', { verdict: 'FAIL' })]);
       http.expectOne('/api/worker').flush({ available: true, busy: false, pendingCleanups: [] });
       await settle();

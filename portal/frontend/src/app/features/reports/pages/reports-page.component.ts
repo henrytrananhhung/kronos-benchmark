@@ -65,11 +65,13 @@ export class ReportsPageComponent {
 
   protected readonly runs = signal<RunSummary[] | null>(null);
   protected readonly error = signal<ApiError | null>(null);
-  protected readonly filters = inject(ReportFilters).current;
+  private readonly reportFilters = inject(ReportFilters);
+  protected readonly filters = this.reportFilters.current;
   /** Test data that runs still keep, by run ID. */
   protected readonly pending = signal(pendingByRun(this.service.latestWorker()));
 
-  private readonly session = inject(SessionService).current();
+  private readonly sessions = inject(SessionService);
+  private readonly session = this.sessions.current();
   /** Whether several people use this Kronos. Only then owners and visibility matter. */
   protected readonly severalPeople = computed(() => this.session()?.mode === 'IAP');
 
@@ -94,13 +96,20 @@ export class ReportsPageComponent {
   private readonly limit = linkedSignal({ source: this.filters, computation: () => RUNS_AT_ONCE });
   protected readonly shown = computed(() => this.matching().slice(0, this.limit()));
 
-  /** Asked again every few seconds, so that states of runs and of their test data stay current. */
+  /**
+   * Asked again every few seconds, so that states of runs and of their test data stay current. Who is signed in is asked with
+   * them: the list is that of the new person as soon as somebody signs in with another account, also in another tab.
+   */
   constructor() {
     this.keepInAddress();
     const remembered = this.service.latest();
     showRemembered(this.service.latest, this.runs);
     poll(POLL_MILLIS, () =>
-      forkJoin({ runs: this.service.findAll(), worker: this.service.worker() }).pipe(
+      forkJoin({
+        session: this.sessions.ask(),
+        runs: this.service.findAll(),
+        worker: this.service.worker(),
+      }).pipe(
         tap({
           error: (error: unknown) => {
             this.error.set(toApiError(error));
@@ -113,8 +122,9 @@ export class ReportsPageComponent {
       ),
     )
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
-      .subscribe(({ runs, worker }) => {
+      .subscribe(({ session, runs, worker }) => {
         this.error.set(null);
+        this.reportFilters.signedInAs(session.email);
         this.now.set(new Date());
         this.runs.set(runs);
         this.pending.set(pendingByRun(worker));

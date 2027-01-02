@@ -151,7 +151,8 @@ steps, pages for administrators, and neutral names for check groups. `Verificati
   workloads that the worker planned (`shape` of a run), not from its text. Where several people use Kronos, the owners to choose
   from are those of the runs that the portal has sent, so nobody is named whose reports the person may not see. The chosen owner is
   an e-mail address, and Kronos has no other name for a person, so it is the one filter that no address holds: the session storage
-  of the browser tab keeps it for a reload.
+  of the browser tab keeps it for a reload, and only for the person who chose it. Reports asks who is signed in together with each
+  new list, so the choice is gone within seconds when somebody signs in with another account, also in another tab.
 - **The portal compresses its answers itself** (`server.compression`), because nothing in front of it does, also not in the cloud.
 - **Every page load gets the version that runs, also after a deployment or a rollback.** No browser keeps the entry page
   (`WebConfiguration`), because it names the files of one release. Those may be kept: a changed file gets another name. A page

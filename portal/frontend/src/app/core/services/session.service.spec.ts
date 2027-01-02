@@ -41,4 +41,21 @@ describe('SessionService', () => {
     backend.expectOne('/api/me').flush(ADMIN);
     expect(later()).toEqual(ADMIN);
   });
+
+  it('asks anew on request, because somebody else can have signed in since', () => {
+    const asked: string[] = [];
+    const ask = () =>
+      TestBed.inject(SessionService)
+        .ask()
+        .subscribe(({ email }) => asked.push(email));
+    current();
+    backend.expectOne('/api/me').flush(ADMIN);
+
+    ask();
+    backend.expectOne('/api/me').flush(ADMIN);
+    ask();
+    backend.expectOne('/api/me').flush({ ...ADMIN, email: 'ben@example.com' });
+
+    expect(asked).toEqual([ADMIN.email, 'ben@example.com']);
+  });
 });
