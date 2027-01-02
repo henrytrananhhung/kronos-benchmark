@@ -180,7 +180,7 @@
                   }
                   <td class="number">{{ row.planned | measured }}</td>
                   <td class="number">{{ row.sent | measured }}</td>
-                  <td class="number">{{ (row.delivery | measured: '1.2-2' : '%') ?? 'n/a' }}</td>
+                  <td class="number">{{ (row.delivery | measured: '1.2-6' : '%') ?? 'n/a' }}</td>
                   <td class="number">{{ row.completed | measured }}</td>
                   <td class="number">{{ row.errors | measured }}</td>
                   <td class="number">{{ (row.highestP99 | measured: '1.1-1') ?? 'No value' }}</td>

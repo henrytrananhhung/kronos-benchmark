@@ -67,6 +67,18 @@ describe('KeyFiguresComponent', () => {
     expect(small.element.querySelector('.shortfall-tag')).toBeNull();
   });
 
+  it('never shows a shortfall just below 5% as 5%, as a card and in the table', () => {
+    const almost = executionOf({
+      checks: [DELIVERED],
+      metrics: metricsOf({ scheduled: 270_000, submitted: 256_501, dropped: 13_499 }),
+    });
+
+    expect(show(almost).cards[1]).toBe(
+      'Workload delivery 95.0004% 256,501 of 270,000 planned requests sent, 13,499 not sent',
+    );
+    expect(show(raceOf(), almost).rows[2][4]).toBe('95.0004% 256,501 of 270,000');
+  });
+
   it('names each status of the errors once, and when all of them came at the opening', () => {
     const errors = { SUCCESS: 190, CAPACITY_ERROR: 4, TECHNICAL_ERROR: 4, UNKNOWN: 2 };
     const errorStatuses = {

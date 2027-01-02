@@ -98,21 +98,28 @@ class LoadRulesTest {
         }
     }
 
-    @Test
-    @DisplayName("269,999 of 270,000 is never shown as delivered in full, and its shortfall never as 0%")
-    void deliveryShare() {
+    @ParameterizedTest(name = "{0} of 270,000 missing: {1}% delivered, {2}% not sent")
+    @CsvSource({
+        "1, 99.9996, 0.0004, within",
+        "1058, 99.608, 0.392, within",
+        "13499, 95.0004, 4.9996, above",
+        "13500, 95, 5, above",
+        "13501, 94.9996, 5.0004, above"})
+    @DisplayName("a share is never shown as 100%, 0% or another whole percent that it is not")
+    void deliveryShare(int missing, String delivery, String shortfall, String reference) {
         Scenario scenario = new Scenario();
         // 1,500 per second for 180 seconds: 270,000 planned.
         scenario.workload = new Workload("trial", WorkloadType.SUSTAINED, 3, 3, 1_500, 180, 0, 1, 1, 1, null);
         scenario.attempts.clear();
-        scenario.dropped = 1;
-        IntStream.range(1, 270_000).forEach(i -> scenario.attempts.add(read(i, i * 2L / 3, 10)));
+        scenario.dropped = missing;
+        IntStream.range(missing, 270_000).forEach(i -> scenario.attempts.add(read(i, i * 2L / 3, 10)));
 
         Check delivered = check(scenario, "performance.load-delivered");
 
         assertThat(delivered.status()).as(delivered.actual()).isEqualTo(CheckStatus.REPORTED);
-        assertThat(delivered.actual()).contains("269999 of 270000 sent")
-                .contains("Workload delivery: 99.999% delivered, 1 planned operations not sent (0.001%, within");
+        assertThat(delivered.actual()).contains((270_000 - missing) + " of 270000 sent")
+                .contains("Workload delivery: " + delivery + "% delivered, " + missing
+                        + " planned operations not sent (" + shortfall + "%, " + reference + " the proposed");
         assertThat(Verifier.verdict(List.of(delivered))).isEqualTo(Verdict.PASS);
     }
 

@@ -35,7 +35,7 @@
             <tr>
               <th scope="row">{{ row.label }}</th>
               <td class="number">{{ row.count | measured }}</td>
-              <td class="number">{{ (row.share | measured: '1.2-2' : '%') ?? 'n/a' }}</td>
+              <td class="number">{{ (row.share | measured: '1.2-6' : '%') ?? 'n/a' }}</td>
               @if (!race()) {
                 <td class="number">{{ (row.perSecond | measured: '1.1-1') ?? 'Not recorded' }}</td>
               }
@@ -59,7 +59,7 @@
           <dd>
             {{ total.missing | measured }}
             @if (total.missing > 0 && missingShare() !== null) {
-              ({{ missingShare() | measured: '1.2-2' : '%' }} of planned)
+              ({{ missingShare() | measured: '1.2-6' : '%' }} of planned)
             }
           </dd>
         </div>
@@ -68,14 +68,14 @@
         <div>
           <dt>Lowest 10 seconds</dt>
           <dd>
-            {{ low.block.delivery | measured: '1.2-2' : '%' }} sent, {{ low.block.from }} to
+            {{ low.block.delivery | measured: '1.2-6' : '%' }} sent, {{ low.block.from }} to
             {{ low.block.to | measured: '1.0-0' : ' s' }}
           </dd>
         </div>
         <div>
           <dt>Lowest second</dt>
           <dd>
-            {{ low.second.delivery | measured: '1.2-2' : '%' }} sent, second {{ low.second.second }}
+            {{ low.second.delivery | measured: '1.2-6' : '%' }} sent, second {{ low.second.second }}
           </dd>
         </div>
       }

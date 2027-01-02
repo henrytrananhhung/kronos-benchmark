@@ -9,16 +9,27 @@ const DELIVERY_CHECK = 'performance.load-delivered';
  */
 const WARNING_PERCENT = 5;
 
+/** Nothing, the limit of the warning and the whole load: the shares that say more than a number. */
+const TELLING_SHARES = [0, 100 - WARNING_PERCENT, 100];
+
 /**
- * A share of the planned load in percent. While anything is missing it is rounded down to two decimals, so that
- * 269,999 of 270,000 shows 99.99% and never claims the whole load.
+ * A share of the planned load in percent, rounded to two decimals. Where that would make it one of the telling shares
+ * that it is not, it keeps as many decimals as it takes: 269,999 of 270,000 is 99.9996% and never claims the whole load,
+ * and 256,501 is 95.0004%. With 95.00% the report would show a shortfall of 5% and not warn about it. The templates show
+ * every decimal that is left.
  */
 export function deliveryShare(part: number, total: number): number | null {
   if (total <= 0) {
     return null;
   }
-  const percent = (part / total) * 100;
-  return part < total ? Math.floor(percent * 100) / 100 : percent;
+  const rounded = (scale: number) => Math.round((part * 100 * scale) / total) / scale;
+  const misleading = (share: number) =>
+    TELLING_SHARES.includes(share) && part * 100 !== total * share;
+  let scale = 100;
+  while (misleading(rounded(scale))) {
+    scale *= 10;
+  }
+  return rounded(scale);
 }
 
 /** What Kronos sent of the planned requests of the measured load. Warm-up and dropped iterations of k6 are not in it. */

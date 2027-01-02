@@ -145,9 +145,9 @@ final class PerformanceVerifier {
         if (missing <= 0) {
             return DELIVERED.result(CheckStatus.PASS, actual);
         }
-        String shortfall = actual + ". Workload delivery: " + percent(submitted, scheduled, RoundingMode.DOWN)
-                + "% delivered, " + missing + " planned operations not sent (" + percent(missing, scheduled,
-                RoundingMode.UP) + "%, " + (missing > evidence.limits().allowedLoss(scheduled) ? "above" : "within")
+        String shortfall = actual + ". Workload delivery: " + percent(submitted, scheduled)
+                + "% delivered, " + missing + " planned operations not sent (" + percent(missing, scheduled) + "%, "
+                + (missing > evidence.limits().allowedLoss(scheduled) ? "above" : "within")
                 + " the proposed reference of " + evidence.limits().lossTolerancePercent().toPlainString()
                 + "%, which is not approved)";
         String hint = "Compare the virtual users, the load generator and the response times, then repeat the run";
@@ -168,12 +168,18 @@ final class PerformanceVerifier {
     }
 
     /**
-     * A share in percent with three decimals, rounded away from the misleading side: a delivery is rounded down, so
-     * 269,999 of 270,000 is never shown as 100%, and a shortfall is rounded up, so it is never shown as 0%.
+     * A share in percent, rounded to three decimals. Where that would turn it into a whole percent that it is not, it
+     * keeps more: 269,999 of 270,000 is 99.9996% and not 100%, and 13,499 of 270,000 is 4.9996% and not 5%.
      */
-    private static String percent(long part, long whole, RoundingMode rounding) {
-        return BigDecimal.valueOf(part * 100).divide(BigDecimal.valueOf(whole), 3, rounding).stripTrailingZeros()
-                .toPlainString();
+    private static String percent(long part, long whole) {
+        boolean wholePercent = part * 100 % whole == 0;
+        BigDecimal share;
+        int decimals = 3;
+        do {
+            share = BigDecimal.valueOf(part * 100)
+                    .divide(BigDecimal.valueOf(whole), decimals++, RoundingMode.HALF_UP).stripTrailingZeros();
+        } while (share.scale() <= 0 && !wholePercent);
+        return share.toPlainString();
     }
 
     private String virtualUsers() {

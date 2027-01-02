@@ -69,9 +69,11 @@ measured with different settings.**
 - **Requirements decide, proposals do not.** The mentor has not approved the 1% loss, the request timeout of 30 s and the rule that
   open work must not keep growing. The 1% only says how large a shortfall is. The 5% from which the report warns about one is
   presentation only ([decision 121](decisions.md#portal)). There is no limit for CPU, memory, instances or connections.
-- **The delivered share** is rounded down and never shown as 100% while one operation is missing. It is given for the whole load,
-  per block of 10 seconds and per second. Lost records are also judged by `reconciliation.records`. What is missing is planned minus
-  sent in the measured load. The dropped iterations of k6 are another number, because they are of the whole test with its warm-up.
+- **The delivered share** is rounded to two decimals in the report and to three in the text of the check. Where that would show
+  100% although one operation is missing, or a shortfall of 5% that is smaller, it has more decimals. It is given for the whole
+  load, per block of 10 seconds and per second. Lost records are also judged by `reconciliation.records`. What is missing is
+  planned minus sent in the measured load. The dropped iterations of k6 are another number, because they are of the whole test with
+  its warm-up.
 - **Never a PASS for nothing:** when not one request of a planned operation was served correctly, `performance.served` is
   `INCOMPLETE`.
 - **Errors are counted with their HTTP status** (`errorStatuses`), from the direct answers. Accepted work that failed later has none.

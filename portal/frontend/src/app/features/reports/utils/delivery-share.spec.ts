@@ -14,14 +14,49 @@ function execution(
 }
 
 describe('deliveryShare', () => {
-  it('never shows a shortfall as the whole load', () => {
-    expect(deliveryShare(269_999, 270_000)).toBe(99.99);
+  it('is rounded to the nearest of two decimals', () => {
+    expect(deliveryShare(57, 100)).toBe(57);
+    expect(deliveryShare(113, 200)).toBe(56.5);
     expect(deliveryShare(286, 300)).toBe(95.33);
+    expect(deliveryShare(181, 500)).toBe(36.2);
+    expect(deliveryShare(2, 3)).toBe(66.67);
   });
+
+  it('never shows a shortfall as the whole load, or a single request as nothing', () => {
+    expect(deliveryShare(269_999, 270_000)).toBe(99.9996);
+    expect(deliveryShare(1, 270_000)).toBe(0.0004);
+  });
+
+  it.each([
+    [256_486, 94.99],
+    [256_499, 94.9996],
+    [256_500, 95],
+    [256_501, 95.0004],
+    [256_513, 95.005],
+    [256_514, 95.01],
+  ])(
+    'keeps the decimals that show on which side of the limit it is: %i of 270,000',
+    (sent, share) => {
+      expect(deliveryShare(sent, 270_000)).toBe(share);
+    },
+  );
+
+  it.each([300, 1_000, 15_000, 268_321, 270_000])(
+    'shows a shortfall of 5% exactly when the report warns, with %i planned',
+    (planned) => {
+      const limit = Math.floor(planned / 20);
+      for (let missing = limit - 30 < 0 ? 0 : limit - 30; missing <= limit + 30; missing++) {
+        const shown = 100 - deliveryShare(planned - missing, planned)!;
+        const warned = warnedShortfall(execution(planned, planned - missing)) !== null;
+        expect({ missing, warned: shown >= 5 }).toEqual({ missing, warned });
+      }
+    },
+  );
 
   it('shows a complete load as it is, and nothing without a plan', () => {
     expect(deliveryShare(300, 300)).toBe(100);
     expect(deliveryShare(9, 6)).toBe(150);
+    expect(deliveryShare(255_002, 255_000)).toBe(100.001);
     expect(deliveryShare(0, 0)).toBeNull();
   });
 });
@@ -34,7 +69,7 @@ describe('deliveryOf', () => {
       planned: 270_000,
       sent: 268_942,
       missing: 1_058,
-      share: 99.6,
+      share: 99.61,
     });
   });
 

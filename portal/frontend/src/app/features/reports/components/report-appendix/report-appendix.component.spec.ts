@@ -156,6 +156,15 @@ describe('ReportAppendixComponent', () => {
       'No value',
       'No value',
     ]);
+
+    const almost = seriesOf(20, () => ({ scheduled: 1_481, submitted: 1_407 }));
+    const other = show(executionOf({ metrics: metricsOf({ series: almost }) })).element;
+    expect(cellsOf(other.querySelector('table.blocks'))[1].slice(0, 4)).toEqual([
+      '0 to 10',
+      '14,810',
+      '14,070',
+      '95.003%',
+    ]);
   });
 
   it('counts the seconds without a time in an older result, and has no course for a race', () => {

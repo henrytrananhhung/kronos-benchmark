@@ -60,8 +60,8 @@ describe('DeliverySectionComponent', () => {
       reported({ scheduled: 270_000, submitted: 268_942, dropped: 1_072 }),
     );
 
-    expect(stages[2].slice(0, 3)).toEqual(['Sent', '268,942', '99.60%']);
-    expect(facts[0]).toBe('Not sent 1,058 (0.40% of planned)');
+    expect(stages[2].slice(0, 3)).toEqual(['Sent', '268,942', '99.61%']);
+    expect(facts[0]).toBe('Not sent 1,058 (0.39% of planned)');
     expect(facts.at(-1)).toBe('Dropped k6 iterations 1,072 in the whole test, warm-up included');
   });
 
@@ -70,8 +70,8 @@ describe('DeliverySectionComponent', () => {
       reported({ scheduled: 270_000, submitted: 269_999, dropped: 1 }),
     );
 
-    expect(stages[2].slice(0, 3)).toEqual(['Sent', '269,999', '99.99%']);
-    expect(facts[0]).toBe('Not sent 1 (0.01% of planned)');
+    expect(stages[2].slice(0, 3)).toEqual(['Sent', '269,999', '99.9996%']);
+    expect(facts[0]).toBe('Not sent 1 (0.0004% of planned)');
     expect(element.querySelector('.shortfall-tag')).toBeNull();
   });
 
@@ -83,6 +83,16 @@ describe('DeliverySectionComponent', () => {
     expect(wordsOf(tag(950))).toBe('Shortfall');
   });
 
+  it('shows one request less than 5% as less than 5%', () => {
+    const at = (submitted: number) => {
+      const { stages, facts } = show(reported({ scheduled: 270_000, submitted }));
+      return [stages[2][2], facts[0]];
+    };
+
+    expect(at(256_501)).toEqual(['95.0004%', 'Not sent 13,499 (4.9996% of planned)']);
+    expect(at(256_500)).toEqual(['95.00%', 'Not sent 13,500 (5.00% of planned)']);
+  });
+
   it('shows where the load fell behind most, and nothing of it when everything was sent', () => {
     const series = seriesOf(30, (second) => ({
       submitted: second === 14 ? 5 : second >= 10 && second < 20 ? 9 : 10,
@@ -90,6 +100,12 @@ describe('DeliverySectionComponent', () => {
     const { facts } = show(reported({ scheduled: 300, submitted: 286, dropped: 14, series }));
     expect(facts).toContain('Lowest 10 seconds 86.00% sent, 10 to 20 s');
     expect(facts).toContain('Lowest second 50.00% sent, second 14');
+
+    const almost = seriesOf(20, () => ({ scheduled: 1_481, submitted: 1_407 }));
+    expect(show(reported({ submitted: 190, series: almost })).facts.slice(1, 3)).toEqual([
+      'Lowest 10 seconds 95.003% sent, 0 to 10 s',
+      'Lowest second 95.003% sent, second 0',
+    ]);
 
     const whole = show(reported({ scheduled: 300, submitted: 300, series })).facts;
     expect(whole).toEqual([

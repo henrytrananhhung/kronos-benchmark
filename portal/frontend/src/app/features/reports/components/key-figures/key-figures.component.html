@@ -24,7 +24,7 @@
         @if (row.delivery; as delivery) {
           <div>
             <dt>Workload delivery</dt>
-            <dd>{{ (delivery.share | measured: '1.2-2' : '%') ?? 'Not recorded' }}</dd>
+            <dd>{{ (delivery.share | measured: '1.2-6' : '%') ?? 'Not recorded' }}</dd>
             <dd class="more">
               {{ delivery.sent | measured }} of {{ delivery.planned | measured }} planned requests
               sent, {{ delivery.missing | measured }} not sent
@@ -118,7 +118,7 @@
                   }
                 </td>
                 <td class="number">
-                  {{ (row.delivery?.share | measured: '1.2-2' : '%') ?? 'Not recorded' }}
+                  {{ (row.delivery?.share | measured: '1.2-6' : '%') ?? 'Not recorded' }}
                   @if (row.delivery; as delivery) {
                     <div class="muted">
                       {{ delivery.sent | measured }} of {{ delivery.planned | measured }}
